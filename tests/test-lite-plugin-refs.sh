@@ -1,0 +1,116 @@
+#!/bin/bash
+# test-lite-plugin-refs — every script/doc a pipeline-lite skill or doc references
+# resolves INSIDE plugins/lite/ (#1628). In the plugin cache ${CLAUDE_PLUGIN_ROOT}
+# is plugins/lite itself, so nothing may point outside it: no `../` escapes, and
+# every ${CLAUDE_PLUGIN_ROOT}/<path> token must exist under the plugin root.
+#
+# Assembled files (listed in <root>/.assembled) are verbatim copies of canonical
+# repo docs that DESCRIBE the full pipeline (e.g. `scripts/doctor.sh`); they are
+# held to the executable-reference rules (${CLAUDE_PLUGIN_ROOT}/ tokens, `../`)
+# but not to the backticked-path rule, which applies to hand-authored files.
+set -euo pipefail
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PASS=0; FAIL=0
+assert() { if eval "$2"; then echo "  PASS: $1"; PASS=$((PASS+1)); else echo "  FAIL: $1"; FAIL=$((FAIL+1)); fi; }
+
+# check_refs <plugin-root> — prints `DANGLING: <file>: <ref>` per unresolved
+# reference and `scanned=<n>`; returns 1 on any dangling reference.
+check_refs() {
+  python3 - "$1" <<'PY'
+import os, re, sys
+root = os.path.realpath(sys.argv[1])
+ledger = set()
+lp = os.path.join(root, ".assembled")
+if os.path.isfile(lp):
+    ledger = {l.strip() for l in open(lp) if l.strip()}
+files = []
+for top in ("skills", "shared"):
+    for dp, _, fns in os.walk(os.path.join(root, top)):
+        files += [os.path.join(dp, f) for f in fns if f.endswith(".md")]
+TOKEN = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/([A-Za-z0-9_./-]+)")
+TICK = re.compile(r"`((?:scripts|shared|references)/[A-Za-z0-9_./-]*)")
+def inside(path):
+    real = os.path.realpath(path)
+    return (real == root or real.startswith(root + os.sep)) and os.path.exists(real)
+bad = 0
+for f in sorted(files):
+    rel = os.path.relpath(f, root)
+    text = open(f, encoding="utf-8", errors="replace").read()
+    refs = []
+    if "../" in text:
+        refs += [("../", False)]
+    refs += [("${CLAUDE_PLUGIN_ROOT}/" + m, inside(os.path.join(root, m)) and ".." not in m.split("/"))
+             for m in TOKEN.findall(text)]
+    if rel not in ledger:
+        for m in TICK.findall(text):
+            m2 = m.rstrip(".")
+            ok = inside(os.path.join(root, m2)) or inside(os.path.join(os.path.dirname(f), m2))
+            refs.append((m2, ok and ".." not in m2.split("/")))
+    for ref, ok in refs:
+        if not ok:
+            print(f"DANGLING: {rel}: {ref}")
+            bad = 1
+print(f"scanned={len(files)}")
+sys.exit(bad)
+PY
+}
+
+SANDBOXES=()
+cleanup() { for d in "${SANDBOXES[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done; }
+trap cleanup EXIT
+mk() { local d; d=$(mktemp -d); SANDBOXES+=("$d"); mkdir -p "$d/skills/setup/references" "$d/shared" "$d/scripts"; echo "$d"; }
+
+# Dangling ${CLAUDE_PLUGIN_ROOT}/ token in a skill.
+SB=$(mk); echo 'Run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/missing.sh`.' > "$SB/skills/setup/SKILL.md"
+assert "dangling \${CLAUDE_PLUGIN_ROOT}/ ref in a skill is detected" "! check_refs '$SB' >/dev/null"
+
+# Dangling backticked scripts/ path in a hand-authored shared doc.
+SB=$(mk); echo 'See `scripts/nope.sh`.' > "$SB/shared/guide.md"
+assert "dangling backticked scripts/ path in shared/ is detected" "! check_refs '$SB' >/dev/null"
+
+# Dangling backticked skill-local references/ path.
+SB=$(mk); echo 'Read `references/gone.md`.' > "$SB/skills/setup/SKILL.md"
+assert "dangling backticked references/ path is detected" "! check_refs '$SB' >/dev/null"
+
+# ../ escape out of the plugin root.
+SB=$(mk); echo 'See [x](../../docs/x.md).' > "$SB/skills/setup/SKILL.md"
+assert "../ escape is detected" "! check_refs '$SB' >/dev/null"
+
+# ${CLAUDE_PLUGIN_ROOT}/ token pointing outside the root via ..
+SB=$(mk); echo 'bash ${CLAUDE_PLUGIN_ROOT}/../pipeline/scripts/doctor.sh' > "$SB/skills/setup/SKILL.md"
+assert "\${CLAUDE_PLUGIN_ROOT}/../ escape is detected" "! check_refs '$SB' >/dev/null"
+
+# Assembled (ledger) doc: a dangling ${CLAUDE_PLUGIN_ROOT}/ token still fails.
+SB=$(mk); echo 'bash ${CLAUDE_PLUGIN_ROOT}/scripts/missing.sh' > "$SB/shared/contract.md"
+echo 'shared/contract.md' > "$SB/.assembled"
+assert "dangling \${CLAUDE_PLUGIN_ROOT}/ ref in an assembled doc is detected" "! check_refs '$SB' >/dev/null"
+
+# The detector prints the offending reference.
+SB=$(mk); echo 'Run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/missing.sh`.' > "$SB/skills/setup/SKILL.md"
+assert "detector prints DANGLING: <file>: <ref>" \
+  "{ check_refs '$SB' 2>&1 || true; } | grep -qF 'DANGLING: skills/setup/SKILL.md: \${CLAUDE_PLUGIN_ROOT}/scripts/missing.sh'"
+
+# Resolving fixture: plugin-root, shared/ and skill-local references/ all exist.
+SB=$(mk)
+echo 'echo ok' > "$SB/scripts/ok.sh"
+echo '# a' > "$SB/shared/a.md"
+echo '# r' > "$SB/skills/setup/references/r.md"
+cat > "$SB/skills/setup/SKILL.md" <<'MD'
+Run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/ok.sh`, read `shared/a.md`,
+then `references/r.md` and `${CLAUDE_PLUGIN_ROOT}/shared/a.md`.
+MD
+assert "resolving fixture passes" "check_refs '$SB' >/dev/null"
+
+# Assembled doc describing full-pipeline scripts in prose passes.
+SB=$(mk); echo 'Read by `scripts/doctor.sh` in the full pipeline.' > "$SB/shared/contract.md"
+echo 'shared/contract.md' > "$SB/.assembled"
+assert "assembled doc's descriptive backticked path is not a dangling ref" "check_refs '$SB' >/dev/null"
+
+# Live plugins/lite (0 skills today is a valid pass).
+OUT=$(check_refs "$REPO_ROOT/plugins/lite" 2>&1; echo "rc=$?") || true
+printf '%s\n' "$OUT" | grep -E '^(DANGLING|scanned=)' || true
+assert "live plugins/lite references all resolve" "printf '%s' \"\$OUT\" | grep -qx 'rc=0'"
+assert "live scan reports scanned=<n>" "printf '%s' \"\$OUT\" | grep -qE '^scanned=[0-9]+$'"
+
+echo "RESULT: $PASS passed, $FAIL failed"
+[ "$FAIL" = "0" ]
