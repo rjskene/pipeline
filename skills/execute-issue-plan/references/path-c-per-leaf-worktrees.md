@@ -2,7 +2,7 @@
 
 Read on PATH C (`multi-task`) under `PIPELINE_PATH_C_FANOUT=true`, before dispatching the fan-out. With the knob off (default) there is no fan-out.
 
-**Leaf contract.** The orchestrator reads the plan and, per `target=<dir>`, dispatches one `Agent(subagent_type='pipeline:tdd-implementer', description='target=<dir>/ ...', prompt='cd <leaf-worktree>; target=<dir>/ ...')`; it then owns push, `gh pr create` and the label flip (Steps 9–10). It MUST NOT `Edit`/`Write` impl files: `enforce-path-c-delegation` allows only files under a dispatched `target=<dir>` sentinel (a real subdirectory; `target=.`, `./`, `/` are rejected). `tdd-implementer` is a hard leaf — no `Agent` tool, no grandchild dispatch — and applies red→green→commit itself.
+**Leaf contract.** The orchestrator reads the plan and, per `target=<dir>`, dispatches one `Agent(subagent_type='pipeline:tdd-implementer', model=$MODEL, description='target=<dir>/ ...', prompt='cd <leaf-worktree>; target=<dir>/ ...')` (`MODEL=` from `resolve-execute-dispatch.sh <N> C`); it then owns push, `gh pr create` and the label flip (Steps 9–10). It MUST NOT `Edit`/`Write` impl files: `enforce-path-c-delegation` allows only files under a dispatched `target=<dir>` sentinel (a real subdirectory; `target=.`, `./`, `/` are rejected). `tdd-implementer` is a hard leaf — no `Agent` tool, no grandchild dispatch — and applies red→green→commit itself.
 
 **Per-leaf worktrees.** Each leaf gets its own worktree+branch off the feature worktree HEAD, so leaves never share a git index. Drive it with `scripts/path-c-split-worktree.sh`:
 - **Setup** — per target: `LEAF=$(bash "${CLAUDE_PLUGIN_ROOT}/scripts/path-c-split-worktree.sh" setup <feature-worktree> <target>)`; put `cd $LEAF` in that leaf's prompt.

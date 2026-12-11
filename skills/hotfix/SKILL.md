@@ -95,10 +95,11 @@ parse args → look up / file issue → snapshot cwd + trap → create worktree 
 
 5. **Dispatch the fix in the current session.**
 
-   - **`--subagent` (default).** Dispatch the same leaf executor PATH C and PATH D use (runs inline; output streams live):
+   - **`--subagent` (default).** Dispatch the same leaf executor PATH C and PATH D use (runs inline; output streams live). `MODEL=$(bash "${CLAUDE_PLUGIN_ROOT}/scripts/resolve-execute-dispatch.sh" "$N" D | sed -n 's/^MODEL=//p')` — the PATH D lane (same leaf, same W2 carve-out):
      ```
      Agent(
        subagent_type: "pipeline:tdd-implementer",
+       model: "$MODEL",
        description: "hotfix #<N>",
        prompt: "target=<relevant-dir>/  ...full issue body...  write failing test → minimum impl → commit"
      )
