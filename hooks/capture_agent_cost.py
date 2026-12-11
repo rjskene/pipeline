@@ -159,6 +159,49 @@ def record_key(source, agent_kind, session_id, issue, stage, ts_start):
     return hashlib.sha1(raw.encode()).hexdigest()
 
 
+_COMMAND_NAME_RE = re.compile(r"<command-name>/([^<\s]+)</command-name>")
+
+
+def _line_skill(msg):
+    """Return the skill a transcript message invokes, or "" (#1637).
+
+    Two sources: an assistant `Skill` tool_use block (`input.skill`), or a
+    user-typed slash command rendered as `<command-name>/<ns>:<name>
+    </command-name>`. Only NAMESPACED commands count (a `:` in the name), so
+    built-ins like /compact or /model never reset the attribution. When one
+    message carries several invocations the last one wins."""
+    found = ""
+    content = msg.get("content")
+    if isinstance(content, str):
+        texts = [content]
+        blocks = []
+    elif isinstance(content, list):
+        texts = []
+        blocks = content
+    else:
+        return ""
+    for blk in blocks:
+        if isinstance(blk, str):
+            texts.append(blk)
+            continue
+        if not isinstance(blk, dict):
+            continue
+        if blk.get("type") == "tool_use" and blk.get("name") == "Skill":
+            inp = blk.get("input")
+            name = inp.get("skill") if isinstance(inp, dict) else None
+            if isinstance(name, str) and name:
+                found = name
+        elif blk.get("type") == "text" and isinstance(blk.get("text"), str):
+            texts.append(blk["text"])
+    for text in texts:
+        if "<command-name>" not in text:
+            continue
+        for name in _COMMAND_NAME_RE.findall(text):
+            if ":" in name:
+                found = name
+    return found
+
+
 def transcript_sum(path):
     """Aggregate per-API-RESPONSE token usage over a transcript JSONL.
 
@@ -181,7 +224,11 @@ def transcript_sum(path):
 
     Also returns `turns` (distinct ids), plus `ctx_first` / `ctx_last` — the
     `cache_read + cache_creation` of the FIRST / LAST id, i.e. absolute context
-    SIZES, never sums."""
+    SIZES, never sums.
+
+    Also returns `skill` (#1637): the most recent skill invocation seen in the
+    SAME pass (see _line_skill), "" when none. Only the orchestrator Stop record
+    emits it; the other two producers carry no equivalent by design."""
     ts_start = ts_end = None
     model = ""
     # Per-message.id aggregation (#1443). `ids` preserves first-sight order so
@@ -189,12 +236,13 @@ def transcript_sum(path):
     # maps key -> [input, output, cache_read, cache_creation] reduced with max().
     ids = []
     per_id = {}
+    skill = ""
     try:
         fh = open(path)
     except OSError:
         return {"input": 0, "output": 0, "cache_read": 0, "cache_creation": 0,
                 "ts_start": "", "ts_end": "", "model": "",
-                "turns": 0, "ctx_first": 0, "ctx_last": 0}
+                "turns": 0, "ctx_first": 0, "ctx_last": 0, "skill": ""}
     with fh:
         for line_no, line in enumerate(fh):
             line = line.strip()
@@ -215,6 +263,9 @@ def transcript_sum(path):
             msg = obj.get("message")
             if not isinstance(msg, dict):
                 continue
+            line_skill = _line_skill(msg)
+            if line_skill:
+                skill = line_skill
             usage = msg.get("usage")
             if not isinstance(usage, dict):
                 continue
@@ -244,7 +295,8 @@ def transcript_sum(path):
     ctx_last = (per_id[ids[-1]][2] + per_id[ids[-1]][3]) if ids else 0
     return {"input": inp, "output": out, "cache_read": cr, "cache_creation": cc,
             "ts_start": ts_start or "", "ts_end": ts_end or "", "model": model,
-            "turns": turns, "ctx_first": ctx_first, "ctx_last": ctx_last}
+            "turns": turns, "ctx_first": ctx_first, "ctx_last": ctx_last,
+            "skill": skill}
 
 
 def _subagent_transcript_sum(session_id, agent_id):
@@ -463,6 +515,12 @@ def build_stop_record(payload, logs_dir):
         "turns": turns,
         "ctx_first": summ["ctx_first"],
         "ctx_last": summ["ctx_last"],
+        # ORCHESTRATOR-ONLY extra (#1637): the most recent skill invoked in the
+        # main transcript at this fire's end (sticky across turns), "" when
+        # none. The report buckets it (fullsend / campaign / other); the hook
+        # records the raw name. Inline records (build_record) never carry it,
+        # so schema_version stays 2.
+        "skill": summ.get("skill", ""),
     }
 
 
