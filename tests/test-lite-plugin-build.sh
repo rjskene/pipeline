@@ -14,30 +14,33 @@ SOURCES=(
   shared/consumer-contract/labels.psv
   shared/consumer-contract/issue-body.md
   shared/consumer-contract/tracker-body.md
+  scripts/lib/repo-contract-setup.sh
 )
 DESTS=(
   shared/consumer-contract.md
   shared/consumer-contract/labels.psv
   shared/consumer-contract/issue-body.md
   shared/consumer-contract/tracker-body.md
+  scripts/lib/repo-contract-setup.sh
 )
 
 SANDBOXES=()
 cleanup() { for d in "${SANDBOXES[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done; }
 trap cleanup EXIT
 
-# Sandbox: copy the build script into <sb>/scripts/, fake the four canonical
+# Sandbox: copy the build script into <sb>/scripts/, fake the canonical
 # sources and a hand-authored plugins/lite manifest. Echoes the sandbox path.
 make_sandbox() {
   local dir
   dir=$(mktemp -d)
-  mkdir -p "$dir/scripts" "$dir/docs" "$dir/shared/consumer-contract" \
+  mkdir -p "$dir/scripts/lib" "$dir/docs" "$dir/shared/consumer-contract" \
            "$dir/plugins/lite/.claude-plugin"
   cp "$BUILD" "$dir/scripts/build-lite-plugin.sh" 2>/dev/null || true
   echo '# Consumer contract (fixture)'        > "$dir/docs/consumer-contract.md"
   printf 'plan-pending|fbca04|desc\n'         > "$dir/shared/consumer-contract/labels.psv"
   echo '## Context (issue fixture)'           > "$dir/shared/consumer-contract/issue-body.md"
   echo '## Rollout sequence (tracker fixture)' > "$dir/shared/consumer-contract/tracker-body.md"
+  echo '# repo-contract-setup (lib fixture, #1629)' > "$dir/scripts/lib/repo-contract-setup.sh"
   echo '{"name":"pipeline-lite"}'             > "$dir/plugins/lite/.claude-plugin/plugin.json"
   echo "$dir"
 }

@@ -26,6 +26,7 @@ ASSEMBLY=(
   "shared/consumer-contract/labels.psv|shared/consumer-contract/labels.psv|copy"
   "shared/consumer-contract/issue-body.md|shared/consumer-contract/issue-body.md|copy"
   "shared/consumer-contract/tracker-body.md|shared/consumer-contract/tracker-body.md|copy"
+  "scripts/lib/repo-contract-setup.sh|scripts/lib/repo-contract-setup.sh|copy"
 )
 
 MODE=build
