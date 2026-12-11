@@ -63,5 +63,6 @@ Prints `CHECK: <name> status=<pass|fail> detail=<msg>` for `base_branch`,
 
 `/pipeline:init` treats a `/pipeline-lite:init`-headed `pipeline.config` as a
 seed: it keeps the repo, base branch and prefix and upgrades the file in place
-(no `--force` needed). Uninstall `pipeline-lite` first — the two plugins are
-mutually exclusive.
+(no `--force` needed). Install `pipeline`, run `/pipeline:init`, then uninstall
+`pipeline-lite` — the two plugins are mutually exclusive by intent (the
+upgrade keys off the config header, not on which plugins are installed).
