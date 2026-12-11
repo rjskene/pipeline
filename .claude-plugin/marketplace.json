@@ -28,6 +28,26 @@
         "name": "rjskene",
         "url": "https://github.com/rjskene"
       }
+    },
+    {
+      "name": "pipeline-lite",
+      "source": "./plugins/lite",
+      "description": "Pipeline Lite — repo setup + contract-driven issue authoring, no hooks/agents/config. Mutually exclusive with `pipeline` by intent; install one or the other.",
+      "version": "0.25.6",
+      "homepage": "https://github.com/rjskene/pipeline",
+      "license": "MIT",
+      "category": "workflow",
+      "tags": [
+        "pipeline",
+        "github-issues",
+        "automation",
+        "ci",
+        "claude-code"
+      ],
+      "author": {
+        "name": "rjskene",
+        "url": "https://github.com/rjskene"
+      }
     }
   ]
 }

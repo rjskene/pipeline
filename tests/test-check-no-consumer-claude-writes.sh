@@ -90,6 +90,30 @@ assert "ignores generated hooks/__pycache__/*.pyc artifacts" \
   "(cd \"$SB7\" && bash scripts/check-no-consumer-claude-writes.sh >/dev/null 2>&1)"
 rm -rf "$SB7"
 
+# plugins/*/ install-style dirs (#1628): the pipeline-lite plugin's scripts/,
+# hooks/, agents/ and .claude-plugin/ are scanned exactly like the root ones.
+SB8=$(make_sandbox)
+mkdir -p "$SB8/plugins/lite/scripts"
+echo 'cp foo .claude/skills/probe/' > "$SB8/plugins/lite/scripts/_probe.sh"
+assert "rejects .claude/skills/ write under plugins/lite/scripts/" \
+  "(cd \"$SB8\" && ! bash scripts/check-no-consumer-claude-writes.sh >/dev/null 2>&1)"
+rm -rf "$SB8"
+
+# Prose under plugins/*/shared/ is out of scope (mirrors root docs/ + skills/).
+SB9=$(make_sandbox)
+mkdir -p "$SB9/plugins/lite/shared"
+echo 'The pipeline never writes .claude/skills/ in a consumer repo.' > "$SB9/plugins/lite/shared/x.md"
+assert "ignores .claude/skills/ prose under plugins/lite/shared/" \
+  "(cd \"$SB9\" && bash scripts/check-no-consumer-claude-writes.sh >/dev/null 2>&1)"
+rm -rf "$SB9"
+
+# A sandbox with no plugins/ dir still exits 0 (the plugins find must not abort
+# the FILES group under set -euo pipefail).
+SB10=$(make_sandbox)
+assert "runs cleanly on a sandbox with no plugins/ dir" \
+  "[ ! -e \"$SB10/plugins\" ] && (cd \"$SB10\" && bash scripts/check-no-consumer-claude-writes.sh >/dev/null 2>&1)"
+rm -rf "$SB10"
+
 assert ".github/workflows/ci.yml exists and references the lint" \
   "grep -qF 'check-no-consumer-claude-writes.sh' \"$REPO_ROOT/.github/workflows/ci.yml\""
 
