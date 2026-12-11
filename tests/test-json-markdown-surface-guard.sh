@@ -12,10 +12,10 @@ fail() { echo "FAIL: $1"; FAILS=$((FAILS+1)); }
 # expression a backslash is a literal, so [\{\[] would wrongly also match \).
 has_bare_json() { grep -qE '^[[:space:]]*[{[]' ; }
 
-# 1) cost-latency-report DEFAULT + --tokenomics must be JSON-free.
+# 1) cost-latency-report DEFAULT + --tokenomics + --by-session must be JSON-free.
 #    Empty output is treated as a failure: a silent script death would otherwise
 #    trivially pass the JSON-free check (false negative), defeating the guard.
-for flags in "" "--tokenomics"; do
+for flags in "" "--tokenomics" "--by-session"; do
   OUT="$(bash "$REPO_ROOT/scripts/cost-latency-report.sh" --fixture "$FIX" $flags 2>/dev/null)"
   if [ -z "$OUT" ]; then
     fail "cost-latency-report ($flags) produced empty output (silent failure?)"

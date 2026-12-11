@@ -3083,6 +3083,135 @@ for flag in --since --until; do
 done
 rm -f "$ERR52"
 
+# --- Scenario 53: --by-session per-session cost breakdown (#1637) ---
+# Three sessions: a chatty NON-pipeline orchestrator session (no skill → other),
+# a fullsend session (orchestrator + an inline subagent row), and a small one.
+# BY SESSION ranks by $ desc (never tokens.total); size = input+output+
+# cache_creation; session ids truncate to 8 chars; --top-n caps the list with a
+# "(+K more sessions)" tail. --by-session works with or without --tokenomics and
+# only APPENDS the BY SESSION block (the rest of the output is byte-identical).
+inc_scenario "Scenario 53: --by-session per-session cost breakdown (#1637)"
+
+TMP53="$(mktemp -d)"
+cp "$FIXTURE_DIR"/*.json "$TMP53/" 2>/dev/null
+# Opus 4.8 default input rate 5/1M: chatty 10M → $50; fullsend orch 2M ($10) +
+# inline execute 4M ($20) → $30; small inline plan 0.1M → $0.50.
+{
+  echo '{"schema_version":2,"record_key":"K53C1","issue":"","stage":"orchestrator","session_id":"chatty-session-1","agent_id":"","agent_kind":"main","model":"claude-opus-4-8","tokens":{"input":4000000,"output":0,"cache_read":0,"cache_creation":0,"total":4000000},"duration_ms":null,"ts_start":"2026-05-11T10:00:00Z"}'
+  echo '{"schema_version":2,"record_key":"K53C2","issue":"","stage":"orchestrator","session_id":"chatty-session-1","agent_id":"","agent_kind":"main","model":"claude-opus-4-8","tokens":{"input":6000000,"output":0,"cache_read":0,"cache_creation":0,"total":6000000},"duration_ms":null,"ts_start":"2026-05-11T11:00:00Z"}'
+  echo '{"schema_version":2,"record_key":"K53F1","issue":"","stage":"orchestrator","session_id":"fullsend-sess-2","agent_id":"","agent_kind":"main","model":"claude-opus-4-8","skill":"pipeline:fullsend","tokens":{"input":2000000,"output":0,"cache_read":0,"cache_creation":0,"total":2000000},"duration_ms":null,"ts_start":"2026-05-11T10:00:00Z"}'
+  echo '{"schema_version":2,"record_key":"K53F2","issue":"202","stage":"execute","session_id":"fullsend-sess-2","agent_id":"a53f","agent_kind":"inline","model":"claude-opus-4-8","tokens":{"input":4000000,"output":0,"cache_read":0,"cache_creation":0,"total":4000000},"duration_ms":60000,"ts_start":"2026-05-11T10:05:00Z","ts_end":"2026-05-11T10:06:00Z"}'
+  echo '{"schema_version":2,"record_key":"K53S1","issue":"202","stage":"plan","session_id":"small-sess-3","agent_id":"a53s","agent_kind":"inline","model":"claude-opus-4-8","tokens":{"input":100000,"output":0,"cache_read":0,"cache_creation":0,"total":100000},"duration_ms":30000,"ts_start":"2026-05-11T10:07:00Z","ts_end":"2026-05-11T10:07:30Z"}'
+} > "$TMP53/capture.jsonl"
+
+run53() {
+  env -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_INPUT \
+      -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_OUTPUT \
+      -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_CREATION \
+      -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ \
+    bash "$HELPER" "$@" 2>/dev/null
+}
+# by_session_block — the BY SESSION header line through the end of its rows.
+by_session_block() { awk '/^BY SESSION/{f=1} f && /^$/{exit} f'; }
+# strip_by_session — drop the BY SESSION block AND the blank separator line
+# emitted before it, so a --by-session run compares byte-for-byte to the run
+# without the flag.
+strip_by_session() {
+  awk '
+    held && /^BY SESSION/ { held=0; skip=1; next }
+    held { print ""; held=0 }
+    skip && /^$/ { skip=0 }
+    skip { next }
+    /^$/ { held=1; next }
+    { print }
+    END { if (held) print "" }'
+}
+
+OUT53="$(run53 --fixture "$TMP53" --by-session)"
+BS53="$(printf '%s\n' "$OUT53" | by_session_block)"
+if [ -n "$BS53" ]; then
+  pass_msg "--by-session (no --tokenomics) prints a BY SESSION table"
+else
+  fail_msg "--by-session should print a BY SESSION table (got: $OUT53)"
+fi
+ORDER53="$(printf '%s\n' "$BS53" | awk -F'|' 'NR>2 && /\|/ {gsub(/ /,"",$1); printf "%s ", $1}')"
+if [ "$ORDER53" = "chatty-s fullsend small-se " ]; then
+  pass_msg "BY SESSION ranked by \$ desc with 8-char ids (chatty, fullsend, small)"
+else
+  fail_msg "BY SESSION order should be 'chatty-s fullsend small-se', got '$ORDER53' (block: $BS53)"
+fi
+CHATTY53="$(printf '%s\n' "$BS53" | grep -E '^chatty-s[[:space:]]*\|')"
+CHATTY53_BUCKET="$(printf '%s' "$CHATTY53" | awk -F'|' '{gsub(/ /,"",$3); print $3}')"
+CHATTY53_USD="$(printf '%s' "$CHATTY53" | awk -F'|' '{gsub(/ /,"",$7); print $7}')"
+if [ "$CHATTY53_BUCKET" = "other" ] && [ "$CHATTY53_USD" = "50.00" ]; then
+  pass_msg "chatty non-pipeline session: bucket other, \$50.00 (its two deltas summed)"
+else
+  fail_msg "chatty session should be bucket=other \$=50.00, got bucket=$CHATTY53_BUCKET \$=$CHATTY53_USD ($CHATTY53)"
+fi
+FULL53="$(printf '%s\n' "$BS53" | grep -E '^fullsend[[:space:]]*\|')"
+FULL53_F="$(printf '%s' "$FULL53" | awk -F'|' '{for(i=2;i<=7;i++) gsub(/ /,"",$i); print $2"/"$3"/"$4"/"$5"/"$7}')"
+if [ "$FULL53_F" = "2/fullsend/2000000/4000000/30.00" ]; then
+  pass_msg "fullsend session: N=2, bucket fullsend, orch size 2M, sub size 4M, \$30.00"
+else
+  fail_msg "fullsend session should be 2/fullsend/2000000/4000000/30.00, got $FULL53_F ($FULL53)"
+fi
+SMALL53_BUCKET="$(printf '%s\n' "$BS53" | grep -E '^small-se[[:space:]]*\|' | awk -F'|' '{gsub(/ /,"",$3); print $3}')"
+if [ "$SMALL53_BUCKET" = "-" ]; then
+  pass_msg "session with no orchestrator rows renders bucket '-'"
+else
+  fail_msg "small session (no orchestrator rows) bucket should be '-', got '$SMALL53_BUCKET'"
+fi
+
+# --top-n caps the list and reports the remainder.
+TOPN53="$(run53 --fixture "$TMP53" --by-session --top-n 2 | by_session_block)"
+if printf '%s\n' "$TOPN53" | grep -qF '(+1 more sessions)' \
+   && ! printf '%s\n' "$TOPN53" | grep -qE '^small-se'; then
+  pass_msg "--top-n 2 caps BY SESSION and prints '(+1 more sessions)'"
+else
+  fail_msg "--top-n 2 should cap BY SESSION with '(+1 more sessions)' (got: $TOPN53)"
+fi
+
+# With --tokenomics the block sits right after STAGE COST.
+TOKBS53="$(run53 --fixture "$TMP53" --tokenomics --by-session)"
+AFTER53="$(printf '%s\n' "$TOKBS53" | awk '/^STAGE COST/{f=1; next} f && /^$/{getline; print; exit}')"
+case "$AFTER53" in
+  "BY SESSION"*) pass_msg "--tokenomics --by-session: BY SESSION follows STAGE COST" ;;
+  *) fail_msg "--tokenomics --by-session: BY SESSION should follow STAGE COST (next header: $AFTER53)" ;;
+esac
+
+# --by-session only APPENDS: stripping the block yields the flagless output
+# byte-for-byte, for default and --tokenomics, on both fixtures.
+for fx in "$TMP53" "$REPO_ROOT/tests/fixtures/tokenomics-report"; do
+  for mode in "" "--tokenomics"; do
+    A53="$(run53 --fixture "$fx" $mode)"
+    B53="$(run53 --fixture "$fx" $mode --by-session | strip_by_session)"
+    if [ "$A53" = "$B53" ]; then
+      pass_msg "--by-session only appends BY SESSION ($(basename "$fx") ${mode:-default})"
+    else
+      fail_msg "--by-session changed output beyond the BY SESSION block ($(basename "$fx") ${mode:-default}): $(diff <(printf '%s\n' "$A53") <(printf '%s\n' "$B53") | head -5)"
+    fi
+    if printf '%s\n' "$A53" | grep -q '^BY SESSION'; then
+      fail_msg "BY SESSION rendered WITHOUT --by-session ($(basename "$fx") ${mode:-default})"
+    else
+      pass_msg "no BY SESSION block without the flag ($(basename "$fx") ${mode:-default})"
+    fi
+  done
+done
+
+# --help documents the flag; --per-day forwards it to each day's run.
+if bash "$HELPER" --help 2>&1 | grep -q -- '--by-session'; then
+  pass_msg "--help documents --by-session"
+else
+  fail_msg "--help missing --by-session"
+fi
+PD53="$(run53 --fixture "$TMP53" --per-day --since 2026-05-11 --until 2026-05-11 --by-session)"
+if printf '%s\n' "$PD53" | grep -q '^=== DAY 2026-05-11' && printf '%s\n' "$PD53" | grep -q '^BY SESSION'; then
+  pass_msg "--per-day --by-session forwards the flag to the day run"
+else
+  fail_msg "--per-day --by-session should render BY SESSION inside the day block"
+fi
+rm -rf "$TMP53"
+
 echo ""
 echo "== RESULTS =="
 echo "Passed: $PASS"

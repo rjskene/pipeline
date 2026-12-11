@@ -58,13 +58,15 @@ PERDAY=0
 EMIT_DAY_JSON=0
 EMIT_PRICED_RECORDS_JSON=0
 HISTORY=""
+BY_SESSION=0
 
 print_usage() {
   cat <<'USAGE'
 Usage: cost-latency-report.sh [--limit N] [--fixture DIR] [--dry-run]
                               [--emit-rows-json] [--over-served-loc N]
                               [--top-n N] [--capture-log PATH]
-                              [--since DATE] [--until DATE] [--per-day] [--help]
+                              [--since DATE] [--until DATE] [--per-day]
+                              [--tokenomics] [--by-session] [--help]
 
   cost-latency-report.sh — DOGFOOD-ONLY cost & latency report.
 
@@ -92,6 +94,15 @@ Usage: cost-latency-report.sh [--limit N] [--fixture DIR] [--dry-run]
                        in-session structure + stage×structure cross-tab, and a
                        net-of-cache_read "size" view). Default output is
                        unchanged when this flag is absent.
+  --by-session         Append a BY SESSION table: one row per session_id with
+                       N, the dominant orchestrator skill bucket
+                       (fullsend / campaign / other, "-" when none), orchestrator
+                       vs subagent size (input+output+cache_creation),
+                       cache_read, priced $ and cost%, ranked by $ (top
+                       --top-n, then "(+K more sessions)"). Works with or
+                       without --tokenomics (after STAGE COST when both are
+                       set, else after the per-stage table); output is
+                       otherwise unchanged.
   --over-served-loc N  LOC threshold below which a full-ceremony issue is
                        flagged over-served (default: 20).
   --top-n N            Size of the TOP-N consumer / slowest-stage lists
@@ -109,8 +120,8 @@ Usage: cost-latency-report.sh [--limit N] [--fixture DIR] [--dry-run]
                        a full report per day under a "=== DAY YYYY-MM-DD ==="
                        header (re-invokes --since=D --until=D internally; reuses
                        pricing + PR-join). Default window: last 5 days ending
-                       today (UTC). Honors --tokenomics / --limit / --fixture /
-                       --capture-log.
+                       today (UTC). Honors --tokenomics / --by-session /
+                       --limit / --fixture / --capture-log.
   --emit-day-json      Machine mode: emit one compact JSON object per day over
                        the resolved [--since,--until] window (JSON Lines, sorted
                        ascending by date) and exit 0. Reuses the same dedup /
@@ -158,6 +169,7 @@ while [ $# -gt 0 ]; do
     --emit-rows-json)     EMIT_ROWS_JSON=1; shift ;;
     --emit-pricing-json)  EMIT_PRICING_JSON=1; shift ;;
     --tokenomics)         TOKENOMICS=1; shift ;;
+    --by-session)         BY_SESSION=1; shift ;;
     --over-served-loc)    need_value "$1" $#; OVER_SERVED_LOC="$2"; shift 2 ;;
     --over-served-loc=*)  OVER_SERVED_LOC="${1#--over-served-loc=}"; shift ;;
     --top-n)              need_value "$1" $#; TOPN="$2"; shift 2 ;;
@@ -268,6 +280,7 @@ if [ "$PERDAY" -eq 1 ]; then
   [ -n "$FIXTURE_DIR" ] && pd_args+=(--fixture "$FIXTURE_DIR")
   [ -n "$CAPTURE_LOG" ] && pd_args+=(--capture-log "$CAPTURE_LOG")
   [ "$TOKENOMICS" -eq 1 ] && pd_args+=(--tokenomics)
+  [ "$BY_SESSION" -eq 1 ] && pd_args+=(--by-session)
   pd_args+=(--limit "$LIMIT" --over-served-loc "$OVER_SERVED_LOC" --top-n "$TOPN")
   d="$pd_since"
   while [ ! "$d" \> "$pd_until" ]; do
@@ -699,8 +712,10 @@ STAGE_ORDER="classify plan plan-eval execute pr-eval orchestrator:fullsend orche
 # priced_records_tsv — emit one TSV line per PRICED capture record (model!=""):
 #   stage <TAB> agent_kind <TAB> tok_in <TAB> tok_out <TAB> tok_cc <TAB> tok_cr <TAB>
 #   cost_in <TAB> cost_out <TAB> cost_cc <TAB> cost_cr
+# <TAB> session_id
 # stage is the DISPLAY stage: orchestrator rows render as
-# "orchestrator:<bucket>" (ORCH_BUCKET_JQ, #1637).
+# "orchestrator:<bucket>" (ORCH_BUCKET_JQ, #1637). session_id (col 11) is
+# APPEND-ONLY for emit_by_session_table; existing consumers read $1..$10.
 # tokens are the raw bucket counts; cost_* are the per-bucket USD for that record
 # at the resolved per-(model,bucket) rate (Opus default fallback). Unpriced
 # (model=="") records are SKIPPED here — token totals for the tokenomics tables
@@ -725,10 +740,11 @@ priced_records_tsv() {
         [ (if .stage == "orchestrator" then "orchestrator:" + orch_bucket
            else (.stage // "") end), (.agent_kind // ""),
           (.tokens.input//0), (.tokens.output//0),
-          (.tokens.cache_creation//0), (.tokens.cache_read//0) ] | @tsv' 2>/dev/null \
+          (.tokens.cache_creation//0), (.tokens.cache_read//0),
+          (.session_id // "" | tostring) ] | @tsv' 2>/dev/null \
       | awk -F'\t' -v ri="$r_in" -v ro="$r_out" -v rcc="$r_cc" -v rcr="$r_cr" 'BEGIN{OFS="\t"} {
           ci=($3/1e6)*ri; co=($4/1e6)*ro; cc=($5/1e6)*rcc; cr=($6/1e6)*rcr;
-          print $1,$2,$3,$4,$5,$6,ci,co,cc,cr
+          print $1,$2,$3,$4,$5,$6,ci,co,cc,cr,$7
         }'
   done < <(printf '%s' "$CAPTURE_JSON" | jqr -c '.[]' 2>/dev/null)
 }
@@ -1649,6 +1665,54 @@ emit_stage_cost_table() {
     }'
 }
 
+# emit_by_session_table — per-session cost breakdown (#1637). One row per
+# session_id over the reconciled CAPTURE_JSON (ALL records, priced + unpriced):
+#   session (first 8 chars; "-" when absent) | N | orch bucket (dominant
+#   orchestrator skill bucket by orchestrator size; "-" when the session has no
+#   orchestrator rows) | orch size | sub size | cache_read | $ | cost%
+# size = input+output+cache_creation (net of cache_read). $ is the priced
+# all-four-bucket cost joined from TOKENOMICS_TSV col 11 (session_id); unpriced
+# records add size but no $. Ranked by $ desc, then total size desc — NEVER by
+# tokens.total, whose meaning differs between orchestrator (excl. cache_read)
+# and subagent (all four buckets) rows. Prints the top --top-n sessions plus a
+# "(+K more sessions)" tail. Surfaces non-pipeline chat sessions (bucket
+# "other") that the per-stage orchestrator row otherwise blends in.
+emit_by_session_table() {
+  echo ""
+  echo 'BY SESSION (ranked by $; size = input+output+cache_creation)'
+  echo 'session  | N    | orch bucket | orch size    | sub size     | cache_read   | $        | cost%'
+  local sess_tsv
+  sess_tsv="$(printf '%s' "$CAPTURE_JSON" | jqr -r "$ORCH_BUCKET_JQ"'
+    def size: (.tokens.input // 0) + (.tokens.output // 0) + (.tokens.cache_creation // 0);
+    group_by(.session_id // "") | .[]
+    | map(select(.stage == "orchestrator")) as $o
+    | [ (.[0].session_id // ""), length,
+        (if ($o | length) == 0 then "-"
+         else ($o | group_by(orch_bucket)
+                  | map({b: (.[0] | orch_bucket), s: (map(size) | add)})
+                  | max_by(.s) | .b) end),
+        ($o | map(size) | add // 0),
+        (map(select(.stage != "orchestrator")) | map(size) | add // 0),
+        (map(.tokens.cache_read // 0) | add // 0) ]
+    | @tsv' 2>/dev/null)"
+  awk -F'\t' -v topn="$TOPN" '
+    FNR == NR { if (NF >= 11) { c[$11] += $7+$8+$9+$10; tc += $7+$8+$9+$10 } next }
+    $0 != "" {
+      sid = $1; usd = c[sid] + 0;
+      printf "%.10f\t%d\t%s\t%d\t%s\t%d\t%d\t%d\n", usd, $4+$5, sid, $2, $3, $4, $5, $6
+    }' <(printf '%s\n' "$TOKENOMICS_TSV") <(printf '%s\n' "$sess_tsv") \
+    | sort -t "$(printf '\t')" -k1,1gr -k2,2gr -k3,3 \
+    | awk -F'\t' -v topn="$TOPN" -v tc="$(printf '%s\n' "$TOKENOMICS_TSV" | awk -F'\t' 'NF >= 11 { t += $7+$8+$9+$10 } END { printf "%.10f", t+0 }')" '
+      {
+        n++;
+        if (n > topn) next;
+        sid = ($3 == "" ? "-" : substr($3, 1, 8));
+        cp = (tc > 0 ? $1/tc*100 : 0);
+        printf "%-8s | %-4d | %-11s | %12d | %12d | %12d | %8.2f | %5.1f%%\n", sid, $4, $5, $6, $7, $8, $1, cp
+      }
+      END { if (n > topn) printf "(+%d more sessions)\n", n - topn }'
+}
+
 # structure_buckets_tsv — emit one TSV line per capture record (ALL records,
 # priced + unpriced) keyed on STRUCTURE:
 #   structure <TAB> input <TAB> output <TAB> cache_creation <TAB> cache_read
@@ -2102,6 +2166,13 @@ emit_concurrency_assessment() {
 emit_banner
 emit_path_table
 emit_stage_table
+# --by-session (#1637): without --tokenomics the BY SESSION block follows the
+# per-stage table (TOKENOMICS_TSV is built here just for the $ join); with
+# --tokenomics it follows STAGE COST below.
+if [ "$BY_SESSION" -eq 1 ] && [ "$TOKENOMICS" -ne 1 ]; then
+  [ -z "$TOKENOMICS_TSV" ] && TOKENOMICS_TSV="$(priced_records_tsv)"
+  emit_by_session_table
+fi
 emit_top_consumers
 emit_top_slow_stages
 emit_over_served
@@ -2110,6 +2181,7 @@ if [ "$TOKENOMICS" -eq 1 ]; then
   TOKENOMICS_TSV="$(priced_records_tsv)"
   emit_bucket_table
   emit_stage_cost_table
+  [ "$BY_SESSION" -eq 1 ] && emit_by_session_table
   emit_structure_table
   emit_role_split_table
   emit_stage_structure_crosstab
