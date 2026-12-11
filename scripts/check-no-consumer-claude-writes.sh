@@ -35,20 +35,21 @@ cd "$REPO_ROOT"
 #      worktree even though they are gitignored.
 #   1b) The same install-style dirs of every nested plugin under plugins/*/
 #      (e.g. plugins/lite, #1628). Prose (plugins/*/shared/, skills/) is out of
-#      scope, mirroring the root. A missing plugins/ dir is tolerated.
+#      scope, mirroring the root. A missing plugins/ dir is tolerated; its find
+#      runs LAST in the group so the no-plugins/ sandbox test pins the `|| true`.
 #   2) Any *.template at repo root or up to depth 3, excluding tests/, docs/,
 #      .claude/, .git/, and node_modules/ (description, not installation).
 FILES=$(
   {
     find scripts hooks agents .claude-plugin -type f \
       -not -path '*/__pycache__/*' -not -name '*.pyc' 2>/dev/null || true
-    find plugins -type f \( -path 'plugins/*/scripts/*' -o -path 'plugins/*/hooks/*' -o -path 'plugins/*/agents/*' -o -path 'plugins/*/.claude-plugin/*' \) -not -path '*/__pycache__/*' -not -name '*.pyc' 2>/dev/null || true
     find . -maxdepth 3 -name '*.template' \
       -not -path './.claude/*' \
       -not -path './tests/*' \
       -not -path './docs/*' \
       -not -path './.git/*' \
       -not -path './node_modules/*' 2>/dev/null || true
+    find plugins -type f \( -path 'plugins/*/scripts/*' -o -path 'plugins/*/hooks/*' -o -path 'plugins/*/agents/*' -o -path 'plugins/*/.claude-plugin/*' \) -not -path '*/__pycache__/*' -not -name '*.pyc' 2>/dev/null || true
   } | sed 's|^\./||' | sort -u
 )
 
