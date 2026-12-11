@@ -27,6 +27,12 @@
 #   MODEL=<sonnet|opus|haiku|fable>     # the model= to pass to the execute Agent.
 #                                       # ALWAYS a NAMED model (#1186) — `inherit`
 #                                       # is NOT a valid emission.
+#   EFFORT=<low|medium|high|xhigh>      # #1634: the execute Agent `effort=`, directly
+#                                       # after MODEL=. Default `high` on every path;
+#                                       # knobs PIPELINE_PATH_B_EFFORT_EXECUTE /
+#                                       # PIPELINE_PATH_D_EFFORT_EXECUTE (B/D only);
+#                                       # W2 floor (low|medium -> high); garbage ->
+#                                       # high + WARN. Rules live in scripts/_effort.sh.
 #   SCOPE=<all|low-blast>               # resolved PIPELINE_PATH_B_ELIGIBLE_SCOPE (B only)
 #   ELIGIBLE=<low-blast|high-blast>     # advisory passthrough from
 #                                       # path-b-execute-eligible.sh (B only)
@@ -215,8 +221,13 @@ else
   KNOB_REASON="default-opus"
 fi
 
+# #1634: shared effort normalizer + W2 floor (also sourced by resolve-stage-model.sh).
+# shellcheck source=scripts/_effort.sh
+. "${_red_dir}/_effort.sh"
+
 # --- Defaults the emit() block fills in (overridden by the branches below) ---
 MODEL=""
+EFFORT="high"      # A/C: fixed high (no knob); B/D resolved in their branches
 REASON=""
 ELIGIBLE=""        # B-only advisory; left empty for D
 
@@ -224,6 +235,7 @@ emit() {
   echo "ISSUE=$N"
   echo "PATH=$PATH_LETTER"
   echo "MODEL=$MODEL"
+  echo "EFFORT=$EFFORT"
   echo "PRE_PR_REVIEW=$PRE_PR_REVIEW"
   [ "$PATH_LETTER" = "C" ] && echo "PATH_C_FANOUT=$PATH_C_FANOUT"
   if [ "$PATH_LETTER" = "B" ]; then
@@ -265,6 +277,8 @@ elif [ "$PATH_LETTER" = "B" ]; then
     # knob applies (opus default since #1420, or an explicit cheaper value honored verbatim).
     MODEL="$RESOLVED_KNOB"; REASON="$KNOB_REASON"
   fi
+  _w2=0; [ "$ELIG_REASON" = "high-uncertainty" ] && _w2=1
+  EFFORT="$(resolve_effort PIPELINE_PATH_B_EFFORT_EXECUTE "${PIPELINE_PATH_B_EFFORT_EXECUTE:-}" high "$_w2")"
 else
   # === PATH D ================================================================
   # No eligibility predicate (all D is in-lane by construction). One carve-out:
@@ -286,11 +300,13 @@ else
   # writing before `grep -q` can exit, or SIGPIPE + `pipefail` silently voids
   # the carve-out on a large body.
   HU_TEXT="$(printf '%s\n%s\n%s\n' "$TITLE" "$BODY" "$LABELS" | hu_strip_path_tokens)"
+  _w2=0
   if grep -iEq "$HIGH_UNCERTAINTY_RE" <<<"$HU_TEXT"; then
-    MODEL="opus"; REASON="high-uncertainty"
+    MODEL="opus"; REASON="high-uncertainty"; _w2=1
   else
     MODEL="$RESOLVED_KNOB"; REASON="$KNOB_REASON"
   fi
+  EFFORT="$(resolve_effort PIPELINE_PATH_D_EFFORT_EXECUTE "${PIPELINE_PATH_D_EFFORT_EXECUTE:-}" high "$_w2")"
 fi
 
 emit
