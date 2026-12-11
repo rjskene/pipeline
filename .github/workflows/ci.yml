@@ -13,6 +13,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: consumer-.claude/ write lint
         run: bash scripts/check-no-consumer-claude-writes.sh
+      # lite-plugin freshness (#1628) — plugins/lite/ is assembled from canonical
+      # sources; fail when a source changed without re-running the build.
+      - name: lite-plugin freshness
+        run: bash scripts/build-lite-plugin.sh --check
 
   # changes — detect whether the PR touches code (vs docs/skill-prose only). Drives
   # the path-filter on the heavy `tests` job below without letting the required
