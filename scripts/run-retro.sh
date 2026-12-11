@@ -770,7 +770,7 @@ else
       --json number,labels,body,comments,createdAt --limit 300 \
       > "$LIVE_TMP/issues.json" 2>/dev/null
     gh pr list --repo "$PIPELINE_REPO" --state merged \
-      --json number,title,headRefName,body,mergedAt,labels,files,baseRefName --limit 300 \
+      --json number,title,headRefName,body,mergedAt,labels,files,baseRefName,comments --limit 300 \
       > "$LIVE_TMP/prs.json" 2>/dev/null
   fi
   ROWS_EXTRA_ARGS=()
@@ -1329,20 +1329,32 @@ compute_friction "$TOOLOG" "$ISSUES_FILE" "$PRS_FILE" "$SINCE" "$CUR_IDS_JSON" "
 
 GATE_REVISE=0; GATE_PLANS=0; GATE_FLAGGED=0; GATE_EVALS=0
 
+# compute_gate_yield <issues_file> <prs_file> — plan half from the cycle
+# issues' `## Plan Evaluation` comments; PR half from the `## Evaluation`
+# comments on the merged PRs that close a cycle issue (the PR evaluator posts
+# on the PR only — no issue mirror).
 compute_gate_yield() {
-  local issues_file="$1" out
+  local issues_file="$1" prs_file="${2:-}" plan_out pr_out
   [ -f "$issues_file" ] || return 0
-  out="$(jq -r --argjson ids "$CUR_IDS_JSON" '
-    [.[] | select(.number as $n | $ids | index($n) != null) | .comments[]?.body] as $bodies
-    | ($bodies | map(select(contains("## Plan Evaluation")))) as $plan
-    | ($bodies | map(select(contains("## Evaluation") and (contains("## Plan Evaluation")|not)))) as $pr
-    | "\(($plan | map(select(contains("Verdict:** Revise"))) | length)) \($plan|length) \(($pr | map(select(contains("Verdict:** Flagged"))) | length)) \($pr|length)"
+  plan_out="$(jq -r --argjson ids "$CUR_IDS_JSON" '
+    [.[] | select(.number as $n | $ids | index($n) != null) | .comments[]?.body
+         | select(contains("## Plan Evaluation"))] as $plan
+    | "\(($plan | map(select(contains("Verdict:** Revise"))) | length)) \($plan|length)"
   ' "$issues_file" 2>/dev/null)"
-  [ -z "$out" ] && return 0
-  read -r GATE_REVISE GATE_PLANS GATE_FLAGGED GATE_EVALS <<< "$out"
+  [ -z "$plan_out" ] && return 0
+  pr_out="0 0"
+  if [ -n "$prs_file" ] && [ -f "$prs_file" ]; then
+    pr_out="$(jq -r --argjson ids "$CUR_IDS_JSON" '
+      def closes: (.body // "") | [scan("Closes #([0-9]+)")] | map(.[0]|tonumber);
+      [.[] | select(closes | any(. as $c | $ids | index($c) != null)) | .comments[]?.body | select(contains("## Evaluation") and (contains("## Plan Evaluation")|not))] as $pr
+      | "\(($pr | map(select(contains("Verdict:** Flagged"))) | length)) \($pr|length)"
+    ' "$prs_file" 2>/dev/null)"
+    [ -z "$pr_out" ] && pr_out="0 0"
+  fi
+  read -r GATE_REVISE GATE_PLANS GATE_FLAGGED GATE_EVALS <<< "$plan_out $pr_out"
 }
 
-compute_gate_yield "$ISSUES_FILE"
+compute_gate_yield "$ISSUES_FILE" "$PRS_FILE"
 
 USAGE_LINE="n/a (no usage-gate log)"
 

@@ -38,6 +38,15 @@
     "files": [
       "scripts/run-retro.sh",
       "tests/test-run-retro.sh"
+    ],
+    "comments": [
+      {
+        "author": {
+          "login": "rjskene"
+        },
+        "body": "## Evaluation\n\n**Verdict:** Flagged\n\nTest hermeticity concern.",
+        "createdAt": "2026-09-05T12:00:00Z"
+      }
     ]
   },
   {
@@ -54,6 +63,15 @@
     ],
     "files": [
       "skills/evolve/SKILL.md"
+    ],
+    "comments": [
+      {
+        "author": {
+          "login": "rjskene"
+        },
+        "body": "## Evaluation\n\n**Verdict:** Approved",
+        "createdAt": "2026-09-05T12:00:00Z"
+      }
     ]
   },
   {
@@ -66,6 +84,15 @@
     "labels": [],
     "files": [
       "scripts/doctor.sh"
+    ],
+    "comments": [
+      {
+        "author": {
+          "login": "rjskene"
+        },
+        "body": "## Evaluation\n\n**Verdict:** Approved",
+        "createdAt": "2026-09-05T12:00:00Z"
+      }
     ]
   },
   {
@@ -78,6 +105,15 @@
     "labels": [],
     "files": [
       "scripts/run-retro.sh"
+    ],
+    "comments": [
+      {
+        "author": {
+          "login": "rjskene"
+        },
+        "body": "## Evaluation\n\n**Verdict:** Approved",
+        "createdAt": "2026-09-12T12:00:00Z"
+      }
     ]
   },
   {
@@ -90,6 +126,15 @@
     "labels": [],
     "files": [
       "docs/retros/cycle-01.md"
+    ],
+    "comments": [
+      {
+        "author": {
+          "login": "rjskene"
+        },
+        "body": "## Evaluation\n\n**Verdict:** Approved",
+        "createdAt": "2026-09-12T12:00:00Z"
+      }
     ]
   },
   {

@@ -5,7 +5,7 @@ Read this from `skills/fullsend/SKILL.md` Step 7, on any token the gate returns.
 **Owner: the ORCHESTRATOR.** The evaluator posts its `## Evaluation` verdict and stops. `scripts/auto-merge-gate.sh` (`auto_merge_should_fire`) emits ONE TOKEN and performs no action; every `gh` write lives in the `scripts/fullsend-*.sh` helpers below.
 
 **Greenlight matrix — all 4 must hold** (otherwise the PR is left for manual merge with a `block-*` reason):
-1. Latest `## Evaluation` comment contains `**Verdict:** Approved`.
+1. Latest `## Evaluation` PR comment contains `**Verdict:** Approved`.
 2. Every `statusCheckRollup` entry has `conclusion == SUCCESS` (an empty rollup passes for repos with no CI).
 3. `mergeable == MERGEABLE`.
 4. `mergeStateStatus == CLEAN` (not BLOCKED/BEHIND/DIRTY/UNSTABLE).
