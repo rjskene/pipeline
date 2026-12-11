@@ -6,6 +6,7 @@
 #   labels.psv       — canonical label rows, read by scripts/doctor.sh
 #   issue-body.md    — standalone issue body (byte-equal to create-issues heredoc)
 #   tracker-body.md  — tracker issue body (byte-equal to create-issues heredoc)
+# and the human-readable contract is docs/consumer-contract.md.
 # This guard pins that each artifact has exactly ONE source of truth, so a
 # future change cannot silently fork it.
 #
@@ -102,6 +103,49 @@ for f in shared/consumer-contract/issue-body.md shared/consumer-contract/tracker
   grep -Fq "$f" "$CREATE_SKILL" \
     && pass_msg "T3: SKILL.md names $f" \
     || fail_msg "T3: pointer absent — SKILL.md does not name $f"
+done
+
+# ---------------------------------------------------------------------------
+# D1-D4: the human-readable contract doc exists, covers the machine sources,
+# and is linked from the entry-point docs.
+# ---------------------------------------------------------------------------
+DOC="$REPO_ROOT/docs/consumer-contract.md"
+echo "D1: docs/consumer-contract.md exists"
+if [ -f "$DOC" ]; then
+  pass_msg "D1: contract doc present"
+
+  echo "D2: every default label name in labels.psv appears in the doc"
+  if [ -f "$LABELS" ]; then
+    missing=0
+    while IFS='|' read -r _key name _color _desc; do
+      case "$_key" in ''|'#'*) continue ;; esac
+      grep -Fq "\`$name\`" "$DOC" || { missing=$((missing + 1)); echo "    missing label: $name"; }
+    done < "$LABELS"
+    [ "$missing" = "0" ] && pass_msg "D2: all labels.psv names documented" \
+      || fail_msg "D2: $missing label name(s) absent from the doc"
+  else
+    fail_msg "D2: labels.psv not found"
+  fi
+
+  echo "D3: the doc names the contract terms"
+  for term in staging main feature/ next .claude/worktrees/ 'Conventional Commits' \
+      'pipeline:path=D' 'pipeline:path-hint=' needs-debug 'blocked by #' \
+      PIPELINE_REPO PIPELINE_BASE_BRANCH PIPELINE_WORKTREE_PREFIX \
+      shared/consumer-contract/issue-body.md shared/consumer-contract/tracker-body.md \
+      shared/consumer-contract/labels.psv; do
+    grep -Fq -- "$term" "$DOC" \
+      && pass_msg "D3: doc names '$term'" \
+      || fail_msg "D3: doc missing '$term'"
+  done
+else
+  fail_msg "D1: doc missing — docs/consumer-contract.md not found"
+fi
+
+echo "D4: entry-point docs link the contract"
+for f in CLAUDE.md docs/getting-started.md docs/process-maps.md skills/init/SKILL.md; do
+  grep -Fq 'consumer-contract.md' "$REPO_ROOT/$f" \
+    && pass_msg "D4: $f links consumer-contract.md" \
+    || fail_msg "D4: $f does not link consumer-contract.md"
 done
 
 echo ""

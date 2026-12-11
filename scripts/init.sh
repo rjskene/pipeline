@@ -13,6 +13,10 @@
 #   4. labels     — seed the canonical GitHub labels (doctor.sh --fix labels)
 #   5. doctor     — read-only audit tail so init ends in a known state
 #
+# Phases 3 (gitignore) and 4 (labels) implement part of the consumer-repo
+# contract documented in docs/consumer-contract.md; the label rows live in
+# shared/consumer-contract/labels.psv.
+#
 # Each preflight check emits exactly one line (mirrors doctor's CHECK: contract):
 #   PREFLIGHT: <name> status=<pass|fail|warn> detail=<msg>
 # gh / jq / bash are hard deps (fail-fast before any config write); tmux and the
