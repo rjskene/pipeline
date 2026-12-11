@@ -19,9 +19,10 @@ set -uo pipefail
 # regions must not silently contradict each other, one describing a single agent
 # while another still describes a red/green pair.
 #
-# Static-grep/awk over skills/fullsend/SKILL.md ONLY (no live dispatch). Never
-# compares version literals and never whole-repo greps (per CLAUDE.md
-# release-hygiene).
+# Assertions (1)-(4): static-grep/awk over skills/fullsend/SKILL.md (no live
+# dispatch). Assertion (5) (#1633) widens scope to every tracked skills/**/*.md:
+# each `pipeline:` Agent shape must pin `model=` / `model:`. Never compares
+# version literals and never whole-repo greps (per CLAUDE.md release-hygiene).
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FULLSEND="$ROOT/skills/fullsend/SKILL.md"
@@ -173,6 +174,61 @@ assert_no_banned() {
 assert_no_banned "(4) region-A Step 6 split dispatch" "$A_FLAT"
 assert_no_banned "(4) region-B routing PATH B execute" "$B_FLAT"
 assert_no_banned "(4) region-C resolver section" "$C_FLAT"
+
+# === Assertion (5) (#1633): every `pipeline:` Agent shape in tracked
+#     skills/**/*.md pins a model. The head of each shape (from `Agent(` to the
+#     FIRST `description`, `prompt` or `)`, capped at 600 chars) must carry
+#     `model=` / `model:` — this also enforces the arg order
+#     subagent_type, model, description, prompt.
+MODEL_SCAN="$(cd "$ROOT" && git ls-files skills | grep '\.md$' | python3 -c '
+import re, sys
+files = [l.strip() for l in sys.stdin if l.strip()]
+total = 0
+per = {}
+for f in files:
+    text = open(f, encoding="utf-8").read()
+    for m in re.finditer(r"Agent\(", text):
+        rest = text[m.end():m.end() + 600]
+        cut = re.search(r"description|prompt|\)", rest)
+        head = rest[:cut.start()] if cut else rest
+        if not re.search(r"subagent_type\s*[=:]\s*[\x27\"]pipeline:", head):
+            continue
+        total += 1
+        per[f] = per.get(f, 0) + 1
+        if not re.search(r"\bmodel\s*[=:]", head):
+            line = text.count("\n", 0, m.start()) + 1
+            print("OFFENDER %s:%d" % (f, line))
+print("TOTAL %d" % total)
+for f, n in per.items():
+    print("FILE %s %d" % (f, n))
+')"
+
+while IFS= read -r off; do
+  [ -n "$off" ] || continue
+  inc
+  fail_msg "(5) ${off#OFFENDER } — unpinned dispatch inherits the session model (#1633)"
+done <<< "$(printf '%s\n' "$MODEL_SCAN" | grep '^OFFENDER ' || true)"
+
+SHAPE_TOTAL="$(printf '%s\n' "$MODEL_SCAN" | sed -n 's/^TOTAL //p')"
+inc
+if [ "${SHAPE_TOTAL:-0}" -ge 15 ]; then
+  pass_msg "(5) non-vacuity: ${SHAPE_TOTAL} pipeline: Agent shapes scanned (>= 15)"
+else
+  fail_msg "(5) non-vacuity: only ${SHAPE_TOTAL:-0} pipeline: Agent shapes scanned (< 15) — scanner broken?"
+fi
+
+for named in skills/fullsend/references/dispatch-routing.md \
+             skills/execute-issue-plan/references/path-c-per-leaf-worktrees.md \
+             skills/hotfix/SKILL.md \
+             skills/plan-issue/SKILL.md; do
+  inc
+  n="$(printf '%s\n' "$MODEL_SCAN" | awk -v f="$named" '$1 == "FILE" && $2 == f { print $3 }')"
+  if [ "${n:-0}" -ge 1 ]; then
+    pass_msg "(5) non-vacuity: $named has ${n} pipeline: Agent shape(s)"
+  else
+    fail_msg "(5) non-vacuity: $named has no pipeline: Agent shape scanned"
+  fi
+done
 
 echo ""
 echo "== summary: $PASS passed, $FAIL failed (of $TESTS) =="
