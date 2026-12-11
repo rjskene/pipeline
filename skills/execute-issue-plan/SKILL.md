@@ -85,7 +85,7 @@ Argument: the issue number. CWD: the feature worktree (table above).
 
    **PATH C (`multi-task`) — fan-out knob.** Branch on the prompt's `PATH_C_FANOUT=` token (no token: `${PIPELINE_PATH_C_FANOUT:-false}`; `true`/`on` ⇒ on, else off). **`off` (DEFAULT):** you are the single execute agent, exactly as PATH B — run the tasks in sequence here, one task per `target=<dir>`; no `tdd-implementer` leaves, no `path-c-split-worktree.sh`; you own Steps 8–10. `--spawn` changes only the transport.
 
-   **`PIPELINE_PATH_C_FANOUT=true` — orchestrator-owned fan-out with per-leaf worktrees.** The orchestrator dispatches one `Agent(subagent_type='pipeline:tdd-implementer', model=$MODEL, effort=$EFFORT, ...)` leaf per `target=<dir>`, each in its own per-leaf worktree, and owns Steps 8–10; it MUST NOT `Edit`/`Write` impl files (`enforce-path-c-delegation` blocks it). Read [references/path-c-per-leaf-worktrees.md](references/path-c-per-leaf-worktrees.md) before dispatching.
+   **`PIPELINE_PATH_C_FANOUT=true` — orchestrator-owned fan-out with per-leaf worktrees.** The orchestrator dispatches one `Agent(subagent_type='pipeline:tdd-implementer', model=$MODEL, effort=$EFFORT, ...)` leaf per `target=<dir>`, each in its own worktree, and owns Steps 8–10; it MUST NOT `Edit`/`Write` impl files (`enforce-path-c-delegation` blocks it). Read [references/path-c-per-leaf-worktrees.md](references/path-c-per-leaf-worktrees.md) before dispatching.
 
    On PATH D (`quick-fix`) you ARE tdd-implementer: one inline red→green→commit pass, no subagent, no other skill; PATH D skips only Step 8. If the change exceeds D's envelope, escalate per the Collapsed inline D contract.
 
