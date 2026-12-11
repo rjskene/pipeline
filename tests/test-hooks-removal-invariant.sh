@@ -21,6 +21,8 @@ set -uo pipefail
 #       its only entrypoint; the suite runner globs test*.sh, never *.py)
 #   (i) #1635: no tracked file outside a small allow-list still describes the
 #       retired PATH C delegation hook (basename or prose)
+#   (j) #1635: doctor's consumer_drift helper classifies a stale consumer copy
+#       of the retired hook as bucket E (delete-local), not F (consumer-owned)
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -233,11 +235,12 @@ fi
 # #1635: the hook never fired on the inline transport, so docs/skills/config
 # must stop describing a guard that does not exist. Allow-list: history
 # (CHANGELOG, retros + their fixtures), the advisory table that keeps a
-# `retired:` row for stale consumer copies and its test, this invariant test,
+# `retired:` row for stale consumer copies and its test, the consumer_drift
+# retired-basename deny-list (scripts/diff-consumer-files.sh), this invariant test,
 # and docs/operational-notes.md (its retained §6 "Retired (#1635)" stub).
 echo "(i) no tracked file describes the retired PATH C delegation hook"
 I_PATTERN='enforce-path-c-delegation|delegation hook|hook-enforced delegation'
-I_ALLOW_RE='^(CHANGELOG\.md|docs/retros/.*|tests/fixtures/run-retro/.*|scripts/_advisory-text\.sh|tests/test-advisory-text\.sh|tests/'"$SELF_BASENAME"'|docs/operational-notes\.md)$'
+I_ALLOW_RE='^(CHANGELOG\.md|docs/retros/.*|tests/fixtures/run-retro/.*|scripts/_advisory-text\.sh|scripts/diff-consumer-files\.sh|tests/test-advisory-text\.sh|tests/'"$SELF_BASENAME"'|docs/operational-notes\.md)$'
 I_FILES="$(cd "$REPO_ROOT" && git ls-files 2>/dev/null || true)"
 if [ -z "$I_FILES" ]; then
   fail_msg "(i) git ls-files produced no files — the sweep would be vacuous"
@@ -251,6 +254,19 @@ else
   else
     fail_msg "(i) stale delegation-hook references in: $(printf '%s' "$i_hits" | tr '\n' ' ')"
   fi
+fi
+
+# --- (j) stale consumer copy of the retired hook classifies as bucket E -----
+echo "(j) diff-consumer-files.sh classifies a stale enforce-path-c-delegation.py as E"
+J_FX="$(mktemp -d)"
+mkdir -p "$J_FX/.claude/hooks"
+printf '#!/usr/bin/env python3\nprint(1)\n' > "$J_FX/.claude/hooks/enforce-path-c-delegation.py"
+j_out="$(cd "$J_FX" && CLAUDE_PLUGIN_ROOT="$REPO_ROOT" bash "$REPO_ROOT/scripts/diff-consumer-files.sh" 2>&1)"
+rm -rf "$J_FX"
+if printf '%s\n' "$j_out" | grep -qE '^\.claude/hooks/enforce-path-c-delegation\.py	E	.*delete-local$'; then
+  pass_msg "(j) stale enforce-path-c-delegation.py -> bucket E delete-local"
+else
+  fail_msg "(j) expected bucket E delete-local row, got: ${j_out:-<none>}"
 fi
 
 echo "PASS=$PASS FAIL=$FAIL"

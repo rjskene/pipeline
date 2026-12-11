@@ -24,6 +24,7 @@ set -uo pipefail
 RETIRED_BASENAMES=(
   "check-subtree-drift.sh"
   "drift-report.sh"
+  "enforce-path-c-delegation.py"  # #1635
 )
 
 # Source pipeline.config (if present) so PIPELINE_REPO / PIPELINE_WORKTREE_PREFIX
