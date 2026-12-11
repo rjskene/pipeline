@@ -56,7 +56,7 @@ A guard that passes is not evidence until you have seen it fail on something.
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/evaluate-issue-pr-fetch-plan.sh" <N>
    ```
-   **Plan amendments:** when it prints `PLAN-AMENDMENTS` (verdict `Revise`; silent on `Approve` or no evaluation, when the plan alone is the record), the `**Recommendations:**` join the plan of record: Phase 1 scores plan + amendments, an implemented amendment is on-plan, and an unimplemented one is a Phase 1 `**Dropped amendment:** <recommendation>` finding, BLOCKING like a missing plan item.
+   **Plan amendments:** when it prints `PLAN-AMENDMENTS` (verdict `Revise`), the `**Recommendations:**` join the plan of record: Phase 1 scores plan + amendments, an implemented amendment is on-plan, and an unimplemented one is a Phase 1 `**Dropped amendment:** <recommendation>` finding, BLOCKING like a missing plan item.
 
 2. **Fetch the PR diff.** Prints `PR_NUM=<PR>` and the diff; rc 1 ⇒ STOP.
    ```bash
@@ -104,7 +104,7 @@ A guard that passes is not evidence until you have seen it fail on something.
 
 6. **Browser check.** If the diff changes anything a user sees or does in a browser, the executor's browser notes are evidence, not proof: start the app on a free port, drive each `**Frontend changes:**` outcome yourself with the Playwright MCP tools (load them first via `ToolSearch` `select:mcp__playwright__browser_navigate,mcp__playwright__browser_snapshot`), confirm the expected state from `browser_snapshot`, check console and network for errors, attach your own screenshots to the comment, and stop the server. A PR body carrying `Browser check: skipped` makes this step mandatory.
 
-7. **Fix** (≤3 files, no new design): `git commit -m "fix: evaluation fixes for #<N> — <summary>"`, `git push`, re-run the checks.
+7. **Fix** (≤3 files, no new design): `git commit -m "fix: evaluation fixes for #<N> — <summary>"`, `git push`, re-run the checks. Re-runs: Bash `timeout: 600000`; no `| tail`/`| head` on commit-gating commands; wait via `${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh`, never `sleep`/`read -t`.
 
 8. **Rebase only when needed** — read mergeability here, never from `REASON`:
    ```bash

@@ -24,6 +24,10 @@ set -uo pipefail
 # each `pipeline:` Agent shape must pin `model=` / `model:` and (#1634)
 # `effort=` / `effort:`. Never compares
 # version literals and never whole-repo greps (per CLAUDE.md release-hygiene).
+# Assertion (6) (#1649) pins the test-run rules (Bash `timeout: 600000`, no
+# `| tail`/`| head` on a commit-gating rc, wait-for-sentinel.sh waits) in the
+# fullsend dispatch contract, execute-issue-plan Turn discipline and
+# evaluate-issue-pr Step 7.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FULLSEND="$ROOT/skills/fullsend/SKILL.md"
@@ -254,6 +258,65 @@ for named in skills/fullsend/references/dispatch-routing.md \
     fail_msg "(5) non-vacuity: $named has no pipeline: Agent shape scanned"
   fi
 done
+
+# === Assertion (6): the test-run rules ride in all three execute/eval homes.
+#     Each region (a single flattened line) must require an explicit Bash
+#     `timeout: 600000`, forbid piping a commit-gating rc through `| tail` /
+#     `| head`, and route waits through wait-for-sentinel.sh, never
+#     `sleep` / `read -t`.
+EXECPLAN="$ROOT/skills/execute-issue-plan/SKILL.md"
+EVALPR="$ROOT/skills/evaluate-issue-pr/SKILL.md"
+for f in "$EXECPLAN" "$EVALPR"; do
+  if [ ! -f "$f" ]; then echo "ERROR: $f not found" >&2; exit 1; fi
+done
+
+line_region() {
+  local file="$1" prefix="$2"
+  awk -v p="$prefix" 'index($0, p) == 1 { print }' "$file" | tr '\n' ' '
+}
+
+F6_FLAT="$(line_region "$FULLSEND" '   **Inline execute dispatch prompt contract (mandatory).**')"
+E6_FLAT="$(line_region "$EXECPLAN" '   **Turn discipline.**')"
+V6_FLAT="$(line_region "$EVALPR" '7. **Fix**')"
+
+TEST_RUN_NEEDLES=(
+  'timeout: 600000'
+  '| tail'
+  '| head'
+  'wait-for-sentinel.sh'
+  'sleep'
+  'read -t'
+)
+
+assert_test_run_rules() {
+  local label="$1" flat="$2" needle
+  inc
+  if [ -n "${flat// /}" ]; then
+    pass_msg "(6) anchor $label: region extracted"
+  else
+    fail_msg "(6) anchor $label: region is EMPTY (SKILL restructured?)"
+    return
+  fi
+  for needle in "${TEST_RUN_NEEDLES[@]}"; do
+    inc
+    if printf '%s' "$flat" | grep -Fq -- "$needle"; then
+      pass_msg "(6) $label: carries '$needle'"
+    else
+      fail_msg "(6) $label: missing '$needle' (test-run rule: Bash timeout, no rc piping, sentinel waits)"
+    fi
+  done
+}
+
+assert_test_run_rules "fullsend inline execute dispatch contract" "$F6_FLAT"
+assert_test_run_rules "execute-issue-plan Turn discipline" "$E6_FLAT"
+assert_test_run_rules "evaluate-issue-pr Step 7 Fix" "$V6_FLAT"
+
+inc
+if [ -f "$ROOT/scripts/wait-for-sentinel.sh" ]; then
+  pass_msg "(6) non-vacuity: scripts/wait-for-sentinel.sh exists"
+else
+  fail_msg "(6) non-vacuity: scripts/wait-for-sentinel.sh is missing — the named waiter does not exist"
+fi
 
 echo ""
 echo "== summary: $PASS passed, $FAIL failed (of $TESTS) =="
