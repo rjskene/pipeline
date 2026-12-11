@@ -20,6 +20,19 @@ All slash commands are namespaced under `pipeline:` (`/pipeline:plan-issue`, `/p
 
 `/pipeline:init` is the first-class bootstrap for a brand-new project that never had the subtree — the inverse of `migrate-from-subtree.sh`. Where migrate *retires* a legacy install, init *stands up* a fresh one. Entrypoint: `scripts/init.sh`; skill: `skills/init/SKILL.md`. It composes existing primitives rather than reimplementing them: label seeding delegates to `doctor.sh --fix labels` and the closing audit is the read-only `doctor.sh`. Its five phases are preflight (one `PREFLIGHT: <dep> status=<pass|fail|warn>` line per dep; `gh`/`jq`/`bash` fail-fast before any config write, `tmux` and the Windows-jq-on-bash-PATH probe warn), config generation (`PIPELINE_REPO` from `gh repo view --json nameWithOwner`, `PIPELINE_BASE_BRANCH` from `defaultBranchRef`, no-op `true`/empty defaults for projects without tests/CI, `--force` to overwrite), `.gitignore` append (idempotent), label seeding, and the doctor tail. The doctor itself remains read-only for everything except `--fix labels`; init is the write-path bootstrap that doctor was never meant to be.
 
+## Two-plugin layout (pipeline + pipeline-lite)
+
+The `claude-pipeline` marketplace (`.claude-plugin/marketplace.json`) publishes two plugins:
+
+- `pipeline` — `source: ./`, the full plugin described in this doc (skills, hooks, agents, `pipeline.config`).
+- `pipeline-lite` — `source: ./plugins/lite`, skills only: no `hooks`, no `agents`, and no full `pipeline.config` (`/pipeline-lite:init` writes only `PIPELINE_REPO`, `PIPELINE_BASE_BRANCH` and `PIPELINE_WORKTREE_PREFIX`). It carries `/pipeline-lite:init` and `/pipeline-lite:create-issues` for repos that want the conventions without the automation.
+
+**Assembled, not symlinked.** Lite reuses canonical sources (the consumer contract under `shared/consumer-contract*`, `scripts/lib/repo-contract-setup.sh`, the create-issues procedure). Symlinks do not survive the plugin cache copy, so `scripts/build-lite-plugin.sh` copies or renders those sources into `plugins/lite/` from its `ASSEMBLY` list and records every generated path in the `plugins/lite/.assembled` ledger; hand-written files (the lite `plugin.json`, hand-authored skills) are never touched. CI runs `scripts/build-lite-plugin.sh --check` as a freshness guard: edit the canonical source, re-run the build, commit both.
+
+**Mutually exclusive by intent.** Install one plugin or the other. The upgrade path is install `pipeline`, run `/pipeline:init` (which upgrades a lite-headed config in place), then uninstall `pipeline-lite`; see [getting-started.md](getting-started.md).
+
+**One shared version.** Both plugins ship from this repo at the same version. release-please's single `"."` package bumps `.claude-plugin/plugin.json`, `plugins/lite/.claude-plugin/plugin.json`, and the marketplace `metadata.version` plus every `plugins[i].version` via `extra-files` in `release-please-config.json`. `tests/test-plugin-versions-aligned.sh` asserts all of these are equal, that `plugins[1]` is `pipeline-lite` (the index the jsonpath relies on), and that every marketplace plugin index is wired — a reorder or a third plugin without wiring fails loudly.
+
 ## Legacy install
 
 Legacy install (`install.sh`, the `.claude-pipeline/` subtree, and the subtree-drift tooling) has been retired. Existing subtree consumers run `scripts/migrate-from-subtree.sh` once and then install the plugin.

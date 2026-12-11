@@ -150,6 +150,11 @@ This repo runs the plugin against its own working tree. Three things exist only 
   /pipeline:status
   ```
   (`/pipeline:run` remains as a deprecated alias for `/pipeline:status`.)
+- Lite (alternative, conventions only) — for repos that want the pipeline's base branch, labels and issue contract without the automation, hooks or agents (it writes only a minimal three-key `pipeline.config`). Install one plugin or the other, not both; see [docs/getting-started.md](docs/getting-started.md):
+  ```
+  /plugin install pipeline-lite@claude-pipeline
+  ```
+  Then run `/pipeline-lite:init`.
 
 ## Project layout
 
