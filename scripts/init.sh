@@ -35,6 +35,9 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# Shared contract primitives (gitignore append, label upsert) — #1629.
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/lib/repo-contract-setup.sh"
 
 # --------------------------------------------------------------------------
 # Platform detection. INIT_PLATFORM_OVERRIDE wins (test hook); else uname -s.
@@ -258,20 +261,16 @@ EOF
 }
 
 # --------------------------------------------------------------------------
-# Phase 3: append pipeline.config to .gitignore (idempotent — grep -Fxq guard).
+# Phase 3: append pipeline.config to .gitignore (idempotent; shared lib).
 # --------------------------------------------------------------------------
 ensure_gitignore() {
   local entry="pipeline.config"
-  if [ -f .gitignore ] && grep -Fxq "$entry" .gitignore; then
+  # Delegates to the shared lib (newline guard; `/pipeline.config` counts as present).
+  if [ "$(contract_ensure_gitignore_entry "$entry")" = "present" ]; then
     echo "init: .gitignore already ignores $entry"
-    return 0
+  else
+    echo "init: appended $entry to .gitignore"
   fi
-  # Guarantee a trailing newline before appending so we never glue onto a line.
-  if [ -f .gitignore ] && [ -n "$(tail -c1 .gitignore 2>/dev/null)" ]; then
-    printf '\n' >> .gitignore
-  fi
-  printf '%s\n' "$entry" >> .gitignore
-  echo "init: appended $entry to .gitignore"
 }
 
 # --------------------------------------------------------------------------
