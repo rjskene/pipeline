@@ -345,6 +345,37 @@ else
   fail_msg "evaluate-issue-pr: W3 still an inheritance side-effect, not a pin (#1186)"
 fi
 
+# 23. #1634 effort routing: the five effort knobs are documented COMMENTED
+#     (defaults-in-code, #1052) and each is read under scripts/ (mirrors 18/19);
+#     fullsend passes effort=$EFFORT at its read-sites.
+EFFORT_VARS=(
+  PIPELINE_STAGE_EFFORT_PLAN
+  PIPELINE_STAGE_EFFORT_PLAN_EVAL
+  PIPELINE_STAGE_EFFORT_PR_EVAL
+  PIPELINE_PATH_B_EFFORT_EXECUTE
+  PIPELINE_PATH_D_EFFORT_EXECUTE
+)
+for v in "${EFFORT_VARS[@]}"; do
+  inc
+  if grep -Eq "^[[:space:]]*#[[:space:]]*${v}=" "$EXAMPLE"; then
+    pass_msg "example: $v documented (commented) per #1052"
+  else
+    fail_msg "example: $v not documented as a commented knob (#1634)"
+  fi
+  inc
+  if grep -rq "$v" "$ROOT/scripts" 2>/dev/null; then
+    pass_msg "read-site: $v is read under scripts/ (no ORPHAN drift)"
+  else
+    fail_msg "read-site: $v declared but never read under scripts/ (#1634)"
+  fi
+done
+inc
+if grep -Fq 'effort=$EFFORT' "$SKILL"; then
+  pass_msg "skill: fullsend passes effort=\$EFFORT at its dispatch read-sites (#1634)"
+else
+  fail_msg "skill: fullsend never passes effort=\$EFFORT (#1634)"
+fi
+
 echo ""
 echo "== summary: $PASS passed, $FAIL failed (of $TESTS) =="
 [ "$FAIL" -eq 0 ]
