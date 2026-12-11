@@ -2,14 +2,15 @@
 set -uo pipefail
 
 # Removal invariant for issue #1418 — block_deletions.py and restrict_paths.py
-# are retired. This test is the single place that pins every consequence of the
+# are retired — and for #1635, which retires enforce-path-c-delegation.py (it
+# never fired on the inline transport). This test is the single place that pins every consequence of the
 # removal so a partial revert (hook file back but manifest entry gone, or the
 # doctor array drifting from the SKILL.md prose) fails loudly.
 #
 # Assertions (a)-(h) mirror the issue's checklist:
 #   (a) neither hook file exists
 #   (b) the plugin manifest names neither basename
-#   (c) the manifest still registers all four surviving guards
+#   (c) the manifest still registers all three surviving guards
 #   (d) doctor.sh's LOAD_BEARING_HOOKS drops the retired names, keeps survivors
 #   (e) doctor.sh's array and skills/doctor/SKILL.md stay in lockstep
 #   (f) the consumer-writes allow-list drops restrict_paths.py and every
@@ -23,7 +24,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SELF_BASENAME="$(basename "$0")"
 
-RETIRED=(block_deletions.py restrict_paths.py)
+RETIRED=(block_deletions.py restrict_paths.py enforce-path-c-delegation.py)
 
 PASS=0
 FAIL=0
@@ -61,14 +62,12 @@ for h in "${RETIRED[@]}"; do
   fi
 done
 
-# --- (c) four survivors still registered ------------------------------------
-echo "(c) the four surviving guards are still registered"
+# --- (c) three survivors still registered -----------------------------------
+echo "(c) the three surviving guards are still registered"
 # <event>|<matcher>|<basename>
 SURVIVORS=(
   "PreToolUse|Bash|enforce-base-branch.py"
   "PreToolUse|Bash|check-ci-skip-markers.py"
-  "PreToolUse|Edit|enforce-path-c-delegation.py"
-  "PreToolUse|Write|enforce-path-c-delegation.py"
   "Stop|*|enforce-ci-wait.py"
 )
 for row in "${SURVIVORS[@]}"; do
@@ -100,7 +99,7 @@ else
       pass_msg "(d) LOAD_BEARING_HOOKS does not list $h"
     fi
   done
-  for h in enforce-base-branch.py enforce-path-c-delegation.py; do
+  for h in enforce-base-branch.py; do
     if printf '%s' "$LB_LINE" | grep -qF "$h"; then
       pass_msg "(d) LOAD_BEARING_HOOKS still lists $h"
     else

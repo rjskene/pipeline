@@ -123,7 +123,6 @@ A3_SITES=(
   "skills/execute-issue-plan/SKILL.md"
   "skills/plan-issue/SKILL.md"
   "skills/hotfix/SKILL.md"
-  "hooks/enforce-path-c-delegation.py"
   "docs/architecture.md"
 )
 for site in "${A3_SITES[@]}"; do
@@ -192,9 +191,9 @@ fi
 # A7 — runtime-consumer sweep. A2 is structurally blind to these: the
 #      field name is read ~170 lines away from the comparison, so there is
 #      no `subagent_type` adjacency to key on.
-#      Expected offenders at HEAD (pre-fix): exactly 2 —
-#        hooks/enforce-path-c-delegation.py  (collect_authorized_dirs)
-#        scripts/review-audits.sh            (PATH C dispatch counter)
+#      Expected offenders at HEAD (pre-fix): scripts/review-audits.sh (PATH C
+#      dispatch counter). The other original offender,
+#      hooks/enforce-path-c-delegation.py, was retired in #1635.
 # =====================================================================
 echo "A7: no runtime consumer exact-matches the BARE literal"
 inc
@@ -215,26 +214,11 @@ else
   fi
 fi
 
-# Per-consumer pinned literals — byte-for-byte agreement with the two
-# replacement lines, so a reformat that silently changes the fix shape is
+# Per-consumer pinned literal — byte-for-byte agreement with the
+# replacement line, so a reformat that silently changes the fix shape is
 # caught rather than tolerated.
-A7_HOOK="hooks/enforce-path-c-delegation.py"
-echo "A7: runtime consumer #1 — $A7_HOOK"
-inc
-if grep -qF 'data.get("subagent_type") != "tdd-implementer"' "$A7_HOOK"; then
-  fail_msg "A7: $A7_HOOK still carries the bare-equality predicate data.get(\"subagent_type\") != \"tdd-implementer\""
-else
-  pass_msg "A7: bare-equality hook predicate is gone"
-fi
-inc
-if grep -qF '.rsplit(":", 1)[-1] != "tdd-implementer"' "$A7_HOOK"; then
-  pass_msg "A7: hook uses the suffix-match predicate .rsplit(\":\", 1)[-1]"
-else
-  fail_msg "A7: $A7_HOOK missing the suffix-match predicate '.rsplit(\":\", 1)[-1] != \"tdd-implementer\"'"
-fi
-
 A7_AUDIT="scripts/review-audits.sh"
-echo "A7: runtime consumer #2 — $A7_AUDIT"
+echo "A7: runtime consumer — $A7_AUDIT"
 inc
 if grep -qF '[ "$st" = "tdd-implementer" ]' "$A7_AUDIT"; then
   fail_msg "A7: $A7_AUDIT still carries the bare-equality PATH C dispatch counter [ \"\$st\" = \"tdd-implementer\" ]"

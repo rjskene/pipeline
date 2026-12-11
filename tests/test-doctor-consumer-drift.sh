@@ -143,13 +143,13 @@ fi
 # ---------------------------------------------------------------------------
 echo "Case 5: Bucket B (plugin more capable)"
 ROOT=$(fresh_fx fx-b)
-cat > "$ROOT/plugin/hooks/enforce-path-c-delegation.py" <<'F'
+cat > "$ROOT/plugin/hooks/enforce-base-branch.py" <<'F'
 #!/usr/bin/env python3
 # plugin reads PIPELINE_REPO from pipeline.config via shared helper
 from _pipeline_config import PIPELINE_REPO
 print(PIPELINE_REPO)
 F
-cat > "$ROOT/proj/.claude/hooks/enforce-path-c-delegation.py" <<'F'
+cat > "$ROOT/proj/.claude/hooks/enforce-base-branch.py" <<'F'
 #!/usr/bin/env python3
 # stale local copy with hardcoded literal that matches the runtime config
 PIPELINE_REPO = "owner/repo-correct"
@@ -157,7 +157,7 @@ print(PIPELINE_REPO)
 F
 
 out="$(run_helper "$ROOT")"
-echo "$out" | grep -qE '^\.claude/hooks/enforce-path-c-delegation\.py	B	' \
+echo "$out" | grep -qE '^\.claude/hooks/enforce-base-branch\.py	B	' \
   && pass_msg "bucket B: row emitted when plugin sources config and local doesn't" \
   || { fail_msg "bucket B: missing/wrong row"; echo "$out" | sed 's/^/    /'; }
 
@@ -167,19 +167,19 @@ echo "$out" | grep -qE '^\.claude/hooks/enforce-path-c-delegation\.py	B	' \
 # ---------------------------------------------------------------------------
 echo "Case 6: Bucket B.bug (repo mismatch)"
 ROOT=$(fresh_fx fx-bbug)
-cat > "$ROOT/plugin/hooks/enforce-path-c-delegation.py" <<'F'
+cat > "$ROOT/plugin/hooks/enforce-base-branch.py" <<'F'
 #!/usr/bin/env python3
 from _pipeline_config import PIPELINE_REPO
 print(PIPELINE_REPO)
 F
-cat > "$ROOT/proj/.claude/hooks/enforce-path-c-delegation.py" <<'F'
+cat > "$ROOT/proj/.claude/hooks/enforce-base-branch.py" <<'F'
 #!/usr/bin/env python3
 PIPELINE_REPO = "stale-owner/stale-repo"
 print(PIPELINE_REPO)
 F
 
 out="$(run_helper "$ROOT")"
-echo "$out" | grep -qE '^\.claude/hooks/enforce-path-c-delegation\.py	B\.bug	.*fail-active-bug$' \
+echo "$out" | grep -qE '^\.claude/hooks/enforce-base-branch\.py	B\.bug	.*fail-active-bug$' \
   && pass_msg "B.bug: row emitted with action=fail-active-bug" \
   || { fail_msg "B.bug: missing/wrong row"; echo "$out" | sed 's/^/    /'; }
 
@@ -249,10 +249,10 @@ ROOT=$(fresh_fx fx-doctor-bug)
 ( cd "$ROOT/proj" && git init -q && git config user.email t@t && git config user.name t \
     && git commit --allow-empty -q -m init \
     && (git branch -q staging 2>/dev/null || git checkout -q -b staging) ) >/dev/null 2>&1
-cat > "$ROOT/plugin/hooks/enforce-path-c-delegation.py" <<'F'
+cat > "$ROOT/plugin/hooks/enforce-base-branch.py" <<'F'
 from _pipeline_config import PIPELINE_REPO
 F
-cat > "$ROOT/proj/.claude/hooks/enforce-path-c-delegation.py" <<'F'
+cat > "$ROOT/proj/.claude/hooks/enforce-base-branch.py" <<'F'
 PIPELINE_REPO = "stale-owner/stale-repo"
 F
 
