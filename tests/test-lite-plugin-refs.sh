@@ -55,10 +55,11 @@ sys.exit(bad)
 PY
 }
 
-SANDBOXES=()
-cleanup() { for d in "${SANDBOXES[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done; }
-trap cleanup EXIT
-mk() { local d; d=$(mktemp -d); SANDBOXES+=("$d"); mkdir -p "$d/skills/setup/references" "$d/shared" "$d/scripts"; echo "$d"; }
+# mk runs in a command-substitution subshell, so sandboxes live under one
+# TMPROOT the parent cleans up (a subshell cannot append to a parent array).
+TMPROOT=$(mktemp -d)
+trap 'rm -rf "$TMPROOT"' EXIT
+mk() { local d; d=$(mktemp -d "$TMPROOT/sb.XXXXXX"); mkdir -p "$d/skills/setup/references" "$d/shared" "$d/scripts"; echo "$d"; }
 
 # Dangling ${CLAUDE_PLUGIN_ROOT}/ token in a skill.
 SB=$(mk); echo 'Run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/missing.sh`.' > "$SB/skills/setup/SKILL.md"
