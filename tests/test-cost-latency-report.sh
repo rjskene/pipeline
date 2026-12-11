@@ -302,10 +302,10 @@ cp "$FIXTURE_DIR"/*.json "$TMP9/" 2>/dev/null
 } > "$TMP9/capture.jsonl"
 
 TABLE9="$(bash "$HELPER" --fixture "$TMP9" 2>/dev/null)"
-if printf '%s\n' "$TABLE9" | grep -qE '^orchestrator[[:space:]]*\|'; then
-  pass_msg "per-stage table renders an 'orchestrator' row"
+if printf '%s\n' "$TABLE9" | grep -qE '^orchestrator:other[[:space:]]*\|'; then
+  pass_msg "per-stage table renders an 'orchestrator:other' row (no skill → other, #1637)"
 else
-  fail_msg "per-stage table missing 'orchestrator' row"
+  fail_msg "per-stage table missing 'orchestrator:other' row"
 fi
 rm -rf "$TMP9"
 
@@ -326,7 +326,7 @@ cp "$FIXTURE_DIR"/*.json "$TMP10/" 2>/dev/null
 } > "$TMP10/capture.jsonl"
 
 TABLE10="$(bash "$HELPER" --fixture "$TMP10" 2>/dev/null)"
-ORCH_ROW10="$(printf '%s\n' "$TABLE10" | grep -E '^orchestrator[[:space:]]*\|' | head -1)"
+ORCH_ROW10="$(printf '%s\n' "$TABLE10" | grep -E '^orchestrator:other[[:space:]]*\|' | head -1)"
 
 # N column must be >= 1 (record was NOT filtered out).
 ORCH_N10="$(printf '%s' "$ORCH_ROW10" | awk -F'|' '{gsub(/ /,"",$2); print $2}')"
@@ -360,7 +360,7 @@ cp "$FIXTURE_DIR"/*.json "$TMP11/" 2>/dev/null
 } > "$TMP11/capture.jsonl"
 
 TABLE11="$(bash "$HELPER" --fixture "$TMP11" 2>/dev/null)"
-ORCH_ROW11="$(printf '%s\n' "$TABLE11" | grep -E '^orchestrator[[:space:]]*\|' | head -1)"
+ORCH_ROW11="$(printf '%s\n' "$TABLE11" | grep -E '^orchestrator:other[[:space:]]*\|' | head -1)"
 
 # The grand garbage total must NOT appear anywhere in the orchestrator row.
 case "$ORCH_ROW11" in
@@ -401,7 +401,7 @@ cp "$FIXTURE_DIR"/*.json "$TMP12/" 2>/dev/null
 } > "$TMP12/capture.jsonl"
 
 TABLE12="$(bash "$HELPER" --fixture "$TMP12" 2>/dev/null)"
-ORCH_ROW12="$(printf '%s\n' "$TABLE12" | grep -E '^orchestrator[[:space:]]*\|' | head -1)"
+ORCH_ROW12="$(printf '%s\n' "$TABLE12" | grep -E '^orchestrator:other[[:space:]]*\|' | head -1)"
 
 ORCH_N12="$(printf '%s' "$ORCH_ROW12" | awk -F'|' '{gsub(/ /,"",$2); print $2}')"
 if [ "${ORCH_N12:-0}" = "2" ]; then
@@ -440,7 +440,7 @@ cp "$FIXTURE_DIR"/*.json "$TMP12B/" 2>/dev/null
 } > "$TMP12B/capture.jsonl"
 
 TABLE12B="$(bash "$HELPER" --fixture "$TMP12B" 2>/dev/null)"
-ORCH_ROW12B="$(printf '%s\n' "$TABLE12B" | grep -E '^orchestrator[[:space:]]*\|' | head -1)"
+ORCH_ROW12B="$(printf '%s\n' "$TABLE12B" | grep -E '^orchestrator:other[[:space:]]*\|' | head -1)"
 ORCH_N12B="$(printf '%s' "$ORCH_ROW12B" | awk -F'|' '{gsub(/ /,"",$2); print $2}')"
 ORCH_TOK12B="$(printf '%s' "$ORCH_ROW12B" | awk -F'|' '{gsub(/ /,"",$3); print $3}')"
 if [ "$ORCH_N12B" = "1" ] && [ "$ORCH_TOK12B" = "4000" ]; then
@@ -476,13 +476,98 @@ case "$TABLE13" in
   *) pass_msg "slow-stages list does not print 'issue #<session>' for orchestrator" ;;
 esac
 
-# (b) The orchestrator per-stage row carries a cache_read-asymmetry annotation.
-ORCH_ROW13="$(printf '%s\n' "$TABLE13" | grep -E '^orchestrator[[:space:]]*\|' | head -1)"
-case "$ORCH_ROW13" in
-  *cache_read*) pass_msg "orchestrator row annotates cache_read asymmetry (got: $ORCH_ROW13)" ;;
-  *) fail_msg "orchestrator row missing cache_read-asymmetry annotation (got: $ORCH_ROW13)" ;;
-esac
+# (b) EVERY non-empty orchestrator:* per-stage row carries the cache_read-
+#     asymmetry annotation (#1637 split the row by skill bucket).
+ORCH_ROWS13="$(printf '%s\n' "$TABLE13" | grep -E '^orchestrator:[a-z]+[[:space:]]*\|')"
+ORCH_NONEMPTY13="$(printf '%s\n' "$ORCH_ROWS13" | awk -F'|' '{n=$2; gsub(/ /,"",n); if (n+0 > 0) print}')"
+ORCH_NOANNOT13="$(printf '%s\n' "$ORCH_NONEMPTY13" | grep -v cache_read)"
+if [ -n "$ORCH_NONEMPTY13" ] && [ -z "$ORCH_NOANNOT13" ]; then
+  pass_msg "every non-empty orchestrator:* row annotates cache_read asymmetry (got: $ORCH_NONEMPTY13)"
+else
+  fail_msg "orchestrator:* row(s) missing cache_read-asymmetry annotation (rows: $ORCH_ROWS13)"
+fi
 rm -rf "$TMP13"
+
+# --- Scenario 13b: orchestrator rows split by skill in the human tables (#1637) ---
+# The forward hook stamps the raw last-invoked skill on orchestrator rows; the
+# report buckets it into orchestrator:fullsend / orchestrator:campaign /
+# orchestrator:other (any other skill, or no skill). The split is DISPLAY-ONLY:
+# --emit-priced-records-json keeps the raw stage "orchestrator".
+inc_scenario "Scenario 13b: orchestrator split into fullsend/campaign/other (#1637)"
+
+TMP13B="$(mktemp -d)"
+cp "$FIXTURE_DIR"/*.json "$TMP13B/" 2>/dev/null
+# Priced (Opus 4.8 default input rate 5/1M): fullsend 1M → $5, campaign 2M →
+# $10, status 3M → $15 + no-skill 4M → $20 ⇒ other $35.
+{ cat "$FIXTURE_DIR/capture.jsonl";
+  echo '{"schema_version":2,"record_key":"K13BF","issue":"","stage":"orchestrator","session_id":"s13b-f","agent_id":"","agent_kind":"main","agent_type":"orchestrator","model":"claude-opus-4-8","skill":"pipeline:fullsend","tokens":{"input":1000000,"output":0,"cache_read":500,"cache_creation":0,"total":1000000},"duration_ms":null,"ts_start":"2026-05-11T10:00:00Z"}';
+  echo '{"schema_version":2,"record_key":"K13BC","issue":"","stage":"orchestrator","session_id":"s13b-c","agent_id":"","agent_kind":"main","agent_type":"orchestrator","model":"claude-opus-4-8","skill":"pipeline:campaign","tokens":{"input":2000000,"output":0,"cache_read":500,"cache_creation":0,"total":2000000},"duration_ms":null,"ts_start":"2026-05-11T10:00:00Z"}';
+  echo '{"schema_version":2,"record_key":"K13BS","issue":"","stage":"orchestrator","session_id":"s13b-s","agent_id":"","agent_kind":"main","agent_type":"orchestrator","model":"claude-opus-4-8","skill":"pipeline:status","tokens":{"input":3000000,"output":0,"cache_read":500,"cache_creation":0,"total":3000000},"duration_ms":null,"ts_start":"2026-05-11T10:00:00Z"}';
+  echo '{"schema_version":2,"record_key":"K13BN","issue":"","stage":"orchestrator","session_id":"s13b-n","agent_id":"","agent_kind":"main","agent_type":"orchestrator","model":"claude-opus-4-8","tokens":{"input":4000000,"output":0,"cache_read":500,"cache_creation":0,"total":4000000},"duration_ms":null,"ts_start":"2026-05-11T10:00:00Z"}';
+} > "$TMP13B/capture.jsonl"
+
+TOK13B="$(env -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_INPUT \
+              -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_OUTPUT \
+              -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_CREATION \
+              -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ \
+          bash "$HELPER" --fixture "$TMP13B" --tokenomics 2>/dev/null)"
+STAGE13B="$(printf '%s\n' "$TOK13B" | awk '/^STAGE \| N/{f=1; next} f && /^$/{exit} f')"
+COST13B="$(printf '%s\n' "$TOK13B" | awk '/^STAGE COST/{f=1; next} f && /^$/{exit} f')"
+XTAB13B="$(printf '%s\n' "$TOK13B" | awk '/^STAGE x STRUCTURE/{f=1; next} f && /^$/{exit} f')"
+
+for blk in STAGE13B COST13B XTAB13B; do
+  body="${!blk}"
+  for b in fullsend campaign other; do
+    if printf '%s\n' "$body" | grep -qE "^orchestrator:$b[[:space:]]*\|"; then
+      pass_msg "$blk renders an 'orchestrator:$b' row"
+    else
+      fail_msg "$blk missing 'orchestrator:$b' row (got: $body)"
+    fi
+  done
+  if printf '%s\n' "$body" | grep -qE '^orchestrator[[:space:]]*\|'; then
+    fail_msg "$blk still renders a bare 'orchestrator' row"
+  else
+    pass_msg "$blk renders NO bare 'orchestrator' row"
+  fi
+done
+
+# Per-stage table: other groups 2 sessions (status + no-skill); fullsend/campaign 1 each.
+N13B_OTHER="$(printf '%s\n' "$STAGE13B" | grep -E '^orchestrator:other[[:space:]]*\|' | awk -F'|' '{gsub(/ /,"",$2); print $2}')"
+if [ "$N13B_OTHER" = "2" ]; then
+  pass_msg "orchestrator:other N==2 (pipeline:status + absent skill both land in other)"
+else
+  fail_msg "orchestrator:other N should be 2, got $N13B_OTHER"
+fi
+# Every non-empty orchestrator:* per-stage row carries the #668 annotation.
+NOANNOT13B="$(printf '%s\n' "$STAGE13B" | grep -E '^orchestrator:' \
+  | awk -F'|' '{n=$2; gsub(/ /,"",n); if (n+0 > 0 && $0 !~ /cache_read/) print}')"
+if [ -z "$NOANNOT13B" ]; then
+  pass_msg "every non-empty orchestrator:* row annotates the cache_read asymmetry"
+else
+  fail_msg "orchestrator:* row(s) missing the cache_read annotation: $NOANNOT13B"
+fi
+
+# STAGE COST $: fullsend 5.00, campaign 10.00, other 35.00.
+for pair in fullsend:5.00 campaign:10.00 other:35.00; do
+  b="${pair%%:*}"; want="${pair#*:}"
+  got="$(printf '%s\n' "$COST13B" | grep -E "^orchestrator:$b[[:space:]]*\|" | awk -F'|' '{gsub(/ /,"",$3); print $3}')"
+  if [ "$got" = "$want" ]; then
+    pass_msg "STAGE COST orchestrator:$b \$ == $want"
+  else
+    fail_msg "STAGE COST orchestrator:$b \$ should be $want, got $got"
+  fi
+done
+
+# Export contract unchanged: raw stage "orchestrator", never "orchestrator:*".
+PRJ13B="$(bash "$HELPER" --fixture "$TMP13B" --emit-priced-records-json 2>/dev/null)"
+RAW13B="$(printf '%s\n' "$PRJ13B" | jq -r 'select(.stage=="orchestrator") | .stage' | wc -l | tr -d ' ')"
+SPLIT13B="$(printf '%s\n' "$PRJ13B" | jq -r 'select(.stage | startswith("orchestrator:")) | .stage' | wc -l | tr -d ' ')"
+if [ "$RAW13B" = "4" ] && [ "$SPLIT13B" = "0" ]; then
+  pass_msg "--emit-priced-records-json keeps raw stage 'orchestrator' (4 rows, 0 split labels)"
+else
+  fail_msg "--emit-priced-records-json should keep raw stage (raw=$RAW13B split=$SPLIT13B)"
+fi
+rm -rf "$TMP13B"
 
 # --- Scenario 14: record_key collisions are deduped (last-write-wins) (#698) ---
 # A capture record's record_key is a LOGICAL idempotency key: the same key may
@@ -523,8 +608,8 @@ esac
 # --- Scenario 15: (session,issue,stage) max-total dedup + multi-session re-run preserved (#721) ---
 # A SECOND dedup pass (after the record_key pass) collapses records sharing the
 # same (session_id, issue, stage) to the one with MAX tokens.total — folding
-# retroactive-inline lower-bounds, duplicate captures, and N cumulative
-# orchestrator snapshots of one session down to the final cumulative figure.
+# retroactive-inline lower-bounds and duplicate captures (post-#667 orchestrator
+# per-fire deltas pass through and are summed, #1637 — see Scenario 12b).
 # DISTINCT session_ids for the same (issue,stage) are a genuine multi-session
 # re-run and MUST be preserved.
 inc_scenario "Scenario 15: (session,issue,stage) max-total dedup + multi-session re-run preserved"

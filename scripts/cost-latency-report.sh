@@ -683,9 +683,24 @@ output_note_line() {
   printf 'NOTE: output tokens under-measured on %s rows (Claude Code ≥2.1.291 subagent transcripts)\n' "$1"
 }
 
+# ORCH_BUCKET_JQ — jq def bucketing an orchestrator row's raw `skill` (stamped
+# by the forward hook, #1637) into fullsend / campaign / other. Any other skill,
+# or no skill (pre-#1637 rows), lands in `other`. DISPLAY-ONLY: the human
+# tables label orchestrator rows "orchestrator:<bucket>"; machine modes
+# (--emit-priced-records-json, --emit-day-json) keep the raw stage, and
+# CAPTURE_JSON's .stage is never mutated.
+ORCH_BUCKET_JQ='def orch_bucket: (.skill // "") as $s
+  | if $s == "pipeline:fullsend" or $s == "fullsend" then "fullsend"
+    elif $s == "pipeline:campaign" or $s == "campaign" then "campaign"
+    else "other" end;'
+# The canonical human-table stage order (orchestrator split by skill bucket).
+STAGE_ORDER="classify plan plan-eval execute pr-eval orchestrator:fullsend orchestrator:campaign orchestrator:other"
+
 # priced_records_tsv — emit one TSV line per PRICED capture record (model!=""):
 #   stage <TAB> agent_kind <TAB> tok_in <TAB> tok_out <TAB> tok_cc <TAB> tok_cr <TAB>
 #   cost_in <TAB> cost_out <TAB> cost_cc <TAB> cost_cr
+# stage is the DISPLAY stage: orchestrator rows render as
+# "orchestrator:<bucket>" (ORCH_BUCKET_JQ, #1637).
 # tokens are the raw bucket counts; cost_* are the per-bucket USD for that record
 # at the resolved per-(model,bucket) rate (Opus default fallback). Unpriced
 # (model=="") records are SKIPPED here — token totals for the tokenomics tables
@@ -706,8 +721,9 @@ priced_records_tsv() {
     r_out="$(price_rate "$norm" OUTPUT)"
     r_cc="$(price_rate "$norm" CACHE_CREATION)"
     r_cr="$(price_rate "$norm" CACHE_READ)"
-    printf '%s' "$line" | jqr -r '
-        [ (.stage // ""), (.agent_kind // ""),
+    printf '%s' "$line" | jqr -r "$ORCH_BUCKET_JQ"'
+        [ (if .stage == "orchestrator" then "orchestrator:" + orch_bucket
+           else (.stage // "") end), (.agent_kind // ""),
           (.tokens.input//0), (.tokens.output//0),
           (.tokens.cache_creation//0), (.tokens.cache_read//0) ] | @tsv' 2>/dev/null \
       | awk -F'\t' -v ri="$r_in" -v ro="$r_out" -v rcc="$r_cc" -v rcr="$r_cr" 'BEGIN{OFS="\t"} {
@@ -1370,7 +1386,8 @@ INWINDOW_JSON="$(cut -f1 "$ROWS_TSV" | jqr -R 'select(length>0)' 2>/dev/null | j
 #
 # Orchestrator records are session-scoped (issue == ""), so grouping them by
 # [issue, stage] is degenerate (one all-time group). Partition the post-select
-# stream: group orchestrator records by session_id (col1 = session_id, dur =
+# stream: group orchestrator records by (session_id, skill bucket) (col1 =
+# session_id, col2 = "orchestrator:<bucket>" per ORCH_BUCKET_JQ, #1637; dur =
 # null since post-#667 orchestrator duration_ms is always null), and keep inline
 # stages grouped by (issue, stage). Concatenate so the @tsv contract consumed by
 # emit_stage_table / emit_top_slow_stages (NF >= 4) is preserved.
@@ -1379,14 +1396,14 @@ INWINDOW_JSON="$(cut -f1 "$ROWS_TSV" | jqr -R 'select(length>0)' 2>/dev/null | j
 # (priced + unpriced — neither model- nor interval-gated), so an UNPRICED
 # (model="") stage still shows REAL per-bucket token counts (#789). They mirror
 # the all-records substrate emit_path_size_table uses.
-STAGE_TSV="$(printf '%s' "$CAPTURE_JSON" | jqr -r --argjson win "$INWINDOW_JSON" '
+STAGE_TSV="$(printf '%s' "$CAPTURE_JSON" | jqr -r --argjson win "$INWINDOW_JSON" "$ORCH_BUCKET_JQ"'
   [.[] | select(
       (.stage == "orchestrator" and .duration_ms == null)
       or ((.issue|tostring) as $i | $win | index($i))
     )] as $recs
   | (
-      ($recs | map(select(.stage == "orchestrator")) | group_by(.session_id)
-        | map([ (.[0].session_id // ""), "orchestrator",
+      ($recs | map(select(.stage == "orchestrator")) | group_by([(.session_id // ""), orch_bucket])
+        | map([ (.[0].session_id // ""), ("orchestrator:" + (.[0] | orch_bucket)),
                 ([.[] | .tokens.total] | add), null,
                 ([.[] | (.tokens.input//0)] | add),
                 ([.[] | (.tokens.output//0)] | add),
@@ -1484,12 +1501,14 @@ emit_path_table() {
     END { flush() }'
 }
 
-# Per-stage aggregate table over the 5 canonical stages. Median tokens/dur over
-# the per-(issue,stage) sums; stages with no records render '--'.
+# Per-stage aggregate table over the canonical stages (STAGE_ORDER; the
+# orchestrator row is split into orchestrator:fullsend|campaign|other, #1637).
+# Median tokens/dur over the per-(issue,stage) sums (per-(session,bucket) for
+# orchestrator); stages with no records render '--'.
 emit_stage_table() {
   echo ""
   echo 'STAGE | N | median tokens | median dur(min) | input | output | cache_creation | cache_read'
-  printf '%s\n' "$STAGE_TSV" | awk -F'\t' '
+  printf '%s\n' "$STAGE_TSV" | awk -F'\t' -v stage_order="$STAGE_ORDER" '
     function median(arr, n,   i, j, tmp) {
       for (i=1; i<n; i++) for (j=i+1; j<=n; j++) if (arr[i] > arr[j]) { tmp=arr[i]; arr[i]=arr[j]; arr[j]=tmp }
       if (n == 0) return "";
@@ -1506,15 +1525,15 @@ emit_stage_table() {
     NF >= 4 { s=$2; c[s]++; tk[s,c[s]]=$3; dr[s,c[s]]=$4;
               bin[s,c[s]]=$5+0; bout[s,c[s]]=$6+0; bcc[s,c[s]]=$7+0; bcr[s,c[s]]=$8+0 }
     END {
-      m = split("classify plan plan-eval execute pr-eval orchestrator", order, " ");
+      m = split(stage_order, order, " ");
       for (k=1; k<=m; k++) {
         s = order[k]; cnt = c[s] + 0;
         # orchestrator tokens.total EXCLUDES cache_read while inline-stage totals
         # include it (#668); the two are not directly comparable, so flag it.
-        note = (s == "orchestrator" && cnt > 0) ? "  (tokens excl. cache_read, #668)" : "";
-        if (cnt == 0) { printf "%-9s | %-2d | %-13s | %-15s | %12s | %12s | %14s | %12s%s\n", s, 0, "--", "--", "--", "--", "--", "--", note; continue }
+        note = (s ~ /^orchestrator:/ && cnt > 0) ? "  (tokens excl. cache_read, #668)" : "";
+        if (cnt == 0) { printf "%-21s | %-2d | %-13s | %-15s | %12s | %12s | %14s | %12s%s\n", s, 0, "--", "--", "--", "--", "--", "--", note; continue }
         for (i=1; i<=cnt; i++) { tarr[i]=tk[s,i]; darr[i]=dr[s,i]; iarr[i]=bin[s,i]; oarr[i]=bout[s,i]; carr[i]=bcc[s,i]; rarr[i]=bcr[s,i] }
-        printf "%-9s | %-2d | %-13s | %-15s | %12d | %12d | %14d | %12d%s\n", \
+        printf "%-21s | %-2d | %-13s | %-15s | %12d | %12d | %14d | %12d%s\n", \
           s, cnt, fmt(median(tarr, cnt)), min_fmt(median(darr, cnt)), \
           median(iarr, cnt), median(oarr, cnt), median(carr, cnt), median(rarr, cnt), note;
         delete tarr; delete darr; delete iarr; delete oarr; delete carr; delete rarr;
@@ -1604,15 +1623,16 @@ emit_bucket_table() {
     }'
 }
 
-# emit_stage_cost_table — per stage (the 6 canonical stages): priced $ + cost
+# emit_stage_cost_table — per stage (STAGE_ORDER, orchestrator split by skill
+# bucket, #1637): priced $ + cost
 # share. The TOKEN column is a SIZE view that NETS OUT cache_read
 # (tokens = input+output+cache_creation), so a cache-heavy stage like execute
 # does not read as ~90% cache; the $ column uses ALL FOUR buckets (cache_read
 # cost INCLUDED). Stages with no priced records render 0 / 0.00.
 emit_stage_cost_table() {
   echo ""
-  echo 'STAGE COST | size tokens  | $        | cost%'
-  printf '%s\n' "$TOKENOMICS_TSV" | awk -F'\t' '
+  echo 'STAGE COST            | size tokens  | $        | cost%'
+  printf '%s\n' "$TOKENOMICS_TSV" | awk -F'\t' -v stage_order="$STAGE_ORDER" '
     NF >= 10 {
       s=$1;
       sz[s] += $3+$4+$5;                 # size view: input+output+cache_creation
@@ -1620,11 +1640,11 @@ emit_stage_cost_table() {
       tcost += $7+$8+$9+$10;
     }
     END {
-      m = split("classify plan plan-eval execute pr-eval orchestrator", order, " ");
+      m = split(stage_order, order, " ");
       for (k=1; k<=m; k++) {
         s = order[k];
         cp = (tcost>0 ? cost[s]/tcost*100 : 0);
-        printf "%-10s | %12d | %8.2f | %5.1f%%\n", s, (sz[s]+0), (cost[s]+0), cp;
+        printf "%-21s | %12d | %8.2f | %5.1f%%\n", s, (sz[s]+0), (cost[s]+0), cp;
       }
     }'
 }
@@ -1692,22 +1712,22 @@ emit_structure_table() {
     }'
 }
 
-# emit_stage_structure_crosstab — stage × structure $ matrix: rows = the 6
-# canonical stages, cols = {spawn, in-session}, cells = priced $ (all four
+# emit_stage_structure_crosstab — stage × structure $ matrix: rows = the
+# canonical stages (STAGE_ORDER, orchestrator split by skill bucket, #1637), cols = {spawn, in-session}, cells = priced $ (all four
 # buckets). Stages with no priced records render 0.00 / 0.00.
 emit_stage_structure_crosstab() {
   echo ""
-  echo 'STAGE x STRUCTURE | spawn $  | in-session $'
-  printf '%s\n' "$TOKENOMICS_TSV" | awk -F'\t' '
+  echo 'STAGE x STRUCTURE     | spawn $  | in-session $'
+  printf '%s\n' "$TOKENOMICS_TSV" | awk -F'\t' -v stage_order="$STAGE_ORDER" '
     NF >= 10 {
       c = $7+$8+$9+$10;
       if ($2 == "headless") sp[$1] += c; else ins[$1] += c;
     }
     END {
-      m = split("classify plan plan-eval execute pr-eval orchestrator", order, " ");
+      m = split(stage_order, order, " ");
       for (k=1; k<=m; k++) {
         s = order[k];
-        printf "%-17s | %8.2f | %12.2f\n", s, (sp[s]+0), (ins[s]+0);
+        printf "%-21s | %8.2f | %12.2f\n", s, (sp[s]+0), (ins[s]+0);
       }
     }'
 }
