@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "pipeline-lite",
+  "version": "0.25.6",
+  "description": "Pipeline Lite — repo setup + contract-driven issue authoring for repos that will not run the pipeline automation. Skills only: no hooks, no agents, no pipeline.config.",
+  "author": {
+    "name": "rjskene",
+    "url": "https://github.com/rjskene/pipeline"
+  },
+  "homepage": "https://github.com/rjskene/pipeline",
+  "repository": "https://github.com/rjskene/pipeline",
+  "license": "MIT",
+  "keywords": [
+    "pipeline",
+    "github-issues",
+    "issue-authoring",
+    "claude-code"
+  ]
+}
