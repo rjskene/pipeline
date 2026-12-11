@@ -61,6 +61,9 @@ script `scripts/init.sh` runs five phases:
 5. **Doctor** — runs the read-only `doctor.sh` audit so init ends in a known
    state.
 
+The label, gitignore and minimal-config contract these phases set up is
+`docs/consumer-contract.md`.
+
 ## Steps
 
 Run the backing script from the project root. It is interactive by default;

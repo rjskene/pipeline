@@ -46,28 +46,22 @@ RESOLVER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # can silently fail. Add to this list whenever a hook becomes load-bearing.
 LOAD_BEARING_HOOKS=("enforce-base-branch.py" "enforce-path-c-delegation.py")
 
-# Canonical label table — single source of truth.
+# Canonical label table — single source of truth lives in
+# shared/consumer-contract/labels.psv (#1627; see docs/consumer-contract.md).
 # Each row: <key>|<default-name>|<color>|<description>
 # `key` is the stage label name OR the env-override variable suffix (EXCLUDED/LATER/HUMAN/BRAINSTORM).
-LABEL_TABLE=(
-  "plan-pending|plan-pending|C2E0C6|Plan posted, awaiting review"
-  "plan-reviewed|plan-reviewed|BFD4F2|Plan evaluated"
-  "plan-approved|plan-approved|0E8A16|Approved, ready for execution"
-  "in-progress|in-progress|FBCA04|Currently being implemented"
-  "pr-open|pr-open|1D76DB|PR open, awaiting review"
-  "merged|merged|6F42C1|PR merged, ready for cleanup"
-  "tracker|tracker|0E8A16|Coordination issue rolling up child issues under a Rollout sequence checklist"
-  "docs-only|docs-only|D4C5F9|Documentation-only change — no implementation"
-  "multi-task|multi-task|5319e7|Issue too large for one PR; requires decomposition into sub-issues"
-  "quick-fix|quick-fix|0E8A16|Quick-fix path — inline TDD, single failing test"
-  "needs-debug|needs-debug|D93F0B|Gates root-cause diagnosis via systematic-debugging before planning"
-  "manual-merge|manual-merge|F9D0C4|Suppress auto-merge for this issue; merge by hand"
-  "EXCLUDED|excluded|E4E669|Excluded from pipeline"
-  "LATER|later|D4C5F9|Deferred"
-  "HUMAN|human|F9D0C4|Needs human in the loop"
-  "BRAINSTORM|brainstorm|FEF2C0|Non-actionable discussion/exploration"
-  "NEXT|next|FBCA04|Routes work onto the configurable next-integration branch (PIPELINE_NEXT_BRANCH)"
-)
+# A missing table is fatal: an empty LABEL_TABLE would make labels_exist pass vacuously.
+LABELS_FILE="$RESOLVER_DIR/../shared/consumer-contract/labels.psv"
+if [ ! -r "$LABELS_FILE" ]; then
+  echo "ERROR: label table not found: $LABELS_FILE" >&2
+  exit 1
+fi
+LABEL_TABLE=()
+while IFS= read -r _row || [ -n "$_row" ]; do
+  case "$_row" in ''|'#'*) continue ;; esac
+  LABEL_TABLE+=("$_row")
+done < "$LABELS_FILE"
+unset _row
 
 # Resolve the effective label name for a row, honoring PIPELINE_LABELS_<KEY> overrides
 # for the four configurable rows.

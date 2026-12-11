@@ -20,6 +20,8 @@ From the root of your project, inside Claude Code:
 4. **Labels** — seeds the canonical GitHub labels.
 5. **Doctor** — ends with a read-only `doctor` audit so init lands in a known state.
 
+The labels, gitignore entries and minimal config keys init sets up are the [consumer-repo contract](consumer-contract.md).
+
 After init reports `bootstrap complete`, run `/pipeline:status` (formerly `/pipeline:run`, retained as a deprecated alias) to start the workflow.
 
 The execute and evaluate browser check needs a Playwright MCP server in your project's root `.mcp.json`; copying the pipeline repo's [`.mcp.json`](../.mcp.json) is enough, and its `--output-dir` puts the browser-check snapshots, console logs and screenshots in the gitignored `.claude/scratch/playwright/`.
