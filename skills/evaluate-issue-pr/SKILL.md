@@ -42,13 +42,13 @@ This section fires **per claim**, not per evaluation.
 - **Execute, do not read.** Run the artifact. Record the exact command and the exact observed token / exit code.
 - **Run a negative control.** Also run a variant that MUST be rejected. The positive and negative inputs differ in exactly ONE property — the property under test. Report both results. Prefix direct hook probes (synthetic payload piped to `python3 hooks/<name>.py`) with `PIPELINE_LOGS_ENABLED=false`, positive and negative alike, so no `hook-denials.jsonl` row lands; exit code and stderr are the evidence.
 - **Same result on both means UNVERIFIED.** If the positive and negative inputs produce the same outcome, the guard is not looking — Verdict: Revise (plan-eval) / Flagged (pr-eval). A green result alone cannot distinguish "correct" from "checked nothing".
-- **Build a fixture when needed.** If the artifact cannot run in place, build a throwaway fixture (`mktemp -d -p "$PWD/.claude/scratch"` — absolute, usable as a git remote or `-C` target; `git init`; a synthetic plan/issue) and run the REAL artifact against it, never a simulation of its logic. Clean up literally: `rm -rf .claude/scratch/<name>`, never a variable. To rebuild part of a fixture, create a fresh `mktemp -d -p "$PWD/.claude/scratch"` subdir; never remove a variable-held path — only literal-path cleanup passes the deletion guard.
+- **Build a fixture when needed.** If the artifact cannot run in place, build a throwaway fixture (`mktemp -d -p "$PWD/.claude/scratch"` — absolute, usable as a git remote or `-C` target; `git init`; a synthetic plan/issue) and run the REAL artifact against it, never a simulation of its logic. Clean up literally: `rm -rf .claude/scratch/<name>`, never a variable; to rebuild, make a fresh `mktemp -d -p "$PWD/.claude/scratch"` subdir. Doctor/consumer-drift fixtures use plain `mktemp -d`, outside the worktree.
 - **Vacuity check on REDs.** A RED that fails for an incidental reason (arg-parse error, missing file, import error, wrong path) is vacuous. Remove the incidental cause and confirm it still fails for the STATED reason.
 - **No silent fallback to reading.** When a claim genuinely cannot be executed, report `not-executed: <reason>`. An unexecuted guard claim is NEVER reported as verified.
 
 A guard that passes is not evidence until you have seen it fail on something.
 
-- **Scope at pr-eval time.** Guard claims are claims about artifacts the diff adds or modifies, plus any pre-existing guard the PR claims now covers a case. Run the positive and negative probe of ONE guard claim in one Bash call (`cmd A; echo "rc=$?"; cmd B; echo "rc=$?"`); never re-run the suite per probe. **CI is the oracle for pre-existing failures:** read the head's settled CI status (Step 5) and verify only the diff's own claims — never re-prove an untouched failure in a base clone. **`PRE-EXISTING:` list check:** for each entry in the PR body's `## Pre-existing failures` list run the subject check (`grep -F -e <basename> -e <dir>/ <test>` per touched path). A listed subject test is Flagged and fixed in-eval; a body claiming untouched failures without the list is Flagged.
+- **Scope at pr-eval time.** Guard claims are claims about artifacts the diff adds or modifies, plus any pre-existing guard the PR claims now covers a case. Run the positive and negative probe of ONE guard claim in one Bash call (`cmd A; echo "rc=$?"; cmd B; echo "rc=$?"`); never re-run the suite per probe. **CI is the oracle for pre-existing failures:** read the head's settled CI status (Step 5) and verify only the diff's own claims — never re-prove an untouched failure in a base clone. **`PRE-EXISTING:` list check:** for each entry in the PR body's `## Pre-existing failures` list run the subject check (`bash "${CLAUDE_PLUGIN_ROOT}/scripts/evaluate-issue-pr-subject.sh" <test> <touched-path>...`). A listed subject test is Flagged and fixed in-eval; a body claiming untouched failures without the list is Flagged.
 
 ## Steps
 
@@ -69,7 +69,7 @@ A guard that passes is not evidence until you have seen it fail on something.
 
    **Phase 1 — Plan compliance.** Every "Files to change" entry modified as described; schema / API / frontend / test changes made or skipped; flag scope creep and missing work. A planned non-test artifact path not tracked by `git ls-files` is missing work.
 
-   **Phase 2 — Code quality.** Read CI status from the preflight line (Step 5) first; never `--watch` here. One foreground call, at most once per eval, never via `run_in_background`:
+   **Phase 2 — Code quality.** CI: Step 5 (only Step 5 runs `--watch`). One foreground call, at most once per eval, never via `run_in_background`:
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/evaluate-issue-pr-checks.sh" <PR> --preflight "<PREFLIGHT line>"
    ```
@@ -81,7 +81,7 @@ A guard that passes is not evidence until you have seen it fail on something.
 5. **CI status — trust the preflight line, re-arm after a push.** A red PR never receives Approved. Act on the `PREFLIGHT=`/`REASON=` line from `scripts/pr-eval-preflight.sh`:
 
    - `PREFLIGHT=ok` + `none`/`mergeable` — green: NO rollup read, NO `--watch`.
-   - `ok` + `ci-pending` — emit the triple below, then judge it.
+   - `ok` + `ci-pending` — `--watch` is expected: emit the triple below, then judge it.
    - `ok` + `no-ci`/`ci-disabled` — Step 4 ran tests.
    - no line — run `bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/pr-eval-preflight.sh" <N> --pr <PR>` once.
    - `block` — STOP: no verdict, report `block-<REASON>`.
@@ -112,7 +112,7 @@ A guard that passes is not evidence until you have seen it fail on something.
    ```
    Only on `REBASE=needed`: `git rebase origin/$PIPELINE_BASE_BRANCH`, push, re-arm Step 5. Textual conflict ⇒ `git rebase --abort`, evaluate the un-rebased branch, record `REBASE=conflict`. Flag semantic conflicts.
 
-9. **Post** `gh pr comment <PR> --repo $PIPELINE_REPO --body "<evaluation>"`:
+9. **Post** on the PR only — the gate reads PR comments; no issue mirror: `gh pr comment <PR> --repo $PIPELINE_REPO --body "<evaluation>"`:
 
    > **TERSENESS:** decisions, not narration. Reference `#N` / `#PR`; never paste the plan or diff. ≤3 one-line bullets per prose row; drop "None" rows.
 

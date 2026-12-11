@@ -46,6 +46,11 @@ for pair in "evaluate-issue-plan:$PLAN_SKILL" "evaluate-issue-pr:$PR_SKILL"; do
   echo ""
 done
 
+echo "Fixture-scratch prose — evaluate-issue-pr only"
+assert_bullet_contains "$PR_SKILL" 'outside the worktree' \
+  "evaluate-issue-pr: bullet puts doctor/consumer-drift fixtures outside the worktree"
+echo ""
+
 echo "================================"
 echo "  $TESTS tests: $PASS passed, $FAIL failed"
 echo "================================"

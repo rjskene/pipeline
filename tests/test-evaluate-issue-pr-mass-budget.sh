@@ -96,7 +96,10 @@ for lit in \
   'PR #X flagged for review: <summary>' \
   'block-<REASON>' \
   'HARNESS-FRICTION:' \
-  '**Verdict:** Approved'; do
+  '**Verdict:** Approved' \
+  'on the PR only' \
+  'no issue mirror' \
+  '`--watch` is expected'; do
   case "$BODY" in
     *"$lit"*) pass_msg "literal present: $lit" ;;
     *) fail_msg "literal missing: $lit" ;;
@@ -106,7 +109,7 @@ done
 # ---------------------------------------------------------------------------
 scenario "E5: helpers invoked, present, and answer --help"
 
-for h in fetch-plan diff checks rebase-check; do
+for h in fetch-plan diff checks rebase-check subject; do
   f="$ROOT/scripts/evaluate-issue-pr-$h.sh"
   case "$BODY" in
     *"scripts/evaluate-issue-pr-$h.sh"*) pass_msg "body invokes scripts/evaluate-issue-pr-$h.sh" ;;
