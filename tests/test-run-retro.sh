@@ -1,5 +1,8 @@
 #!/bin/bash
 set -uo pipefail
+# Fixture PRs target `evolve`, run-retro's default when PIPELINE_BASE_BRANCH is
+# unset; a caller export (e.g. a sourced pipeline.config) must not skew them.
+unset PIPELINE_BASE_BRANCH
 #
 # Tests for scripts/run-retro.sh — the per-cycle evolve-loop retro
 # (issue #1272, tracker #1271, spec §4/§7).
