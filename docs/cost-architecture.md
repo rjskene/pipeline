@@ -78,6 +78,15 @@ the correct reading of #698: re-runs in different sessions are real, only same-s
 multi-capture is the double-count). Effect: 1456 → 1120 records, total −3.6% (execute
 unaffected = clean).
 
+> ⚠️ **Orchestrator caveat (#1637).** Orchestrator rows are per-fire DELTAS (#662),
+> not cumulative snapshots, so the max-total collapse above kept ONE delta per
+> session and undercounted orchestrator spend. The `orchestrator` figure below is
+> both max-collapsed and unsplit: it also includes non-pipeline sessions. The
+> report now sums orchestrator deltas and splits them into
+> `orchestrator:fullsend` / `orchestrator:campaign` / `orchestrator:other`. Re-cut
+> the window with `cost-latency-report.sh --tokenomics --by-session` before
+> drawing orchestrator conclusions from this section.
+
 **Grand total ≈ $15,776** (list-price estimate, Opus: input $15 / output $75 /
 cache-write $18.75 / cache-read $1.50 per 1M tokens).
 
