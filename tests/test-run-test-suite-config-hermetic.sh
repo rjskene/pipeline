@@ -4,7 +4,7 @@ set -uo pipefail
 # Regression guard: scripts/run-test-suite.sh must keep the host
 # pipeline.config's PIPELINE_* (and any caller-exported PIPELINE_*) out of the
 # tests it spawns — CI exports none, so a local run must match. Runner knobs
-# (PIPELINE_TEST_*) survive; a caller-set PIPELINE_BASE_BRANCH still wins over
+# (e.g. PIPELINE_TEST_VERBOSE) survive; a caller-set PIPELINE_BASE_BRANCH still wins over
 # the config when resolving the --changed-only base.
 #
 # Cases:
@@ -95,7 +95,7 @@ has "PRICE=UNSET" "$MARKER"
 has "BASE=UNSET" "$MARKER"
 verdict "config base resolved; no config PIPELINE_* reached the stub"
 
-echo "Case 2: caller PIPELINE_BASE_BRANCH wins over config; PIPELINE_TEST_* survives"
+echo "Case 2: caller PIPELINE_BASE_BRANCH wins over config; PIPELINE_TEST_VERBOSE survives"
 write_config nosuch
 rm -f "$MARKER"
 ( cd "$R" && env -u PIPELINE_REPO -u PIPELINE_PRICE_FAKE_INPUT -u PIPELINE_PROJECT_ROOT \

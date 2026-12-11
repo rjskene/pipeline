@@ -41,7 +41,7 @@ done
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/_resolve-config.sh
 [ -f "$SELF_DIR/_resolve-config.sh" ] && source "$SELF_DIR/_resolve-config.sh"
-# Tests run with no PIPELINE_* but the PIPELINE_TEST_* knobs (matching CI):
+# Tests run with no PIPELINE_* but the PIPELINE_TEST_CMD-style runner knobs (CI parity):
 # the config sourced above is for this helper's own reads only.
 # shellcheck source=scripts/_scrub-pipeline-env.sh
 . "$SELF_DIR/_scrub-pipeline-env.sh"

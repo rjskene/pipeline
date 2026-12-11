@@ -40,7 +40,7 @@
 # PIPELINE_BASE_BRANCH> > origin/<pipeline.config PIPELINE_BASE_BRANCH, read in
 # a `$( … )` subshell so the config never enters this process> > origin/main.
 # Every spawned test (all modes) runs with NO PIPELINE_* in its env except the
-# PIPELINE_TEST_* runner knobs (scripts/_scrub-pipeline-env.sh), matching CI.
+# runner knobs such as PIPELINE_TEST_PARALLELISM (scripts/_scrub-pipeline-env.sh).
 # An unresolved base or a non-repo TESTS_DIR fails OPEN to the
 # full suite with one `CHANGED-ONLY: <reason> — running the full suite` stderr
 # line and no summary. Otherwise prints one `CHANGED-ONLY: touched=<n>
@@ -97,7 +97,7 @@ scrub_roots() {
   # was expecting. No test needs the live queue — the bridge tests each set
   # these knobs themselves, per invocation.
   unset PIPELINE_PERMISSION_BRIDGE_DIR PIPELINE_PERMISSION_BRIDGE_TIMEOUT
-  # Full PIPELINE_* scrub (keeps PIPELINE_TEST_* knobs): CI exports no
+  # Full PIPELINE_* scrub (keeps the runner knobs, e.g. PIPELINE_TEST_VERBOSE): CI exports no
   # PIPELINE_*, so a host pipeline.config or caller export must not reach tests.
   scrub_pipeline_env
 }
