@@ -161,6 +161,11 @@ run_stage_raw() {
           -u PIPELINE_PATH_B_ELIGIBLE_SCOPE \
           -u PIPELINE_TRUST_PROFILE \
           -u PIPELINE_PLAN_GATE \
+          -u PIPELINE_STAGE_EFFORT_PLAN \
+          -u PIPELINE_STAGE_EFFORT_PLAN_EVAL \
+          -u PIPELINE_STAGE_EFFORT_PR_EVAL \
+          -u PIPELINE_PATH_B_EFFORT_EXECUTE \
+          -u PIPELINE_PATH_D_EFFORT_EXECUTE \
       bash "$HELPER" 999 "$stage" 2>&1 >/dev/null
   else
     PATH="$STUB_DIR:$PATH" GH_FIXTURE="$fixture" \
@@ -176,6 +181,11 @@ run_stage_raw() {
           -u PIPELINE_PATH_B_ELIGIBLE_SCOPE \
           -u PIPELINE_TRUST_PROFILE \
           -u PIPELINE_PLAN_GATE \
+          -u PIPELINE_STAGE_EFFORT_PLAN \
+          -u PIPELINE_STAGE_EFFORT_PLAN_EVAL \
+          -u PIPELINE_STAGE_EFFORT_PR_EVAL \
+          -u PIPELINE_PATH_B_EFFORT_EXECUTE \
+          -u PIPELINE_PATH_D_EFFORT_EXECUTE \
       bash "$HELPER" 999 "$stage" 2>/dev/null
   fi
 }
@@ -620,6 +630,70 @@ case "$WARN26B" in
   *annotate*) pass_msg "(26b) fallback WARN names 'annotate'" ;;
   *) fail_msg "(26b) expected the PIPELINE_PLAN_GATE fallback WARN to name 'annotate', got: $WARN26B" ;;
 esac
+
+# ---- #1634 EFFORT= token: per-stage effort routing --------------------------
+
+# (27) Defaults on a clean PATH B issue: plan medium, plan-eval high, pr-eval high.
+CFG27=$(make_config_root)
+FIX27=$(make_fixture "fix(foo): tweak" "$BODY_LOW" "$LBL_NONE")
+OUT27P=$(run_stage "$FIX27" "$CFG27" plan)
+OUT27E=$(run_stage "$FIX27" "$CFG27" plan-eval)
+OUT27R=$(run_stage "$FIX27" "$CFG27" pr-eval)
+assert_tok "(27) default plan effort" "EFFORT=medium" "$OUT27P"
+assert_tok "(27) default plan-eval effort" "EFFORT=high" "$OUT27E"
+assert_tok "(27) default pr-eval effort" "EFFORT=high" "$OUT27R"
+
+# (28) Knobs honored per stage.
+CFG28=$(make_config_root 'PIPELINE_STAGE_EFFORT_PLAN=low' 'PIPELINE_STAGE_EFFORT_PLAN_EVAL=medium' 'PIPELINE_STAGE_EFFORT_PR_EVAL=xhigh')
+OUT28P=$(run_stage "$FIX27" "$CFG28" plan)
+OUT28E=$(run_stage "$FIX27" "$CFG28" plan-eval)
+OUT28R=$(run_stage "$FIX27" "$CFG28" pr-eval)
+assert_tok "(28) PIPELINE_STAGE_EFFORT_PLAN=low" "EFFORT=low" "$OUT28P"
+assert_tok "(28) PIPELINE_STAGE_EFFORT_PLAN_EVAL=medium" "EFFORT=medium" "$OUT28E"
+assert_tok "(28) PIPELINE_STAGE_EFFORT_PR_EVAL=xhigh" "EFFORT=xhigh" "$OUT28R"
+
+# (29) W2 is a FLOOR (low|medium -> high), not a cap.
+FIX29=$(make_fixture "fix(auth): harden" "$BODY_W2" "$LBL_NONE")
+OUT29P=$(run_stage "$FIX29" "$CFG27" plan)
+assert_tok "(29) W2 plan default -> high" "EFFORT=high" "$OUT29P"
+CFG29L=$(make_config_root 'PIPELINE_STAGE_EFFORT_PLAN=low')
+OUT29L=$(run_stage "$FIX29" "$CFG29L" plan)
+assert_tok "(29) W2 plan + knob low -> high" "EFFORT=high" "$OUT29L"
+CFG29X=$(make_config_root 'PIPELINE_STAGE_EFFORT_PR_EVAL=xhigh')
+OUT29X=$(run_stage "$FIX29" "$CFG29X" pr-eval)
+assert_tok "(29) W2 pr-eval + knob xhigh -> xhigh (floor, not cap)" "EFFORT=xhigh" "$OUT29X"
+
+# (30) Garbage knob -> stage default + exactly ONE WARN on stderr.
+CFG30=$(make_config_root 'PIPELINE_STAGE_EFFORT_PLAN=turbo')
+OUT30=$(run_stage "$FIX27" "$CFG30" plan)
+assert_tok "(30) garbage plan effort -> default medium" "EFFORT=medium" "$OUT30"
+inc
+WARN30="$(run_stage_err "$FIX27" "$CFG30" plan | grep -c '^WARN:.*PIPELINE_STAGE_EFFORT_PLAN')"
+if [ "$WARN30" -eq 1 ]; then
+  pass_msg "(30) garbage effort knob -> exactly one WARN line on stderr"
+else
+  fail_msg "(30) expected exactly 1 '^WARN:.*PIPELINE_STAGE_EFFORT_PLAN' stderr line, got $WARN30"
+fi
+
+# (31) Order: EFFORT= directly follows REASON= on every stage; on plan-eval
+#      GATE= directly follows EFFORT= (case 25's GATE= -> SKIP=true adjacency
+#      is asserted above and must still hold).
+for _o in "$OUT27P" "$OUT27E" "$OUT27R"; do
+  inc
+  if printf '%s\n' "$_o" | grep -A1 '^REASON=' | sed -n 2p | grep -q '^EFFORT='; then
+    pass_msg "(31) EFFORT= directly follows REASON= ($(printf '%s\n' "$_o" | grep '^STAGE='))"
+  else
+    fail_msg "(31) expected EFFORT= on the line after REASON=, got:
+$_o"
+  fi
+done
+inc
+if printf '%s\n' "$OUT27E" | grep -A1 '^EFFORT=' | sed -n 2p | grep -q '^GATE='; then
+  pass_msg "(31) plan-eval: GATE= directly follows EFFORT="
+else
+  fail_msg "(31) expected GATE= on the line after EFFORT= (plan-eval), got:
+$OUT27E"
+fi
 
 echo ""
 echo "== summary: $PASS passed, $FAIL failed (of $TESTS) =="
