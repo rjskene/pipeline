@@ -302,10 +302,10 @@ cp "$FIXTURE_DIR"/*.json "$TMP9/" 2>/dev/null
 } > "$TMP9/capture.jsonl"
 
 TABLE9="$(bash "$HELPER" --fixture "$TMP9" 2>/dev/null)"
-if printf '%s\n' "$TABLE9" | grep -qE '^orchestrator[[:space:]]*\|'; then
-  pass_msg "per-stage table renders an 'orchestrator' row"
+if printf '%s\n' "$TABLE9" | grep -qE '^orchestrator:other[[:space:]]*\|'; then
+  pass_msg "per-stage table renders an 'orchestrator:other' row (no skill → other, #1637)"
 else
-  fail_msg "per-stage table missing 'orchestrator' row"
+  fail_msg "per-stage table missing 'orchestrator:other' row"
 fi
 rm -rf "$TMP9"
 
@@ -326,7 +326,7 @@ cp "$FIXTURE_DIR"/*.json "$TMP10/" 2>/dev/null
 } > "$TMP10/capture.jsonl"
 
 TABLE10="$(bash "$HELPER" --fixture "$TMP10" 2>/dev/null)"
-ORCH_ROW10="$(printf '%s\n' "$TABLE10" | grep -E '^orchestrator[[:space:]]*\|' | head -1)"
+ORCH_ROW10="$(printf '%s\n' "$TABLE10" | grep -E '^orchestrator:other[[:space:]]*\|' | head -1)"
 
 # N column must be >= 1 (record was NOT filtered out).
 ORCH_N10="$(printf '%s' "$ORCH_ROW10" | awk -F'|' '{gsub(/ /,"",$2); print $2}')"
@@ -360,7 +360,7 @@ cp "$FIXTURE_DIR"/*.json "$TMP11/" 2>/dev/null
 } > "$TMP11/capture.jsonl"
 
 TABLE11="$(bash "$HELPER" --fixture "$TMP11" 2>/dev/null)"
-ORCH_ROW11="$(printf '%s\n' "$TABLE11" | grep -E '^orchestrator[[:space:]]*\|' | head -1)"
+ORCH_ROW11="$(printf '%s\n' "$TABLE11" | grep -E '^orchestrator:other[[:space:]]*\|' | head -1)"
 
 # The grand garbage total must NOT appear anywhere in the orchestrator row.
 case "$ORCH_ROW11" in
@@ -388,11 +388,11 @@ inc_scenario "Scenario 12: orchestrator records grouped by session_id (per-sessi
 TMP12="$(mktemp -d)"
 cp "$FIXTURE_DIR"/*.json "$TMP12/" 2>/dev/null
 # THREE post-fix orchestrator records (duration_ms:null) across TWO sessions:
-#   sess-A: snapshots 1000 + 3000   sess-B: 2000
-# The (session_id,issue,stage) max-total dedup (#721) collapses sess-A's two
-# cumulative snapshots to its FINAL cumulative (max-total 3000), so:
-#   sess-A → 3000   sess-B → 2000
-# → N must be 2 (two session groups); median of per-session totals (3000, 2000) = 2500.
+#   sess-A: deltas 1000 + 3000   sess-B: 2000
+# Orchestrator rows are per-fire DELTAS (#662), so they are SUMMED per session,
+# never max-collapsed (#1637):
+#   sess-A → 4000   sess-B → 2000
+# → N must be 2 (two session groups); median of per-session sums (4000, 2000) = 3000.
 #   NOT N=1 and NOT the grand sum 6000.
 { cat "$FIXTURE_DIR/capture.jsonl";
   echo '{"schema_version":1,"issue":"","stage":"orchestrator","session_id":"sess-A","agent_kind":"main","agent_type":"orchestrator","tokens":{"input":0,"output":0,"cache_read":0,"cache_creation":0,"total":1000},"duration_ms":null}';
@@ -401,7 +401,7 @@ cp "$FIXTURE_DIR"/*.json "$TMP12/" 2>/dev/null
 } > "$TMP12/capture.jsonl"
 
 TABLE12="$(bash "$HELPER" --fixture "$TMP12" 2>/dev/null)"
-ORCH_ROW12="$(printf '%s\n' "$TABLE12" | grep -E '^orchestrator[[:space:]]*\|' | head -1)"
+ORCH_ROW12="$(printf '%s\n' "$TABLE12" | grep -E '^orchestrator:other[[:space:]]*\|' | head -1)"
 
 ORCH_N12="$(printf '%s' "$ORCH_ROW12" | awk -F'|' '{gsub(/ /,"",$2); print $2}')"
 if [ "${ORCH_N12:-0}" = "2" ]; then
@@ -410,12 +410,12 @@ else
   fail_msg "orchestrator row N should be 2 (per-session), got N=$ORCH_N12 (row: $ORCH_ROW12)"
 fi
 
-# Median tokens cell == median of per-session max-totals (3000, 2000) == 2500.
+# Median tokens cell == median of per-session delta sums (4000, 2000) == 3000.
 ORCH_TOK12="$(printf '%s' "$ORCH_ROW12" | awk -F'|' '{gsub(/ /,"",$3); print $3}')"
-if [ "$ORCH_TOK12" = "2500" ]; then
-  pass_msg "orchestrator median tokens == 2500 (median of per-session max-totals, #721)"
+if [ "$ORCH_TOK12" = "3000" ]; then
+  pass_msg "orchestrator median tokens == 3000 (median of per-session delta sums, #1637)"
 else
-  fail_msg "orchestrator median tokens should be 2500 (median of per-session max-totals), got $ORCH_TOK12 (row: $ORCH_ROW12)"
+  fail_msg "orchestrator median tokens should be 3000 (median of per-session delta sums), got $ORCH_TOK12 (row: $ORCH_ROW12)"
 fi
 
 # Must NOT be the grand all-time sum.
@@ -424,6 +424,31 @@ case "$ORCH_ROW12" in
   *) pass_msg "orchestrator row does not render grand all-time sum 6000" ;;
 esac
 rm -rf "$TMP12"
+
+# --- Scenario 12b: orchestrator per-fire DELTAS are summed, not max-collapsed (#1637) ---
+# build_stop_record emits per-fire DELTAS (#662), each with a distinct
+# record_key. The second dedup pass must NOT max-collapse a session's
+# orchestrator deltas to one row: two deltas 1000 + 3000 on the SAME session
+# render 4000 (their sum), never 3000 (the max).
+inc_scenario "Scenario 12b: orchestrator per-fire deltas summed, not max-collapsed (#1637)"
+
+TMP12B="$(mktemp -d)"
+cp "$FIXTURE_DIR"/*.json "$TMP12B/" 2>/dev/null
+{ cat "$FIXTURE_DIR/capture.jsonl";
+  echo '{"schema_version":2,"record_key":"KA1","issue":"","stage":"orchestrator","session_id":"sess-D","agent_id":"","agent_kind":"main","agent_type":"orchestrator","tokens":{"input":0,"output":0,"cache_read":0,"cache_creation":0,"total":1000},"duration_ms":null}';
+  echo '{"schema_version":2,"record_key":"KA2","issue":"","stage":"orchestrator","session_id":"sess-D","agent_id":"","agent_kind":"main","agent_type":"orchestrator","tokens":{"input":0,"output":0,"cache_read":0,"cache_creation":0,"total":3000},"duration_ms":null}';
+} > "$TMP12B/capture.jsonl"
+
+TABLE12B="$(bash "$HELPER" --fixture "$TMP12B" 2>/dev/null)"
+ORCH_ROW12B="$(printf '%s\n' "$TABLE12B" | grep -E '^orchestrator:other[[:space:]]*\|' | head -1)"
+ORCH_N12B="$(printf '%s' "$ORCH_ROW12B" | awk -F'|' '{gsub(/ /,"",$2); print $2}')"
+ORCH_TOK12B="$(printf '%s' "$ORCH_ROW12B" | awk -F'|' '{gsub(/ /,"",$3); print $3}')"
+if [ "$ORCH_N12B" = "1" ] && [ "$ORCH_TOK12B" = "4000" ]; then
+  pass_msg "orchestrator deltas on one session sum to 4000 (N=1), not max-collapsed to 3000"
+else
+  fail_msg "orchestrator deltas should sum to 4000 (N=1), got N=$ORCH_N12B tokens=$ORCH_TOK12B (row: $ORCH_ROW12B)"
+fi
+rm -rf "$TMP12B"
 
 # --- Scenario 13: orchestrator slow-stage label + cache_read annotation (#678) ---
 # (a) The TOP-N SLOWEST STAGES list ranks by duration_ms; orchestrator dur is
@@ -451,13 +476,98 @@ case "$TABLE13" in
   *) pass_msg "slow-stages list does not print 'issue #<session>' for orchestrator" ;;
 esac
 
-# (b) The orchestrator per-stage row carries a cache_read-asymmetry annotation.
-ORCH_ROW13="$(printf '%s\n' "$TABLE13" | grep -E '^orchestrator[[:space:]]*\|' | head -1)"
-case "$ORCH_ROW13" in
-  *cache_read*) pass_msg "orchestrator row annotates cache_read asymmetry (got: $ORCH_ROW13)" ;;
-  *) fail_msg "orchestrator row missing cache_read-asymmetry annotation (got: $ORCH_ROW13)" ;;
-esac
+# (b) EVERY non-empty orchestrator:* per-stage row carries the cache_read-
+#     asymmetry annotation (#1637 split the row by skill bucket).
+ORCH_ROWS13="$(printf '%s\n' "$TABLE13" | grep -E '^orchestrator:[a-z]+[[:space:]]*\|')"
+ORCH_NONEMPTY13="$(printf '%s\n' "$ORCH_ROWS13" | awk -F'|' '{n=$2; gsub(/ /,"",n); if (n+0 > 0) print}')"
+ORCH_NOANNOT13="$(printf '%s\n' "$ORCH_NONEMPTY13" | grep -v cache_read)"
+if [ -n "$ORCH_NONEMPTY13" ] && [ -z "$ORCH_NOANNOT13" ]; then
+  pass_msg "every non-empty orchestrator:* row annotates cache_read asymmetry (got: $ORCH_NONEMPTY13)"
+else
+  fail_msg "orchestrator:* row(s) missing cache_read-asymmetry annotation (rows: $ORCH_ROWS13)"
+fi
 rm -rf "$TMP13"
+
+# --- Scenario 13b: orchestrator rows split by skill in the human tables (#1637) ---
+# The forward hook stamps the raw last-invoked skill on orchestrator rows; the
+# report buckets it into orchestrator:fullsend / orchestrator:campaign /
+# orchestrator:other (any other skill, or no skill). The split is DISPLAY-ONLY:
+# --emit-priced-records-json keeps the raw stage "orchestrator".
+inc_scenario "Scenario 13b: orchestrator split into fullsend/campaign/other (#1637)"
+
+TMP13B="$(mktemp -d)"
+cp "$FIXTURE_DIR"/*.json "$TMP13B/" 2>/dev/null
+# Priced (Opus 4.8 default input rate 5/1M): fullsend 1M → $5, campaign 2M →
+# $10, status 3M → $15 + no-skill 4M → $20 ⇒ other $35.
+{ cat "$FIXTURE_DIR/capture.jsonl";
+  echo '{"schema_version":2,"record_key":"K13BF","issue":"","stage":"orchestrator","session_id":"s13b-f","agent_id":"","agent_kind":"main","agent_type":"orchestrator","model":"claude-opus-4-8","skill":"pipeline:fullsend","tokens":{"input":1000000,"output":0,"cache_read":500,"cache_creation":0,"total":1000000},"duration_ms":null,"ts_start":"2026-05-11T10:00:00Z"}';
+  echo '{"schema_version":2,"record_key":"K13BC","issue":"","stage":"orchestrator","session_id":"s13b-c","agent_id":"","agent_kind":"main","agent_type":"orchestrator","model":"claude-opus-4-8","skill":"pipeline:campaign","tokens":{"input":2000000,"output":0,"cache_read":500,"cache_creation":0,"total":2000000},"duration_ms":null,"ts_start":"2026-05-11T10:00:00Z"}';
+  echo '{"schema_version":2,"record_key":"K13BS","issue":"","stage":"orchestrator","session_id":"s13b-s","agent_id":"","agent_kind":"main","agent_type":"orchestrator","model":"claude-opus-4-8","skill":"pipeline:status","tokens":{"input":3000000,"output":0,"cache_read":500,"cache_creation":0,"total":3000000},"duration_ms":null,"ts_start":"2026-05-11T10:00:00Z"}';
+  echo '{"schema_version":2,"record_key":"K13BN","issue":"","stage":"orchestrator","session_id":"s13b-n","agent_id":"","agent_kind":"main","agent_type":"orchestrator","model":"claude-opus-4-8","tokens":{"input":4000000,"output":0,"cache_read":500,"cache_creation":0,"total":4000000},"duration_ms":null,"ts_start":"2026-05-11T10:00:00Z"}';
+} > "$TMP13B/capture.jsonl"
+
+TOK13B="$(env -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_INPUT \
+              -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_OUTPUT \
+              -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_CREATION \
+              -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ \
+          bash "$HELPER" --fixture "$TMP13B" --tokenomics 2>/dev/null)"
+STAGE13B="$(printf '%s\n' "$TOK13B" | awk '/^STAGE \| N/{f=1; next} f && /^$/{exit} f')"
+COST13B="$(printf '%s\n' "$TOK13B" | awk '/^STAGE COST/{f=1; next} f && /^$/{exit} f')"
+XTAB13B="$(printf '%s\n' "$TOK13B" | awk '/^STAGE x STRUCTURE/{f=1; next} f && /^$/{exit} f')"
+
+for blk in STAGE13B COST13B XTAB13B; do
+  body="${!blk}"
+  for b in fullsend campaign other; do
+    if printf '%s\n' "$body" | grep -qE "^orchestrator:$b[[:space:]]*\|"; then
+      pass_msg "$blk renders an 'orchestrator:$b' row"
+    else
+      fail_msg "$blk missing 'orchestrator:$b' row (got: $body)"
+    fi
+  done
+  if printf '%s\n' "$body" | grep -qE '^orchestrator[[:space:]]*\|'; then
+    fail_msg "$blk still renders a bare 'orchestrator' row"
+  else
+    pass_msg "$blk renders NO bare 'orchestrator' row"
+  fi
+done
+
+# Per-stage table: other groups 2 sessions (status + no-skill); fullsend/campaign 1 each.
+N13B_OTHER="$(printf '%s\n' "$STAGE13B" | grep -E '^orchestrator:other[[:space:]]*\|' | awk -F'|' '{gsub(/ /,"",$2); print $2}')"
+if [ "$N13B_OTHER" = "2" ]; then
+  pass_msg "orchestrator:other N==2 (pipeline:status + absent skill both land in other)"
+else
+  fail_msg "orchestrator:other N should be 2, got $N13B_OTHER"
+fi
+# Every non-empty orchestrator:* per-stage row carries the #668 annotation.
+NOANNOT13B="$(printf '%s\n' "$STAGE13B" | grep -E '^orchestrator:' \
+  | awk -F'|' '{n=$2; gsub(/ /,"",n); if (n+0 > 0 && $0 !~ /cache_read/) print}')"
+if [ -z "$NOANNOT13B" ]; then
+  pass_msg "every non-empty orchestrator:* row annotates the cache_read asymmetry"
+else
+  fail_msg "orchestrator:* row(s) missing the cache_read annotation: $NOANNOT13B"
+fi
+
+# STAGE COST $: fullsend 5.00, campaign 10.00, other 35.00.
+for pair in fullsend:5.00 campaign:10.00 other:35.00; do
+  b="${pair%%:*}"; want="${pair#*:}"
+  got="$(printf '%s\n' "$COST13B" | grep -E "^orchestrator:$b[[:space:]]*\|" | awk -F'|' '{gsub(/ /,"",$3); print $3}')"
+  if [ "$got" = "$want" ]; then
+    pass_msg "STAGE COST orchestrator:$b \$ == $want"
+  else
+    fail_msg "STAGE COST orchestrator:$b \$ should be $want, got $got"
+  fi
+done
+
+# Export contract unchanged: raw stage "orchestrator", never "orchestrator:*".
+PRJ13B="$(bash "$HELPER" --fixture "$TMP13B" --emit-priced-records-json 2>/dev/null)"
+RAW13B="$(printf '%s\n' "$PRJ13B" | jq -r 'select(.stage=="orchestrator") | .stage' | wc -l | tr -d ' ')"
+SPLIT13B="$(printf '%s\n' "$PRJ13B" | jq -r 'select(.stage | startswith("orchestrator:")) | .stage' | wc -l | tr -d ' ')"
+if [ "$RAW13B" = "4" ] && [ "$SPLIT13B" = "0" ]; then
+  pass_msg "--emit-priced-records-json keeps raw stage 'orchestrator' (4 rows, 0 split labels)"
+else
+  fail_msg "--emit-priced-records-json should keep raw stage (raw=$RAW13B split=$SPLIT13B)"
+fi
+rm -rf "$TMP13B"
 
 # --- Scenario 14: record_key collisions are deduped (last-write-wins) (#698) ---
 # A capture record's record_key is a LOGICAL idempotency key: the same key may
@@ -498,8 +608,8 @@ esac
 # --- Scenario 15: (session,issue,stage) max-total dedup + multi-session re-run preserved (#721) ---
 # A SECOND dedup pass (after the record_key pass) collapses records sharing the
 # same (session_id, issue, stage) to the one with MAX tokens.total — folding
-# retroactive-inline lower-bounds, duplicate captures, and N cumulative
-# orchestrator snapshots of one session down to the final cumulative figure.
+# retroactive-inline lower-bounds and duplicate captures (post-#667 orchestrator
+# per-fire deltas pass through and are summed, #1637 — see Scenario 12b).
 # DISTINCT session_ids for the same (issue,stage) are a genuine multi-session
 # re-run and MUST be preserved.
 inc_scenario "Scenario 15: (session,issue,stage) max-total dedup + multi-session re-run preserved"
@@ -1499,9 +1609,9 @@ rm -rf "$TMP25"
 #   302-execute   in 1.0M out 0.5M cc 2.0M cr 5.0M  → 5+12.5+12.5+2.5 =$ 32.50
 #   303-execute-b in 4.0M out 4.0M cc 8.0M cr 20.0M → 20+100+50+10   = $180.00  (session sB)
 #   303-execute-c in 3.0M out 3.0M cc 6.0M cr 15.0M → 15+75+37.5+7.5 = $135.00 (session sC; multi-session re-run preserved)
-#   orch-final    in 5.0M out 2.0M cc 0   cr 0      → 25+50+0+0      = $ 75.00  (N snapshots collapse to this max-total)
+#   orch deltas KORCH1..3 (1.4M+2.8M+2.8M) sum to in 5.0M out 2.0M → $75.00
 #                                                          PRICED $ TOTAL = $551.00
-# Plus ONE UNPRICED inline record (model="") → excluded from $, COUNTED → coverage 9/10 = 90.0%.
+# Plus ONE UNPRICED inline record (model="") → excluded from $, COUNTED → coverage 11/12 = 91.7%.
 inc_scenario "Scenario 26: tokenomics-report fixture renders all --tokenomics tables non-zero"
 
 TOKFIX="$REPO_ROOT/tests/fixtures/tokenomics-report"
@@ -1564,11 +1674,12 @@ else
   fail_msg "tokenomics-report: cache_read cost% should be below token% (cost%=$CR_COSTPCT26 token%=$CR_TOKPCT26)"
 fi
 
-# (d) model-attribution coverage == 9/10 (90.0%) — one empty-model record present.
-if printf '%s' "$TOK26" | grep -qE 'model-attribution coverage: 9/10 \(90\.0%\)'; then
-  pass_msg "tokenomics-report: model-attribution coverage == 9/10 (90.0%)"
+# (d) model-attribution coverage == 11/12 (91.7%) — one empty-model record
+# present; the three orchestrator deltas each count (summed, not collapsed, #1637).
+if printf '%s' "$TOK26" | grep -qE 'model-attribution coverage: 11/12 \(91\.7%\)'; then
+  pass_msg "tokenomics-report: model-attribution coverage == 11/12 (91.7%)"
 else
-  fail_msg "tokenomics-report: coverage should be 9/10 (90.0%), got: $(printf '%s' "$TOK26" | grep -i 'model-attribution')"
+  fail_msg "tokenomics-report: coverage should be 11/12 (91.7%), got: $(printf '%s' "$TOK26" | grep -i 'model-attribution')"
 fi
 
 # (e) outlier day flagged: 2026-05-22 (57.2% of window > 40% threshold).
@@ -2971,6 +3082,135 @@ for flag in --since --until; do
   fi
 done
 rm -f "$ERR52"
+
+# --- Scenario 53: --by-session per-session cost breakdown (#1637) ---
+# Three sessions: a chatty NON-pipeline orchestrator session (no skill → other),
+# a fullsend session (orchestrator + an inline subagent row), and a small one.
+# BY SESSION ranks by $ desc (never tokens.total); size = input+output+
+# cache_creation; session ids truncate to 8 chars; --top-n caps the list with a
+# "(+K more sessions)" tail. --by-session works with or without --tokenomics and
+# only APPENDS the BY SESSION block (the rest of the output is byte-identical).
+inc_scenario "Scenario 53: --by-session per-session cost breakdown (#1637)"
+
+TMP53="$(mktemp -d)"
+cp "$FIXTURE_DIR"/*.json "$TMP53/" 2>/dev/null
+# Opus 4.8 default input rate 5/1M: chatty 10M → $50; fullsend orch 2M ($10) +
+# inline execute 4M ($20) → $30; small inline plan 0.1M → $0.50.
+{
+  echo '{"schema_version":2,"record_key":"K53C1","issue":"","stage":"orchestrator","session_id":"chatty-session-1","agent_id":"","agent_kind":"main","model":"claude-opus-4-8","tokens":{"input":4000000,"output":0,"cache_read":0,"cache_creation":0,"total":4000000},"duration_ms":null,"ts_start":"2026-05-11T10:00:00Z"}'
+  echo '{"schema_version":2,"record_key":"K53C2","issue":"","stage":"orchestrator","session_id":"chatty-session-1","agent_id":"","agent_kind":"main","model":"claude-opus-4-8","tokens":{"input":6000000,"output":0,"cache_read":0,"cache_creation":0,"total":6000000},"duration_ms":null,"ts_start":"2026-05-11T11:00:00Z"}'
+  echo '{"schema_version":2,"record_key":"K53F1","issue":"","stage":"orchestrator","session_id":"fullsend-sess-2","agent_id":"","agent_kind":"main","model":"claude-opus-4-8","skill":"pipeline:fullsend","tokens":{"input":2000000,"output":0,"cache_read":0,"cache_creation":0,"total":2000000},"duration_ms":null,"ts_start":"2026-05-11T10:00:00Z"}'
+  echo '{"schema_version":2,"record_key":"K53F2","issue":"202","stage":"execute","session_id":"fullsend-sess-2","agent_id":"a53f","agent_kind":"inline","model":"claude-opus-4-8","tokens":{"input":4000000,"output":0,"cache_read":0,"cache_creation":0,"total":4000000},"duration_ms":60000,"ts_start":"2026-05-11T10:05:00Z","ts_end":"2026-05-11T10:06:00Z"}'
+  echo '{"schema_version":2,"record_key":"K53S1","issue":"202","stage":"plan","session_id":"small-sess-3","agent_id":"a53s","agent_kind":"inline","model":"claude-opus-4-8","tokens":{"input":100000,"output":0,"cache_read":0,"cache_creation":0,"total":100000},"duration_ms":30000,"ts_start":"2026-05-11T10:07:00Z","ts_end":"2026-05-11T10:07:30Z"}'
+} > "$TMP53/capture.jsonl"
+
+run53() {
+  env -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_INPUT \
+      -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_OUTPUT \
+      -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_CREATION \
+      -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ \
+    bash "$HELPER" "$@" 2>/dev/null
+}
+# by_session_block — the BY SESSION header line through the end of its rows.
+by_session_block() { awk '/^BY SESSION/{f=1} f && /^$/{exit} f'; }
+# strip_by_session — drop the BY SESSION block AND the blank separator line
+# emitted before it, so a --by-session run compares byte-for-byte to the run
+# without the flag.
+strip_by_session() {
+  awk '
+    held && /^BY SESSION/ { held=0; skip=1; next }
+    held { print ""; held=0 }
+    skip && /^$/ { skip=0 }
+    skip { next }
+    /^$/ { held=1; next }
+    { print }
+    END { if (held) print "" }'
+}
+
+OUT53="$(run53 --fixture "$TMP53" --by-session)"
+BS53="$(printf '%s\n' "$OUT53" | by_session_block)"
+if [ -n "$BS53" ]; then
+  pass_msg "--by-session (no --tokenomics) prints a BY SESSION table"
+else
+  fail_msg "--by-session should print a BY SESSION table (got: $OUT53)"
+fi
+ORDER53="$(printf '%s\n' "$BS53" | awk -F'|' 'NR>2 && /\|/ {gsub(/ /,"",$1); printf "%s ", $1}')"
+if [ "$ORDER53" = "chatty-s fullsend small-se " ]; then
+  pass_msg "BY SESSION ranked by \$ desc with 8-char ids (chatty, fullsend, small)"
+else
+  fail_msg "BY SESSION order should be 'chatty-s fullsend small-se', got '$ORDER53' (block: $BS53)"
+fi
+CHATTY53="$(printf '%s\n' "$BS53" | grep -E '^chatty-s[[:space:]]*\|')"
+CHATTY53_BUCKET="$(printf '%s' "$CHATTY53" | awk -F'|' '{gsub(/ /,"",$3); print $3}')"
+CHATTY53_USD="$(printf '%s' "$CHATTY53" | awk -F'|' '{gsub(/ /,"",$7); print $7}')"
+if [ "$CHATTY53_BUCKET" = "other" ] && [ "$CHATTY53_USD" = "50.00" ]; then
+  pass_msg "chatty non-pipeline session: bucket other, \$50.00 (its two deltas summed)"
+else
+  fail_msg "chatty session should be bucket=other \$=50.00, got bucket=$CHATTY53_BUCKET \$=$CHATTY53_USD ($CHATTY53)"
+fi
+FULL53="$(printf '%s\n' "$BS53" | grep -E '^fullsend[[:space:]]*\|')"
+FULL53_F="$(printf '%s' "$FULL53" | awk -F'|' '{for(i=2;i<=7;i++) gsub(/ /,"",$i); print $2"/"$3"/"$4"/"$5"/"$7}')"
+if [ "$FULL53_F" = "2/fullsend/2000000/4000000/30.00" ]; then
+  pass_msg "fullsend session: N=2, bucket fullsend, orch size 2M, sub size 4M, \$30.00"
+else
+  fail_msg "fullsend session should be 2/fullsend/2000000/4000000/30.00, got $FULL53_F ($FULL53)"
+fi
+SMALL53_BUCKET="$(printf '%s\n' "$BS53" | grep -E '^small-se[[:space:]]*\|' | awk -F'|' '{gsub(/ /,"",$3); print $3}')"
+if [ "$SMALL53_BUCKET" = "-" ]; then
+  pass_msg "session with no orchestrator rows renders bucket '-'"
+else
+  fail_msg "small session (no orchestrator rows) bucket should be '-', got '$SMALL53_BUCKET'"
+fi
+
+# --top-n caps the list and reports the remainder.
+TOPN53="$(run53 --fixture "$TMP53" --by-session --top-n 2 | by_session_block)"
+if printf '%s\n' "$TOPN53" | grep -qF '(+1 more sessions)' \
+   && ! printf '%s\n' "$TOPN53" | grep -qE '^small-se'; then
+  pass_msg "--top-n 2 caps BY SESSION and prints '(+1 more sessions)'"
+else
+  fail_msg "--top-n 2 should cap BY SESSION with '(+1 more sessions)' (got: $TOPN53)"
+fi
+
+# With --tokenomics the block sits right after STAGE COST.
+TOKBS53="$(run53 --fixture "$TMP53" --tokenomics --by-session)"
+AFTER53="$(printf '%s\n' "$TOKBS53" | awk '/^STAGE COST/{f=1; next} f && /^$/{getline; print; exit}')"
+case "$AFTER53" in
+  "BY SESSION"*) pass_msg "--tokenomics --by-session: BY SESSION follows STAGE COST" ;;
+  *) fail_msg "--tokenomics --by-session: BY SESSION should follow STAGE COST (next header: $AFTER53)" ;;
+esac
+
+# --by-session only APPENDS: stripping the block yields the flagless output
+# byte-for-byte, for default and --tokenomics, on both fixtures.
+for fx in "$TMP53" "$REPO_ROOT/tests/fixtures/tokenomics-report"; do
+  for mode in "" "--tokenomics"; do
+    A53="$(run53 --fixture "$fx" $mode)"
+    B53="$(run53 --fixture "$fx" $mode --by-session | strip_by_session)"
+    if [ "$A53" = "$B53" ]; then
+      pass_msg "--by-session only appends BY SESSION ($(basename "$fx") ${mode:-default})"
+    else
+      fail_msg "--by-session changed output beyond the BY SESSION block ($(basename "$fx") ${mode:-default}): $(diff <(printf '%s\n' "$A53") <(printf '%s\n' "$B53") | head -5)"
+    fi
+    if printf '%s\n' "$A53" | grep -q '^BY SESSION'; then
+      fail_msg "BY SESSION rendered WITHOUT --by-session ($(basename "$fx") ${mode:-default})"
+    else
+      pass_msg "no BY SESSION block without the flag ($(basename "$fx") ${mode:-default})"
+    fi
+  done
+done
+
+# --help documents the flag; --per-day forwards it to each day's run.
+if bash "$HELPER" --help 2>&1 | grep -q -- '--by-session'; then
+  pass_msg "--help documents --by-session"
+else
+  fail_msg "--help missing --by-session"
+fi
+PD53="$(run53 --fixture "$TMP53" --per-day --since 2026-05-11 --until 2026-05-11 --by-session)"
+if printf '%s\n' "$PD53" | grep -q '^=== DAY 2026-05-11' && printf '%s\n' "$PD53" | grep -q '^BY SESSION'; then
+  pass_msg "--per-day --by-session forwards the flag to the day run"
+else
+  fail_msg "--per-day --by-session should render BY SESSION inside the day block"
+fi
+rm -rf "$TMP53"
 
 echo ""
 echo "== RESULTS =="

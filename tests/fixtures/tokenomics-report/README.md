@@ -66,7 +66,7 @@ One JSON object per line, append-only. Fields used by the report:
 
 ## Dimensions exercised (and the golden values they pin)
 
-**Pricing (Opus defaults, per 1M: in 15, out 75, cc 18.75, cr 1.50).** The nine
+**Pricing (Opus defaults, per 1M: in 15, out 75, cc 18.75, cr 1.50).** The eleven
 surviving PRICED records and their all-four-bucket $:
 
 | record | in | out | cc | cr | $ |
@@ -79,18 +79,20 @@ surviving PRICED records and their all-four-bucket $:
 | 302 execute | 1.0M | 0.5M | 2.0M | 5.0M | 97.50 |
 | 303 execute (sB) | 4.0M | 4.0M | 8.0M | 20.0M | 540.00 |
 | 303 execute (sC) | 3.0M | 3.0M | 6.0M | 15.0M | 405.00 |
-| orchestrator (final) | 5.0M | 2.0M | 0 | 0 | 225.00 |
+| orchestrator (3 deltas, summed) | 5.0M | 2.0M | 0 | 0 | 225.00 |
 | **PRICED $ TOTAL** | | | | | **1653.00** |
 
 - **Token-share ≠ cost-share** — output: 9.8% of tokens but 50.4% of $;
   cache_read: 52.8% of tokens but 5.4% of $.
-- **Model-attribution coverage = 9/10 (90.0%)** — one UNPRICED inline record
+- **Model-attribution coverage = 11/12 (91.7%)** — one UNPRICED inline record
   (`issue 301`, `model:""`, `agent_kind:"inline"`) is counted but unpriced.
 - **`record_key` dedup (pass 1, last-write-wins)** — two `K301EXEC` execute
   records (8.5M then 17.0M total) collapse to the last/larger one.
-- **`(session_id, issue, stage)` max-total dedup (pass 2)** — three
-  `orchestrator` snapshots on session `sORCH` (totals 1.4M → 4.2M → 7.0M,
-  `duration_ms:null`) collapse to the 7.0M max ($225.00).
+- **Orchestrator deltas pass through pass 2 and are summed (#1637)** — the
+  three `orchestrator` rows on session `sORCH` (`KORCH1..3`, totals 1.4M +
+  2.8M + 2.8M, `duration_ms:null`, `agent_id` empty) are per-fire DELTAS, so
+  the `(session_id, issue, stage)` max-total pass leaves them untouched and the
+  report sums them to 7.0M ($225.00), never collapsing them to one max row.
 - **Multi-session re-run preserved** — issue 303 / execute has two DISTINCT
   session_ids (`s303execB`, `s303execC`); group_by keeps both.
 - **Multi-day trend with an OUTLIER** — three distinct days; 2026-05-22
