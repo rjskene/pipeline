@@ -139,6 +139,8 @@ Before creating, check for duplicates via `gh issue list --repo $PIPELINE_REPO -
 
 After confirmation, create each issue in a batch (one `gh issue create` per issue). Use the body template below for all. Do NOT re-render the body to the user.
 
+Canonical source: `shared/consumer-contract/issue-body.md` — byte-equal guard: `tests/test-consumer-contract.sh`.
+
 ```bash
 gh issue create --repo $PIPELINE_REPO --title "<title>" --body "$(cat <<'EOF'
 ## Context
@@ -159,6 +161,8 @@ EOF
 After each issue is created, print: `Created: #N — <title> — <url>`.
 
 **Tracker issue body template (multi-issue case only).** Create the tracker last so its body can reference real issue numbers. The fenced template below is the canonical structure — Context / Rollout sequence (checkbox list, ship order) / Out of scope / Notes (ending with the closing-when-children-closed line). Reference #247 for a worked example of the shape.
+
+Canonical source: `shared/consumer-contract/tracker-body.md` — byte-equal guard: `tests/test-consumer-contract.sh`.
 
 ```bash
 gh issue create --repo $PIPELINE_REPO --label tracker --title "epic(<scope>): <feature> — tracker for #A, #B" --body "$(cat <<'EOF'
