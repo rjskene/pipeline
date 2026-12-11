@@ -27,9 +27,12 @@
 - The cross-cutting guard aggregator moved into `pr-eval-preflight.sh`; a failure there is `PREFLIGHT=block REASON=guards` and no eval runs (#1132, #1445).
 - CI is the oracle for pre-existing failures (#1322); the `PRE-EXISTING:` list check runs the subject check over the PR body's list (#1329).
 - Executable verification fires per claim with a negative control (#1218); fixtures live under `.claude/scratch/` and are cleaned by literal path only.
+- Subject check is a helper, `scripts/evaluate-issue-pr-subject.sh` (#1648, from the #1627/#1634/#1635/#1637 evals): the old prose `grep -F -e <basename> -e <dir>/` matched a bare top-level `scripts/` / `docs/` and comment lines, so nearly any test was a subject (`test-cost-latency-report.sh` names `docs/cost-architecture.md` only in a comment). The helper matches full path, basename, an `<ancestor>/*` glob, or an `<ancestor>/` of >=2 components, ignoring `#` lines; executable tests replace the prose. `run-test-suite.sh --changed-only` selection stays broad on purpose — over-selecting tests to run is safe; only the PRE-EXISTING verdict tightens.
+- Doctor and consumer-drift fixtures use plain `mktemp -d`, outside the worktree (#1648): a fixture under `$PWD/.claude/scratch` in a plugin worktree sits under the plugin root, so `diff-consumer-files.sh` rates it bucket D. The old "deletion guard" clause is dropped — those hooks were retired.
 
 ## CI wait
 
+- `ci-pending` is the one preflight arm where `--watch` is expected (#1648). Phase 2 used to say "never `--watch` here", contradicting Step 5's `ci-pending` arm; Phase 2 now defers to Step 5.
 - The `--watch` runs in the foreground: a backgrounded Bash returns at once and ends the subagent's turn before the verdict (#684).
 - The preflight line is stale after any push — a Step 7 fix or a Step 8 rebase — so the triple is re-emitted as three separate calls: the hook compares row timestamps, and three commands in one call share one, so Stop is denied three times and the issue escalates `needs-human`.
 - The failing job's first error line comes from `gh run view <RUN_ID> --log-failed | head -20`, `RUN_ID` taken from the failed check's `detailsUrl`.
@@ -43,3 +46,4 @@
 
 - pr-eval output is ≈20% of total pipeline spend and output tokens are uncacheable, hence the TERSENESS directive (#728).
 - The auto-merge gate moved out of the evaluator to the orchestrator (#1444); the evaluator's verdict line is its terminal state.
+- The `## Evaluation` comment goes on the PR only, with no issue mirror (#1627, #1648). `scripts/auto-merge-gate.sh` and `scripts/run-queue.sh` read PR comments only, and the issue copy double-counted in calibration verdict reads. `scripts/run-retro.sh` gate-yield now reads the PR verdict from the closing PR's comments.

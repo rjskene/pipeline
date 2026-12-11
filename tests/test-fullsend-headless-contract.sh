@@ -273,6 +273,15 @@ for needle in "$SENTINEL" "$KNOB" "$LOG_PREFIX"; do
   fi
 done
 
+# A5b — the PR-eval contract names the PR as the canonical `## Evaluation`
+# target (the auto-merge gate reads PR comments only; no issue mirror).
+inc
+if grep -qF -- 'a `## Evaluation` PR comment' <<<"$PREVAL_REGION"; then
+  pass_msg "A5b: PR-eval contract names a \`## Evaluation\` PR comment as the target"
+else
+  fail_msg "A5b: PR-eval contract does NOT name a \`## Evaluation\` PR comment as the target"
+fi
+
 # ---------------------------------------------------------------------------
 # A6 / A6b / A6c — the prose budget (the issue's <= 250 added words).
 # ---------------------------------------------------------------------------
