@@ -36,8 +36,12 @@
 # --changed-only [--base <ref>] (issue #1334) runs only the diff's touched
 # tests plus their SUBJECT tests (a test that names a touched path by full
 # path, unique basename, or containing `<dir>/*` glob). The diff repo is the
-# git toplevel of TESTS_DIR; base resolves --base > origin/$PIPELINE_BASE_BRANCH
-# > origin/main. An unresolved base or a non-repo TESTS_DIR fails OPEN to the
+# git toplevel of TESTS_DIR; base resolves --base > origin/<caller-exported
+# PIPELINE_BASE_BRANCH> > origin/<pipeline.config PIPELINE_BASE_BRANCH, read in
+# a `$( … )` subshell so the config never enters this process> > origin/main.
+# Every spawned test (all modes) runs with NO PIPELINE_* in its env except the
+# PIPELINE_TEST_* runner knobs (scripts/_scrub-pipeline-env.sh), matching CI.
+# An unresolved base or a non-repo TESTS_DIR fails OPEN to the
 # full suite with one `CHANGED-ONLY: <reason> — running the full suite` stderr
 # line and no summary. Otherwise prints one `CHANGED-ONLY: touched=<n>
 # selected=<k>/<total> scanners=<s> RESULT=pass|fail` line; mutually exclusive
@@ -93,7 +97,14 @@ scrub_roots() {
   # was expecting. No test needs the live queue — the bridge tests each set
   # these knobs themselves, per invocation.
   unset PIPELINE_PERMISSION_BRIDGE_DIR PIPELINE_PERMISSION_BRIDGE_TIMEOUT
+  # Full PIPELINE_* scrub (keeps PIPELINE_TEST_* knobs): CI exports no
+  # PIPELINE_*, so a host pipeline.config or caller export must not reach tests.
+  scrub_pipeline_env
 }
+# shellcheck source=scripts/_scrub-pipeline-env.sh
+. "$REPO_ROOT/scripts/_scrub-pipeline-env.sh"
+# Caller-exported base is captured BEFORE the scrub; it still wins over config.
+_CALLER_BASE="${PIPELINE_BASE_BRANCH:-}"
 scrub_roots
 
 # --chunk k/n (or --chunk=k/n), --changed-only, and --base <ref> parsing —
@@ -200,19 +211,19 @@ if [ "$CHANGED_ONLY" -eq 1 ]; then
     co_fallback "tests dir $TESTS_DIR is not inside a git repo"
   else
     if [ -z "$BASE_REF" ]; then
-      [ -n "${PIPELINE_BASE_BRANCH:-}" ] || . "$REPO_ROOT/scripts/_resolve-config.sh"
-      BASE_REF="origin/${PIPELINE_BASE_BRANCH:-main}"
+      _CO_BASE="$_CALLER_BASE"
+      [ -n "$_CO_BASE" ] || _CO_BASE="$( . "$REPO_ROOT/scripts/_resolve-config.sh" >/dev/null 2>&1; printf %s "${PIPELINE_BASE_BRANCH:-}" )"
+      BASE_REF="origin/${_CO_BASE:-main}"
     fi
     MERGE_BASE="$(git -C "$DIFF_REPO" merge-base "$BASE_REF" HEAD 2>/dev/null || true)"
     [ -n "$MERGE_BASE" ] || co_fallback "base $BASE_REF unresolved"
   fi
 fi
 
-# Re-scrub (#1389): the --changed-only base resolution above sources
-# _resolve-config.sh, which re-reads the consumer pipeline.config under `set -a`
-# — re-EXPORTING that config's own PIPELINE_PROJECT_ROOT / PIPELINE_USE_LOCAL_PLUGIN
-# into this process and back into every spawned test, defeating the scrub in the
-# mode execute-issue-plan Step 6b uses by default. Idempotent no-op otherwise.
+# Re-scrub (#1389): belt-and-braces. The --changed-only base resolution above
+# now sources _resolve-config.sh only inside a `$( … )` subshell, so the
+# consumer pipeline.config can no longer re-export anything into this process;
+# kept so any future in-process source stays scrubbed. Idempotent no-op.
 scrub_roots
 
 # --changed-only selection: touched set (diff + untracked) -> needles (full

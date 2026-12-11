@@ -137,7 +137,7 @@ echo "Case 5: --changed-only re-scrubs after its config source"
 # the entry scrub. Hermetic fixture: a throwaway git repo whose pipeline.config
 # names the decoy root (no commits, so no git identity is needed).
 CO="$WORK/co"; mkdir -p "$CO/scripts" "$CO/tests"
-cp "$ROOT/scripts/run-test-suite.sh" "$ROOT/scripts/_resolve-config.sh" "$CO/scripts/"
+cp "$ROOT/scripts/run-test-suite.sh" "$ROOT/scripts/_resolve-config.sh" "$ROOT/scripts/_scrub-pipeline-env.sh" "$CO/scripts/"
 cat > "$CO/pipeline.config" <<EOF
 PIPELINE_REPO="fake/repo"
 PIPELINE_BASE_BRANCH="co-base"
