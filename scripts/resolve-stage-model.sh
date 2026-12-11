@@ -24,6 +24,8 @@
 #   PATH=<A|B|C|D>
 #   MODEL=<fable|opus|sonnet|haiku>   # ALWAYS named; `inherit` is NEVER emitted
 #   REASON=<default-pin|follows-producer|high-uncertainty|explicit-knob>
+#   EFFORT=<low|medium|high|xhigh>    # ALWAYS emitted (#1634) — the Agent
+#                                     # `effort` lever; see the effort rule below.
 #   GATE=<full|single|none|annotate>  # OPTIONAL (#1429) — emitted on EVERY
 #                                     # plan-eval resolution (including the
 #                                     # `annotate` default) and on NO other stage.
@@ -31,7 +33,7 @@
 #   SKIP=true                         # OPTIONAL (#1291) — emitted ONLY when the
 #                                     # stage may be elided. Absent otherwise.
 #
-# Token order is ISSUE/STAGE/PATH/MODEL/REASON, then the optional GATE=, then
+# Token order is ISSUE/STAGE/PATH/MODEL/REASON/EFFORT, then the optional GATE=, then
 # the conditional SKIP=true LAST — so the pre-#1429 tail shape is preserved for
 # any caller that matches by name and ignores GATE=.
 #
@@ -90,6 +92,13 @@
 #               lean SKIP=true and GATE=none both fire, SKIP wins at the
 #               call-site.
 #
+#   effort    -> (#1634) every stage emits EFFORT=. Defaults: plan `medium`,
+#               plan-eval `high`, pr-eval `high`; knobs
+#               PIPELINE_STAGE_EFFORT_PLAN / PIPELINE_STAGE_EFFORT_PLAN_EVAL /
+#               PIPELINE_STAGE_EFFORT_PR_EVAL. Validation and the W2 floor
+#               (low|medium ⇒ high) live ONCE in the shared scripts/_effort.sh,
+#               also sourced by resolve-execute-dispatch.sh.
+#
 # Tier order for max/WARN comparisons: haiku(1) < sonnet(2) < opus(3) < fable(4).
 # An unrecognized knob token is honored VERBATIM in MODEL= (fail-loud at Agent
 # dispatch) and compares as tier 0.
@@ -147,6 +156,8 @@ fi
 # --- Resolve the #1291 trust profile (ONE normalization, shared) ------------
 # shellcheck source=scripts/_trust-profile.sh
 . "${_rsm_dir}/_trust-profile.sh"
+# shellcheck source=scripts/_effort.sh
+. "${_rsm_dir}/_effort.sh"
 
 REPO="${PIPELINE_REPO:-}"
 
@@ -275,11 +286,19 @@ case "$STAGE" in
     ;;
 esac
 
+# --- #1634 effort: per-stage default + knob, W2 floor (shared helper) ---------
+case "$STAGE" in
+  plan)      EFFORT="$(resolve_effort PIPELINE_STAGE_EFFORT_PLAN "${PIPELINE_STAGE_EFFORT_PLAN:-}" medium "$W2")" ;;
+  plan-eval) EFFORT="$(resolve_effort PIPELINE_STAGE_EFFORT_PLAN_EVAL "${PIPELINE_STAGE_EFFORT_PLAN_EVAL:-}" high "$W2")" ;;
+  pr-eval)   EFFORT="$(resolve_effort PIPELINE_STAGE_EFFORT_PR_EVAL "${PIPELINE_STAGE_EFFORT_PR_EVAL:-}" high "$W2")" ;;
+esac
+
 echo "ISSUE=$N"
 echo "STAGE=$STAGE"
 echo "PATH=$PATH_LETTER"
 echo "MODEL=$MODEL"
 echo "REASON=$REASON"
+echo "EFFORT=$EFFORT"
 if [ -n "$GATE_OUT" ]; then
   echo "GATE=$GATE_OUT"
 fi

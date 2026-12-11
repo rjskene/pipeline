@@ -294,6 +294,12 @@ knobs survive as the opt-in. `scripts/resolve-execute-dispatch.sh` is the single
   calibration runs 32–35, #1513),
   PATH A/B plan on `opus`, and plan-eval resolves to tier-max(producer, `PIPELINE_STAGE_MODEL_PLAN_EVAL`)
   so the gate never lands below its producer. W2 forces Opus over a `fable` knob (refusal-risk).
+- **Effort routing (#1634) — the second per-stage lever.** The same two resolvers emit `EFFORT=` beside
+  `MODEL=` (shared rules in `scripts/_effort.sh`) and every dispatch passes `effort=$EFFORT`. Defaults: plan
+  `medium`, plan-eval / pr-eval / execute `high`; knobs `PIPELINE_STAGE_EFFORT_PLAN`,
+  `PIPELINE_STAGE_EFFORT_PLAN_EVAL`, `PIPELINE_STAGE_EFFORT_PR_EVAL`, `PIPELINE_PATH_B_EFFORT_EXECUTE`,
+  `PIPELINE_PATH_D_EFFORT_EXECUTE`. W2 is a floor (`low|medium` ⇒ `high`), never a cap. Forward
+  agent-cost rows record `effort`, so the lever is measurable in `/pipeline:tokenomics`.
 
 Net cost framing: the live lever on execute cost is no longer the model tier — it is the plan gate
 (`PIPELINE_PLAN_GATE=annotate`, #1437: one evaluate, amendments bound into execute, no re-plan round) and the

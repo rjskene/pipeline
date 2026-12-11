@@ -39,9 +39,12 @@ EXPECTED_TOP='agent_id agent_kind agent_type ctx_first ctx_last duration_ms issu
 EXPECTED_TOKENS='cache_creation cache_read input output total'
 # #1470: retroactive-only extras. The forward hook is untouched (no hook
 # edits), so the retroactive exact set = shared EXPECTED_TOP + RETRO_EXTRA and
-# the forward exact set = EXPECTED_TOP alone.
+# the forward exact set = EXPECTED_TOP + FWD_EXTRA (#1634).
 RETRO_EXTRA='output_complete tool_calls'
 RETRO_TOP=$(printf '%s\n' $EXPECTED_TOP $RETRO_EXTRA | sort | tr '\n' ' ' | sed 's/ $//')
+# #1634: forward-only extra — the dispatch `effort` from tool_input ("" when absent).
+FWD_EXTRA='effort'
+FWD_TOP=$(printf '%s\n' $EXPECTED_TOP $FWD_EXTRA | sort | tr '\n' ' ' | sed 's/ $//')
 
 # --- drive the RETROACTIVE producer against the fixtures ------------------
 RHOME="$TMP/rhome"
@@ -100,7 +103,7 @@ assert_keys() {
 }
 
 assert_keys "retroactive" "$RETRO_REC" "$RETRO_TOP"
-assert_keys "forward" "$FWD_REC" "$EXPECTED_TOP"
+assert_keys "forward" "$FWD_REC" "$FWD_TOP"
 
 # --- source-level field-name guard ---------------------------------------
 # Every field name must appear quoted in BOTH record-assembling source files.

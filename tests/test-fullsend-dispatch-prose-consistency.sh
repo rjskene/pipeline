@@ -21,7 +21,8 @@ set -uo pipefail
 #
 # Assertions (1)-(4): static-grep/awk over skills/fullsend/SKILL.md (no live
 # dispatch). Assertion (5) (#1633) widens scope to every tracked skills/**/*.md:
-# each `pipeline:` Agent shape must pin `model=` / `model:`. Never compares
+# each `pipeline:` Agent shape must pin `model=` / `model:` and (#1634)
+# `effort=` / `effort:`. Never compares
 # version literals and never whole-repo greps (per CLAUDE.md release-hygiene).
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -124,6 +125,18 @@ assert_model_pin() {
   fi
 }
 
+# #1634: the effort lever rides beside the model pin in every prose home.
+assert_effort_pin() {
+  local label="$1" flat="$2"
+  inc
+  if printf '%s' "$flat" | grep -Fq "effort='<resolved-effort>'" \
+     || printf '%s' "$flat" | grep -Fq 'effort=$EFFORT'; then
+    pass_msg "$label: names a resolved effort pin (effort='<resolved-effort>' or effort=\$EFFORT)"
+  else
+    fail_msg "$label: no resolved effort pin — an unpinned dispatch runs at the session effort (#1634)"
+  fi
+}
+
 assert_desc() {
   local label="$1" flat="$2"
   inc
@@ -139,10 +152,13 @@ B_FLAT="$(routing_pathb_execute_flat)"
 C_FLAT="$(resolver_flat)"
 
 assert_model_pin "(3a) region-A Step 6 split dispatch" "$A_FLAT"
+assert_effort_pin "(3c) region-A Step 6 split dispatch" "$A_FLAT"
 assert_desc      "(3b) region-A Step 6 split dispatch" "$A_FLAT"
 assert_model_pin "(3a) region-B routing PATH B execute" "$B_FLAT"
+assert_effort_pin "(3c) region-B routing PATH B execute" "$B_FLAT"
 assert_desc      "(3b) region-B routing PATH B execute" "$B_FLAT"
 assert_model_pin "(3a) region-C resolver section" "$C_FLAT"
+assert_effort_pin "(3c) region-C resolver section" "$C_FLAT"
 assert_desc      "(3b) region-C resolver section" "$C_FLAT"
 
 # === Assertion (4): CROSS-SECTION AGREEMENT on the single shape (#1420) — NO
@@ -178,8 +194,8 @@ assert_no_banned "(4) region-C resolver section" "$C_FLAT"
 # === Assertion (5) (#1633): every `pipeline:` Agent shape in tracked
 #     skills/**/*.md pins a model. The head of each shape (from `Agent(` to the
 #     FIRST `description`, `prompt` or `)`, capped at 600 chars) must carry
-#     `model=` / `model:` — this also enforces the arg order
-#     subagent_type, model, description, prompt.
+#     `model=` / `model:` and (#1634) `effort=` / `effort:` — this also
+#     enforces the arg order subagent_type, model, effort, description, prompt.
 MODEL_SCAN="$(cd "$ROOT" && git ls-files skills | grep '\.md$' | python3 -c '
 import re, sys
 files = [l.strip() for l in sys.stdin if l.strip()]
@@ -198,6 +214,9 @@ for f in files:
         if not re.search(r"\bmodel\s*[=:]", head):
             line = text.count("\n", 0, m.start()) + 1
             print("OFFENDER %s:%d" % (f, line))
+        if not re.search(r"\beffort\s*[=:]", head):
+            line = text.count("\n", 0, m.start()) + 1
+            print("EFFORT-OFFENDER %s:%d" % (f, line))
 print("TOTAL %d" % total)
 for f, n in per.items():
     print("FILE %s %d" % (f, n))
@@ -208,6 +227,12 @@ while IFS= read -r off; do
   inc
   fail_msg "(5) ${off#OFFENDER } — unpinned dispatch inherits the session model (#1633)"
 done <<< "$(printf '%s\n' "$MODEL_SCAN" | grep '^OFFENDER ' || true)"
+
+while IFS= read -r off; do
+  [ -n "$off" ] || continue
+  inc
+  fail_msg "(5) ${off#EFFORT-OFFENDER } — no effort pin; the dispatch runs at the session effort (#1634)"
+done <<< "$(printf '%s\n' "$MODEL_SCAN" | grep '^EFFORT-OFFENDER ' || true)"
 
 SHAPE_TOTAL="$(printf '%s\n' "$MODEL_SCAN" | sed -n 's/^TOTAL //p')"
 inc
