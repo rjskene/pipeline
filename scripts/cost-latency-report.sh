@@ -994,9 +994,16 @@ CAPTURE_JSON="$(printf '%s' "$CAPTURE_JSON" | jqr -c '
 # SECOND dedup pass: collapse a forward+retroactive PAIR (or any duplicate
 # captures) of the SAME logical agent to the one with MAX tokens.total. This runs
 # AFTER the record_key pass and folds the cases record_key alone cannot:
-# retroactive-inline lower-bounds, duplicate captures, and N orchestrator
-# cumulative snapshots of the SAME session (each a later, larger cumulative
-# total) down to the final cumulative (max-total) figure.
+# retroactive-inline lower-bounds and duplicate captures.
+#
+# Orchestrator rows are NOT cumulative snapshots: since #662 build_stop_record
+# emits one per-fire DELTA per main-thread Stop, each with its own record_key
+# (the record_key pass above already deduped exact re-appends). Max-collapsing
+# them kept ONE delta per session and undercounted orchestrator spend (#1637).
+# So post-#667 orchestrator rows (stage=="orchestrator", duration_ms==null,
+# empty agent_id) pass through UNTOUCHED and are SUMMED downstream; they are
+# excluded from the (session_id, issue, stage) partition below. Pre-#667 rows
+# (non-null duration_ms) stay in that partition and are dropped later anyway.
 #
 # Identity is agent_id-aware (#880): the forward (PostToolUse(Agent)) and
 # retroactive (capture-agent-costs.sh) records for one inline subagent carry
@@ -1009,20 +1016,23 @@ CAPTURE_JSON="$(printf '%s' "$CAPTURE_JSON" | jqr -c '
 #   (i) records carrying a non-empty agent_id → group_by(.agent_id) and keep
 #       max_by(.tokens.total): the forward+retroactive PAIR collapses to the one
 #       reconciled (larger cumulative) record, regardless of session_id;
-#   (ii) records with empty/absent agent_id (orchestrator agent_kind=main,
-#       headless, legacy capture lines) → keep the original
+#   (ii) records with empty/absent agent_id (headless, legacy capture lines;
+#       NOT post-#667 orchestrator deltas, see above) → keep the original
 #       (session_id, issue, stage) fallback, which still folds same-session
-#       lower-bounds and orchestrator cumulative snapshots. Records MISSING
+#       lower-bounds. Records MISSING
 #       session_id (or null) are passed through UNTOUCHED — each is its own group
 #       (NOT collapsed by (null,issue,stage)), mirroring how the record_key pass
 #       partitions keyless records.
 CAPTURE_JSON="$(printf '%s' "$CAPTURE_JSON" | jqr -c '
+  def orch_delta: .stage == "orchestrator" and .duration_ms == null
+                  and (.agent_id // "") == "";
   ([ .[] | select((.agent_id // "") != "") ]
      | group_by(.agent_id) | map(max_by(.tokens.total)))
-  + ([ .[] | select((.agent_id // "") == "")
+  + [ .[] | select(orch_delta) ]
+  + ([ .[] | select((.agent_id // "") == "") | select(orch_delta | not)
             | select(has("session_id") and .session_id != null) ]
      | group_by(.session_id, .issue, .stage) | map(max_by(.tokens.total)))
-  + [ .[] | select((.agent_id // "") == "")
+  + [ .[] | select((.agent_id // "") == "") | select(orch_delta | not)
           | select((has("session_id") | not) or .session_id == null) ]
 ' 2>/dev/null)"
 [ -z "$CAPTURE_JSON" ] && CAPTURE_JSON='[]'

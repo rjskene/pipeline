@@ -388,11 +388,11 @@ inc_scenario "Scenario 12: orchestrator records grouped by session_id (per-sessi
 TMP12="$(mktemp -d)"
 cp "$FIXTURE_DIR"/*.json "$TMP12/" 2>/dev/null
 # THREE post-fix orchestrator records (duration_ms:null) across TWO sessions:
-#   sess-A: snapshots 1000 + 3000   sess-B: 2000
-# The (session_id,issue,stage) max-total dedup (#721) collapses sess-A's two
-# cumulative snapshots to its FINAL cumulative (max-total 3000), so:
-#   sess-A → 3000   sess-B → 2000
-# → N must be 2 (two session groups); median of per-session totals (3000, 2000) = 2500.
+#   sess-A: deltas 1000 + 3000   sess-B: 2000
+# Orchestrator rows are per-fire DELTAS (#662), so they are SUMMED per session,
+# never max-collapsed (#1637):
+#   sess-A → 4000   sess-B → 2000
+# → N must be 2 (two session groups); median of per-session sums (4000, 2000) = 3000.
 #   NOT N=1 and NOT the grand sum 6000.
 { cat "$FIXTURE_DIR/capture.jsonl";
   echo '{"schema_version":1,"issue":"","stage":"orchestrator","session_id":"sess-A","agent_kind":"main","agent_type":"orchestrator","tokens":{"input":0,"output":0,"cache_read":0,"cache_creation":0,"total":1000},"duration_ms":null}';
@@ -410,12 +410,12 @@ else
   fail_msg "orchestrator row N should be 2 (per-session), got N=$ORCH_N12 (row: $ORCH_ROW12)"
 fi
 
-# Median tokens cell == median of per-session max-totals (3000, 2000) == 2500.
+# Median tokens cell == median of per-session delta sums (4000, 2000) == 3000.
 ORCH_TOK12="$(printf '%s' "$ORCH_ROW12" | awk -F'|' '{gsub(/ /,"",$3); print $3}')"
-if [ "$ORCH_TOK12" = "2500" ]; then
-  pass_msg "orchestrator median tokens == 2500 (median of per-session max-totals, #721)"
+if [ "$ORCH_TOK12" = "3000" ]; then
+  pass_msg "orchestrator median tokens == 3000 (median of per-session delta sums, #1637)"
 else
-  fail_msg "orchestrator median tokens should be 2500 (median of per-session max-totals), got $ORCH_TOK12 (row: $ORCH_ROW12)"
+  fail_msg "orchestrator median tokens should be 3000 (median of per-session delta sums), got $ORCH_TOK12 (row: $ORCH_ROW12)"
 fi
 
 # Must NOT be the grand all-time sum.
@@ -424,6 +424,31 @@ case "$ORCH_ROW12" in
   *) pass_msg "orchestrator row does not render grand all-time sum 6000" ;;
 esac
 rm -rf "$TMP12"
+
+# --- Scenario 12b: orchestrator per-fire DELTAS are summed, not max-collapsed (#1637) ---
+# build_stop_record emits per-fire DELTAS (#662), each with a distinct
+# record_key. The second dedup pass must NOT max-collapse a session's
+# orchestrator deltas to one row: two deltas 1000 + 3000 on the SAME session
+# render 4000 (their sum), never 3000 (the max).
+inc_scenario "Scenario 12b: orchestrator per-fire deltas summed, not max-collapsed (#1637)"
+
+TMP12B="$(mktemp -d)"
+cp "$FIXTURE_DIR"/*.json "$TMP12B/" 2>/dev/null
+{ cat "$FIXTURE_DIR/capture.jsonl";
+  echo '{"schema_version":2,"record_key":"KA1","issue":"","stage":"orchestrator","session_id":"sess-D","agent_id":"","agent_kind":"main","agent_type":"orchestrator","tokens":{"input":0,"output":0,"cache_read":0,"cache_creation":0,"total":1000},"duration_ms":null}';
+  echo '{"schema_version":2,"record_key":"KA2","issue":"","stage":"orchestrator","session_id":"sess-D","agent_id":"","agent_kind":"main","agent_type":"orchestrator","tokens":{"input":0,"output":0,"cache_read":0,"cache_creation":0,"total":3000},"duration_ms":null}';
+} > "$TMP12B/capture.jsonl"
+
+TABLE12B="$(bash "$HELPER" --fixture "$TMP12B" 2>/dev/null)"
+ORCH_ROW12B="$(printf '%s\n' "$TABLE12B" | grep -E '^orchestrator[[:space:]]*\|' | head -1)"
+ORCH_N12B="$(printf '%s' "$ORCH_ROW12B" | awk -F'|' '{gsub(/ /,"",$2); print $2}')"
+ORCH_TOK12B="$(printf '%s' "$ORCH_ROW12B" | awk -F'|' '{gsub(/ /,"",$3); print $3}')"
+if [ "$ORCH_N12B" = "1" ] && [ "$ORCH_TOK12B" = "4000" ]; then
+  pass_msg "orchestrator deltas on one session sum to 4000 (N=1), not max-collapsed to 3000"
+else
+  fail_msg "orchestrator deltas should sum to 4000 (N=1), got N=$ORCH_N12B tokens=$ORCH_TOK12B (row: $ORCH_ROW12B)"
+fi
+rm -rf "$TMP12B"
 
 # --- Scenario 13: orchestrator slow-stage label + cache_read annotation (#678) ---
 # (a) The TOP-N SLOWEST STAGES list ranks by duration_ms; orchestrator dur is
@@ -1499,9 +1524,9 @@ rm -rf "$TMP25"
 #   302-execute   in 1.0M out 0.5M cc 2.0M cr 5.0M  → 5+12.5+12.5+2.5 =$ 32.50
 #   303-execute-b in 4.0M out 4.0M cc 8.0M cr 20.0M → 20+100+50+10   = $180.00  (session sB)
 #   303-execute-c in 3.0M out 3.0M cc 6.0M cr 15.0M → 15+75+37.5+7.5 = $135.00 (session sC; multi-session re-run preserved)
-#   orch-final    in 5.0M out 2.0M cc 0   cr 0      → 25+50+0+0      = $ 75.00  (N snapshots collapse to this max-total)
+#   orch deltas KORCH1..3 (1.4M+2.8M+2.8M) sum to in 5.0M out 2.0M → $75.00
 #                                                          PRICED $ TOTAL = $551.00
-# Plus ONE UNPRICED inline record (model="") → excluded from $, COUNTED → coverage 9/10 = 90.0%.
+# Plus ONE UNPRICED inline record (model="") → excluded from $, COUNTED → coverage 11/12 = 91.7%.
 inc_scenario "Scenario 26: tokenomics-report fixture renders all --tokenomics tables non-zero"
 
 TOKFIX="$REPO_ROOT/tests/fixtures/tokenomics-report"
@@ -1564,11 +1589,12 @@ else
   fail_msg "tokenomics-report: cache_read cost% should be below token% (cost%=$CR_COSTPCT26 token%=$CR_TOKPCT26)"
 fi
 
-# (d) model-attribution coverage == 9/10 (90.0%) — one empty-model record present.
-if printf '%s' "$TOK26" | grep -qE 'model-attribution coverage: 9/10 \(90\.0%\)'; then
-  pass_msg "tokenomics-report: model-attribution coverage == 9/10 (90.0%)"
+# (d) model-attribution coverage == 11/12 (91.7%) — one empty-model record
+# present; the three orchestrator deltas each count (summed, not collapsed, #1637).
+if printf '%s' "$TOK26" | grep -qE 'model-attribution coverage: 11/12 \(91\.7%\)'; then
+  pass_msg "tokenomics-report: model-attribution coverage == 11/12 (91.7%)"
 else
-  fail_msg "tokenomics-report: coverage should be 9/10 (90.0%), got: $(printf '%s' "$TOK26" | grep -i 'model-attribution')"
+  fail_msg "tokenomics-report: coverage should be 11/12 (91.7%), got: $(printf '%s' "$TOK26" | grep -i 'model-attribution')"
 fi
 
 # (e) outlier day flagged: 2026-05-22 (57.2% of window > 40% threshold).
