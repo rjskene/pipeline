@@ -205,6 +205,54 @@ head -2 "$FX/repo/CLAUDE.md" | cmp -s - <(printf '# Top\n\n') && [ "$(tail -1 "$
   && pass_msg "11: content around the block preserved" || fail_msg "11: surroundings changed"
 grep -qx stale "$FX/repo/CLAUDE.md" && fail_msg "11: stale body survived" || pass_msg "11: stale body gone"
 
+# ---------------------------------------------------------------------------
+# --check drift mode (Task 5).
+# ---------------------------------------------------------------------------
+CHECKS=(base_branch release_branch labels_exist gitignore_entries config_keys conventions_snippet)
+writes() { grep -cE '^label create|-X POST' "$1/shim.log" || true; }
+snap() { (cd "$1/repo" && sha256sum .gitignore pipeline.config CLAUDE.md 2>/dev/null); }
+
+echo "Case 12: --check after setup => every CHECK passes, exit 0, zero writes"
+FX=$(new_fx c12 main)
+run_lite "$FX"
+: > "$FX/shim.log"
+before=$(snap "$FX")
+run_lite "$FX" --check
+[ "$(cat "$FX/rc")" = "0" ] && pass_msg "12: --check exit 0" || { fail_msg "12: --check exit $(cat "$FX/rc")"; show "$FX"; }
+for c in "${CHECKS[@]}"; do
+  grep -qE "^CHECK: $c status=pass detail=" "$FX/out" && pass_msg "12: CHECK: $c status=pass" || { fail_msg "12: $c not pass"; show "$FX"; }
+done
+grep -q '^LITE:' "$FX/out" && fail_msg "12: --check ran setup phases" || pass_msg "12: --check runs no setup phase"
+[ "$(writes "$FX")" = "0" ] && pass_msg "12: --check makes zero write calls" || fail_msg "12: --check wrote"
+[ "$before" = "$(snap "$FX")" ] && pass_msg "12: --check leaves files byte-identical" || fail_msg "12: --check changed files"
+
+echo "Case 13: drift => matching status=fail lines, exit 1, still zero writes"
+sed -i '/^manual-merge$/d' "$FX/state/labels"
+sed -i '/^\.claude\/scratch\/$/d' "$FX/repo/.gitignore"
+sed -i '/^<!-- pipeline-lite:conventions BEGIN -->$/,/^<!-- pipeline-lite:conventions END -->$/d' "$FX/repo/CLAUDE.md"
+sed -i '/^staging$/d' "$FX/state/branches"
+: > "$FX/shim.log"
+before=$(snap "$FX")
+run_lite "$FX" --check
+[ "$(cat "$FX/rc")" = "1" ] && pass_msg "13: --check exit 1 on drift" || { fail_msg "13: exit $(cat "$FX/rc")"; show "$FX"; }
+grep -qE '^CHECK: base_branch status=fail detail=.*staging' "$FX/out" && pass_msg "13: base_branch fail" || fail_msg "13: base_branch not fail"
+grep -qE '^CHECK: labels_exist status=fail detail=.*manual-merge' "$FX/out" && pass_msg "13: labels_exist fail names manual-merge" || fail_msg "13: labels_exist not fail"
+grep -qE '^CHECK: gitignore_entries status=fail detail=.*\.claude/scratch/' "$FX/out" && pass_msg "13: gitignore_entries fail names .claude/scratch/" || fail_msg "13: gitignore_entries not fail"
+grep -qE '^CHECK: conventions_snippet status=fail' "$FX/out" && pass_msg "13: conventions_snippet fail" || fail_msg "13: conventions_snippet not fail"
+grep -qE '^CHECK: release_branch status=pass' "$FX/out" && pass_msg "13: release_branch still pass" || fail_msg "13: release_branch not pass"
+grep -qE '^CHECK: config_keys status=pass' "$FX/out" && pass_msg "13: config_keys still pass" || fail_msg "13: config_keys not pass"
+[ "$(writes "$FX")" = "0" ] && pass_msg "13: --check makes zero write calls" || fail_msg "13: --check wrote"
+[ "$before" = "$(snap "$FX")" ] && pass_msg "13: --check leaves files byte-identical" || fail_msg "13: --check changed files"
+
+echo "Case 14: --check flags an edited block and missing config keys"
+FX=$(new_fx c14 main staging)
+run_lite "$FX"
+sed -i 's/^- \*\*Work goes through issues\.\*\*/- **Edited.**/' "$FX/repo/CLAUDE.md"
+sed -i '/^PIPELINE_WORKTREE_PREFIX=/d' "$FX/repo/pipeline.config"
+run_lite "$FX" --check
+grep -qE '^CHECK: conventions_snippet status=fail detail=.*template' "$FX/out" && pass_msg "14: edited block != template => fail" || fail_msg "14: edited block not flagged"
+grep -qE '^CHECK: config_keys status=fail detail=.*PIPELINE_WORKTREE_PREFIX' "$FX/out" && pass_msg "14: missing config key => fail" || fail_msg "14: config_keys not flagged"
+
 echo
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
