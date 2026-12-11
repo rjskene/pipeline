@@ -143,9 +143,10 @@ else
 fi
 
 # (1i) #1633: the PATH D collapsed dispatch literal pins the resolved model —
-# an unpinned dispatch inherits the session model.
+# an unpinned dispatch inherits the session model. Anchored on the dispatch
+# tokens up to `(PATH D` (prose-pins lint, #1562), not the description sentence.
 inc
-if printf '%s' "$RUN_BODY" | grep -qF "Agent(subagent_type='pipeline:tdd-implementer', model=\$MODEL, description='execute-issue-plan #<N> (PATH D collapsed inline tdd)'"; then
+if printf '%s' "$RUN_BODY" | grep -qF "Agent(subagent_type='pipeline:tdd-implementer', model=\$MODEL, description='execute-issue-plan #<N> (PATH D"; then
   pass_msg "(1i) PATH D collapsed dispatch literal carries model=\$MODEL"
 else
   fail_msg "(1i) PATH D collapsed dispatch literal missing model=\$MODEL (#1633 — unpinned dispatch inherits the session model)"
