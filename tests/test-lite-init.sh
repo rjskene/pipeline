@@ -253,6 +253,53 @@ run_lite "$FX" --check
 grep -qE '^CHECK: conventions_snippet status=fail detail=.*template' "$FX/out" && pass_msg "14: edited block != template => fail" || fail_msg "14: edited block not flagged"
 grep -qE '^CHECK: config_keys status=fail detail=.*PIPELINE_WORKTREE_PREFIX' "$FX/out" && pass_msg "14: missing config key => fail" || fail_msg "14: config_keys not flagged"
 
+# ---------------------------------------------------------------------------
+# Skill, snippet template, contract sync (Task 7).
+# ---------------------------------------------------------------------------
+SKILL="$LITE_DIR/skills/init/SKILL.md"
+echo "Case 15: /pipeline-lite:init SKILL.md"
+if [ -f "$SKILL" ]; then
+  pass_msg "15: SKILL.md exists"
+  fm="$(awk 'NR==1&&/^---$/{f=1;next} f&&/^---$/{exit} f' "$SKILL")"
+  grep -qx 'name: init' <<<"$fm" && pass_msg "15: frontmatter name: init" || fail_msg "15: frontmatter name != init"
+  grep -q '^description: ' <<<"$fm" && pass_msg "15: frontmatter has a description" || fail_msg "15: no description"
+  grep -qF '${CLAUDE_PLUGIN_ROOT}/scripts/lite-init.sh' "$SKILL" && pass_msg "15: invokes \${CLAUDE_PLUGIN_ROOT}/scripts/lite-init.sh" || fail_msg "15: does not invoke lite-init.sh"
+  grep -qF -- '--check' "$SKILL" && pass_msg "15: documents --check" || fail_msg "15: --check undocumented"
+  grep -qE 'source .*pipeline\.config|\. \./pipeline\.config' "$SKILL" && fail_msg "15: Boot sources pipeline.config" || pass_msg "15: no pipeline.config sourcing"
+  grep -qE 'hooks/|agents/|_resolve-plugin-root' "$SKILL" && fail_msg "15: references hooks/agents/resolver" || pass_msg "15: no hook/agent/resolver refs"
+else
+  fail_msg "15: $SKILL missing"
+fi
+
+echo "Case 16: conventions snippet template"
+for want in 'Work goes through issues' 'Branch model' '`staging`' '`main`' '.claude/worktrees/<prefix>-<N>-<slug>' 'Conventional Commits'; do
+  grep -qiF -- "$want" "$TEMPLATE" && pass_msg "16: template names: $want" || fail_msg "16: template missing: $want"
+done
+
+echo "Case 17: contract sync — lite-init's entries and branches are in docs/consumer-contract.md"
+for e in "${GITIGNORE_ENTRIES[@]}"; do
+  grep -qF "\`$e\`" "$CONTRACT_DOC" && pass_msg "17: contract doc lists \`$e\`" || fail_msg "17: contract doc missing $e"
+  grep -qF -- "$e" "$HELPER" && pass_msg "17: lite-init writes $e" || fail_msg "17: lite-init lacks $e"
+done
+grep -qE '^GITIGNORE_ENTRIES=\(pipeline\.config \.claude/worktrees/ \.claude/scratch/ \.claude/logs/\)$' "$HELPER" \
+  && pass_msg "17: lite-init entry list == test's contract list" || fail_msg "17: lite-init GITIGNORE_ENTRIES drifted"
+grep -qE '\*\*Base branch\*\*.*`staging`' "$CONTRACT_DOC" && grep -qE '^BASE="\$\{BASE:-staging\}"|BASE:-staging' "$HELPER" \
+  && pass_msg "17: base branch staging agrees" || fail_msg "17: base branch drift"
+grep -qE '\*\*Release branch\*\*.*`main`' "$CONTRACT_DOC" && grep -qx 'RELEASE_BRANCH="main"' "$HELPER" \
+  && pass_msg "17: release branch main agrees" || fail_msg "17: release branch drift"
+for k in PIPELINE_REPO PIPELINE_BASE_BRANCH PIPELINE_WORKTREE_PREFIX; do
+  grep -qF "\`$k\`" "$CONTRACT_DOC" && pass_msg "17: minimal key $k in contract doc" || fail_msg "17: $k missing from contract doc"
+done
+
+echo "Case 18: lite-init reads the plugin-local assembled lib + label table"
+grep -qF 'source "$LITE_SCRIPTS/lib/repo-contract-setup.sh"' "$HELPER" && pass_msg "18: sources plugins/lite/scripts/lib/repo-contract-setup.sh" || fail_msg "18: lib source path"
+grep -qF '$LITE_SCRIPTS/../shared/consumer-contract/labels.psv' "$HELPER" && pass_msg "18: reads plugins/lite/shared/consumer-contract/labels.psv" || fail_msg "18: label table path"
+grep -qx 'scripts/lib/repo-contract-setup.sh' "$LITE_DIR/.assembled" && pass_msg "18: lib is a ledger (assembled) file" || fail_msg "18: lib not assembled"
+cmp -s "$REPO_ROOT/scripts/lib/repo-contract-setup.sh" "$LITE_DIR/scripts/lib/repo-contract-setup.sh" && pass_msg "18: assembled lib byte-equal to canonical" || fail_msg "18: assembled lib stale"
+for f in scripts/lite-init.sh skills/init/SKILL.md templates/claude-md-conventions.md; do
+  grep -qx "$f" "$LITE_DIR/.assembled" && fail_msg "18: hand-authored $f in the ledger" || pass_msg "18: hand-authored $f not in the ledger"
+done
+
 echo
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
