@@ -154,8 +154,8 @@ PIPELINE_RELEASE_PR_LABEL="autorelease: pending"   # Label that identifies relea
 # consumer project. Trade-off: you lose the crash-diagnosis substrate by
 # default — flip to "true" to enable end-to-end observability.
 #
-# Carve-out: hooks/enforce-path-c-delegation.py and hooks/enforce-ci-wait.py
-# still write .claude/logs/enforce-*-errors.log on hook fail-open paths.
+# Carve-out: hooks/enforce-ci-wait.py still writes
+# .claude/logs/enforce-ci-wait-errors.log on hook fail-open paths.
 # That emergency-diagnosis stream is intentionally ungated.
 PIPELINE_LOGS_ENABLED=false
 
@@ -528,7 +528,7 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 # issue worktree. Opus/Fable executors carry a multi-task plan in one context; the
 # fan-out costs N loaded agent contexts plus cherry-pick/orphan/attribution overhead.
 # true restores the per-leaf `tdd-implementer` fan-out (per-leaf worktrees via
-# scripts/path-c-split-worktree.sh) and arms hooks/enforce-path-c-delegation.py.
+# scripts/path-c-split-worktree.sh).
 # `--spawn` selects the legacy spawn-claude.sh transport only; the spawned session
 # honors this knob. Unknown values fall back to false with one stderr WARN.
 # The calibration A/B lever (`calibration-run.sh --path-c-fanout on|off`).

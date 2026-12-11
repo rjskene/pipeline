@@ -127,7 +127,7 @@ cat > "$HARNESS/.claude-plugin/plugin.json" <<'PLUGIN'
   "hooks": {
     "PreToolUse": [
       {"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/enforce-base-branch.py"}]},
-      {"matcher": "Edit", "hooks": [{"type": "command", "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/enforce-path-c-delegation.py"}]}
+      {"matcher": "Edit", "hooks": [{"type": "command", "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/check-ci-skip-markers.py"}]}
     ],
     "Stop": [
       {"matcher": "*", "hooks": [{"type": "command", "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/enforce-ci-wait.py"}]}
@@ -430,9 +430,9 @@ expect_sub "launch line passes --permission-mode auto" "$LAUNCH" "--permission-m
 expect_sub "launch line passes --permission-prompts none" "$LAUNCH" "--permission-prompts none"
 expect_sub "launch line arms the permission bridge in the LAUNCHING repo" \
   "$LAUNCH" "PIPELINE_PERMISSION_BRIDGE_DIR=$HARNESS/.claude/scratch/permission-queue"
-# The loop session that drives this script exports ALLOW_ORCHESTRATOR_EDIT;
-# inheriting it would disable the delegation hook inside the very run being
-# measured, so the launch strips it back out.
+# The loop session that drives this script exports ALLOW_ORCHESTRATOR_EDIT, the
+# override of the retired orchestrator edit restriction (#1635); the launch still
+# strips it back out as a harmless legacy scrub (removal is #1636).
 expect_sub "launch line strips the loop session's ALLOW_ORCHESTRATOR_EDIT" \
   "$LAUNCH" "-u ALLOW_ORCHESTRATOR_EDIT"
 expect_sub "launch line starts with env" "$LAUNCH" "cwd=$SANDBOX env "

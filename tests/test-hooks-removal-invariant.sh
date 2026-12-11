@@ -19,6 +19,8 @@ set -uo pipefail
 #   (h) tests/test-command-mask-unittest.sh is the sole discoverable runner for
 #       tests/test_command_mask.py (the deleted test-block-deletions-hook.sh was
 #       its only entrypoint; the suite runner globs test*.sh, never *.py)
+#   (i) #1635: no tracked file outside a small allow-list still describes the
+#       retired PATH C delegation hook (basename or prose)
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -225,6 +227,30 @@ if [ "$runners" = "test-command-mask-unittest.sh" ]; then
   pass_msg "(h) exactly one discoverable runner: $runners"
 else
   fail_msg "(h) expected sole runner test-command-mask-unittest.sh, got: '${runners:-<none>}'"
+fi
+
+# --- (i) no tracked file describes the retired PATH C delegation hook --------
+# #1635: the hook never fired on the inline transport, so docs/skills/config
+# must stop describing a guard that does not exist. Allow-list: history
+# (CHANGELOG, retros + their fixtures), the advisory table that keeps a
+# `retired:` row for stale consumer copies and its test, this invariant test,
+# and docs/operational-notes.md (its retained §6 "Retired (#1635)" stub).
+echo "(i) no tracked file describes the retired PATH C delegation hook"
+I_PATTERN='enforce-path-c-delegation|delegation hook|hook-enforced delegation'
+I_ALLOW_RE='^(CHANGELOG\.md|docs/retros/.*|tests/fixtures/run-retro/.*|scripts/_advisory-text\.sh|tests/test-advisory-text\.sh|tests/'"$SELF_BASENAME"'|docs/operational-notes\.md)$'
+I_FILES="$(cd "$REPO_ROOT" && git ls-files 2>/dev/null || true)"
+if [ -z "$I_FILES" ]; then
+  fail_msg "(i) git ls-files produced no files — the sweep would be vacuous"
+else
+  i_hits="$(cd "$REPO_ROOT" && printf '%s\n' "$I_FILES" \
+    | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
+    | xargs -d '\n' grep -lE -- "$I_PATTERN" 2>/dev/null \
+    | grep -vE "$I_ALLOW_RE" || true)"
+  if [ -z "$i_hits" ]; then
+    pass_msg "(i) no tracked file outside the allow-list mentions the delegation hook"
+  else
+    fail_msg "(i) stale delegation-hook references in: $(printf '%s' "$i_hits" | tr '\n' ' ')"
+  fi
 fi
 
 echo "PASS=$PASS FAIL=$FAIL"

@@ -192,8 +192,8 @@ fi
 #      field name is read ~170 lines away from the comparison, so there is
 #      no `subagent_type` adjacency to key on.
 #      Expected offenders at HEAD (pre-fix): scripts/review-audits.sh (PATH C
-#      dispatch counter). The other original offender,
-#      hooks/enforce-path-c-delegation.py, was retired in #1635.
+#      dispatch counter). The other original offender, the PATH C
+#      delegation guard hook, was retired in #1635.
 # =====================================================================
 echo "A7: no runtime consumer exact-matches the BARE literal"
 inc

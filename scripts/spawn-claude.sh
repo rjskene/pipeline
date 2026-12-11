@@ -411,7 +411,7 @@ done
 BUILD_ARGV='
 declare -a CLAUDE_ARGV
 declare -a LAUNCH_CMD=('"$_launch_cmd_quoted"')
-'"$_perm_argv_lines$_bridge_export_line"'# Surface session metadata to in-session hooks (e.g. enforce-path-c-delegation.py).
+'"$_perm_argv_lines$_bridge_export_line"'# Surface session metadata to in-session hooks (e.g. enforce-ci-wait.py).
 # Both vars are inherited by the claude CLI and by any hook subprocess it spawns.
 export CLAUDE_PIPELINE_ISSUE_NUMBER='"$ISSUE_NUM"'
 export CLAUDE_PIPELINE_SKILL='"$SKILL"'

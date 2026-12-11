@@ -63,7 +63,7 @@ set -uo pipefail
 # seam the fullsend headless contract reads; nothing consumes it yet, which is
 # why it is an injected var rather than a knob) and UNSETS
 # ALLOW_ORCHESTRATOR_EDIT, which the loop session driving this script exports —
-# inheriting it would disable the delegation hook inside the measured run.
+# a harmless legacy scrub: no shipped hook reads it since #1635 (removal: #1636).
 #
 # Usage:
 #   bash scripts/calibration-run.sh --bootstrap
@@ -124,8 +124,8 @@ Options:
                    inline execute agent (#1486).
   --help           Print this banner and exit 0.
 
-The headless session is launched with ALLOW_ORCHESTRATOR_EDIT unset, so the
-delegation hook is live inside the measured run, and with PIPELINE_HEADLESS=true
+The headless session is launched with ALLOW_ORCHESTRATOR_EDIT unset (a harmless
+legacy scrub; no shipped hook reads it), and with PIPELINE_HEADLESS=true
 so the session knows nobody is there to answer a question.
 USAGE
 }
@@ -369,15 +369,15 @@ build_launch() {
     off) pre_pr_env=("PIPELINE_PRE_PR_REVIEW=false") ;;
   esac
   # #1486: the PATH C fan-out arm — on|off maps onto the boolean knob the
-  # resolver + delegation hook read; empty sets nothing (same splice semantics).
+  # resolver reads; empty sets nothing (same splice semantics).
   local -a path_c_fanout_env=()
   case "$PATH_C_FANOUT" in
     on)  path_c_fanout_env=("PIPELINE_PATH_C_FANOUT=true") ;;
     off) path_c_fanout_env=("PIPELINE_PATH_C_FANOUT=false") ;;
   esac
   # `-u ALLOW_ORCHESTRATOR_EDIT`: the loop session that drives this script
-  # exports it, and inheriting it would disable the delegation hook inside the
-  # very run being measured. PIPELINE_HEADLESS marks the session as unattended.
+  # exports it; a harmless legacy scrub since no shipped hook reads it after
+  # #1635 (removal is #1636). PIPELINE_HEADLESS marks the session as unattended.
   # `${scrub[@]}` comes FIRST so every inherited PIPELINE_* is unset before the
   # explicit sets below run (#1390).
   # #1421: the headless rail is the operator-owned permission mode plus the
