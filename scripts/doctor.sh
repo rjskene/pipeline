@@ -46,6 +46,17 @@ RESOLVER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # can silently fail. Add to this list whenever a hook becomes load-bearing.
 LOAD_BEARING_HOOKS=("enforce-base-branch.py" "enforce-path-c-delegation.py")
 
+# Shared contract primitives (#1629): resolve_label_name (used by both the
+# --fix labels seeder and the labels_exist audit below) and contract_seed_labels.
+# Sourced at top level, before LABEL_TABLE, so every mode can resolve names.
+CONTRACT_LIB="$RESOLVER_DIR/lib/repo-contract-setup.sh"
+if [ ! -r "$CONTRACT_LIB" ]; then
+  echo "ERROR: contract lib not found: $CONTRACT_LIB" >&2
+  exit 1
+fi
+# shellcheck disable=SC1090,SC1091
+source "$CONTRACT_LIB"
+
 # Canonical label table — single source of truth lives in
 # shared/consumer-contract/labels.psv (#1627; see docs/consumer-contract.md).
 # Each row: <key>|<default-name>|<color>|<description>
@@ -63,20 +74,6 @@ while IFS= read -r _row || [ -n "$_row" ]; do
 done < "$LABELS_FILE"
 unset _row
 
-# Resolve the effective label name for a row, honoring PIPELINE_LABELS_<KEY> overrides
-# for the four configurable rows.
-resolve_label_name() {
-  local key="$1" default="$2"
-  case "$key" in
-    EXCLUDED)   echo "${PIPELINE_LABELS_EXCLUDED:-$default}" ;;
-    LATER)      echo "${PIPELINE_LABELS_LATER:-$default}" ;;
-    HUMAN)      echo "${PIPELINE_LABELS_HUMAN:-$default}" ;;
-    BRAINSTORM) echo "${PIPELINE_LABELS_BRAINSTORM:-$default}" ;;
-    NEXT)       echo "${PIPELINE_NEXT_LABEL:-$default}" ;;
-    *)          echo "$default" ;;
-  esac
-}
-
 # --------------------------------------------------------------------------
 # --fix labels: seed/upsert the canonical labels via `gh label create --force`.
 # --------------------------------------------------------------------------
@@ -91,17 +88,8 @@ if [ "${1:-}" = "--fix" ] && [ "${2:-}" = "labels" ]; then
     echo "ERROR: PIPELINE_REPO is empty in pipeline.config" >&2
     exit 1
   fi
-  seeded=0
-  for row in "${LABEL_TABLE[@]}"; do
-    IFS='|' read -r key default color desc <<<"$row"
-    IFS='|' read -r -a names <<<"$(resolve_label_name "$key" "$default")"
-    for name in "${names[@]}"; do
-      [ -n "$name" ] || continue
-      gh label create "$name" --repo "$PIPELINE_REPO" --color "$color" --description "$desc" --force
-      seeded=$((seeded + 1))
-    done
-  done
-  echo "Seeded $seeded labels on $PIPELINE_REPO (idempotent — safe to re-run)."
+  # Upsert via the shared seeder (prints the `Seeded N labels on …` line).
+  contract_seed_labels "$PIPELINE_REPO" < <(printf '%s\n' "${LABEL_TABLE[@]}") || true
   exit 0
 fi
 

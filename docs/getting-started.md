@@ -15,7 +15,7 @@ From the root of your project, inside Claude Code:
 `/pipeline:init` is the inverse of `migrate-from-subtree.sh` — migrate retires a legacy install, init creates a fresh one. It runs five phases:
 
 1. **Preflight** — checks system dependencies (`gh`, `jq`, `bash` ≥4, `tmux`), printing the platform-appropriate install command if a hard dep is missing. It fails fast before writing any config.
-2. **Config** — detects your repo and default branch (via `gh`), asks a small set of questions (base branch, test/typecheck/install commands, has-tests?, has-CI?), and writes `pipeline.config` with sane defaults for everything else. Projects without a test suite or CI get no-op defaults. It refuses to clobber an existing config without `--force`.
+2. **Config** — detects your repo and default branch (via `gh`), asks a small set of questions (base branch, test/typecheck/install commands, has-tests?, has-CI?), and writes `pipeline.config` with sane defaults for everything else. Projects without a test suite or CI get no-op defaults. It refuses to clobber an existing config without `--force` — except a `/pipeline-lite:init`-headed config, which is upgraded in place.
 3. **Gitignore** — appends `pipeline.config` to `.gitignore` (it is host-specific; idempotent).
 4. **Labels** — seeds the canonical GitHub labels.
 5. **Doctor** — ends with a read-only `doctor` audit so init lands in a known state.

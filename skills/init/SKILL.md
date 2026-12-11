@@ -54,7 +54,7 @@ script `scripts/init.sh` runs five phases:
    lives at the read site per #1052, so `init` must not pin it). A fresh
    install therefore runs Opus on all PATH B/D execute; an operator buys the
    cheap Sonnet lane back per-path with `=sonnet`. Refuses to clobber an
-   existing config without `--force`.
+   existing config without `--force` — except a `/pipeline-lite:init`-headed config, which is upgraded in place.
 3. **Gitignore** — appends `pipeline.config` to `.gitignore` (host-specific;
    idempotent).
 4. **Labels** — seeds the canonical GitHub labels via `doctor.sh --fix labels`.
@@ -79,7 +79,7 @@ To preview dependency readiness without writing anything:
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/init.sh" --preflight-only
 ```
 
-To regenerate `pipeline.config` over an existing one, pass `--force`.
+To regenerate `pipeline.config` over an existing one, pass `--force` — except a `/pipeline-lite:init`-headed config, which is upgraded in place.
 
 After init reports `bootstrap complete`, run `/pipeline:status` to start the
 workflow.
