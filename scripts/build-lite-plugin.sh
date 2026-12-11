@@ -20,14 +20,44 @@ LITE="$REPO_ROOT/plugins/lite"
 LEDGER="$LITE/.assembled"
 
 # Declarative assembly list: <source (repo-relative)>|<dest (lite-relative)>|<transform>.
-# `copy` is the only transform today; it is the extension point for trimmed skills.
+# Transforms: `copy` (verbatim) and `include` (a lite skeleton whose
+# `<!-- lite:include <source> <heading> -->` lines are replaced by that heading's
+# section, verbatim, from <source> — so lite skills reuse full-skill prose without
+# forking it, and `--check` flags drift in the included sources too).
 ASSEMBLY=(
   "docs/consumer-contract.md|shared/consumer-contract.md|copy"
   "shared/consumer-contract/labels.psv|shared/consumer-contract/labels.psv|copy"
   "shared/consumer-contract/issue-body.md|shared/consumer-contract/issue-body.md|copy"
   "shared/consumer-contract/tracker-body.md|shared/consumer-contract/tracker-body.md|copy"
   "scripts/lib/repo-contract-setup.sh|scripts/lib/repo-contract-setup.sh|copy"
+  "lite-src/create-issues/SKILL.md.tmpl|skills/create-issues/SKILL.md|include"
 )
+
+# Fence-aware section extractor (byte-identical in the lite create-issues contract
+# test): the heading line through the line before the next `^##(#)? ` line that is
+# OUTSIDE a ``` fence, or EOF. Fenced templates carry `## Context`-style lines.
+SECTION_AWK='$0==h{p=1;print;next} p&&/^```/{f=!f} p&&!f&&/^##(#)? /{exit} p'
+
+# render_include <skeleton> <out> — expand include directives; any other line is
+# copied as-is. A missing source or heading fails loudly (exit 2).
+render_include() {
+  local tmpl="$1" out="$2" line rest isrc heading
+  : > "$out"
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      '<!-- lite:include '*' -->')
+        rest="${line#'<!-- lite:include '}"; rest="${rest%' -->'}"
+        isrc="${rest%% *}"; heading="${rest#* }"
+        if [ ! -f "$isrc" ]; then echo "MISSING-SOURCE: $isrc" >&2; return 2; fi
+        if ! grep -qxF -- "$heading" "$isrc"; then
+          echo "MISSING-HEADING: $isrc: $heading" >&2; return 2
+        fi
+        awk -v h="$heading" "$SECTION_AWK" "$isrc" >> "$out"
+        ;;
+      *) printf '%s\n' "$line" >> "$out" ;;
+    esac
+  done < "$tmpl"
+}
 
 MODE=build
 case "${1:-}" in
@@ -54,6 +84,7 @@ for entry in "${ASSEMBLY[@]}"; do
   mkdir -p "$STAGE/$(dirname "$dest")"
   case "$xform" in
     copy) cp "$src" "$STAGE/$dest" ;;
+    include) render_include "$src" "$STAGE/$dest" || exit 2 ;;
     *) echo "UNKNOWN-TRANSFORM: $xform ($src)" >&2; exit 2 ;;
   esac
   DESTS+=("$dest")
