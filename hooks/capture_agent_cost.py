@@ -535,6 +535,8 @@ def _normalize_payload(payload):
             "session_id": payload.get("session_id"),
             "description": tool_input.get("description"),
             "subagent_type": tool_input.get("subagent_type"),
+            # #1634: the dispatch's Agent `effort` lever (None when not passed).
+            "effort": tool_input.get("effort"),
             "usage": tool_response.get("usage"),
             "total_duration_ms": duration,
             # agentId keys the durable subagent transcript
@@ -705,6 +707,9 @@ def build_record(payload, logs_dir=None):
         # Derived from description by role_from_description; "single" covers
         # non-split-role executes. Absent field → treated as "single" by consumers.
         "role": role,
+        # effort: the Agent `effort` the dispatch passed (#1634) — "" when the
+        # dispatch passed none. Additive; no schema_version bump (#1470 precedent).
+        "effort": _first(payload, "effort") or "",
         "tokens": tokens,
         "duration_ms": duration_ms,
         "ts_start": ts_start,
