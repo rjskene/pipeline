@@ -48,13 +48,6 @@
         },
         "body": "## Plan Evaluation\n\n**Verdict:** Approve\n\nRound 2 clean.",
         "createdAt": "2026-09-05T11:00:00Z"
-      },
-      {
-        "author": {
-          "login": "rjskene"
-        },
-        "body": "## Evaluation\n\n**Verdict:** Flagged\n\nTest hermeticity concern.",
-        "createdAt": "2026-09-05T12:00:00Z"
       }
     ]
   },
@@ -81,13 +74,6 @@
         },
         "body": "HARNESS-FRICTION: the SessionStart refresh hook claimed staging | the evolve clone runs the evolve branch",
         "createdAt": "2026-09-04T08:00:00Z"
-      },
-      {
-        "author": {
-          "login": "rjskene"
-        },
-        "body": "## Evaluation\n\n**Verdict:** Approved",
-        "createdAt": "2026-09-05T12:00:00Z"
       }
     ]
   },
@@ -110,13 +96,6 @@
         },
         "body": "## Plan Evaluation\n\n**Verdict:** Approve",
         "createdAt": "2026-09-05T10:00:00Z"
-      },
-      {
-        "author": {
-          "login": "rjskene"
-        },
-        "body": "## Evaluation\n\n**Verdict:** Approved",
-        "createdAt": "2026-09-05T12:00:00Z"
       }
     ]
   },
@@ -136,13 +115,6 @@
         },
         "body": "## Plan Evaluation\n\n**Verdict:** Approve",
         "createdAt": "2026-09-12T10:00:00Z"
-      },
-      {
-        "author": {
-          "login": "rjskene"
-        },
-        "body": "## Evaluation\n\n**Verdict:** Approved",
-        "createdAt": "2026-09-12T12:00:00Z"
       }
     ]
   },
@@ -162,13 +134,6 @@
         },
         "body": "## Plan Evaluation\n\n**Verdict:** Approve",
         "createdAt": "2026-09-12T10:00:00Z"
-      },
-      {
-        "author": {
-          "login": "rjskene"
-        },
-        "body": "## Evaluation\n\n**Verdict:** Approved",
-        "createdAt": "2026-09-12T12:00:00Z"
       }
     ]
   },
