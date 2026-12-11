@@ -41,6 +41,10 @@ done
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/_resolve-config.sh
 [ -f "$SELF_DIR/_resolve-config.sh" ] && source "$SELF_DIR/_resolve-config.sh"
+# Tests run with no PIPELINE_* but the PIPELINE_TEST_* knobs (matching CI):
+# the config sourced above is for this helper's own reads only.
+# shellcheck source=scripts/_scrub-pipeline-env.sh
+. "$SELF_DIR/_scrub-pipeline-env.sh"
 
 # (a) typecheck
 if [ -n "${PIPELINE_TYPECHECK_CMD:-}" ]; then
@@ -69,10 +73,11 @@ RC=0
 if [ -n "$TOUCHED_TESTS" ]; then
   while IFS= read -r t; do
     [ -f "$t" ] || continue
-    timeout 300 bash "$t" </dev/null || { RC=1; echo "FAILED: $t"; }
+    ( scrub_pipeline_env; timeout 300 bash "$t" </dev/null ) || { RC=1; echo "FAILED: $t"; }
   done <<< "$TOUCHED_TESTS"
 else
-  timeout 600 bash -c "${PIPELINE_TEST_CMD:?PIPELINE_TEST_CMD unset}" </dev/null 2>&1 | tail -30
+  _TEST_CMD="${PIPELINE_TEST_CMD:?PIPELINE_TEST_CMD unset}"
+  ( scrub_pipeline_env; timeout 600 bash -c "$_TEST_CMD" </dev/null ) 2>&1 | tail -30
   RC=${PIPESTATUS[0]}
 fi
 exit "$RC"
