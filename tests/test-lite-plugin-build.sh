@@ -15,6 +15,7 @@ SOURCES=(
   shared/consumer-contract/issue-body.md
   shared/consumer-contract/tracker-body.md
   scripts/lib/repo-contract-setup.sh
+  lite-src/create-issues/SKILL.md.tmpl
 )
 DESTS=(
   shared/consumer-contract.md
@@ -22,6 +23,7 @@ DESTS=(
   shared/consumer-contract/issue-body.md
   shared/consumer-contract/tracker-body.md
   scripts/lib/repo-contract-setup.sh
+  skills/create-issues/SKILL.md
 )
 
 SANDBOXES=()
@@ -34,13 +36,15 @@ make_sandbox() {
   local dir
   dir=$(mktemp -d)
   mkdir -p "$dir/scripts/lib" "$dir/docs" "$dir/shared/consumer-contract" \
-           "$dir/plugins/lite/.claude-plugin"
+           "$dir/lite-src/create-issues" "$dir/plugins/lite/.claude-plugin"
   cp "$BUILD" "$dir/scripts/build-lite-plugin.sh" 2>/dev/null || true
   echo '# Consumer contract (fixture)'        > "$dir/docs/consumer-contract.md"
   printf 'plan-pending|fbca04|desc\n'         > "$dir/shared/consumer-contract/labels.psv"
   echo '## Context (issue fixture)'           > "$dir/shared/consumer-contract/issue-body.md"
   echo '## Rollout sequence (tracker fixture)' > "$dir/shared/consumer-contract/tracker-body.md"
   echo '# repo-contract-setup (lib fixture, #1629)' > "$dir/scripts/lib/repo-contract-setup.sh"
+  # `include` transform with no directives renders the skeleton verbatim (#1630).
+  echo '# lite skill skeleton (fixture, #1630)' > "$dir/lite-src/create-issues/SKILL.md.tmpl"
   echo '{"name":"pipeline-lite"}'             > "$dir/plugins/lite/.claude-plugin/plugin.json"
   echo "$dir"
 }
@@ -124,7 +128,7 @@ assert "(h) hand-authored plugin.json untouched" \
   "cmp -s '$SB/manifest.before' '$SB/plugins/lite/.claude-plugin/plugin.json'"
 assert "(h) non-ledger skill file survives build" "[ -f '$SB/plugins/lite/skills/setup/SKILL.md' ]"
 assert "(h) non-ledger shared file survives build" "[ -f '$SB/plugins/lite/shared/notes.md' ]"
-assert "(h) non-ledger files are not in the ledger" "[ -f '$SB/plugins/lite/.assembled' ] && ! grep -qE '^(skills/|shared/notes\.md|\.claude-plugin/)' '$SB/plugins/lite/.assembled'"
+assert "(h) non-ledger files are not in the ledger" "[ -f '$SB/plugins/lite/.assembled' ] && ! grep -qE '^(skills/setup/|shared/notes\.md|\.claude-plugin/)' '$SB/plugins/lite/.assembled'"
 assert "(h) --check fresh with non-ledger files present" "run_build '$SB' --check >/dev/null"
 
 echo "RESULT: $PASS passed, $FAIL failed"
