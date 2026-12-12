@@ -274,9 +274,8 @@ orchestrator session**:
   session start, even after merge+pull — the Skill tool does NOT re-read
   `SKILL.md` from disk. Stale until the session is **restarted** (restart, NOT
   reinstall — the symlink already points at the live tree).
-- **Everything else reads fresh:** spawned `claude -p` workers (PATH B/C execute +
-  evaluate), inline `Agent(subagent_type=...)` subagents whose prompt says "follow
-  `skills/.../SKILL.md`", scripts (`plan-waves.sh`, `run-queue.sh`, …), and hooks
+- **Everything else reads fresh:** inline `Agent(subagent_type=...)` subagents whose prompt says "follow
+  `skills/.../SKILL.md`", scripts (`plan-waves.sh`, `setup-worktree.sh`, …), and hooks
   (repo-rooted) all read the current on-disk file.
 
 So: to test a just-merged change that lives in an **orchestrator-driven** skill

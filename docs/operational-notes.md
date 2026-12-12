@@ -40,15 +40,17 @@ harness classifier enforces them from outside the pipeline:
 
 Dispatched executors (`claude -p` workers and inline `Agent` subagents) wedge in
 a few recurring ways. Triage by the **commit count**, not the pane — a frozen
-pane alone is not a stall.
+pane alone is not a stall. (The `--spawn` tmux run-queue and its `agent-stalled`
+events were removed in #1636; the `claude -p` classes below still apply to the
+calibration / evolve launchers.)
 
 - **Healthy `claude -p` looks stalled.** A live headless worker shows
   `STAT Sl+`, `WCHAN ep_poll`, ~5% CPU, and a pane/log frozen at the spawn header
   (`-p` buffers output, no TUI paint). That is API-bound and **healthy**. The
   true progress signal is `git -C <worktree> log <base>..HEAD` advancing. Do NOT
-  kill on the `agent-stalled` event for a `-p` worker; re-arm the Monitor.
+  kill a `-p` worker on a frozen pane alone.
 
-- **`pgrep`/`grep` self-match spin-loop.** Symptom: `agent-stalled` + process
+- **`pgrep`/`grep` self-match spin-loop.** Symptom: process
   tree alive + **no new commits** for many minutes + a `bash → sleep` child whose
   sleep PID increments each check. Cause: the agent improvised a wait-loop like
   `until ! pgrep -f "for t in tests/test"; do sleep 5; done` — `pgrep -f` matches
@@ -79,7 +81,7 @@ pane alone is not a stall.
      building a feature not described, STOP and report." The orchestrator then
      opens the PR + labels (tdd-implementer is a leaf and won't). The recovery
      emphasis is the plan-pinning + file tripwire — not inline-vs-queue novelty;
-     re-running a `--spawn` worker that re-reads the comment is what diverged, so
+     re-running a spawned worker that re-reads the comment is what diverged, so
      keep the re-execute plan-pinned rather than comment-driven.
 
 - **Inline execute narrate-and-yield at the test-wait step.** Inline
@@ -111,9 +113,9 @@ export PIPELINE_REPO=<owner>/<repo>
 export CLAUDE_PLUGIN_ROOT=<repo-working-tree>   # in dogfood the repo tree IS the plugin root
 ```
 
-- `run-queue.sh` hard-fails `exit 1` (`ERROR: CLAUDE_PLUGIN_ROOT unset; cannot
-  resolve sibling scripts`) without it — the skill boot's `_resolve-plugin-root.sh`
-  only runs inside a `Skill()` invocation, not a bare Bash call.
+- Scripts that resolve sibling scripts need `CLAUDE_PLUGIN_ROOT` — the skill
+  boot's `_resolve-plugin-root.sh` only runs inside a `Skill()` invocation, not a
+  bare Bash call.
 - `PIPELINE_REPO` does not reliably propagate into subshells; `export` it (also
   bites `post-plan.sh`, `derive-pr-title.sh`, `setup-worktree.sh`,
   `cleanup-worktree.sh`, `auto-merge-gate.sh`).
@@ -236,9 +238,9 @@ the CR is invisible in most output. This bit many scripts across the tree.
 ## 12. Headless / unattended runs (issue #1286)
 
 When `PIPELINE_HEADLESS` is true, fullsend and every stage it dispatches must
-not end a turn on an operator question — at each of the six decision sites
-(`merge-policy`, `unread-config-knob`, `stall-triage`, `ci-red-budget`,
-`permission-denied`, `ci-wait`) it
+not end a turn on an operator question — at each of the five decision sites
+(`merge-policy`, `unread-config-knob`, `ci-red-budget`, `permission-denied`,
+`ci-wait`) it
 applies the documented default, logs one
 `HEADLESS-DEFAULT: <site> decision=<what> reason=<why>` line, and continues;
 see `skills/fullsend/SKILL.md` for the full contract. Interactive mode (the
@@ -285,8 +287,8 @@ Interactive fallback at a cycle boundary: `/reload-plugins` — a built-in the m
 > via an atomic rename; a hand-rolled redirect can be read torn and resolve to a
 > spurious deny.
 
-NO launcher passes `--dangerously-skip-permissions` any more. `calibration-run.sh`,
-`evolve-loop.sh` and `spawn-claude.sh` all launch under `--permission-mode auto
+NO launcher passes `--dangerously-skip-permissions` any more. `calibration-run.sh`
+and `evolve-loop.sh` both launch under `--permission-mode auto
 --permission-prompts none` and export a queue dir, which arms the
 `PermissionRequest` bridge hook: an escalated tool call is queued for you instead
 of being granted unseen.
@@ -317,7 +319,7 @@ or delete its `<id>.json` outright. Never `allow` it — you cannot see what it 
 requests are kept however old, because they are still open questions.
 
 Set `PIPELINE_HEADLESS_PERMISSIONS=bypass` for a launch nobody will watch — a
-detached `evolve-loop.sh`, PATH C `--spawn` executors, `run-queue.sh --ci-fix`.
+detached `evolve-loop.sh`.
 It restores the old flag for that run and exports no queue dir. If a calibration
 run reports a high `bridge_prompts`, that knob is the rollback, not a revert.
 

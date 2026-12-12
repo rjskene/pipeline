@@ -9,6 +9,7 @@ set -uo pipefail
 #   dispatch-routing.md are pinned elsewhere and deliberately NOT banned here.
 # Section D — the tmux knob and the run-queue-only config knobs are gone;
 #   PIPELINE_HEADLESS_PERMISSIONS / hooks/permission-bridge.py are KEPT.
+# Section E — the docs describe the transport as removed.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -134,6 +135,23 @@ if grep -qE '^#?PIPELINE_HEADLESS_PERMISSIONS=' pipeline.config.example && [ -f 
   pass_msg "KEEP: PIPELINE_HEADLESS_PERMISSIONS + hooks/permission-bridge.py survive"
 else
   fail_msg "KEEP violated: PIPELINE_HEADLESS_PERMISSIONS or hooks/permission-bridge.py removed"
+fi
+
+echo "Section E: docs describe the transport as removed"
+for d in docs/skills-api.md docs/process-maps.md; do
+  if grep -qF -- '--spawn' "$d"; then
+    fail_msg "$d still names --spawn"
+  else
+    pass_msg "$d carries no --spawn"
+  fi
+done
+BULLET=$(grep -F -- '- **Dispatch model:**' CLAUDE.md || true)
+if [ -z "$BULLET" ]; then
+  fail_msg "CLAUDE.md has no '- **Dispatch model:**' bullet"
+elif printf '%s' "$BULLET" | grep -qE 'spawn-claude|--spawn'; then
+  fail_msg "CLAUDE.md dispatch-model bullet still names spawn-claude.sh / --spawn"
+else
+  pass_msg "CLAUDE.md dispatch-model bullet carries no spawn-claude.sh / --spawn"
 fi
 
 echo "FAIL=$FAIL PASS=$PASS"

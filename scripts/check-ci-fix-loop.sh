@@ -49,7 +49,7 @@ ISSUE="$1"
 #   1. The issue's own closing PR (auto-linked via "Closes #N").
 #   2. The issue's worktree branch ref -> `gh pr list --head <ref>` (exact).
 #      The full `branch refs/heads/<ref>` line is read VERBATIM from
-#      `git worktree list --porcelain` (the same matcher run-queue.sh uses),
+#      `git worktree list --porcelain`,
 #      so any prefix (feature/, fix/, chore/) resolves -- no feature/$SLUG
 #      reconstruction.
 #   3. Body-reference safety net: the open PR whose body references `#<N>`

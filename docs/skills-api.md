@@ -10,8 +10,8 @@ The exhaustive catalogue of pipeline slash commands — invocation form, args/fl
 |---|---|---|
 | [`/pipeline:status`](../skills/status/SKILL.md) | `[--table] [--analyze] [--keep-trees] [--label <l>]...` | Read-only status table + housekeeping; advances nothing. |
 | [`/pipeline:run`](../skills/run/SKILL.md) | (none) | Deprecated alias forwarding to `/pipeline:status`. |
-| [`/pipeline:fullsend`](../skills/fullsend/SKILL.md) | `[issue_numbers...] [--manual-merge] [--spawn] [--campaign] [--debug-first]` | Autonomous end-to-end run; flags position-independent. |
-| [`/pipeline:campaign`](../skills/campaign/SKILL.md) | `[issue_numbers...] [--manual-merge] [--spawn] [--max-bc=N] [--max-ad=N]` | Standalone coordinated-leg campaign; equivalent to `/pipeline:fullsend --campaign` (same machinery). |
+| [`/pipeline:fullsend`](../skills/fullsend/SKILL.md) | `[issue_numbers...] [--manual-merge] [--campaign] [--debug-first]` | Autonomous end-to-end run; flags position-independent. |
+| [`/pipeline:campaign`](../skills/campaign/SKILL.md) | `[issue_numbers...] [--manual-merge] [--max-bc=N] [--max-ad=N]` | Standalone coordinated-leg campaign; equivalent to `/pipeline:fullsend --campaign` (same machinery). |
 | [`/pipeline:classify-issue`](../skills/classify-issue/SKILL.md) | `<issue_number>` | Standalone/optional triage → PATH A/B/C/D; applies the path label, posts `## Classification` (fullsend no longer dispatches it; `plan-issue` classifies inline). |
 | [`/pipeline:plan-issue`](../skills/plan-issue/SKILL.md) | `<issue_number>` | Classify inline (consume fresh `## Classification` or post + label), then produce + post `## Implementation Plan`; label `plan-pending`. |
 | [`/pipeline:evaluate-issue-plan`](../skills/evaluate-issue-plan/SKILL.md) | `<issue_number>` | Independent plan review; label `plan-reviewed`. |
@@ -33,7 +33,7 @@ Only the load-bearing nuance is captured here; see each SKILL.md for the full sp
 
 ### fullsend
 
-- `--spawn` routes every path's execute (Step 6) and PR-eval (Step 7) through the tmux run-queue — purely additive; without it all four paths execute inline (C as one execute agent, or as the per-leaf fan-out under `PIPELINE_PATH_C_FANOUT=true`).
+- All four paths execute inline (C as one execute agent, or as the per-leaf fan-out under `PIPELINE_PATH_C_FANOUT=true`); the tmux run-queue transport was removed in #1636.
 - `--manual-merge` skips auto-merge (also settable per-issue via a `manual-merge` label).
 - `--debug-first` forces every dispatched `/pipeline:plan-issue N` through plan-issue's diagnosis gate before drafting; without it the gate fires only for issues carrying the durable `needs-debug` label.
 - Plan approval is an auto-gate governed by `PIPELINE_PLAN_GATE` (default `annotate`: one evaluate, a Revise binds its amendments into execute, no re-plan; `full`: evaluate → re-plan → re-evaluate, cap 3; `none`: skip). The resolver emits it as `GATE=<v>` on every plan-eval resolution.
@@ -45,7 +45,7 @@ Only the load-bearing nuance is captured here; see each SKILL.md for the full sp
 
 - Standalone entry into the SAME coordinated-leg machinery as `/pipeline:fullsend --campaign` — the canonical leg-loop prose lives ONCE in `skills/fullsend/SKILL.md` `## Campaign mode`; this skill defers to it (no forked machinery, no drift).
 - `--max-bc=N` / `--max-ad=N` override the per-leg `PIPELINE_CAMPAIGN_MAX_BC` / `PIPELINE_CAMPAIGN_MAX_AD` caps for that invocation.
-- `--spawn` and `--manual-merge` compose exactly as under `--campaign`.
+- `--manual-merge` composes exactly as under `--campaign`.
 
 ### status
 

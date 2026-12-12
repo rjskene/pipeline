@@ -225,8 +225,8 @@ while there is nothing to answer.
 - `--hooks off` does NOT strip the bridge. It is the deny rail, not a guard, and
   stripping it would confound arm 2 of the hook-necessity experiment.
 - `PIPELINE_HEADLESS_PERMISSIONS=bypass` restores the old flag for one run, with
-  no bridge dir exported — honoured by all three launchers (`calibration-run.sh`,
-  `evolve-loop.sh`, `spawn-claude.sh`). Reach for it when nobody will be watching
+  no bridge dir exported — honoured by both launchers (`calibration-run.sh`,
+  `evolve-loop.sh`). Reach for it when nobody will be watching
   the queue; every unanswered escalation otherwise costs the full timeout.
 - `bridge_prompts=<n>` on the `CALIB-TOTAL` line is the measurement. Expect ≤ 3.
 

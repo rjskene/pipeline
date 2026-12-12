@@ -31,7 +31,8 @@ command -v pipeline_logging_enabled >/dev/null 2>&1 || pipeline_logging_enabled(
 
 RUNS_LOG="${REPO_ROOT}/.claude/logs/runs.log"
 # tool-use.log, subagents.log, and the subagents/ dir are per-worktree:
-# spawn-claude.sh launches the CLI with cwd=<worktree>, so CLAUDE_PROJECT_DIR
+# the spawn launcher (removed in #1636; runs.log rows are historical) started
+# the CLI with cwd=<worktree>, so CLAUDE_PROJECT_DIR
 # resolves to the worktree and both log-tool-use.sh and log_subagent.py write
 # under <worktree>/.claude/logs/. Per-run paths are derived from the
 # worktree=<path> column in runs.log via worktree_tool_log /

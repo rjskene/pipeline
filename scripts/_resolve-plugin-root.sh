@@ -95,7 +95,7 @@ case "$_rpr_proj" in
   *)
     if command -v git >/dev/null 2>&1; then
       # `|| true` keeps the assignment's exit status 0: this resolver is SOURCED
-      # into scripts running `set -e` (e.g. spawn-claude.sh), and a bare
+      # into scripts running `set -e`, and a bare
       # `x="$(failing-cmd)"` aborts the host under `set -e`. When $PWD is not a
       # git repo (CI plain-checkout temp dirs), git exits 128 — without the guard
       # the host script dies here before doing its own work (#885).

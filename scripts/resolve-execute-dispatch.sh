@@ -7,9 +7,9 @@
 # hand on each dispatch. The two drifted — on a real campaign the orchestrator
 # dispatched every PATH B/D execute Agent WITHOUT a `model=`, silently inheriting
 # Opus and defeating the entire #1042 cheaper-execute default. There was no
-# machine-resolvable mechanism for the inline path (the `--spawn` run-queue
-# transport already threads `--model` config-aware via spawn-claude.sh; the
-# inline foreground batch — the post-#748/#749/#750 DEFAULT — had no equivalent).
+# machine-resolvable mechanism for the inline path (the since-removed `--spawn`
+# run-queue transport threaded `--model` itself; the inline foreground batch —
+# the post-#748/#749/#750 DEFAULT — had no equivalent).
 #
 # This script IS that mechanism. Given an issue + a path letter (A|B|C|D), it
 # emits the FULL dispatch spec — the execute `model=` plus an advisory

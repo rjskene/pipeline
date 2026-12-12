@@ -23,11 +23,11 @@
 
 - PATH C fan-out knob (#1486): PATH C runs as one inline execute agent by default; the per-leaf `tdd-implementer` fan-out sits behind `PIPELINE_PATH_C_FANOUT=true`. With the knob on, the orchestrator MUST NOT edit impl files — a written contract; no hook enforces it (#1635).
 - Per-leaf worktrees (#896): leaves committing in one worktree raced on `index.lock` and swept each other's files into commits (#894), breaking per-target commit isolation and the per-PR CHANGELOG granularity contract. Leaf returns are ~one line each, so concurrency is bounded by orchestrator context, not a git-index cap.
-- `--spawn` reverts PATH C to the `spawn-claude.sh` → `claude -p` transport (#750), the reversible escape hatch; the spawned session honors the knob and already isolates per worker.
+- The `--spawn` → `claude -p` escape hatch (#750) was removed in #1636; every PATH C run is inline.
 - Collapsed PATH D is consume-or-produce (#1485): `plan-issue` classifies inline and posts both stage records, so a planner-classified D consumes them; only a pre-labelled D produces them.
 - The escalation backstop (#700, #748) is what makes a wrong B→D down-route cheap: the collapsed agent aborts up to a full PATH B run instead of shipping a too-large diff through D. PATH B execute is an inline `Agent` since #748.
 - PATH D drops Step 8 because `evaluate-issue-pr` is its sole external review gate; the red→green→commit gate is never skipped.
-- `PIPELINE_PATH_<X>_SKILLS_EXECUTE` / `_SKILL_ARGS_EXECUTE_*` let `spawn-claude.sh` inject skills; a set `_REVIEWER_EXECUTE` is a harmless redundancy with Step 8.
+- `PIPELINE_PATH_<X>_SKILLS_EXECUTE` is read only by `scripts/review-audits.sh` since #1636; `_SKILL_ARGS_EXECUTE_*` and `_REVIEWER_EXECUTE` have no reader (inert).
 - A bare `git commit` in a temp repo passes locally but fails CI with exit 128 (no global identity).
 
 ## Validate

@@ -135,7 +135,7 @@ for N in "${ISSUES[@]}"; do
   # that exempts PATH D (`quick-fix`) issues from serialization. Consequence: a
   # PATH D issue whose declared file paths collide with an in-flight PATH B/C/A
   # issue serializes into a LATER wave exactly like any other issue. fullsend
-  # dispatches D inline in the foreground (zero run-queue slots), but that is a
+  # dispatches D inline in the foreground, but that is a
   # DISPATCH-mechanism choice downstream of waving — it does NOT exempt D from
   # wave discipline. Do NOT add a "skip D in conflict detection" branch here:
   # tests/test-plan-waves-unified-graph.sh locks this contract. The graph
