@@ -16,8 +16,8 @@ echo "$STEP6" | grep -q "Agent(subagent_type=" || { echo "FAIL: Step 6 PATH A br
 echo "$STEP7" | grep -q "PATH A" || { echo "FAIL: Step 7 missing PATH A branch"; exit 1; }
 echo "$STEP7" | grep -q "Agent(subagent_type=" || { echo "FAIL: Step 7 PATH A branch missing Agent(subagent_type=...)"; exit 1; }
 
-# PATH B and PATH C are now SPLIT (issue #748): PATH B dispatches inline via
-# Agent(...) (no spawn-claude.sh), PATH C keeps the spawn/run-queue flow.
+# PATH B dispatches inline via Agent(...) (no spawn-claude.sh, #748); PATH C is
+# inline too since the --spawn transport was retired (#1636).
 # Extract a single path bullet block ("- **PATH X**" up to the next "- **PATH")
 # from a step window so the B-inline / C-spawn assertions are path-scoped and
 # cannot be masked by another path's text elsewhere in the window.
@@ -29,29 +29,30 @@ path_block() {
   '
 }
 
-# Step 6 (execution): PATH B inline, PATH C spawn.
+# Step 6 (execution): PATH B inline, PATH C inline.
 STEP6_B=$(path_block "$STEP6" "PATH B")
 [ -n "$STEP6_B" ] || { echo "FAIL: Step 6 missing standalone PATH B branch"; exit 1; }
 echo "$STEP6_B" | grep -q "Agent(subagent_type=" || { echo "FAIL: Step 6 PATH B branch missing inline Agent(subagent_type=...)"; exit 1; }
 echo "$STEP6_B" | grep -qF "No spawn-claude.sh" || { echo "FAIL: Step 6 PATH B branch missing 'No spawn-claude.sh' negation"; exit 1; }
-# Issue #749: Step 6 (execution) PATH C is now INLINE-by-default — the
-# orchestrator fans out Agent(subagent_type='pipeline:tdd-implementer') per
-# target=<dir> (#1238 — the bare `tdd-implementer` string does not resolve),
-# with spawn-claude.sh/run-queue.sh reachable only under the --spawn fallback.
+# Issue #749: Step 6 (execution) PATH C is INLINE — the orchestrator fans out
+# Agent(subagent_type='pipeline:tdd-implementer') per target=<dir> (#1238 — the
+# bare `tdd-implementer` string does not resolve). #1636 retired the --spawn
+# fallback, so the branch must NOT name it any more.
 STEP6_C=$(path_block "$STEP6" "PATH C")
 [ -n "$STEP6_C" ] || { echo "FAIL: Step 6 missing standalone PATH C branch"; exit 1; }
 echo "$STEP6_C" | grep -q "Agent(subagent_type=" || { echo "FAIL: Step 6 PATH C branch missing inline Agent(subagent_type=...) (inline-by-default, #749)"; exit 1; }
-echo "$STEP6_C" | grep -qF -- "--spawn" || { echo "FAIL: Step 6 PATH C branch missing --spawn fallback reference (#749)"; exit 1; }
-echo "$STEP6_C" | grep -qE "spawn-claude.sh|run-queue.sh" || { echo "FAIL: Step 6 PATH C branch missing legacy spawn-claude.sh/run-queue.sh fallback target (#749)"; exit 1; }
+echo "$STEP6_C" | grep -qF -- "--spawn" && { echo "FAIL: Step 6 PATH C branch still names the retired --spawn fallback (#1636)"; exit 1; } || true
+echo "$STEP6_C" | grep -qE "spawn-claude.sh|run-queue.sh" && { echo "FAIL: Step 6 PATH C branch still names spawn-claude.sh/run-queue.sh (#1636)"; exit 1; } || true
 
-# Step 7 (PR evaluation): PATH B inline, PATH C spawn.
+# Step 7 (PR evaluation): PATH B inline, PATH C inline.
 STEP7_B=$(path_block "$STEP7" "PATH B")
 [ -n "$STEP7_B" ] || { echo "FAIL: Step 7 missing standalone PATH B branch"; exit 1; }
 echo "$STEP7_B" | grep -q "Agent(subagent_type=" || { echo "FAIL: Step 7 PATH B branch missing inline Agent(subagent_type=...)"; exit 1; }
 echo "$STEP7_B" | grep -qF "No spawn-claude.sh" || { echo "FAIL: Step 7 PATH B branch missing 'No spawn-claude.sh' negation"; exit 1; }
 STEP7_C=$(path_block "$STEP7" "PATH C")
 [ -n "$STEP7_C" ] || { echo "FAIL: Step 7 missing standalone PATH C branch"; exit 1; }
-echo "$STEP7_C" | grep -q "spawn-claude.sh" || { echo "FAIL: Step 7 PATH C branch missing spawn-claude.sh"; exit 1; }
+echo "$STEP7_C" | grep -q "Agent(subagent_type=" || { echo "FAIL: Step 7 PATH C branch missing inline Agent(subagent_type=...)"; exit 1; }
+echo "$STEP7_C" | grep -qE "spawn-claude.sh|--spawn" && { echo "FAIL: Step 7 PATH C branch still names the retired spawn transport (#1636)"; exit 1; } || true
 
 # PATH D (quick-fix): inline dispatch via the PLUGIN-NAMESPACED
 # pipeline:tdd-implementer subagent (#1238 — the bare `tdd-implementer` string

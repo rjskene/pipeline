@@ -9,4 +9,4 @@ Read on PATH C (`multi-task`) under `PIPELINE_PATH_C_FANOUT=true`, before dispat
 - **Reassemble** — after ALL leaves commit: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/path-c-split-worktree.sh" reassemble <feature-worktree> <target> [<target> ...]` cherry-picks each leaf's commits onto the feature branch. A conflict means the targets overlap: the helper aborts; re-plan, never force.
 - **Teardown** — `bash "${CLAUDE_PLUGIN_ROOT}/scripts/path-c-split-worktree.sh" teardown <feature-worktree> <target> [<target> ...]` before push.
 
-Non-overlapping targets may fan out fully concurrently; keep leaf returns terse. `fullsend --spawn` changes only the transport: the spawned session honors `PIPELINE_PATH_C_FANOUT` and needs no split-worktree step.
+Non-overlapping targets may fan out fully concurrently; keep leaf returns terse.

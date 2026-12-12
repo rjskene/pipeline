@@ -118,23 +118,20 @@ if require_file "$EVAL_SKILL" "(b)"; then
   fi
 fi
 
-echo "=== (c) fullsend: the token appears in ALL THREE enumerations ==="
+# The third enumeration (the run-queue `agent-finished ... reason=` field list)
+# retired with the --spawn transport (#1636).
+echo "=== (c) fullsend: the token appears in BOTH enumerations ==="
 if require_file "$FULLSEND_SKILL" "(c)"; then
   C_LINES="$(grep -cF "$TOKEN" "$FULLSEND_SKILL" 2>/dev/null || true)"
-  if [ "$C_LINES" -ge 3 ] 2>/dev/null; then
-    pass "(c) $TOKEN appears on $C_LINES distinct lines (>= 3)"
+  if [ "$C_LINES" -ge 2 ] 2>/dev/null; then
+    pass "(c) $TOKEN appears on $C_LINES distinct lines (>= 2)"
   else
-    fail "(c) $TOKEN appears on $C_LINES distinct line(s), expected >= 3"
+    fail "(c) $TOKEN appears on $C_LINES distinct line(s), expected >= 2"
   fi
   if grep -F "$TOKEN" "$FULLSEND_SKILL" | grep -qF 'Tokens:'; then
     pass "(c) greenlight Tokens: enumeration lists the token"
   else
     fail "(c) the greenlight 'Tokens:' enumeration does not list $TOKEN"
-  fi
-  if grep -F "$TOKEN" "$FULLSEND_SKILL" | grep -qF 'reason='; then
-    pass "(c) the agent-finished reason= field list lists the token"
-  else
-    fail "(c) the 'reason=' field list does not list $TOKEN"
   fi
   if grep -F "$TOKEN" "$SCOPED_HALT" | grep -qF 'Hard block'; then
     pass "(c) the wave-halt Hard block list lists the token"

@@ -186,11 +186,11 @@ fi
 
 # =====================================================================
 # Group 2 — skills/fullsend/SKILL.md: split-dispatch where D fans out as a
-# concurrent inline Agent batch in the FOREGROUND while B/C run-queue runs
-# via run_in_background; D consumes zero queue slots; width per INLINE_MAX_CONCURRENT header.
+# concurrent inline Agent batch in the FOREGROUND; width per
+# INLINE_MAX_CONCURRENT header. (The B/C run-queue retired with --spawn, #1636.)
 # =====================================================================
 
-echo "Group 2: fullsend/SKILL.md split-dispatch (D foreground, B/C background)"
+echo "Group 2: fullsend/SKILL.md split-dispatch (D foreground)"
 
 # (2a) split-dispatch: D as concurrent inline Agent batch in the FOREGROUND.
 inc
@@ -201,23 +201,8 @@ else
   fail_msg "(2a) fullsend/SKILL.md missing 'concurrent inline Agent batch' + 'foreground' for D"
 fi
 
-# (2b) PATH C-only run-queue runs via run_in_background (issue #748: PATH B left
-# the run-queue for the inline foreground side, so the run-queue is C-only).
-inc
-if printf '%s' "$FULLSEND_BODY" | grep -qiE 'C-only run-queue|PATH C run-queue' \
-   && printf '%s' "$FULLSEND_BODY" | grep -qF "run_in_background"; then
-  pass_msg "(2b) PATH C-only run-queue runs via run_in_background"
-else
-  fail_msg "(2b) fullsend/SKILL.md missing 'C-only run-queue ... run_in_background' split"
-fi
-
-# (2c) D consumes zero queue slots / costs no run-queue slot.
-inc
-if printf '%s' "$FULLSEND_BODY" | grep -qiE 'zero queue slots|no run-queue slot|costs? no (run-)?queue slot|consumes? no queue slot'; then
-  pass_msg "(2c) D consumes zero queue slots / costs no run-queue slot"
-else
-  fail_msg "(2c) fullsend/SKILL.md missing 'D consumes zero queue slots / costs no run-queue slot'"
-fi
+# (2b)/(2c) retired: the run-queue (and its queue slots) went with the --spawn
+# transport (#1636); every path dispatches inline.
 
 # (2d) #1559: width per INLINE_MAX_CONCURRENT header (in fullsend too).
 inc
@@ -240,12 +225,11 @@ else
 fi
 
 # ---------------------------------------------------------------------
-# Group 2 (#748): PATH B joins the inline foreground side; the backgrounded
-# tmux run-queue is now C-only. Conflict-free B issues fan out as a concurrent
-# inline Agent batch (max 3, zero queue slots) exactly like A/D.
+# Group 2 (#748): PATH B joins the inline foreground side. Conflict-free B
+# issues fan out as a concurrent inline Agent batch exactly like A/D.
 # ---------------------------------------------------------------------
 
-echo "Group 2 (#748): fullsend PATH B inline foreground / C-only run-queue"
+echo "Group 2 (#748): fullsend PATH B inline foreground"
 
 # (2f) conflict-free PATH B fans out on the inline foreground side alongside A/D.
 inc
@@ -256,14 +240,7 @@ else
   fail_msg "(2f) fullsend/SKILL.md missing PATH B on the inline foreground side"
 fi
 
-# (2g) PATH B is NO LONGER paired with the backgrounded run-queue (drift guard:
-# the old 'B/C run-queue' framing must be gone — run-queue is C-only).
-inc
-if printf '%s' "$FULLSEND_BODY" | grep -qiE 'B/C run-queue'; then
-  fail_msg "(2g) fullsend still pairs PATH B with the run-queue ('B/C run-queue' should be C-only)"
-else
-  pass_msg "(2g) PATH B no longer paired with the backgrounded run-queue (C-only)"
-fi
+# (2g) retired with the run-queue itself (#1636).
 
 # =====================================================================
 # Group 3 — skills/execute-issue-plan/SKILL.md: the collapsed D agent carries

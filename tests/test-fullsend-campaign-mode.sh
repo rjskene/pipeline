@@ -10,7 +10,7 @@ set -euo pipefail
 # bug filing, and a scoped halt (dependency closure dropped from later legs).
 #
 # Pure model-facing prose, so this is a phrase-presence guard (mirrors
-# tests/test-fullsend-spawn-flag.sh and tests/test-full-send-wave-step.sh):
+# tests/test-full-send-wave-step.sh):
 # `grep -qiF` phrase assertions with a `fail` accumulator, awk-block-scoped to
 # the new `## Campaign mode` section where leg-loop ordering matters.
 
@@ -31,8 +31,8 @@ done
 fail=0
 assert_has() { grep -qiF "$1" "$FILE" || { echo "MISSING: $1"; fail=1; }; }
 
-# (1) argv shape gains --campaign (composes with --manual-merge / --spawn).
-assert_has "[issue_numbers...] [--manual-merge] [--spawn] [--campaign]"
+# (1) argv shape gains --campaign (composes with --manual-merge; --spawn retired, #1636).
+assert_has "[issue_numbers...] [--manual-merge] [--campaign]"
 
 # (2) the new section heading exists.
 assert_has "## Campaign mode"

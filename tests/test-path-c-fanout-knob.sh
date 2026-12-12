@@ -77,13 +77,7 @@ else
   fail_msg "dispatch-routing.md PATH C off arm must name description='execute-issue-plan #<N> (PATH C inline)'"
 fi
 
-# --- (5) --spawn selects transport only; the spawned session honors the knob --
-inc
-if [ -n "$PCB" ] && grep -qF 'TRANSPORT' <<<"$PCB" && grep -qF 'PIPELINE_PATH_C_FANOUT' <<<"$PCB"; then
-  pass_msg "dispatch-routing.md PATH C bullet: --spawn forces the TRANSPORT; spawned session honors PIPELINE_PATH_C_FANOUT"
-else
-  fail_msg "dispatch-routing.md PATH C bullet must state --spawn forces the TRANSPORT and the spawned session honors PIPELINE_PATH_C_FANOUT"
-fi
+# --- (5) retired: the --spawn transport clause went with the transport (#1636).
 
 # --- (6) the resolver token list + relay sentence cover C-off ----------------
 inc

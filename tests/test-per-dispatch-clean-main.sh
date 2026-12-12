@@ -172,8 +172,7 @@ fi
 
 # =====================================================================
 # P10 — ADDED, not swapped. The #1122 wave/leg-boundary guard must survive
-#       as the backstop: the `--spawn` run-queue transport has no inline
-#       return point where a per-dispatch check could fire.
+#       as the backstop for any write the per-dispatch check misses.
 # =====================================================================
 assert_region_contains "P10" '**Clean-main guard'
 assert_region_contains "P10" 'CLEAN=ok'

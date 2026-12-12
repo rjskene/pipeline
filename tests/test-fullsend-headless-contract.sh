@@ -15,14 +15,12 @@ set -uo pipefail
 #
 #     HEADLESS-DEFAULT: <site> decision=<what> reason=<why>
 #
-# and continues. Six decision sites are enumerated (a CLOSED vocabulary, so the
+# and continues. Five decision sites are enumerated (a CLOSED vocabulary, so the
 # assertions below can pin them exactly):
 #
 #   merge-policy        — Step 9's "Wait for explicit user confirmation before
 #                         any non-greenlight merge" (the actual turn-ender).
 #   unread-config-knob  — a config key with no read site anywhere in the tree.
-#   stall-triage        — Step 6's four-option `agent-stalled` prompt, re-used
-#                         by Step 7's wake loop.
 #   ci-red-budget       — Step 6b's `red-retry` "Interactive mode: propose ..."
 #                         branch and the `red-budget-exhausted` row.
 #   permission-denied   — a `PermissionRequest` bridge timeout or operator deny
@@ -77,7 +75,8 @@ LOG_PREFIX="HEADLESS-DEFAULT:"
 GRAMMAR_TEMPLATE="HEADLESS-DEFAULT: <site> decision=<what> reason=<why>"
 GRAMMAR_RE="HEADLESS-DEFAULT: [a-z0-9-]+ decision=[^[:space:]]+ reason="
 SENTINEL='**Headless:**'
-SITES=(merge-policy unread-config-knob stall-triage ci-red-budget permission-denied ci-wait)
+# stall-triage retired with the --spawn run-queue's agent-stalled wakes (#1636).
+SITES=(merge-policy unread-config-knob ci-red-budget permission-denied ci-wait)
 
 SECTION_MAX_WORDS=200
 SENTENCE_MAX_WORDS=25
@@ -198,9 +197,9 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# A3 — all six decision sites are enumerated, each with a default.
+# A3 — all five decision sites are enumerated, each with a default.
 # ---------------------------------------------------------------------------
-scenario "A3: six enumerated decision sites, each naming a default"
+scenario "A3: five enumerated decision sites, each naming a default"
 
 for site in "${SITES[@]}"; do
   inc
