@@ -7,7 +7,7 @@
 # doctor.sh --fix labels, and the final audit is the read-only doctor.sh.
 #
 # Phases:
-#   1. preflight  — dependency checks (gh/jq/bash>=4/tmux + Windows jq probe)
+#   1. preflight  — dependency checks (gh/jq/bash>=4 + Windows jq probe)
 #   2. config     — detect repo/base-branch, generate pipeline.config
 #   3. gitignore  — append pipeline.config (host-specific; idempotent)
 #   4. labels     — seed the canonical GitHub labels (doctor.sh --fix labels)
@@ -19,8 +19,8 @@
 #
 # Each preflight check emits exactly one line (mirrors doctor's CHECK: contract):
 #   PREFLIGHT: <name> status=<pass|fail|warn> detail=<msg>
-# gh / jq / bash are hard deps (fail-fast before any config write); tmux and the
-# Windows-jq-on-bash-PATH probe are advisory warns.
+# gh / jq / bash are hard deps (fail-fast before any config write); the
+# Windows-jq-on-bash-PATH probe is an advisory warn.
 #
 # Modes:
 #   init.sh                  — full bootstrap (preflight → config → gitignore → labels → doctor)
@@ -125,13 +125,6 @@ preflight() {
     hard_fail=1
   fi
 
-  # tmux — advisory warn (queue runner degrades, init still proceeds).
-  if command -v tmux >/dev/null 2>&1; then
-    preflight_line tmux pass "tmux on PATH"
-  else
-    preflight_line tmux warn "tmux not found — the autonomous queue runner (run-queue.sh) is unavailable; run the pipeline from a Linux container"
-  fi
-
   return "$hard_fail"
 }
 
@@ -219,14 +212,12 @@ PIPELINE_LABELS_BRAINSTORM="brainstorm"
 #PIPELINE_NEXT_BRANCH="next"   # Next-integration branch for breaking work (default: next)
 #PIPELINE_NEXT_LABEL="next"    # Label that routes an issue onto PIPELINE_NEXT_BRANCH (legacy alias: next-major-release)
 PIPELINE_WIN_TEMP=""
-PIPELINE_TMUX_SESSION="dev"
 PIPELINE_CI_CHECK_ENABLED="$ci_enabled"
 PIPELINE_RELEASE_PR_AUTO_MERGE="false"
 PIPELINE_RELEASE_PR_LABEL="autorelease: pending"
 PIPELINE_FULL_SEND_WAVE_PLANNING_ENABLED="true"
 PIPELINE_GROUPING_DETECTION_ENABLED="true"
 PIPELINE_LOGS_ENABLED=false
-PIPELINE_STALL_POLL_THRESHOLD=5
 PIPELINE_USE_LOCAL_PLUGIN=false
 PIPELINE_CI_FIX_LOOP_ENABLED="true"
 PIPELINE_CI_FIX_RETRY_BUDGET="2"

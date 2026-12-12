@@ -12,7 +12,7 @@ set -uo pipefail
 #      pipeline.config.example, nor in the live host pipeline.config, nor in
 #      the greenfield generator scripts/init.sh.
 #
-#   2. DEFAULT-EQUAL DEMOTION — 14 knobs whose .example value exactly equals
+#   2. DEFAULT-EQUAL DEMOTION — knobs whose .example value exactly equals
 #      their read-site shell fallback (${VAR:-default}) are demoted from live
 #      lines to commented escape-hatches: the uncommented assignment is gone
 #      (default single-sourced at the read site) but the var name survives in a
@@ -190,18 +190,14 @@ if [ -f "$LIVE" ]; then
   assert_var_absent PIPELINE_FRONTEND_PORT_OFFSET "$LIVE" "live"
 fi
 
-# --- 2. DEFAULT-EQUAL DEMOTION: 14 knobs -> commented escape-hatches ---
+# --- 2. DEFAULT-EQUAL DEMOTION: 8 knobs -> commented escape-hatches ---
+# The five stall/reap/executor-timeout knobs left with the run-queue (#1636).
 DEMOTED_VARS=(
   PIPELINE_RELEASE_PR_AUTO_MERGE
   PIPELINE_CAMPAIGN_MAX_BC
   PIPELINE_CAMPAIGN_MAX_AD
   PIPELINE_FULL_SEND_WAVE_PLANNING_ENABLED
   PIPELINE_GROUPING_DETECTION_ENABLED
-  PIPELINE_STALL_POLL_THRESHOLD
-  PIPELINE_STALL_FORWARD_PROGRESS_GATE
-  PIPELINE_EXECUTOR_REAP_GRACE_POLLS
-  PIPELINE_REAP_SIGKILL_GRACE_SEC
-  PIPELINE_EXECUTOR_TIMEOUT_SECONDS
   PIPELINE_CI_FIX_RETRY_BUDGET
   PIPELINE_CI_FIX_LOG_LINES
   PIPELINE_USE_LOCAL_PLUGIN

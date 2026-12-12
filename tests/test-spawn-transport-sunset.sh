@@ -7,6 +7,8 @@ set -uo pipefail
 # Section C — fullsend / campaign / execute-issue-plan / status carry no --spawn.
 #   The kept negations (`No spawn-claude.sh`, `no run-queue`, `no tmux`) in
 #   dispatch-routing.md are pinned elsewhere and deliberately NOT banned here.
+# Section D — the tmux knob and the run-queue-only config knobs are gone;
+#   PIPELINE_HEADLESS_PERMISSIONS / hooks/permission-bridge.py are KEPT.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -88,6 +90,51 @@ for pat in 'spawn-claude' 'run-queue' 'queue-status'; do
     pass_msg "no $pat reference outside the kept dispatch-routing negations"
   fi
 done
+
+echo "Section D: tmux + run-queue-only config knobs removed"
+# Knob names are assembled at runtime: a literal removed-knob token anywhere
+# under tests/ is a scripts/check-config-drift.sh UNDOCUMENTED finding.
+P=PIPELINE
+KNOBS=""
+for k in TMUX_SESSION STALL_POLL_THRESHOLD STALL_FORWARD_PROGRESS_GATE EXECUTOR_REAP_GRACE_POLLS \
+         REAP_SIGKILL_GRACE_SEC EXECUTOR_TIMEOUT_SECONDS AGENT_MEMORY_MAX AGENT_TASKS_MAX QUEUE_DRY_RUN; do
+  KNOBS="$KNOBS ${P}_$k"
+done
+for f in pipeline.config.example scripts/init.sh scripts/diff-consumer-files.sh; do
+  clean=1
+  for k in $KNOBS; do
+    if grep -qF "$k" "$f"; then
+      fail_msg "$f still names $k"; clean=0
+    fi
+  done
+  [ "$clean" -eq 1 ] && pass_msg "$f names none of the removed knobs"
+done
+TMUX_KNOB="${P}_TMUX_SESSION"
+if grep -rqF "$TMUX_KNOB" skills/; then
+  fail_msg "skills/ still names $TMUX_KNOB: $(grep -rlF "$TMUX_KNOB" skills/ | tr '\n' ' ')"
+else
+  pass_msg "no $TMUX_KNOB in skills/"
+fi
+if grep -qF 'Stale tmux cleanup' skills/status/references/housekeeping.md || grep -qF 'stale tmux cleanup' skills/status/SKILL.md; then
+  fail_msg "status housekeeping still carries the stale tmux cleanup step"
+else
+  pass_msg "status housekeeping has no stale tmux cleanup step"
+fi
+if grep -qF 'run-queue' skills/status/references/housekeeping.md; then
+  fail_msg "status housekeeping still references run-queue"
+else
+  pass_msg "status housekeeping has no run-queue reference"
+fi
+if grep -qF 'agent_resource_caps' scripts/doctor.sh skills/doctor/SKILL.md; then
+  fail_msg "doctor still carries the agent_resource_caps check"
+else
+  pass_msg "doctor has no agent_resource_caps check"
+fi
+if grep -qE '^#?PIPELINE_HEADLESS_PERMISSIONS=' pipeline.config.example && [ -f hooks/permission-bridge.py ]; then
+  pass_msg "KEEP: PIPELINE_HEADLESS_PERMISSIONS + hooks/permission-bridge.py survive"
+else
+  fail_msg "KEEP violated: PIPELINE_HEADLESS_PERMISSIONS or hooks/permission-bridge.py removed"
+fi
 
 echo "FAIL=$FAIL PASS=$PASS"
 [ "$FAIL" -eq 0 ] || exit 1

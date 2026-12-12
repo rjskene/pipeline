@@ -6,7 +6,7 @@
 # `PIPELINE_EVAL_CLASSIFIER`, `PIPELINE_EVAL_CONTAINER`, etc.). Entries shrink
 # as the companion cleanup issue documents each var in pipeline.config.example.
 
-# Concat-prefix bases for dynamic PIPELINE_* var construction. spawn-claude.sh
+# Concat-prefix bases for dynamic PIPELINE_* var construction. review-audits.sh
 # and related scripts build var names like `PIPELINE_PATH_${X}_SKILLS_EXECUTE`
 # at runtime via bash indirect expansion, so the bare prefix tokens appear in
 # source. Also catches concrete vars sharing the prefix that haven't been
@@ -112,12 +112,10 @@ PIPELINE_TEST_CROSS_CUTTING_UNDOC_1132
 # Genuinely undocumented but in-use. Companion cleanup issue documents these
 # in pipeline.config.example and peels them from this allowlist as each lands.
 # #579 peeled PIPELINE_ANALYZE_MIN_AGE_HOURS, PIPELINE_REPO_CONSUMERS,
-# PIPELINE_QUEUE_DRY_RUN, and PIPELINE_CI_FIX_CONTEXT (via the PIPELINE_CI_
-# prefix collapse) — remaining entries below await follow-up doc-debt PRs.
+# PIPELINE_CI_FIX_CONTEXT (via the PIPELINE_CI_ prefix collapse) and the
+# run-queue dry-run knob (since removed with run-queue.sh) — remaining entries
+# below await follow-up doc-debt PRs.
 PIPELINE_SCREENSHOT_REWRITE_ENABLED
-PIPELINE_STALL_CPU_THRESHOLD
-PIPELINE_STALL_SAMPLES_PER_POLL
-PIPELINE_STALL_SAMPLE_INTERVAL_SEC
 PIPELINE_SUBTREE_BRANCH
 PIPELINE_SUBTREE_REMOTE
 
@@ -240,3 +238,6 @@ PIPELINE_RETRO_NOW
 # Peel this entry when tests/test-config-drift-retros-excluded.sh is deleted or
 # stops naming synthetic PIPELINE_SYNTH_* tokens.
 PIPELINE_SYNTH_
+
+# #1636: legacy consumer-config fixture literal in doctor tests (knob removed)
+PIPELINE_TMUX_SESSION
