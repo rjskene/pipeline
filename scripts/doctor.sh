@@ -44,7 +44,7 @@ RESOLVER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # pipeline depends on for defense-in-depth (#295): if a consumer has a stale
 # local copy that diverges from the plugin's, security-relevant guardrails
 # can silently fail. Add to this list whenever a hook becomes load-bearing.
-LOAD_BEARING_HOOKS=("enforce-base-branch.py" "enforce-path-c-delegation.py")
+LOAD_BEARING_HOOKS=("enforce-base-branch.py")
 
 # Shared contract primitives (#1629): resolve_label_name (used by both the
 # --fix labels seeder and the labels_exist audit below) and contract_seed_labels.

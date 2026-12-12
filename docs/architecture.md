@@ -59,7 +59,7 @@ orchestrator workspace (base branch)  --- stays clean, never edited by executors
 
 - `scripts/setup-worktree.sh` does the atomic per-issue worktree setup (`--base <branch>` selects the base; defaults to `$PIPELINE_BASE_BRANCH`). Worktrees live under `.claude/worktrees/` (runtime allow-list, consumer-owned).
 - PATH C under `PIPELINE_PATH_C_FANOUT=true` additionally splits each `target=<dir>` leaf into its OWN per-leaf worktree via `scripts/path-c-split-worktree.sh`, so concurrent leaves never share a git index; leaf commits are cherry-picked back onto the feature branch (disjoint targets ⇒ conflict-free, #896).
-- The orchestrator session itself never edits implementation files — with the fan-out on, `hooks/enforce-path-c-delegation.py` blocks orchestrator-side Edit/Write on impl files during PATH C dispatch; with it off (the default) the hook is a no-op, because the single execute agent edits impl files itself (#1486).
+- The orchestrator session itself never edits implementation files — with the fan-out on, the orchestrator MUST NOT Edit/Write impl files during PATH C dispatch (a written contract; no hook enforces it since #1635); with it off (the default) the single execute agent edits impl files itself (#1486).
 
 ## Hotfix lane (in-session emergency)
 

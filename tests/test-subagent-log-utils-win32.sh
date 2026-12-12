@@ -121,7 +121,7 @@ echo "Task 3: all subagent_log_utils importers stay win32 import-clean"
 # this Task ALREADY asserts ("with the dir unset ...") true by construction rather
 # than by whatever the caller happened to export.
 HOOKS=(enforce-comment-trust enforce-base-branch \
-       log_subagent enforce-ci-wait check-ci-skip-markers enforce-path-c-delegation \
+       log_subagent enforce-ci-wait check-ci-skip-markers \
        capture_agent_cost _deny_log permission-bridge)
 for h in "${HOOKS[@]}"; do
   if env -u PIPELINE_PERMISSION_BRIDGE_DIR python3 -c "

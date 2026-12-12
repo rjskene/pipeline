@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-# Asserts the renamed plugin-rooted hooks (enforce-base-branch.py,
-# enforce-path-c-delegation.py) resolve their PIPELINE_* values from
+# Asserts the renamed plugin-rooted hook (enforce-base-branch.py) and the
+# shared _pipeline_config helper resolve their PIPELINE_* values from
 # $CLAUDE_PROJECT_DIR/pipeline.config at fire time rather than via
 # install-time envsubst substitution.
 
@@ -54,25 +54,13 @@ else
   note_pass
 fi
 
-# --- Sandbox 3: enforce-path-c-delegation.py reads PIPELINE_REPO ---
+# --- Sandbox 3: _pipeline_config resolves PIPELINE_REPO ---
 SANDBOX3=$(mktemp -d)
 cat > "$SANDBOX3/pipeline.config" <<'EOF'
 PIPELINE_REPO="acme/widget"
 EOF
-mkdir -p "$SANDBOX3/.claude/logs/subagents"
 
-# Drive an allowlisted-path Edit through the hook — this exits 0 before
-# any gh call, so it confirms the module loads cleanly (i.e. PIPELINE_REPO
-# resolved without raising) regardless of whether gh is on PATH.
-delegation_input='{"tool_name":"Edit","tool_input":{"file_path":"README.md"},"session_id":"sess-xyz"}'
-if CLAUDE_PROJECT_DIR="$SANDBOX3" CLAUDE_PIPELINE_ISSUE_NUMBER=999 \
-    python3 "$REPO_ROOT/hooks/enforce-path-c-delegation.py" <<< "$delegation_input" >/dev/null 2>&1; then
-  note_pass
-else
-  note_fail "enforce-path-c-delegation.py did not exit 0 on allowlisted path (module-load failure suspected)"
-fi
-
-# Also assert PIPELINE_REPO actually resolves to the sandbox value via
+# Assert PIPELINE_REPO resolves to the sandbox value via
 # the import-and-call path.
 resolved=$(CLAUDE_PROJECT_DIR="$SANDBOX3" python3 -c "
 import sys
@@ -86,14 +74,8 @@ else
   note_fail "_pipeline_config.read('PIPELINE_REPO') returned '$resolved', expected 'acme/widget'"
 fi
 
-if grep -q '${PIPELINE_REPO}' "$REPO_ROOT/hooks/enforce-path-c-delegation.py"; then
-  note_fail "enforce-path-c-delegation.py still contains literal \${PIPELINE_REPO}"
-else
-  note_pass
-fi
-
 # --- Invariant: renamed plain .py files exist, old .template files do not ---
-for f in enforce-base-branch.py enforce-path-c-delegation.py; do
+for f in enforce-base-branch.py; do
   if [ -f "$REPO_ROOT/hooks/$f" ]; then note_pass; else note_fail "hooks/$f missing"; fi
   if [ -f "$REPO_ROOT/hooks/$f.template" ]; then note_fail "hooks/$f.template should be removed"; else note_pass; fi
 done

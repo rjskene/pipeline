@@ -27,19 +27,19 @@ fi
 MANIFEST_HOOKS=(
   enforce-base-branch.py
   check-ci-skip-markers.py
-  enforce-path-c-delegation.py
   enforce-ci-wait.py
   log-tool-use.sh
   log_subagent.py
 )
 # Empty since #1616: the log hooks now ship (gated) in the plugin manifest.
 DOGFOOD_HOOKS=()
-# Retired (#1418): the plugin no longer ships these, but the table KEEPS their
-# rows so advisory_for_hook answers rc=0 with delete-local guidance for the two
+# Retired (#1418, #1635): the plugin no longer ships these, but the table KEEPS
+# their rows so advisory_for_hook answers rc=0 with delete-local guidance for the
 # hooks a consumer is most likely to still carry locally.
 RETIRED_HOOKS=(
   block_deletions.py
   restrict_paths.py
+  enforce-path-c-delegation.py
 )
 
 # (a) advisory_for_hook returns non-empty for every known basename.

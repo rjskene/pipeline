@@ -35,11 +35,9 @@ fail_msg() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
 # (the producer's lifetime), failing the elapsed/exit assertions; a GUARDED
 # hook returns in ~timeout seconds with exit 0. The producer is reaped after.
 # Env vars that short-circuit a hook's escape-hatch path BEFORE it reaches its
-# stdin read. The orchestrator session exports ALLOW_ORCHESTRATOR_EDIT=true (the
-# PATH C escape hatch); if it leaks into the test process,
-# enforce-path-c-delegation.py exits 0 before the read and the timeout assertion
-# passes for the WRONG reason. Strip it so each hook genuinely exercises
-# read_event_stdin.
+# stdin read. ALLOW_ORCHESTRATOR_EDIT was the escape hatch of the retired PATH C
+# delegation guard (#1635); no shipped hook reads it any more, so the `env -u`
+# below is a harmless legacy scrub (its removal is #1636).
 run_with_blocking_stdin() {
   local start end fifo hookpid producerpid
   fifo="$(mktemp -u)"
@@ -138,7 +136,6 @@ PY_HOOKS=(
   "log_subagent.py|PIPELINE_LOGS_ENABLED=true"
   "capture_agent_cost.py|PIPELINE_LOGS_ENABLED=true"
   "enforce-ci-wait.py|CLAUDE_PIPELINE_SKILL=evaluate-issue-pr"
-  "enforce-path-c-delegation.py|CLAUDE_PIPELINE_ISSUE_NUMBER=917"
   "enforce-base-branch.py|"
   "enforce-comment-trust.py|"
   "check-ci-skip-markers.py|"

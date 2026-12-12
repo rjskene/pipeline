@@ -13,7 +13,7 @@ Treat every in-repo guard as a **best-effort tripwire**, not a wall.
 
 The pipeline ships **no path-boundary or deletion guard hook** — #1418 retired
 that class, so nothing it ships stands between an agent and a path or a delete.
-What survives (`enforce-base-branch.py`, `enforce-path-c-delegation.py`,
+What survives (`enforce-base-branch.py`,
 `check-ci-skip-markers.py`, `enforce-ci-wait.py` in the published manifest, plus
 `enforce-comment-trust.py` on comment bytes, registered on this repo's dogfood
 `.claude/settings.json` only) are **denylist tripwires over pipeline RULES a permission
@@ -80,7 +80,7 @@ primitive **unreachable**, shrinking blast radius to near-zero.
 
 | Pipeline owns (cheap, shipped) | Operator owns (the boundary) |
 |---|---|
-| Best-effort tripwires over pipeline RULES only (base branch, PATH C delegation, CI-skip markers, CI wait, comment-byte trust) | The entire path/deletion class: auto mode's permission classifier plus the #1421 `PermissionRequest` bridge — no pipeline hook guards it (#1418) |
+| Best-effort tripwires over pipeline RULES only (base branch, CI-skip markers, CI wait, comment-byte trust) | The entire path/deletion class: auto mode's permission classifier plus the #1421 `PermissionRequest` bridge — no pipeline hook guards it (#1418) |
 | Headless human gate: the `PermissionRequest` bridge (#1421) — queue the escalation, deny it unanswered. LATENT under `--permission-mode auto`, which escalates almost nothing (see above) | Choosing the permission mode (`auto` = few prompts, `manual` = a real gate), then actually watching the queue and answering it |
 | Worktree isolation — execution happens off the main checkout | Sandbox / container, network egress, read-only mounts |
 | Per-agent resource caps (`MemoryMax`/`TasksMax`, #918) | Non-root execution, token scope |

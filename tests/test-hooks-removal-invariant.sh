@@ -2,14 +2,15 @@
 set -uo pipefail
 
 # Removal invariant for issue #1418 — block_deletions.py and restrict_paths.py
-# are retired. This test is the single place that pins every consequence of the
+# are retired — and for #1635, which retires enforce-path-c-delegation.py (it
+# never fired on the inline transport). This test is the single place that pins every consequence of the
 # removal so a partial revert (hook file back but manifest entry gone, or the
 # doctor array drifting from the SKILL.md prose) fails loudly.
 #
 # Assertions (a)-(h) mirror the issue's checklist:
 #   (a) neither hook file exists
 #   (b) the plugin manifest names neither basename
-#   (c) the manifest still registers all four surviving guards
+#   (c) the manifest still registers all three surviving guards
 #   (d) doctor.sh's LOAD_BEARING_HOOKS drops the retired names, keeps survivors
 #   (e) doctor.sh's array and skills/doctor/SKILL.md stay in lockstep
 #   (f) the consumer-writes allow-list drops restrict_paths.py and every
@@ -18,12 +19,16 @@ set -uo pipefail
 #   (h) tests/test-command-mask-unittest.sh is the sole discoverable runner for
 #       tests/test_command_mask.py (the deleted test-block-deletions-hook.sh was
 #       its only entrypoint; the suite runner globs test*.sh, never *.py)
+#   (i) #1635: no tracked file outside a small allow-list still describes the
+#       retired PATH C delegation hook (basename or prose)
+#   (j) #1635: doctor's consumer_drift helper classifies a stale consumer copy
+#       of the retired hook as bucket E (delete-local), not F (consumer-owned)
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SELF_BASENAME="$(basename "$0")"
 
-RETIRED=(block_deletions.py restrict_paths.py)
+RETIRED=(block_deletions.py restrict_paths.py enforce-path-c-delegation.py)
 
 PASS=0
 FAIL=0
@@ -61,14 +66,12 @@ for h in "${RETIRED[@]}"; do
   fi
 done
 
-# --- (c) four survivors still registered ------------------------------------
-echo "(c) the four surviving guards are still registered"
+# --- (c) three survivors still registered -----------------------------------
+echo "(c) the three surviving guards are still registered"
 # <event>|<matcher>|<basename>
 SURVIVORS=(
   "PreToolUse|Bash|enforce-base-branch.py"
   "PreToolUse|Bash|check-ci-skip-markers.py"
-  "PreToolUse|Edit|enforce-path-c-delegation.py"
-  "PreToolUse|Write|enforce-path-c-delegation.py"
   "Stop|*|enforce-ci-wait.py"
 )
 for row in "${SURVIVORS[@]}"; do
@@ -100,7 +103,7 @@ else
       pass_msg "(d) LOAD_BEARING_HOOKS does not list $h"
     fi
   done
-  for h in enforce-base-branch.py enforce-path-c-delegation.py; do
+  for h in enforce-base-branch.py; do
     if printf '%s' "$LB_LINE" | grep -qF "$h"; then
       pass_msg "(d) LOAD_BEARING_HOOKS still lists $h"
     else
@@ -226,6 +229,44 @@ if [ "$runners" = "test-command-mask-unittest.sh" ]; then
   pass_msg "(h) exactly one discoverable runner: $runners"
 else
   fail_msg "(h) expected sole runner test-command-mask-unittest.sh, got: '${runners:-<none>}'"
+fi
+
+# --- (i) no tracked file describes the retired PATH C delegation hook --------
+# #1635: the hook never fired on the inline transport, so docs/skills/config
+# must stop describing a guard that does not exist. Allow-list: history
+# (CHANGELOG, retros + their fixtures), the advisory table that keeps a
+# `retired:` row for stale consumer copies and its test, the consumer_drift
+# retired-basename deny-list (scripts/diff-consumer-files.sh), this invariant test,
+# and docs/operational-notes.md (its retained §6 "Retired (#1635)" stub).
+echo "(i) no tracked file describes the retired PATH C delegation hook"
+I_PATTERN='enforce-path-c-delegation|delegation hook|hook-enforced delegation'
+I_ALLOW_RE='^(CHANGELOG\.md|docs/retros/.*|tests/fixtures/run-retro/.*|scripts/_advisory-text\.sh|scripts/diff-consumer-files\.sh|tests/test-advisory-text\.sh|tests/'"$SELF_BASENAME"'|docs/operational-notes\.md)$'
+I_FILES="$(cd "$REPO_ROOT" && git ls-files 2>/dev/null || true)"
+if [ -z "$I_FILES" ]; then
+  fail_msg "(i) git ls-files produced no files — the sweep would be vacuous"
+else
+  i_hits="$(cd "$REPO_ROOT" && printf '%s\n' "$I_FILES" \
+    | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done \
+    | xargs -d '\n' grep -lE -- "$I_PATTERN" 2>/dev/null \
+    | grep -vE "$I_ALLOW_RE" || true)"
+  if [ -z "$i_hits" ]; then
+    pass_msg "(i) no tracked file outside the allow-list mentions the delegation hook"
+  else
+    fail_msg "(i) stale delegation-hook references in: $(printf '%s' "$i_hits" | tr '\n' ' ')"
+  fi
+fi
+
+# --- (j) stale consumer copy of the retired hook classifies as bucket E -----
+echo "(j) diff-consumer-files.sh classifies a stale enforce-path-c-delegation.py as E"
+J_FX="$(mktemp -d)"
+mkdir -p "$J_FX/.claude/hooks"
+printf '#!/usr/bin/env python3\nprint(1)\n' > "$J_FX/.claude/hooks/enforce-path-c-delegation.py"
+j_out="$(cd "$J_FX" && CLAUDE_PLUGIN_ROOT="$REPO_ROOT" bash "$REPO_ROOT/scripts/diff-consumer-files.sh" 2>&1)"
+rm -rf "$J_FX"
+if printf '%s\n' "$j_out" | grep -qE '^\.claude/hooks/enforce-path-c-delegation\.py	E	.*delete-local$'; then
+  pass_msg "(j) stale enforce-path-c-delegation.py -> bucket E delete-local"
+else
+  fail_msg "(j) expected bucket E delete-local row, got: ${j_out:-<none>}"
 fi
 
 echo "PASS=$PASS FAIL=$FAIL"

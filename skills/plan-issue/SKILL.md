@@ -156,8 +156,8 @@ Receive an issue number as argument (or from context).
    Code-task format: each impl task lists all five steps explicitly — test file path, exact test command, expected FAIL, impl sketch, expected PASS, commit message. Skipping red→green is a planning defect.
 
 #### Task 0 — PATH C (multi-task)
-   `Task 0: dispatch Agent(subagent_type='pipeline:tdd-implementer', model=$MODEL, effort=$EFFORT, description='target=<first-dir>/ ...', prompt='target=<first-dir>/ implement <first-task>') — $MODEL/$EFFORT are the MODEL=/EFFORT= from resolve-execute-dispatch.sh <N> C, the same for every leaf; one tdd-implementer dispatch per distinct target directory. The orchestrator must NOT Write/Edit impl files directly; the enforce-path-c-delegation hook will block unauthorized edits.`
-   Code-task format: every code task is a single `tdd-implementer` dispatch with a `target=<dir>/` sentinel (real subdirectory — `target=.`, `target=./`, `target=/` are rejected by the delegation hook) and a prompt detailed enough for autonomous execution. Non-overlapping targets may run in parallel.
+   `Task 0: dispatch Agent(subagent_type='pipeline:tdd-implementer', model=$MODEL, effort=$EFFORT, description='target=<first-dir>/ ...', prompt='target=<first-dir>/ implement <first-task>') — $MODEL/$EFFORT are the MODEL=/EFFORT= from resolve-execute-dispatch.sh <N> C, the same for every leaf; one tdd-implementer dispatch per distinct target directory. The orchestrator must NOT Write/Edit impl files directly.`
+   Code-task format: every code task is a single `tdd-implementer` dispatch with a `target=<dir>/` sentinel (real subdirectory — `target=.`, `target=./`, `target=/` are invalid) and a prompt detailed enough for autonomous execution. Non-overlapping targets may run in parallel.
 
 #### Task 0 — PATH D (quick-fix)
    PATH D plans collapse to a **single inline tdd task** — no subagent dispatch, no multi-task list. The implementer IS the `tdd-implementer` (executor applies red→green→commit directly inline). This is the contract `execute-issue-plan` Step 5 expects when it sees the `quick-fix` label.

@@ -14,7 +14,7 @@ Decision order (pinned by tests/test-plan-issue-classifies-inline.sh): marker �
 |------|-------|------------|-----------|
 | A | `docs-only` | direct edits in worktree | flat edit → commit; no test cycle |
 | B | (no path label) | spawned worker session | red → green → commit (TDD) |
-| C | `multi-task` | `tdd-implementer` subagents per target dir | hook-enforced delegation; orchestrator may not Edit impl files |
+| C | `multi-task` | `tdd-implementer` subagents per target dir | orchestrator delegates impl edits to leaves (convention, no hook) |
 | D | `quick-fix` | inline `tdd-implementer` in orchestrator | red → green → commit inline; `execute-issue-plan` Step 8 skipped |
 
 ### PATH D (quick-fix)

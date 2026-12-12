@@ -21,7 +21,7 @@
 
 ## Implement
 
-- PATH C fan-out knob (#1486): PATH C runs as one inline execute agent by default; the per-leaf `tdd-implementer` fan-out sits behind `PIPELINE_PATH_C_FANOUT=true`. The delegation hook is inert with the knob off.
+- PATH C fan-out knob (#1486): PATH C runs as one inline execute agent by default; the per-leaf `tdd-implementer` fan-out sits behind `PIPELINE_PATH_C_FANOUT=true`. With the knob on, the orchestrator MUST NOT edit impl files — a written contract; no hook enforces it (#1635).
 - Per-leaf worktrees (#896): leaves committing in one worktree raced on `index.lock` and swept each other's files into commits (#894), breaking per-target commit isolation and the per-PR CHANGELOG granularity contract. Leaf returns are ~one line each, so concurrency is bounded by orchestrator context, not a git-index cap.
 - `--spawn` reverts PATH C to the `spawn-claude.sh` → `claude -p` transport (#750), the reversible escape hatch; the spawned session honors the knob and already isolates per worker.
 - Collapsed PATH D is consume-or-produce (#1485): `plan-issue` classifies inline and posts both stage records, so a planner-classified D consumes them; only a pre-labelled D produces them.
