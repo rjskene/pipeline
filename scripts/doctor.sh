@@ -585,6 +585,37 @@ else
   record project_root fail "PIPELINE_PROJECT_ROOT=$PIPELINE_PROJECT_ROOT does not contain both pipeline.config and a .git entry"
 fi
 
+# --------------------------------------------------------------------------
+# Check: stale_config_knobs — uncommented host PIPELINE_* keys with no example
+# entry (commented or not) and no read site in the plugin tree that runs this
+# script (scripts/hooks/skills/agents/plugins; `_`-ending concat-prefix reader
+# tokens count). WARN only, never FAIL: `--fix config` comments them out.
+# Same example precedence as `--fix config` (cwd-local, then plugin-shipped).
+# --------------------------------------------------------------------------
+if [ -f pipeline.config ]; then
+  _sk_root="$(cd "$RESOLVER_DIR/.." && pwd)"
+  if [ -f pipeline.config.example ]; then
+    _sk_example="pipeline.config.example"
+  else
+    _sk_example="$_sk_root/pipeline.config.example"
+  fi
+  if [ ! -f "$_sk_example" ]; then
+    record stale_config_knobs pass "skipped — pipeline.config.example not found"
+  else
+    # shellcheck disable=SC1091
+    source "$RESOLVER_DIR/_config-knob-scan.sh"
+    _sk_hits="$(ckscan_stale_keys pipeline.config "$_sk_example" "$_sk_root")"
+    if [ -z "$_sk_hits" ]; then
+      record stale_config_knobs pass "no stale PIPELINE_* keys in pipeline.config"
+    else
+      _sk_n="$(printf '%s\n' "$_sk_hits" | wc -l | tr -d ' ')"
+      _sk_list="$(printf '%s\n' "$_sk_hits" | awk '{ printf "%s%s (line %s)", (NR > 1 ? ", " : ""), $2, $1 }')"
+      record stale_config_knobs warn "$_sk_n stale PIPELINE_* key(s) in pipeline.config with no example entry and no reader: $_sk_list — run /pipeline:doctor --fix config to comment them out"
+    fi
+  fi
+  unset _sk_root _sk_example _sk_hits _sk_n _sk_list
+fi
+
 # Below this point, several checks need PIPELINE_REPO / PIPELINE_BASE_BRANCH.
 # If they're missing, the checks degrade to fail/warn with a clear detail
 # rather than crashing.
