@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.25.7](https://github.com/rjskene/pipeline/compare/v0.25.6...v0.25.7) (2026-12-12)
+
+
+### Features
+
+* **dispatch:** pass effort=$EFFORT at every fullsend dispatch read-site ([#1634](https://github.com/rjskene/pipeline/issues/1634)) ([c70040f](https://github.com/rjskene/pipeline/commit/c70040f99c4a366d6984662853cf08a7e3b03e73))
+* **dispatch:** per-stage effort routing — EFFORT= token in both resolvers, effort=$EFFORT at every dispatch read-site ([9d77a06](https://github.com/rjskene/pipeline/commit/9d77a067f0ba98bfd3e20c4a243f589d989b60f2))
+* **dispatch:** resolve-execute-dispatch emits EFFORT= (default high) ([#1634](https://github.com/rjskene/pipeline/issues/1634)) ([29210a1](https://github.com/rjskene/pipeline/commit/29210a178b249c207d9ddced5d9d14ca06f44f18))
+* **dispatch:** resolve-stage-model emits EFFORT= per stage ([#1634](https://github.com/rjskene/pipeline/issues/1634)) ([fdd1c0b](https://github.com/rjskene/pipeline/commit/fdd1c0b029737777ccc1dfa4257ff50f73efab53))
+* **evaluate-issue-pr:** tight subject-test helper (no bare top-level dir, comment lines ignored) ([ecab71a](https://github.com/rjskene/pipeline/commit/ecab71a3ffa7e443511f7303017e7565df52054a))
+* **init:** /pipeline:init upgrades a pipeline-lite config in place ([#1629](https://github.com/rjskene/pipeline/issues/1629)) ([99bc3c4](https://github.com/rjskene/pipeline/commit/99bc3c4ab270310a07062527ff2ce9d180555213))
+* **lite:** /pipeline-lite:create-issues — contract-driven issue authoring without the harness boot ([28b084d](https://github.com/rjskene/pipeline/commit/28b084dcaaff5b16be269815ed4347f3eaf4124a))
+* **lite:** /pipeline-lite:create-issues assembled from create-issues + consumer contract ([#1630](https://github.com/rjskene/pipeline/issues/1630)) ([43d9fd9](https://github.com/rjskene/pipeline/commit/43d9fd9b07f33d62de481873bf948dac60b42825))
+* **lite:** /pipeline-lite:init — repo setup to the pipeline contract (base branch, labels, gitignore, conventions snippet, minimal config) ([c45ac00](https://github.com/rjskene/pipeline/commit/c45ac00bc505caa9c2f16e28879b1d191a777d68))
+* **lite:** /pipeline-lite:init skill + conventions snippet, assembled into plugins/lite ([#1629](https://github.com/rjskene/pipeline/issues/1629)) ([872c4ce](https://github.com/rjskene/pipeline/commit/872c4ce0f98298675d1399ed1cfa7d54ec942d04))
+* **lite:** build-lite-plugin.sh assembles plugins/lite from canonical sources ([c78e74a](https://github.com/rjskene/pipeline/commit/c78e74a63cec8f3aea1d2b446a1c8956b3a05e87)), closes [#1628](https://github.com/rjskene/pipeline/issues/1628)
+* **lite:** lite-init --check reports drift from the pipeline contract ([#1629](https://github.com/rjskene/pipeline/issues/1629)) ([9ba4e96](https://github.com/rjskene/pipeline/commit/9ba4e96c627ea6181957e440f601c95bbb6b74aa))
+* **lite:** lite-init.sh sets a repo up to the pipeline contract ([#1629](https://github.com/rjskene/pipeline/issues/1629)) ([40ed250](https://github.com/rjskene/pipeline/commit/40ed250d54c7ce67d3d993d60dfcbf1e7588b078))
+* **lite:** pipeline-lite manifest and marketplace entry ([14d0ea5](https://github.com/rjskene/pipeline/commit/14d0ea51106d52b4db940a05105960d7b9033087)), closes [#1628](https://github.com/rjskene/pipeline/issues/1628)
+* **lite:** pipeline-lite plugin skeleton — marketplace entry, assemble script, zero-hooks + freshness CI guards ([a08bb46](https://github.com/rjskene/pipeline/commit/a08bb465c7266462a6bc5d182c92929e7a6d705c))
+* pipeline-lite plugin, effort routing, hermetic test runner, PR-only eval comments ([a98cc85](https://github.com/rjskene/pipeline/commit/a98cc85c85981bcfd6379c59f29892dd584d3539))
+* pipeline-lite plugin, effort routing, hermetic test runner, PR-only eval comments ([#1666](https://github.com/rjskene/pipeline/issues/1666)) ([a98cc85](https://github.com/rjskene/pipeline/commit/a98cc85c85981bcfd6379c59f29892dd584d3539))
+* **tokenomics:** add --by-session cost breakdown ([#1637](https://github.com/rjskene/pipeline/issues/1637)) ([039538d](https://github.com/rjskene/pipeline/commit/039538d7f72ac5dd83ccdc163536f7be7ee93fe7))
+* **tokenomics:** record dispatch effort on forward agent-cost rows ([#1634](https://github.com/rjskene/pipeline/issues/1634)) ([54ee894](https://github.com/rjskene/pipeline/commit/54ee894c895463c8213b194903fb8cc7dc82c4d2))
+* **tokenomics:** split orchestrator cost into fullsend/campaign/other ([#1637](https://github.com/rjskene/pipeline/issues/1637)) ([8726f3b](https://github.com/rjskene/pipeline/commit/8726f3b48fb2e1c0117a0b15ec0563f2777ca3aa))
+* **tokenomics:** stamp last-invoked skill on orchestrator cost rows ([#1637](https://github.com/rjskene/pipeline/issues/1637)) ([aa56d43](https://github.com/rjskene/pipeline/commit/aa56d4317ffb5825d843b4f47b371baa7a80f763))
+
+
+### Bug Fixes
+
+* **dispatch:** four dispatch shapes carry no model= and silently inherit the session model — PATH D, PATH C leaf, hotfix, plan-issue Task 0 ([eced525](https://github.com/rjskene/pipeline/commit/eced525ea9b695a76556733f86388a3e8fec10ba))
+* **dispatch:** pin model= on every pipeline: Agent shape in skills/ ([#1633](https://github.com/rjskene/pipeline/issues/1633)) ([ed3edc7](https://github.com/rjskene/pipeline/commit/ed3edc7c9899f15fbba10a6ca8e5e7fc0e206fdb))
+* **evaluate-issue-pr:** canonical PR comment target, tight subject check, fixture location, ci-pending watch ([75eefd2](https://github.com/rjskene/pipeline/commit/75eefd2a24f7bfd78794b52866ab64af6ccdc772))
+* **evaluate-issue-pr:** scrub host PIPELINE_* before running touched tests ([3654265](https://github.com/rjskene/pipeline/commit/36542657ca81a0f4aebd855662218d1ca174cbef))
+* **evaluate-issue-pr:** Step 9 comment target (PR vs issue), over-broad subject-test / pre-existing matching, fixture location guidance ([b814b48](https://github.com/rjskene/pipeline/commit/b814b4830809d6b180c4791ef0b891d68baa45f4))
+* evaluation fixes for [#1628](https://github.com/rjskene/pipeline/issues/1628) — run plugins/ find last so the no-plugins sandbox test pins || true ([5867f54](https://github.com/rjskene/pipeline/commit/5867f54021b585293895c115c3eb4d733e331ec5))
+* evaluation fixes for [#1629](https://github.com/rjskene/pipeline/issues/1629) — allow namespaced /pipeline-lite:init in the namespace guard ([24ee7cd](https://github.com/rjskene/pipeline/commit/24ee7cd3718ce67b54b9687ebf5446947e54e827))
+* evaluation fixes for [#1631](https://github.com/rjskene/pipeline/issues/1631) — align lite init upgrade order with docs ([b8601c1](https://github.com/rjskene/pipeline/commit/b8601c14b7d76fa4b2f250c47a2910ec2fd534bf))
+* evaluation fixes for [#1634](https://github.com/rjskene/pipeline/issues/1634) — restore plan-pin 'relay REASON=' dropped by the word-budget trim ([520fa7a](https://github.com/rjskene/pipeline/commit/520fa7a5132f5250e3bc1bdbc7e387026ba01888))
+* **execute-issue-plan:** dispatch contract must mandate an explicit Bash timeout on every test run, no rc-through-tail, no improvised waits ([a101a98](https://github.com/rjskene/pipeline/commit/a101a98d9d8161f776b875509a36cc4f779aa5cd))
+* **execute-issue-plan:** keep SKILL body within its 2000-word budget ([#1634](https://github.com/rjskene/pipeline/issues/1634)) ([63dfa86](https://github.com/rjskene/pipeline/commit/63dfa86fc2083da15ab3fb16bea390d68b6da704))
+* **execute-issue-plan:** mandate Bash timeout, no rc piping, sentinel waits in dispatch contract ([1fc7f03](https://github.com/rjskene/pipeline/commit/1fc7f03671311f89e1cac64f93610a345fe639a0))
+* **guard:** consumer-.claude write lint scans plugins/*/ install-style dirs ([81a9fa1](https://github.com/rjskene/pipeline/commit/81a9fa10ff230d7754cf29eedf8ded78784df290)), closes [#1628](https://github.com/rjskene/pipeline/issues/1628)
+* **run-retro:** read the PR gate-yield verdict from PR comments ([3a698d7](https://github.com/rjskene/pipeline/commit/3a698d7e9cad9d3fdd0078b2ce74e9bc5975a0f9))
+* **test-runner:** keep host pipeline.config PIPELINE_* out of spawned tests ([41744ed](https://github.com/rjskene/pipeline/commit/41744edee8d8d84a684eeacda098dca4f3584c39))
+* **test-runner:** make the suite hermetic — host pipeline.config leaks via _resolve-config.sh; PIPELINE_BASE_BRANCH export trips test-run-retro ([22dc56f](https://github.com/rjskene/pipeline/commit/22dc56f33d3dc889dd3600fa78ecd858041332fb))
+* **test-runner:** name runner knobs without a bare PIPELINE_TEST_ prefix token ([588fa4f](https://github.com/rjskene/pipeline/commit/588fa4f4a132481d56fbc05a8017ef2a0b80a154))
+* **tokenomics:** attribute orchestrator cost rows to their session/skill so fullsend orchestrator spend is measurable ([095e26c](https://github.com/rjskene/pipeline/commit/095e26c5065eba237513c3a40acdfc6498f56193))
+* **tokenomics:** sum orchestrator per-fire deltas instead of max-collapsing them ([#1637](https://github.com/rjskene/pipeline/issues/1637)) ([5d38b6a](https://github.com/rjskene/pipeline/commit/5d38b6a4761503da20959a540d421c21e0921366))
+* **usage-gate:** null five_hour (idle 5h window) reads as parse-error and fails open, skipping the 7d halt ([f05af36](https://github.com/rjskene/pipeline/commit/f05af36372552269508de107862d6ad123fa36f4))
+* **usage-gate:** treat null five_hour (idle 5h window) as 0% so the 7d halt still runs ([#1625](https://github.com/rjskene/pipeline/issues/1625)) ([dca3acb](https://github.com/rjskene/pipeline/commit/dca3acb99b532ef5282cff5ea0cf1ac6270b3160))
+
 ## [0.25.6](https://github.com/rjskene/pipeline/compare/v0.25.5...v0.25.6) (2026-10-31)
 
 

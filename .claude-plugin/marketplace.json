@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Claude Pipeline marketplace — a CI workflow for automating code updates through GitHub issues.",
-    "version": "0.25.6"
+    "version": "0.25.7"
   },
   "plugins": [
     {
       "name": "pipeline",
       "source": "./",
       "description": "Claude Pipeline — CI workflow for automating code updates through GitHub issues (classify → plan → review → execute → PR review).",
-      "version": "0.25.6",
+      "version": "0.25.7",
       "homepage": "https://github.com/rjskene/pipeline",
       "license": "MIT",
       "category": "workflow",
@@ -33,7 +33,7 @@
       "name": "pipeline-lite",
       "source": "./plugins/lite",
       "description": "Pipeline Lite — repo setup + contract-driven issue authoring, no hooks/agents/config. Mutually exclusive with `pipeline` by intent; install one or the other.",
-      "version": "0.25.6",
+      "version": "0.25.7",
       "homepage": "https://github.com/rjskene/pipeline",
       "license": "MIT",
       "category": "workflow",
