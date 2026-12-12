@@ -96,7 +96,7 @@ fi
 # --------------------------------------------------------------------------
 # --fix config (#1038): envvar reconcile. Append every PIPELINE_* key present
 # in pipeline.config.example but ABSENT from the host pipeline.config, at the
-# example default value. KEY-LEVEL MERGE, append-only:
+# example default value. KEY-LEVEL MERGE, append-missing:
 #   - NEVER overwrite an existing host value (PIPELINE_REPO + per-operator
 #     paths are sacred);
 #   - preserve host comments / ordering / non-PIPELINE lines (we only append);
@@ -110,9 +110,17 @@ fi
 #     "added (commented) — enable if applicable" — a phantom live command
 #     (e.g. `npx tsc` in a non-JS project) would otherwise run and fail;
 #   - a COMMENTED host line (`# PIPELINE_<KEY>=...`) counts as present (#1566), so
-#     a deliberate comment-out is respected and a re-run is a no-op.
+#     a deliberate comment-out is respected and a re-run is a no-op;
+#   - prune arm: an UNCOMMENTED host key with no example entry (commented or
+#     not) and no read site in the plugin tree (scripts/_config-knob-scan.sh)
+#     is commented out IN PLACE, never deleted, as
+#     `# <original line>   # doctor: removed in <vNEW> — no reader`, and reported
+#     under "envvars stale (commented out)". It runs before the seeding insert,
+#     so reported line numbers match the host as the operator left it; the
+#     commented line then counts as present, so a re-run is a no-op.
 # Prints a per-key report. Exits 0. The example file is the source of defaults;
-# the host file is the only thing mutated (append-only).
+# the host file is the only thing mutated (append-missing plus the in-place
+# comment-out of stale keys).
 # --------------------------------------------------------------------------
 if [ "${1:-}" = "--fix" ] && [ "${2:-}" = "config" ]; then
   CFG_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -133,6 +141,25 @@ if [ "${1:-}" = "--fix" ] && [ "${2:-}" = "config" ]; then
   if [ ! -f "$CFG_HOST" ]; then
     echo "ERROR: pipeline.config not found in $(pwd) — run /pipeline:init to bootstrap" >&2
     exit 1
+  fi
+
+  # Prune arm: comment out stale host keys in place, before seeding, so the
+  # reported line numbers are the operator's own and a pruned key then counts
+  # as present (commented) in the extraction below.
+  # shellcheck disable=SC1091
+  source "$CFG_DIR/_config-knob-scan.sh"
+  cfg_stale="$(ckscan_stale_keys "$CFG_HOST" "$CFG_EXAMPLE" "$CFG_DIR/..")"
+  if [ -n "$cfg_stale" ]; then
+    cfg_prune_ver="${4:-}"
+    if [ -z "$cfg_prune_ver" ] && [ -f "$CFG_DIR/../.claude-plugin/plugin.json" ]; then
+      cfg_prune_ver="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$CFG_DIR/../.claude-plugin/plugin.json" 2>/dev/null | head -1 || true)"
+    fi
+    cfg_prune_ver="${cfg_prune_ver:-unknown}"
+    _cfg_tmp="$(mktemp)"
+    awk -v lines=" $(printf '%s\n' "$cfg_stale" | awk '{ print $1 }' | tr '\n' ' ')" \
+        -v ann="   # doctor: removed in ${cfg_prune_ver} — no reader" \
+        'index(lines, " " NR " ") { sub(/^[ \t]+/, ""); print "# " $0 ann; next } { print }' \
+        "$CFG_HOST" > "$_cfg_tmp" && mv "$_cfg_tmp" "$CFG_HOST"
   fi
 
   # Extract the set of PIPELINE_* keys already present in the host — commented
@@ -233,6 +260,12 @@ if [ "${1:-}" = "--fix" ] && [ "${2:-}" = "config" ]; then
     for kv in ${cfg_commented[@]+"${cfg_commented[@]}"}; do
       echo "  $kv — added (commented) — enable if applicable"
     done
+  fi
+  if [ -z "$cfg_stale" ]; then
+    echo "envvars stale (commented out): none"
+  else
+    echo "envvars stale (commented out):"
+    printf '%s\n' "$cfg_stale" | awk '{ printf "  %s (line %s)\n", $2, $1 }'
   fi
   if [ "${#cfg_needs_value[@]}" -gt 0 ]; then
     echo "envvars still needing a value:"

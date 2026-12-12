@@ -102,6 +102,31 @@ for k in $RECLASSIFIED; do
   fi
 done
 
+# Case 4: a host also carrying a stale key (no example entry, no reader) seeds
+# the same GOLDEN set; the stale key is commented out, never seeded. Built at
+# runtime: a literal token under tests/ is a check-config-drift.sh finding.
+P=PIPELINE
+STALE_KEY="${P}_ZETA"
+WORK_S="$WORK/stale"
+mkdir -p "$WORK_S"
+cp "$REAL_EXAMPLE" "$WORK_S/pipeline.config.example"
+printf 'set -a\n%s_REPO="rjskene/pipeline"\n%s="old"\nset +a\n' "$P" "$STALE_KEY" > "$WORK_S/pipeline.config"
+(cd "$WORK_S" && bash "$DOCTOR" --fix config >/dev/null 2>&1)
+SEEDED_S="$(grep -oE '^[[:space:]]*PIPELINE_[A-Z0-9_]+=' "$WORK_S/pipeline.config" \
+          | sed -E 's/^[[:space:]]*//; s/=$//' | grep -vx 'PIPELINE_REPO' | sort -u)"
+if [ "$SEEDED_S" = "$GOLDEN_SORTED" ]; then
+  pass_msg "stale-key host: seeded set still matches GOLDEN"
+else
+  fail_msg "stale-key host: seeded set != GOLDEN. diff (< golden  > seeded):"
+  diff <(printf '%s\n' "$GOLDEN_SORTED") <(printf '%s\n' "$SEEDED_S") | sed 's/^/    /' >&2 || true
+fi
+if grep -qE "^# ${STALE_KEY}=" "$WORK_S/pipeline.config" \
+   && ! grep -qE "^[[:space:]]*${STALE_KEY}=" "$WORK_S/pipeline.config"; then
+  pass_msg "stale-key host: ${STALE_KEY} commented out, not seeded"
+else
+  fail_msg "stale-key host: ${STALE_KEY} not commented out (or still live)"
+fi
+
 echo ""
 echo "================================"
 echo "  test-doctor-golden-seed-set: PASS=$PASS FAIL=$FAIL"
