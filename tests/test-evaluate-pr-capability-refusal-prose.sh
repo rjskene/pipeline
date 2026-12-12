@@ -22,7 +22,6 @@ FULLSEND_SKILL="$ROOT/skills/fullsend/SKILL.md"
 # The wave-halt "Hard block" list lives in SKILL.md `### Scoped halt-and-report`.
 SCOPED_HALT="$FULLSEND_SKILL"
 GATE="$ROOT/scripts/auto-merge-gate.sh"
-RUN_QUEUE="$ROOT/scripts/run-queue.sh"
 ALLOWLIST="$ROOT/tests/config-drift-allowlist.txt"
 DETECTOR="$ROOT/scripts/check-capability-refusal.sh"
 OBSERVABILITY="$ROOT/docs/observability.md"
@@ -182,15 +181,7 @@ else
   fail "(f) scripts/check-capability-refusal.sh fails bash -n"
 fi
 
-echo "=== (g) run-queue.sh extract_block_reason header enumerates the token ==="
-if require_file "$RUN_QUEUE" "(g)"; then
-  G_DIST="$(min_distance "$RUN_QUEUE" 'extract_block_reason() {' "$TOKEN")"
-  if [ "$G_DIST" -le 20 ] 2>/dev/null; then
-    pass "(g) $TOKEN is enumerated within $G_DIST line(s) of extract_block_reason()"
-  else
-    fail "(g) extract_block_reason()'s header comment does not enumerate $TOKEN (min distance $G_DIST)"
-  fi
-fi
+# (g) retired: run-queue.sh was deleted with the --spawn transport (#1636).
 
 echo "=== (h) docs/observability.md documents capture + the async hole ==="
 if require_file "$OBSERVABILITY" "(h)"; then

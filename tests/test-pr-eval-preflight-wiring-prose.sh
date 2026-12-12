@@ -354,42 +354,19 @@ else
 fi
 
 # ===========================================================================
-# (g) the --spawn rule, and that run-queue.sh is NOT modified
+# (g) Step 7 points at the preflight reference. The former --spawn rule (an
+# orchestrator-side filter in front of run-queue.sh) retired with the
+# transport (#1636).
 # ===========================================================================
-inc_scenario "(g) the --spawn gate is orchestrator-side; run-queue.sh is unchanged"
-# Hot-path mass: skills/fullsend/SKILL.md is ceiling-bound
-# (tests/test-skill-hot-path-mass.sh), so the long-form rationale lives in
-# references/pr-eval-preflight.md, read when the `--spawn` trigger fires. The
-# POINTER must be inline, and the rule must be written down somewhere.
+inc_scenario "(g) Step 7 points at references/pr-eval-preflight.md"
 case "$S7" in
   *references/pr-eval-preflight.md*) pass_msg "Step 7 points at references/pr-eval-preflight.md" ;;
   *) fail_msg "Step 7 carries no pointer to references/pr-eval-preflight.md" ;;
 esac
-if [ ! -f "$PREFLIGHT_DOC" ]; then
-  fail_msg "skills/fullsend/references/pr-eval-preflight.md does not exist"
-else
+if [ -f "$PREFLIGHT_DOC" ]; then
   pass_msg "skills/fullsend/references/pr-eval-preflight.md exists"
-  for needle in 'run-queue.sh' '--skill evaluate-issue-pr' 'PREFLIGHT=ok'; do
-    if grep -qF -- "$needle" "$PREFLIGHT_DOC"; then
-      pass_msg "the reference states the --spawn rule: $needle"
-    else
-      fail_msg "the reference does not mention $needle"
-    fi
-  done
-  if grep -qE 'run-queue\.sh.{0,60}(NOT|not) (modified|changed)|(NOT|not) (modified|changed).{0,60}run-queue\.sh' "$PREFLIGHT_DOC"; then
-    pass_msg "the reference records that run-queue.sh is NOT modified (no per-issue prompt channel)"
-  else
-    fail_msg "the reference does not record that run-queue.sh is unmodified"
-  fi
-fi
-# Executable half of the same claim: run-queue.sh really does carry no
-# per-issue prompt channel, which is WHY the gate cannot live in the queue.
-# (The pattern deliberately names no PIPELINE_* knob — a knob name mentioned
-# anywhere under tests/ is a check-config-drift.sh UNDOCUMENTED finding.)
-if grep -qE -- '--prompt|--append-prompt' "$ROOT/scripts/run-queue.sh"; then
-  fail_msg "scripts/run-queue.sh now exposes a per-issue prompt channel — the orchestrator-side gate rationale needs revisiting"
 else
-  pass_msg "scripts/run-queue.sh exposes no per-issue prompt channel (the gate must precede the queue launch)"
+  fail_msg "skills/fullsend/references/pr-eval-preflight.md does not exist"
 fi
 
 # ===========================================================================

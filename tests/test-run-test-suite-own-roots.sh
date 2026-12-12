@@ -112,8 +112,8 @@ else
   fail_msg "escape hatch: expected roots=$DECOY true; got:"; sed 's/^/    /' "$MARKER"
 fi
 
-echo "Case 4: the six named tests pass when run through the runner with a decoy root exported"
-NAMED="test_create_checkpoint_tag.sh test-run-queue-status-propagates-project-root.sh test-resolve-plugin-root.sh test-doctor-dogfood-plugin-root.sh test-spawn-claude-log-gate.sh test-spawn-claude-runs-log-model-column.sh"
+echo "Case 4: the three named tests pass when run through the runner with a decoy root exported"
+NAMED="test_create_checkpoint_tag.sh test-resolve-plugin-root.sh test-doctor-dogfood-plugin-root.sh"
 NAMED_DIR="$WORK/named"; mkdir -p "$NAMED_DIR"
 for n in $NAMED; do
   printf '#!/bin/bash\nexec bash "%s/tests/%s" "$@"\n' "$ROOT" "$n" > "$NAMED_DIR/$n"
@@ -125,9 +125,9 @@ PIPELINE_PROJECT_ROOT="$DECOY" CLAUDE_PLUGIN_ROOT="$DECOY" PIPELINE_USE_LOCAL_PL
   bash "$RUNNER" "$NAMED_DIR" > "$WORK/named.out" 2>&1 || rc=$?
 inc
 if [ "$rc" -eq 0 ]; then
-  pass_msg "all six named tests passed via the runner with a decoy root exported"
+  pass_msg "all three named tests passed via the runner with a decoy root exported"
 else
-  fail_msg "runner exited $rc on the six named tests; tail:"; tail -n 30 "$WORK/named.out" | sed 's/^/    /'
+  fail_msg "runner exited $rc on the three named tests; tail:"; tail -n 30 "$WORK/named.out" | sed 's/^/    /'
 fi
 
 echo "Case 5: --changed-only re-scrubs after its config source"
