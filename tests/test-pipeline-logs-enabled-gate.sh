@@ -10,25 +10,22 @@
 # expected to pass on first run since the underlying gates already landed.
 #
 # Writers covered:
-#   1. scripts/spawn-claude.sh        -> runs.log (+ per-issue session log)
-#   2. scripts/run-queue.sh           -> queue-*.log + queue-pending.txt
-#   3. scripts/cleanup-worktree.sh    -> tool-use-issue-<N>.log
-#   4. scripts/analyze-issues.sh      -> analyze-shortlist-*.json
-#   5. scripts/check-ci-fix-loop.sh   -> ci-fix-<N>-attempt-*.log
+#   1. scripts/cleanup-worktree.sh    -> tool-use-issue-<N>.log
+#   2. scripts/analyze-issues.sh      -> analyze-shortlist-*.json
+#   3. scripts/check-ci-fix-loop.sh   -> ci-fix-<N>-attempt-*.log
+# (spawn-claude.sh / run-queue.sh were deleted with the --spawn transport, #1636.)
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-SPAWN="$REPO_ROOT/scripts/spawn-claude.sh"
-RUN_QUEUE="$REPO_ROOT/scripts/run-queue.sh"
 CLEANUP="$REPO_ROOT/scripts/cleanup-worktree.sh"
 ANALYZE="$REPO_ROOT/scripts/analyze-issues.sh"
 CI_FIX="$REPO_ROOT/scripts/check-ci-fix-loop.sh"
 LOGGING_HELPER="$REPO_ROOT/scripts/_logging.sh"
 
-for f in "$SPAWN" "$RUN_QUEUE" "$CLEANUP" "$ANALYZE" "$CI_FIX" "$LOGGING_HELPER"; do
+for f in "$CLEANUP" "$ANALYZE" "$CI_FIX" "$LOGGING_HELPER"; do
   [ -f "$f" ] || { echo "ERROR: missing required file $f" >&2; exit 1; }
 done
 
@@ -76,144 +73,10 @@ EOF
 }
 
 # =====================================================================
-# Writer 1: spawn-claude.sh -> runs.log
+# Writer 1: cleanup-worktree.sh -> tool-use-issue-<N>.log
 # =====================================================================
 echo ""
-echo "[1/5] spawn-claude.sh -> runs.log"
-PROJ="$ROOT_TMP/spawn"; mkdir -p "$PROJ/worktree"
-write_pipeline_config "$PROJ"
-STUB="$PROJ/stub"; mkdir -p "$STUB"
-for c in gh claude; do
-  cat > "$STUB/$c" <<'EOF'
-#!/bin/bash
-exit 0
-EOF
-  chmod +x "$STUB/$c"
-done
-
-run_spawn() {
-  local enabled="$1" issue="$2"
-  (
-    cd "$PROJ"
-    PATH="$STUB:$PATH" \
-      HOME="$ROOT_TMP/spawn-home" \
-      PIPELINE_SPAWN_DRY_RUN=1 \
-      PIPELINE_LOGS_ENABLED="$enabled" \
-      bash "$SPAWN" "$PROJ/worktree" "$issue" slug tmux
-  ) >/dev/null 2>&1
-}
-
-# (a) disabled
-inc
-BEFORE=$(snapshot_logs "$PROJ")
-run_spawn "false" 900
-AFTER=$(snapshot_logs "$PROJ")
-assert_no_new_files "spawn-claude" "$BEFORE" "$AFTER"
-
-# (b) enabled
-inc
-run_spawn "true" 901
-if [ -f "$PROJ/.claude/logs/runs.log" ] && grep -q $'\tissue=901\t' "$PROJ/.claude/logs/runs.log"; then
-  pass_msg "spawn-claude: runs.log exists with issue=901 when enabled"
-else
-  fail_msg "spawn-claude: runs.log missing or lacks issue=901"
-  ls -la "$PROJ/.claude/logs/" 2>&1 | sed 's/^/    /'
-fi
-
-# =====================================================================
-# Writer 2: run-queue.sh -> queue-*.log + queue-pending.txt
-# =====================================================================
-echo ""
-echo "[2/5] run-queue.sh -> queue-*.log + queue-pending.txt"
-
-setup_queue_proj() {
-  local proj="$1"
-  rm -rf "$proj"
-  mkdir -p "$proj/.claude/scripts" "$proj/.claude/logs"
-  cp "$RUN_QUEUE"        "$proj/.claude/scripts/run-queue.sh"
-  cp "$LOGGING_HELPER"   "$proj/.claude/scripts/_logging.sh"
-  chmod +x "$proj/.claude/scripts/run-queue.sh"
-  cat > "$proj/.claude/scripts/spawn-claude.sh" <<'EOF'
-#!/bin/bash
-exit 0
-EOF
-  chmod +x "$proj/.claude/scripts/spawn-claude.sh"
-  write_pipeline_config "$proj"
-
-  local stub="$proj/stub"; mkdir -p "$stub"
-  cat > "$stub/tmux" <<'EOF'
-#!/bin/bash
-exit 0
-EOF
-  cat > "$stub/gh" <<'EOF'
-#!/bin/bash
-echo ""
-EOF
-  cat > "$stub/git" <<'EOF'
-#!/bin/bash
-if [ "$1" = "worktree" ] && [ "$2" = "list" ]; then
-  for entry in ${STUB_WORKTREES:-}; do
-    issue="${entry%%:*}"
-    slug="${entry##*:}"
-    echo "worktree /tmp/wt-${issue}-${slug}"
-    echo "HEAD abc123"
-    echo "branch refs/heads/feature/${slug}"
-    echo ""
-  done
-fi
-EOF
-  chmod +x "$stub/tmux" "$stub/gh" "$stub/git"
-}
-
-run_queue_case() {
-  local proj="$1" enabled="$2"
-  for entry in ${STUB_WORKTREES:-}; do
-    issue="${entry%%:*}"; slug="${entry##*:}"
-    mkdir -p "/tmp/wt-${issue}-${slug}"
-  done
-  (
-    cd "$proj"
-    PATH="$proj/stub:$PATH" \
-      TMUX="fake" \
-      STUB_WORKTREES="${STUB_WORKTREES:-}" \
-      PIPELINE_QUEUE_DRY_RUN=1 \
-      PIPELINE_LOGS_ENABLED="$enabled" \
-      CLAUDE_PLUGIN_ROOT="$proj/.claude" \
-      bash .claude/scripts/run-queue.sh 200 201
-  ) >/dev/null 2>&1
-}
-
-# (a) disabled
-inc
-PROJ="$ROOT_TMP/queue-off"
-setup_queue_proj "$PROJ"
-BEFORE=$(snapshot_logs "$PROJ")
-STUB_WORKTREES="200:foo 201:bar" run_queue_case "$PROJ" "false"
-AFTER=$(snapshot_logs "$PROJ")
-assert_no_new_files "run-queue" "$BEFORE" "$AFTER"
-
-# (b) enabled
-inc
-PROJ="$ROOT_TMP/queue-on"
-setup_queue_proj "$PROJ"
-STUB_WORKTREES="200:foo 201:bar" run_queue_case "$PROJ" "true"
-ok=1
-if ! ls "$PROJ/.claude/logs/"queue-*.log >/dev/null 2>&1; then
-  fail_msg "run-queue: queue-*.log missing when enabled"
-  ls -la "$PROJ/.claude/logs/" 2>&1 | sed 's/^/    /'
-  ok=0
-fi
-if [ "$ok" = 1 ] && [ ! -f "$PROJ/.claude/logs/queue-pending.txt" ]; then
-  fail_msg "run-queue: queue-pending.txt missing when enabled"
-  ok=0
-fi
-[ "$ok" = 1 ] && pass_msg "run-queue: queue-*.log + queue-pending.txt present when enabled"
-
-# =====================================================================
-# Writer 3: cleanup-worktree.sh -> tool-use-issue-<N>.log
-# =====================================================================
-echo ""
-echo "[3/5] cleanup-worktree.sh -> tool-use-issue-<N>.log"
+echo "[1/3] cleanup-worktree.sh -> tool-use-issue-<N>.log"
 
 setup_cleanup_proj() {
   local proj="$1" issue="$2"
@@ -286,10 +149,10 @@ else
 fi
 
 # =====================================================================
-# Writer 4: analyze-issues.sh -> analyze-shortlist-*.json
+# Writer 2: analyze-issues.sh -> analyze-shortlist-*.json
 # =====================================================================
 echo ""
-echo "[4/5] analyze-issues.sh -> analyze-shortlist-*.json"
+echo "[2/3] analyze-issues.sh -> analyze-shortlist-*.json"
 
 setup_analyze_proj() {
   local proj="$1"
@@ -333,10 +196,10 @@ else
 fi
 
 # =====================================================================
-# Writer 5: check-ci-fix-loop.sh -> ci-fix-<N>-attempt-*.log
+# Writer 3: check-ci-fix-loop.sh -> ci-fix-<N>-attempt-*.log
 # =====================================================================
 echo ""
-echo "[5/5] check-ci-fix-loop.sh -> ci-fix-<N>-attempt-*.log"
+echo "[3/3] check-ci-fix-loop.sh -> ci-fix-<N>-attempt-*.log"
 
 setup_cifix_proj() {
   local proj="$1"

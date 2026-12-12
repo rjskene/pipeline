@@ -5,32 +5,31 @@ Internal mechanism notes.
 **When to read:** touching dispatch code, the full-send wave planner, or the transports.
 
 **Transports:**
-- inline `Agent()` — default; PATH A/B/C/D.
-- `spawn-claude.sh` → `claude -p` — PATH C under `--spawn` (legacy escape hatch).
+- inline `Agent()` — PATH A/B/C/D. The legacy `claude -p` run-queue / tmux escape hatch was removed in #1636.
 
 ## Dispatch model (hybrid)
 
-Dispatch is keyed off the path label written by the classification procedure (inline in `/pipeline:plan-issue` since #1485; `/pipeline:classify-issue` is the standalone form). Inline `Agent()` in the orchestrator session is the default for ALL paths (A/B/C/D); `spawn-claude.sh` is the `--spawn` opt-in (PATH C only).
+Dispatch is keyed off the path label written by the classification procedure (inline in `/pipeline:plan-issue` since #1485; `/pipeline:classify-issue` is the standalone form). Inline `Agent()` in the orchestrator session is the transport for ALL paths (A/B/C/D).
 
 ```
 path        transport                         subagent           notes
 ----        ---------                         --------           -----
 A docs-only inline Agent()                    stage-executor     worktree by setup-worktree.sh; launch inline
 B standard  inline Agent() (#748)             stage-executor     TDD via plan Task 0 bookend; separate exec/PR-eval contexts
-C multi     inline Agent() (#1486)            stage-executor     one execute agent as on B; PIPELINE_PATH_C_FANOUT=true -> tdd-implementer per target=<dir> leaf, per-leaf worktree + cherry-pick reassemble (#896); --spawn -> spawn-claude.sh run-queue
+C multi     inline Agent() (#1486)            stage-executor     one execute agent as on B; PIPELINE_PATH_C_FANOUT=true -> tdd-implementer per target=<dir> leaf, per-leaf worktree + cherry-pick reassemble (#896)
 D quick-fix inline Agent()                    tdd-implementer    skips eval-issue-plan + Step 8 pre-PR review (opt-in on every path since #1482); PR-eval is sole gate
 precedence: A > D > C > B  (when path labels collide)
 PR-eval on every path (and plan / plan-eval): stage-reader (#1530); stage types carry no Skill tool, the prompt's absolute SKILL.md path is Read (#1534)
 ```
 
-- **PATH A** (`docs-only`) — execute-issue-plan + evaluate-issue-pr run inline via `Agent(subagent_type='pipeline:stage-executor', ...)` / `Agent(subagent_type='pipeline:stage-reader', ...)` (#1530). No `spawn-claude.sh` / `claude -p` / tmux. Worktree still created by `setup-worktree.sh`; only the launch is inline. Routing in `skills/status/SKILL.md` Step 6 + Step 7.
+- **PATH A** (`docs-only`) — execute-issue-plan + evaluate-issue-pr run inline via `Agent(subagent_type='pipeline:stage-executor', ...)` / `Agent(subagent_type='pipeline:stage-reader', ...)` (#1530). No `claude -p` / tmux. Worktree still created by `setup-worktree.sh`; only the launch is inline. Routing in `skills/status/SKILL.md` Step 6 + Step 7.
 - **PATH B** (`standard`) — as of #748, execute-issue-plan + evaluate-issue-pr also run inline via `Agent(pipeline:stage-executor)` / `Agent(pipeline:stage-reader)`, exactly like A — no spawned `claude -p` worker, no tmux. Worktree still by `setup-worktree.sh`.
   - Red→green discipline comes from the plan's Task 0 inline TDD bookend inside execute-issue-plan, identical to a spawned B worker. Transport flip changes only the launch — TDD discipline unchanged.
   - The flip eliminated the `claude -p` stream stall (boots, ~13s CPU, frozen log, 0 commits, `Sl+`) and the inverted cache_read:cache_creation ratio it caused.
   - Inline B execute Agent and inline B PR-eval Agent stay SEPARATE inline contexts (evaluator independence).
-- **PATH C** (`multi-task`) — as of #1486, execute-issue-plan runs as **one inline execute agent by default**, exactly like B (`Agent(pipeline:stage-executor)`; the plan's `target=<dir>` tasks run sequentially under red→green→commit in one context). The per-leaf fan-out shipped in #749/#891/#896 sits behind `PIPELINE_PATH_C_FANOUT=true`: the orchestrator reads the plan and dispatches one orchestrator-owned `Agent(subagent_type=pipeline:tdd-implementer, ...)` per `target=<dir>` leaf, each in its OWN per-leaf worktree (`scripts/path-c-split-worktree.sh` setup/reassemble/teardown) so concurrent leaves never share a git index, then reassembles each leaf's commits onto the feature branch by **cherry-pick** (disjoint targets ⇒ conflict-free, #896). `--spawn` (#750) reverts C to the legacy `scripts/spawn-claude.sh` (→ `claude -p`) run-queue/tmux transport (per-worker isolation, no split-worktree step; the spawned session honors the knob) — the reversible escape hatch.
+- **PATH C** (`multi-task`) — as of #1486, execute-issue-plan runs as **one inline execute agent by default**, exactly like B (`Agent(pipeline:stage-executor)`; the plan's `target=<dir>` tasks run sequentially under red→green→commit in one context). The per-leaf fan-out shipped in #749/#891/#896 sits behind `PIPELINE_PATH_C_FANOUT=true`: the orchestrator reads the plan and dispatches one orchestrator-owned `Agent(subagent_type=pipeline:tdd-implementer, ...)` per `target=<dir>` leaf, each in its OWN per-leaf worktree (`scripts/path-c-split-worktree.sh` setup/reassemble/teardown) so concurrent leaves never share a git index, then reassembles each leaf's commits onto the feature branch by **cherry-pick** (disjoint targets ⇒ conflict-free, #896). The legacy spawned run-queue/tmux escape hatch (#750) was removed in #1636.
 - **PATH D** (`quick-fix`) — execute-issue-plan runs inline via `Agent(subagent_type=pipeline:tdd-implementer, ...)` — like A/B but subagent is `tdd-implementer` (leaf executor, strict red→green→commit) not stage-executor.
-  - evaluate-issue-pr auto-routes by PATH letter: inline for A/B/C/D by default; spawn-claude for C under `--spawn`.
+  - evaluate-issue-pr runs inline on every path.
   - D ALSO skips evaluate-issue-plan entirely (orchestrator auto-flips `plan-pending` → `plan-approved` on a `quick-fix`+`plan-pending` issue in Step 4) and skips Step 8 (pre-PR review loop) of execute-issue-plan unconditionally — since #1482 Step 8 is opt-in on A/B/C as well (`PIPELINE_PRE_PR_REVIEW=true`; default `false`).
   - Bet: evaluate-issue-pr is sufficient review at quick-fix scope.
 - **Other stages** (plan-issue — which runs classification inline since #1485 — evaluate-issue-plan, create-issues, and the standalone `/pipeline:classify-issue`) already invoked inline as `Agent(...)` regardless of path; nothing changes.
@@ -42,7 +41,7 @@ PR-eval on every path (and plan / plan-eval): stage-reader (#1530); stage types 
 - TDD discipline drift
 - crash recovery
 
-As of #748 those risks were accepted at A and B scope. As of #749/#891/#896 they are accepted at C scope too: the per-leaf-worktree fan-out (#896) gives each `target=<dir>` leaf an isolated git index, so concurrency is bounded by orchestrator context (max-3 foreground), not a git-index cap, and leaf returns are ~one line each (negligible context cost — the #894/#896 live branch test). `--spawn` remains the reversible escape hatch back to the legacy spawned transport. As of #1486 the fan-out is opt-in (`PIPELINE_PATH_C_FANOUT=true`); the default C execute is one inline agent, as on B.
+As of #748 those risks were accepted at A and B scope. As of #749/#891/#896 they are accepted at C scope too: the per-leaf-worktree fan-out (#896) gives each `target=<dir>` leaf an isolated git index, so concurrency is bounded by orchestrator context (max-3 foreground), not a git-index cap, and leaf returns are ~one line each (negligible context cost — the #894/#896 live branch test). The spawned-transport escape hatch was removed in #1636. As of #1486 the fan-out is opt-in (`PIPELINE_PATH_C_FANOUT=true`); the default C execute is one inline agent, as on B.
 
 ## Worktree isolation
 
@@ -112,19 +111,6 @@ layer 3: hook        enforce-base-branch.py PreToolUse  (gh pr create + gh pr ed
 - consumer `settings.json` layout shadowed the plugin-registered matcher; or
 - a stale rendered `spawn-claude.sh` emitted an unnamespaced slash command that never loaded plugin hooks at all.
 
-## Spawn-claude degradation behavior
+## Spawned transport (removed)
 
-`spawn-claude.sh` is intentionally fail-soft when external inputs are unreliable:
-
-- **`gh issue view` fails** (offline/auth) → logs `[spawn-claude] WARN: gh issue view failed ...` to stderr, falls back to standard (PATH B) skill behavior (proceeds without label-derived special-casing). Session still launches.
-  - Note: this is `spawn-claude.sh`'s own internal default — it does NOT imply PATH B's normal dispatch is spawned. Post-#748 B's normal execute/PR-eval runs inline; `spawn-claude.sh` only runs for C — though a manual/explicit spawn can target a B issue.
-- **Skill args file configured but missing on disk** → logs `WARNING: args file not found for <skill>: <path>` to stderr, emits the `Skill()` line WITHOUT an `args=` field. Skill still fires; just runs without its project-specific directive. Fix the typo / restore the file to clear the warning.
-
-## MCP gating for spawned agents
-
-- Orchestrator session (running `/pipeline:status` or `/pipeline:fullsend`) auto-loads repo-root `.mcp.json` (Playwright MCP) from its working directory — unaffected by this gating.
-- Per-issue spawned agents (planner/executor/evaluator via `scripts/spawn-claude.sh`) default to ZERO MCP servers:
-  - synthesises a transient `/tmp/claude-mcp-empty-*.json` = `{"mcpServers": {}}`, passes `--mcp-config <file> --strict-mcp-config` to the spawned `claude` CLI.
-  - `--strict-mcp-config` is essential — without it `claude` can still discover user-/system-level MCP servers, defeating the gate.
-  - tempfile unlinked by the deferred-cleanup trap (alongside system-prompt file + launcher).
-- Spawned agents always get zero MCP servers (no label opt-in) — so the browser directive in execute/pr-eval is unavailable to `--spawn` agents; UI issues should run on the inline default.
+The `claude -p` run-queue / tmux transport — with its fail-soft label read and its zero-MCP gating for spawned agents — was removed in #1636. Every stage runs inline; the orchestrator's `.mcp.json` (Playwright MCP) reaches the stage agents through their `tools:` lists.

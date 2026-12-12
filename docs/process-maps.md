@@ -102,15 +102,14 @@ are the unmarked-untagged fallback (default = B).
 Once PATH is resolved, the transport (how the execute/eval agent launches) keys
 off the PATH letter. Worktree creation (`setup-worktree.sh`) is identical across
 all paths — only the launch differs. Inline `Agent(subagent_type=...)` in the
-orchestrator session is the default transport for ALL paths; the
-`spawn-claude.sh` → `claude -p` run-queue / tmux transport is the `--spawn`
-legacy escape hatch (formerly C-only).
+orchestrator session is the transport for ALL paths; the legacy
+`claude -p` run-queue / tmux escape hatch was removed in #1636.
 
 | Path | Transport                          | Produces                                |
 |------|------------------------------------|-----------------------------------------|
 | A    | inline `Agent(pipeline:stage-executor)` | Flat edits in the worktree. No TDD cycle.|
 | B    | inline `Agent(pipeline:stage-executor)` | TDD discipline (red->green->commit) inline; no spawned worker.|
-| C    | default: inline `Agent(pipeline:stage-executor)`, one execute agent as on B (#1486); `PIPELINE_PATH_C_FANOUT=true`: inline `Agent(tdd-implementer)` per `target=<dir>` leaf, each in its own per-leaf worktree + cherry-pick reassemble (#896); `--spawn` = legacy run-queue transport (the spawned session honors the knob) | Default: the plan's `target=<dir>` tasks run sequentially under red->green->commit in one context. Fan-out on: one `tdd-implementer` subagent per target dir; the orchestrator MUST NOT Edit/Write impl files (convention, no hook — #1635).|
+| C    | default: inline `Agent(pipeline:stage-executor)`, one execute agent as on B (#1486); `PIPELINE_PATH_C_FANOUT=true`: inline `Agent(tdd-implementer)` per `target=<dir>` leaf, each in its own per-leaf worktree + cherry-pick reassemble (#896) | Default: the plan's `target=<dir>` tasks run sequentially under red->green->commit in one context. Fan-out on: one `tdd-implementer` subagent per target dir; the orchestrator MUST NOT Edit/Write impl files (convention, no hook — #1635).|
 | D    | inline `Agent(tdd-implementer)`    | Inline `tdd-implementer` in the orchestrator session. Skips the pre-PR review loop in `execute-issue-plan` Step 8.|
 
 > **Pre-PR guards.** Before `gh pr create`, execute runs `scripts/check-cross-cutting-guards.sh` (#1132/#1143) — the always-run, diff-independent invariant floor bundling config-drift (`check-config-drift.sh`, #1103: any new `PIPELINE_*` var undocumented in `pipeline.config.example`), namespace-discipline, golden-seed, and README-anchor checks. It runs regardless of PATH or whether the diff touched the guarded surface (the #1128 "only touched tests" miss), wired pre-PR into `execute-issue-plan` Step 9 and, at pr-eval time, into `scripts/pr-eval-preflight.sh` — which `fullsend` Step 7 runs BEFORE any `evaluate-issue-pr` dispatch (#1445). The evaluator itself no longer invokes the aggregator; a guard failure is `PREFLIGHT=block REASON=guards` and no eval runs.
@@ -121,7 +120,7 @@ What `fullsend` does across a slate of issues — file-conflict serialization,
 wave-by-wave parallelism, CI-fix retry, greenlight auto-merge.
 
 ```
-  fullsend <issues...> [--manual-merge] [--spawn] [--campaign]
+  fullsend <issues...> [--manual-merge] [--campaign]
            |
            v
   +--------+----------+

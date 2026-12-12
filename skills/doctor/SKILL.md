@@ -57,7 +57,6 @@ State table — each row names a check, the trigger that fires it, the worst-cas
 | `base_branch_local` | Local branch `$PIPELINE_BASE_BRANCH` exists | WARN if no upstream | `git fetch && git checkout -b <base> origin/<base>` |
 | `base_branch_enforcement` | `enforce-base-branch.py` exists AND ≥1 PreToolUse Bash matcher invokes it. Defense-in-depth #295 | FAIL if absent or unregistered | Restore plugin manifest or re-add matcher |
 | `stdin_read_timeout_guards` | Consumer `.claude/hooks/` files reading stdin without a timeout guard (Python `json.load(sys.stdin)`/`sys.stdin.read()` with no `read_event_stdin`/`signal.alarm`/`select.select` nearby; bash `$(cat)` with no `timeout`). #917 | WARN (consumer-owned; never FAIL) | `--fix stdin-guards` |
-| `agent_resource_caps` | Per-agent `systemd-run --user` scopes available so spawned agents run under a `MemoryMax`/`TasksMax` cgroup ceiling (probed via `command -v systemd-run` + a live `--user --scope -- true` smoke; honors `PIPELINE_AGENT_MEMORY_MAX`/`PIPELINE_AGENT_TASKS_MAX`). #918 | PASS names the caps; WARN (never FAIL) when unavailable — agents run UNBOUNDED | Add swap + set `MemoryMax`/`pids.max` on the user slice, or run under a host that supports user scopes |
 
 The shared `scripts/_advisory-text.sh` helper is the single source of truth for capability-impact annotation copy surfaced by `settings_residual` — also sourced by `migrate-from-subtree.sh` so the wording matches.
 
@@ -80,7 +79,7 @@ Per-file drift classification on top of `skill_files_residual`'s duplicate prese
 |--------|-----------|-----------|--------|
 | **A** | Byte-identical to plugin counterpart | `cmp -s` returns equal | `delete-local` |
 | **B** | Drifted; plugin strictly more capable | Plugin counterpart sources `pipeline.config` / `_resolve-plugin-root.sh` / `_pipeline_config`; local does not | `delete-local` |
-| **B.bug** | Bucket B + hardcoded literal disagrees with runtime config | Extracted `PIPELINE_REPO` / `PIPELINE_WORKTREE_PREFIX` / `PIPELINE_TMUX_SESSION` literal ≠ value from `pipeline.config` | `fail-active-bug` (escalates check to FAIL) |
+| **B.bug** | Bucket B + hardcoded literal disagrees with runtime config | Extracted `PIPELINE_REPO` / `PIPELINE_WORKTREE_PREFIX` literal ≠ value from `pipeline.config` | `fail-active-bug` (escalates check to FAIL) |
 | **C** | Plugin removed a feature the local copy still uses | Any function name or `--flag` token in local missing from plugin counterpart (`grep -qF`) | `leave-flag-as-fork` |
 | **D** | Plugin-author dogfood, not shipped | Basename only present under `${CLAUDE_PLUGIN_ROOT}/.claude/`, never under `scripts/`/`hooks/`/`agents/` | `no-op` |
 | **E** | Retired tooling | Basename on hardcoded deny-list (`RETIRED_BASENAMES` in `diff-consumer-files.sh`) | `delete-local` |

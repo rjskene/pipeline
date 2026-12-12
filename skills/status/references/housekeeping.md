@@ -75,30 +75,7 @@ RELEASE_PRS=$(PIPELINE_REPO="$PIPELINE_REPO" bash "$CLAUDE_PLUGIN_ROOT/scripts/l
 
 Output schema, one line per PR: `pr=<num> ci=<pass|fail|pending> title=<title>`. Empty when no release PRs are open or `gh` is unavailable — degrade silently in that case.
 
-## 6. Stale tmux cleanup
-
-Check for stale tmux sessions from previous pipeline runs. If a tmux `PIPELINE_TMUX_SESSION` session exists, kill any leftover queue runner and agent windows:
-
-```bash
-# List all windows in the $PIPELINE_TMUX_SESSION session
-tmux list-windows -t $PIPELINE_TMUX_SESSION -F '#{window_name}' 2>/dev/null
-```
-
-- Kill any `issue-*` windows (stale agent sessions from prior runs)
-- If window 0 is running a queue runner (`run-queue.sh`), send Ctrl-C to stop it
-
-```bash
-# Kill stale agent windows
-for win in $(tmux list-windows -t $PIPELINE_TMUX_SESSION -F '#{window_name}' 2>/dev/null | grep '^issue-'); do
-  tmux kill-window -t "$PIPELINE_TMUX_SESSION:${win}" 2>/dev/null || true
-done
-# Interrupt any running queue runner in the first window
-tmux send-keys -t $PIPELINE_TMUX_SESSION:0 C-c 2>/dev/null || true
-```
-
-Report what was cleaned up, then proceed.
-
-## 7. Auto-close trackers
+## 6. Auto-close trackers
 
 Auto-close any tracker issue whose Rollout-sequence children are all closed. This is cheap (one `gh issue list` + one `gh issue view` per open tracker) and fail-soft — a non-zero exit from the helper is logged but never aborts the run:
 
@@ -107,7 +84,7 @@ PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/auto-close
   echo "[run] WARN: auto-close-trackers.sh exited non-zero (continuing)"
 ```
 
-## 8. Auto-cleanup of merged worktrees
+## 7. Auto-cleanup of merged worktrees
 
 When a merged PR still has an active worktree, clean it up automatically here — as the **non-blocking tail of Step 0, before discovery** — so it never preempts feature-work proposal. This reuses the EXISTING cleanup machinery; no new deletion logic and no second gate.
 

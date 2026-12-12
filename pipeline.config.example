@@ -103,7 +103,6 @@ PIPELINE_LABELS_LATER="later"                      # Label for deferred issues
 PIPELINE_LABELS_HUMAN="human"                      # Label for issues that need a human in the loop (skipped by autonomous full send)
 PIPELINE_LABELS_BRAINSTORM="brainstorm"             # Label for non-actionable discussion/exploration issues (visible in status table, never auto-planned)
 PIPELINE_WIN_TEMP=""                               # Windows temp dir (e.g., /c/Users/you/AppData/Local/Temp). Leave empty for non-Windows.
-PIPELINE_TMUX_SESSION="dev"                        # tmux session name for the queue runner + per-issue windows (default 'dev'; set per project to avoid collisions)
 PIPELINE_CI_CHECK_ENABLED="true"                   # Gate the evaluate-issue-pr CI status check step. "true" keeps it; any other value (incl. "") strips the block from the rendered SKILL.md. Default ON when unset/absent (the fullsend 6b gate reads the colon-less ${VAR-true} fallback). Projects with no CI or with non-blocking CI should set this to "" to disable. When ON, a fully-green statusCheckRollup also short-circuits the evaluator's full-suite re-run (it trusts the green CI verdict and skips re-running PIPELINE_TEST_CMD locally — issue #957); when OFF/disabled, tests always run locally.
 #PIPELINE_RELEASE_PR_AUTO_MERGE="false"            # Opt-in: auto-merge green release-bot PRs during /pipeline:run full send. Default false so manual-review release flows aren't surprised on upgrade. Default single-sourced at the read site (${VAR:-false}); uncomment to override.
 PIPELINE_RELEASE_PR_LABEL="autorelease: pending"   # Label that identifies release-bot PRs to discover. Default matches release-please; override for other bots (e.g. "please-release").
@@ -128,7 +127,7 @@ PIPELINE_RELEASE_PR_LABEL="autorelease: pending"   # Label that identifies relea
 #PIPELINE_REBASE_FIX_MAX="3"
 # Wave-helper read fan-out (#1548): max concurrent per-issue gh reads in fullsend-gate/preflight, detect-merge-overlap prefetch, transition-issue --batch; 1 = serial; default single-sourced in scripts/_helper-parallel.sh.
 #PIPELINE_HELPER_PARALLEL="4"
-# Inline execute dispatch width (#1559): max concurrent fullsend Step 6 execute Agents per wave; 0 = the whole conflict-free wave in ONE message; --spawn keeps run-queue MAX_AGENTS.
+# Inline execute dispatch width (#1559): max concurrent fullsend Step 6 execute Agents per wave; 0 = the whole conflict-free wave in ONE message.
 #PIPELINE_INLINE_MAX_CONCURRENT="0"
 # Campaign mode (/pipeline:fullsend --campaign) per-leg caps. BC = max PATH-B/C issues per leg (expensive); overridable per-invocation via --max-bc. Default 2.
 #PIPELINE_CAMPAIGN_MAX_BC="2"
@@ -143,8 +142,7 @@ PIPELINE_RELEASE_PR_LABEL="autorelease: pending"   # Label that identifies relea
 # --- Plugin observability logs (issue #318) ---
 #
 # PIPELINE_LOGS_ENABLED gates plugin writes to .claude/logs/ — specifically
-# runs.log, queue-*.log, queue-pending.txt, per-issue tool-use copies
-# emitted by cleanup-worktree.sh, the analyze-mode shortlist JSON, and the
+# per-issue tool-use copies emitted by cleanup-worktree.sh, the analyze-mode shortlist JSON, and the
 # ci-fix attempt logs. It also enables the plugin-manifest hook streams
 # (tool-use.log, subagents.log via hooks/log-tool-use.sh + hooks/log_subagent.py)
 # and forward cost capture (agent-costs.jsonl via hooks/capture_agent_cost.py),
@@ -273,80 +271,6 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 #PIPELINE_USAGE_GATE_SEVEN_DAY_ENABLED="true"  # set false to mute the 7d window (never halt-7d); 5h still gates
 #PIPELINE_USAGE_GATE_FIVE_HOUR_ENABLED="true"  # set false to mute the 5h window (never pause-5h); 7d still gates
 
-# --- Stall detection (issue #437) ---
-#
-# PIPELINE_STALL_POLL_THRESHOLD controls when the queue runner emits
-# `EVENT: agent-stalled` for a worker idling at 0% CPU. Default 5 polls
-# (~5 minutes at the default POLL_INTERVAL=60s) — well above normal
-# model-inference pauses, well below the 50-min wedge observed on
-# 2026-05-23 that motivated this knob. Lower (3) raises false-positive
-# risk on cold-start; higher (10) approaches half the wedge window.
-# Default 5, single-sourced at the read site (${VAR:-5}); uncomment to override.
-#PIPELINE_STALL_POLL_THRESHOLD=5
-
-# PIPELINE_STALL_FORWARD_PROGRESS_GATE gates the `agent-stalled` latch on
-# forward progress (issue #641). When enabled (default 1), a low-CPU poll only
-# advances the stall counter if the worker's tmux pane fingerprint is ALSO
-# unchanged since the prior poll — a healthy API-bound agent (executor/evaluator
-# blocked on the model) idles near 2% CPU but keeps emitting pane output, so CPU
-# alone false-flagged it as stalled. Set to 0 to restore the pre-#641 CPU-only
-# behavior (counter advances on idle CPU regardless of pane progress).
-# Default 1, single-sourced at the read site (${VAR:-1}); uncomment to override.
-#PIPELINE_STALL_FORWARD_PROGRESS_GATE=1
-
-# --- Executor reap grace (issue #636) ---
-#
-# PIPELINE_EXECUTOR_REAP_GRACE_POLLS controls how many consecutive polls a
-# worker must be observed at the `pr-open` label (PR opened — the terminal
-# action has been taken) while still alive before the queue runner reaps it,
-# freeing the held worktree + concurrency slot. Default 3 polls (~3 minutes at
-# the default POLL_INTERVAL=60s). Fail-closed: a transient gh error resets the
-# counter, so a worker mid-`gh pr create`/push is never killed. Raise to widen
-# the grace window (or set very high to effectively disable the reap).
-# Default 3, single-sourced at the read site (${VAR:-3}); uncomment to override.
-#PIPELINE_EXECUTOR_REAP_GRACE_POLLS=3
-
-# PIPELINE_REAP_SIGKILL_GRACE_SEC controls how long the queue runner waits
-# between SIGTERM and SIGKILL when reaping a finished/wedged worker's process
-# GROUP (issue #666). On reap, the runner signals the whole script->timeout->
-# claude tree rooted at the tmux pane pid — not just the window — so
-# `queue-complete` implies no orphaned child survives. SIGTERM, then this grace,
-# then SIGKILL. Default 2 (seconds). Set to 0 to SIGKILL immediately (e.g. in
-# tests); raise to give the worker longer to exit cleanly on SIGTERM.
-# Default 2, single-sourced at the read site (${VAR:-2}); uncomment to override.
-#PIPELINE_REAP_SIGKILL_GRACE_SEC=2
-
-# --- Executor safety-net timeout (issue #656) ---
-#
-# PIPELINE_EXECUTOR_TIMEOUT_SECONDS bounds how long the spawned executor
-# session (tmux mode) may run before `timeout` sends SIGTERM (with a 30s
-# grace before SIGKILL). Default 5400 = 90 min. A legitimately heavy PATH C
-# can finish green but exceed this budget before the PR step and get
-# SIGTERM'd with a complete-but-unpushed branch; raise this to widen the
-# window. Only the tmux launch path enforces this timeout.
-# Default 5400, single-sourced at the read site (${VAR:-5400}); uncomment to override.
-#PIPELINE_EXECUTOR_TIMEOUT_SECONDS=5400
-
-# --- Per-agent resource caps (issue #918) ---
-#
-# Each spawned agent is launched inside its own transient systemd user scope
-# (systemd-run --user --scope) so a runaway fork/memory bomb in one agent is
-# OOM/pid-killed inside its cgroup instead of taking down the host. These knobs
-# set the scope's ceilings; spawn-claude.sh degrades gracefully to an unbounded
-# `timeout … claude …` (plus a WARNING) when systemd-run --user is unavailable
-# (containers, Windows/Git-Bash, no user systemd manager) — run /pipeline:doctor
-# (agent_resource_caps check) to see the recommended host seatbelt.
-#
-# PIPELINE_AGENT_MEMORY_MAX is the hard cgroup memory ceiling (MemoryMax); the
-# kernel OOM-kills the scope's processes when exceeded. Raise for unusually
-# heavy PATH C agents. Default 2G, single-sourced at the read site (${VAR:-2G}).
-#PIPELINE_AGENT_MEMORY_MAX=2G
-#
-# PIPELINE_AGENT_TASKS_MAX is the pid ceiling (TasksMax); a fork bomb hits it
-# and fork() fails inside the scope, leaving siblings + host pid space intact.
-# Default 512, single-sourced at the read site (${VAR:-512}).
-#PIPELINE_AGENT_TASKS_MAX=512
-
 # --- Dogfood-only: local-working-tree plugin override (issue #294) ---
 #
 # When "true" AND the cwd's `git rev-parse --show-toplevel` is the
@@ -371,8 +295,9 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 # removed the last of those) — substitute any installed plugin's skill/agent
 # names; the knob is generic and unset by default.
 #
-# spawn-claude.sh reads the issue's labels and injects a path-specific
-# --append-system-prompt directive before launching the Claude CLI.
+# `PIPELINE_PATH_<X>_SKILLS_EXECUTE` is read only by scripts/review-audits.sh since
+# the --spawn sunset (#1636); the `*_REVIEWER_EXECUTE` and `*_SKILL_ARGS_*` knobs
+# have no reader — inert.
 #
 # Label -> path precedence (first match wins):
 #   docs-only   -> PATH A (trivial; no TDD gate)
@@ -529,8 +454,7 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 # fan-out costs N loaded agent contexts plus cherry-pick/orphan/attribution overhead.
 # true restores the per-leaf `tdd-implementer` fan-out (per-leaf worktrees via
 # scripts/path-c-split-worktree.sh).
-# `--spawn` selects the legacy spawn-claude.sh transport only; the spawned session
-# honors this knob. Unknown values fall back to false with one stderr WARN.
+# Unknown values fall back to false with one stderr WARN.
 # The calibration A/B lever (`calibration-run.sh --path-c-fanout on|off`).
 # Resolved by scripts/resolve-execute-dispatch.sh into the PATH_C_FANOUT= dispatch token.
 # Override anchor (#1052): defaults-in-code — stays COMMENTED.
@@ -543,9 +467,10 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 #PIPELINE_CI_FIX_LOOP_ENABLED="true"
 #PIPELINE_CI_FIX_RETRY_BUDGET="2"     # max re-dispatches per PR before applying the human label. Default 2, single-sourced at the read site (${VAR:=2}); uncomment to override.
 #PIPELINE_CI_FIX_LOG_LINES="200"      # tail size when injecting CI failure log into executor context. Default 200, single-sourced at the read site (${VAR:=200}); uncomment to override.
-# Path to the CI-failure log injected into the CI-fix executor's
-# --append-system-prompt by scripts/run-queue.sh. Orchestrator-to-subprocess
-# contract — set by run-queue.sh at dispatch time, not by the operator.
+# Path to the CI-failure log handed to the CI-fix executor. Orchestrator-to-agent
+# contract — set as a `PIPELINE_CI_FIX_CONTEXT=<LOG>` token in fullsend Step 6b's
+# inline CI-fix dispatch prompt (not by run-queue.sh, removed in #1636), not by
+# the operator.
 # PIPELINE_CI_FIX_CONTEXT=""
 
 # --- analyze-issues stage ---
@@ -554,13 +479,6 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 # younger than this threshold are silently suppressed so newly-filed issues
 # are not flagged before classify-issue has a chance to run. Default 24h.
 # PIPELINE_ANALYZE_MIN_AGE_HOURS=24
-
-# --- run-queue ---
-#
-# When set to "1", scripts/run-queue.sh prints the partitioning + concurrency
-# table ("BUCKET: mode=... issues=... max=N") and exits without spawning any
-# worker. Used by the queue-partitioning tests; operators rarely set this.
-# PIPELINE_QUEUE_DRY_RUN=""
 
 # --- multi-repo helpers ---
 #
@@ -605,8 +523,7 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 #
 # "auto" (default) = the bridge rail. "bypass" = the old
 # --dangerously-skip-permissions flag with NO bridge, for a launch nobody is
-# watching (a detached evolve loop, PATH C --spawn executors, run-queue.sh
-# --ci-fix). Default single-sourced at each read site
+# watching (a detached evolve loop). Default single-sourced at each read site
 # (${PIPELINE_HEADLESS_PERMISSIONS:-auto}); uncomment to override.
 #PIPELINE_HEADLESS_PERMISSIONS="auto"
 
