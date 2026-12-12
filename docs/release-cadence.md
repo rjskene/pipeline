@@ -110,6 +110,17 @@ promotion therefore merges as `--subject "fix(docs): <summary>"` — that alone 
 patch; the footer is only needed to pin a specific version (the 0.25.1 cut hit exactly
 this: default subject + footer → skipped).
 
+**Retiring a manifest-registered hook — leave a fail-open stub for one release.**
+Live sessions keep the hook registrations they loaded at start, so deleting a
+registered script outright denies the matcher's tool calls in every session that
+still holds the old manifest (see
+[operational-notes.md §17](operational-notes.md#17-retiring-a-manifest-registered-hook-session-cached-hook-registrations)).
+Retire in two steps: in the retiring release, remove the manifest entry and
+replace the script with a stub that drains stdin and `exit 0`, with a comment
+naming the retiring PR; delete the stub in the next release. While the stub
+ships, a removal-invariant test that asserts the file is gone must instead assert
+"unregistered + exits 0".
+
 **GitHub Actions PR permission (first-run install).** release-please (and any
 Action that opens PRs) fails with `GitHub Actions is not permitted to create or
 approve pull requests` *after* it has already pushed the release branch — only
