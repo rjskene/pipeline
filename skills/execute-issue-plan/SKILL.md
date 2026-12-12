@@ -49,7 +49,7 @@ Argument: the issue number. CWD: the feature worktree (table above).
 
 ## Steps
 
-**0b. CI-fix mode.** If `$PIPELINE_CI_FIX_CONTEXT` is non-empty you were dispatched to fix a red CI run on an existing PR, not to implement a new plan — read [references/ci-fix-mode.md](references/ci-fix-mode.md) for the contract.
+**0b. CI-fix mode.** If your prompt carries `PIPELINE_CI_FIX_CONTEXT=<path>` you were dispatched to fix a red CI run on an existing PR, not to implement a new plan — read [references/ci-fix-mode.md](references/ci-fix-mode.md) for the contract.
 
 1. **Fetch the approved plan (trust-gated)** — the ONLY plan source is the latest **trusted-authored** (`OWNER` / `MEMBER` / `COLLABORATOR`) `## Implementation Plan` comment; other authors are dropped before selection, so trust dominates recency. **PATH D:** skip this fetch ONLY when the collapsed agent produced the plan in-context (see the Collapsed inline D contract); otherwise consume the upstream plan here.
 

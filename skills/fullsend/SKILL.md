@@ -234,10 +234,10 @@ Per wave N: usage gate, then Steps 5 → 6 → 6a → 6b → 7 on ONLY that wave
 
    | ACTION | Behavior |
    |--------|----------|
-   | `green` | leave the issue for step 7 (Evaluate PRs). |
-   | `pending` | defer; in single-pass full send, treat as green so step 7 still runs. |
-   | `red-retry` | autonomous mode: fire `PIPELINE_REPO="$PIPELINE_REPO" bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-queue.sh --ci-fix <N> <LOG>` in the background. Interactive mode: propose "re-dispatch executor on #N (CI red, retry budget <NEXT>/<BUDGET>)" as a candidate action. |
-   | `red-budget-exhausted` | issue is already labelled `human` by the helper; mark "Flagged (CI persistent failure)" in the final report and skip evaluate-issue-pr for that issue. |
+   | `green` | leave it for step 7 (Evaluate PRs). |
+   | `pending` | defer; single-pass full send treats it as green so step 7 runs. |
+   | `red-retry` | autonomous mode: ONE foreground `Agent(subagent_type='pipeline:stage-executor', model=$MODEL, effort=$EFFORT, description='execute-issue-plan #<N> (CI-fix)', prompt='cd <worktree-absolute-path>; PIPELINE_CI_FIX_CONTEXT=<LOG>; then Read ${CLAUDE_PLUGIN_ROOT}/skills/execute-issue-plan/SKILL.md and follow it for issue #<N>')` (`DISPATCH`-line model/effort). Interactive mode: propose "re-dispatch executor on #N (CI red, retry budget <NEXT>/<BUDGET>)". |
+   | `red-budget-exhausted` | issue is already labelled `human` by the helper; mark "Flagged (CI persistent failure)" in the final report; skip its evaluate-issue-pr. |
 
    `check-ci-fix-loop.sh` owns issue→PR resolution, the retry counter, the failure log and the `human` label.
 

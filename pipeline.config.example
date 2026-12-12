@@ -543,9 +543,10 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 #PIPELINE_CI_FIX_LOOP_ENABLED="true"
 #PIPELINE_CI_FIX_RETRY_BUDGET="2"     # max re-dispatches per PR before applying the human label. Default 2, single-sourced at the read site (${VAR:=2}); uncomment to override.
 #PIPELINE_CI_FIX_LOG_LINES="200"      # tail size when injecting CI failure log into executor context. Default 200, single-sourced at the read site (${VAR:=200}); uncomment to override.
-# Path to the CI-failure log injected into the CI-fix executor's
-# --append-system-prompt by scripts/run-queue.sh. Orchestrator-to-subprocess
-# contract — set by run-queue.sh at dispatch time, not by the operator.
+# Path to the CI-failure log handed to the CI-fix executor. Orchestrator-to-agent
+# contract — set as a `PIPELINE_CI_FIX_CONTEXT=<LOG>` token in fullsend Step 6b's
+# inline CI-fix dispatch prompt (not by run-queue.sh, removed in #1636), not by
+# the operator.
 # PIPELINE_CI_FIX_CONTEXT=""
 
 # --- analyze-issues stage ---
