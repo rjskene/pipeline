@@ -33,11 +33,11 @@ source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
 Init composes existing primitives rather than reimplementing them. The backing
 script `scripts/init.sh` runs five phases:
 
-1. **Preflight** — checks `gh`, `jq`, `bash` (≥4) and `tmux`, emitting one
+1. **Preflight** — checks `gh`, `jq` and `bash` (≥4), emitting one
    `PREFLIGHT: <dep> status=<pass|fail|warn>` line each. `gh`/`jq`/`bash` are
    hard deps (fail-fast with a platform-appropriate install hint *before* any
-   config is written); `tmux` and the Windows "jq on Windows PATH but not bash
-   PATH" probe are advisory warns.
+   config is written); the Windows "jq on Windows PATH but not bash PATH"
+   probe is an advisory warn.
 2. **Config** — detects `PIPELINE_REPO` (`gh repo view --json nameWithOwner`)
    and `PIPELINE_BASE_BRANCH` (`defaultBranchRef`), asks a small set of
    questions (base branch, test/typecheck/install commands, has-tests?,

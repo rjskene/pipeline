@@ -20,8 +20,6 @@ Immediately AFTER the inline foreground `Agent` batch returns (every dispatched 
 
    **Bounded escalation ladder.** Act on the token, then re-run the helper ONCE. A different token ⇒ act on it (push → pr → label). If the same token repeats, escalate to `recover-redispatch` with a FRESH `Agent`, at most once per issue per wave. Still `recover-*` after that ⇒ STOP work on this issue, leave labels as-is, record `ACTION=recover-exhausted ISSUE=<N>`, and CONTINUE the wave — a scoped halt for that issue only.
 
-   This complements the `--spawn` run-queue's `executor_finished_terminal()` reap, which covers only the spawned transport.
-
    **Post-dispatch model verify (WARN-level).** For each dispatched PATH A/B/C/D execute — and each `plan` / `plan-eval` / `pr-eval` stage dispatch of Steps 1b / 2 / 7, using that stage resolver's `MODEL=` — run right after the dispatch returns:
 
    ```bash

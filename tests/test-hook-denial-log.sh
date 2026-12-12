@@ -44,7 +44,6 @@ STUB_DIR="$WORK/stub"
 GWORK=""
 cleanup() {
   rm -rf "$WORK" "${GWORK:-}"
-  rm -f /tmp/claude-path-c-denylog-*.cache
 }
 trap cleanup EXIT
 
@@ -56,8 +55,7 @@ export HOME="$WORK/home"
 printf 'PIPELINE_BASE_BRANCH="staging"\nPIPELINE_REPO="fake/repo"\n' > "$PROJ/pipeline.config"
 printf 'staging\n' > "$PROJ/.claude/base-branch"
 
-# Stub gh (shape copied from tests/test-enforce-ci-wait.sh +
-# tests/test-enforce-path-c-delegation.sh).
+# Stub gh (shape copied from tests/test-enforce-ci-wait.sh).
 cat > "$STUB_DIR/gh" <<'EOF'
 #!/bin/bash
 if [ "${STUB_GH_FAIL:-0}" = "1" ]; then exit 1; fi
@@ -72,8 +70,7 @@ EOF
 chmod +x "$STUB_DIR/gh"
 
 for h in check-ci-skip-markers.py enforce-base-branch.py \
-         enforce-comment-trust.py enforce-ci-wait.py \
-         enforce-path-c-delegation.py; do
+         enforce-comment-trust.py enforce-ci-wait.py; do
   if [ ! -f "$HOOKS_DIR/$h" ]; then
     echo "ERROR: hook not found at $HOOKS_DIR/$h" >&2
     exit 1
@@ -120,8 +117,6 @@ payload_for() {
       printf '{"tool_name":"Bash","session_id":"%s","tool_input":{"command":"gh issue view 1 --json comments"}}' "$sid" ;;
     enforce-ci-wait)
       printf '{"session_id":"%s","cwd":"%s"}' "$sid" "$PROJ" ;;
-    enforce-path-c-delegation)
-      printf '{"tool_name":"Edit","session_id":"%s","tool_input":{"file_path":"web/foo.ts"}}' "$sid" ;;
   esac
 }
 
@@ -129,7 +124,6 @@ payload_for() {
 tool_for() {
   case "$1" in
     enforce-ci-wait)           printf 'Stop' ;;
-    enforce-path-c-delegation) printf 'Edit' ;;
     *)                         printf 'Bash' ;;
   esac
 }
@@ -142,8 +136,6 @@ prepare_fixture() {
       rm -f "$PROJ/.claude/logs/tool-use.log"
       printf '2026-05-14T10:00:00Z\tpost\tBash\tsession=%s\tgh pr view 123 --repo fake/repo --json statusCheckRollup\n' \
         "$2" >> "$PROJ/.claude/logs/tool-use.log" ;;
-    enforce-path-c-delegation)
-      rm -f "/tmp/claude-path-c-$2-999.cache" ;;
   esac
 }
 
@@ -156,8 +148,6 @@ drive_deny() {
   case "$stem" in
     enforce-ci-wait)
       extra=(CLAUDE_PIPELINE_SKILL=evaluate-issue-pr STUB_GH_ROLLUP_LEN=1) ;;
-    enforce-path-c-delegation)
-      extra=(CLAUDE_PIPELINE_ISSUE_NUMBER=999 STUB_LABELS=multi-task PIPELINE_PATH_C_FANOUT=true) ;;
   esac
   run_hook "$stem.py" "$(payload_for "$stem" "$sid")" \
     CLAUDE_SESSION_ID="$sid" "${extra[@]+"${extra[@]}"}" "$@"
@@ -232,8 +222,7 @@ PY
 # ---------------------------------------------------------------------------
 echo "Case (a): gate ON -> one well-formed record per denied hook"
 HOOK_STEMS=(check-ci-skip-markers enforce-base-branch \
-            enforce-comment-trust enforce-ci-wait \
-            enforce-path-c-delegation)
+            enforce-comment-trust enforce-ci-wait)
 
 declare -A STDERR_SNAPSHOT=()
 

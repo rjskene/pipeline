@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-# Asserts .claude-plugin/plugin.json registers each of the five expected
+# Asserts .claude-plugin/plugin.json registers each of the three expected
 # hook entries with a ${CLAUDE_PLUGIN_ROOT}/hooks/<filename> command.
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,8 +19,6 @@ hooks = manifest.get("hooks", {})
 EXPECTED = [
     ("PreToolUse",  "Bash",  "enforce-base-branch.py"),
     ("PreToolUse",  "Bash",  "check-ci-skip-markers.py"),
-    ("PreToolUse",  "Edit",  "enforce-path-c-delegation.py"),
-    ("PreToolUse",  "Write", "enforce-path-c-delegation.py"),
     ("Stop",        "*",     "enforce-ci-wait.py"),
 ]
 

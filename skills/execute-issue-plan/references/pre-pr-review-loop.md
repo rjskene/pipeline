@@ -13,7 +13,7 @@ Otherwise Step 8 runs before `gh pr create`, while the branch is local-only:
 |------|--------|
 | 8a self-check | Against the plan comment: every `**Files to change:**` entry touched, every task deliverable present, `$PIPELINE_TEST_CMD` green, no unrelated diff. Fix gaps, re-run Step 6. |
 | 8b reviewer | Dispatch the `Agent` below. Its description is FIXED text (the cost-attribution key); append nothing. It blocks until it returns — no poll loop. |
-| 8c triage | Verify each finding against the code. **must-fix** (plan gap, test gap, real bug) → fix; **nice-to-have** → skip unless trivial; **incorrect** → reject with a one-line rationale in the commit message. PATH C impl fixes go through a fresh `tdd-implementer` dispatch (the delegation hook blocks direct edits); PATH B follows red→green→commit; PATH A edits directly. |
+| 8c triage | Verify each finding against the code. **must-fix** (plan gap, test gap, real bug) → fix; **nice-to-have** → skip unless trivial; **incorrect** → reject with a one-line rationale in the commit message. PATH C impl fixes go through a fresh `tdd-implementer` dispatch (orchestrator MUST NOT edit impl files; convention, no hook); PATH B follows red→green→commit; PATH A edits directly. |
 | 8d commit | One `fix(review): ...` commit per must-fix. |
 | 8e re-validate | Re-run Step 6 once. |
 

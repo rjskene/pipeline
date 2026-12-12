@@ -59,7 +59,7 @@ Lifecycle labels are flipped through `scripts/transition-issue.sh`, so a permiss
 | C multi-task | `multi-task` | one execute agent as on B; `PIPELINE_PATH_C_FANOUT=true` restores one `tdd-implementer` per `target=<dir>` leaf, each in its own worktree, cherry-picked back onto the feature branch | plan-eval + pr-eval |
 | D quick-fix | `quick-fix` | inline red → green → commit in the orchestrator session; the plan is auto-approved | pr-eval |
 
-Classification (inside `plan-issue`; `/pipeline:classify-issue` runs it standalone) picks the cheapest path that fits; a `<!-- pipeline:path=D -->` body marker forces D. Every path executes on Opus by default, and the pr-eval reviewer is never tier-dropped below the executor. PATH C runs as one inline execute agent by default; `PIPELINE_PATH_C_FANOUT=true` restores the per-leaf fan-out, and `--spawn` reverts it to the headless run-queue transport.
+Classification (inside `plan-issue`; `/pipeline:classify-issue` runs it standalone) picks the cheapest path that fits; a `<!-- pipeline:path=D -->` body marker forces D. Every path executes on Opus by default, and the pr-eval reviewer is never tier-dropped below the executor. PATH C runs as one inline execute agent by default; `PIPELINE_PATH_C_FANOUT=true` restores the per-leaf fan-out.
 
 ## What a run looks like
 
@@ -196,6 +196,5 @@ Authoritative behavior for each command is its `skills/<name>/SKILL.md`; `CLAUDE
 
 - `gh` CLI — for GitHub issue/PR operations.
 - `jq` — for hook JSON parsing.
-- `bash` 4+ — queue and status scripts use associative arrays. (Note: macOS ships bash 3.2; `brew install bash`.)
+- `bash` 4+ — status and helper scripts use associative arrays. (Note: macOS ships bash 3.2; `brew install bash`.)
 - `python3` — the hook scripts.
-- `tmux` — the `--spawn` run-queue transport; `/pipeline:init` preflight checks for it.

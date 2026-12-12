@@ -82,7 +82,7 @@ fi
 # cannot CONFIRM a match emits `warn`/`mismatch`, never a spurious `match`. The
 # verify is a backstop (surfaced WARN-level in the run log), not a hard gate — it
 # FAILs only on a DEFINITE mismatch and WARNs when the observed model is
-# unrecoverable (e.g. the inline path with no spawn-claude runs row). Exits 0 in
+# unrecoverable (e.g. the inline path with no runs-log row). Exits 0 in
 # every case (the token carries the verdict).
 #
 # Expected spec + observed model are threaded by the orchestrator at the call
@@ -90,9 +90,9 @@ fi
 #   VED_EXPECT_MODEL       — resolver MODEL= (sonnet|opus|haiku|fable; #1186
 #                            retired `inherit` — MODEL= is always named)
 #   VED_OBSERVED_MODEL     — the model actually dispatched; recorded at dispatch
-#                            for the inline path. Empty => try the spawn-claude
-#                            runs log `model=` column (the --spawn transport),
-#                            else WARN.
+#                            for the inline path. Empty => try the historical
+#                            runs log `model=` column (written by the removed
+#                            spawn transport, #1636), else WARN.
 if [ "$1" = "--verify-dispatch" ]; then
   if [ $# -lt 3 ]; then
     echo "Usage: $0 --verify-dispatch <issue-number> <A|B|C|D>" >&2
@@ -143,8 +143,9 @@ if [ "$1" = "--verify-dispatch" ]; then
   EXPECT_MODEL="${VED_EXPECT_MODEL:-}"
   OBSERVED="${VED_OBSERVED_MODEL:-}"
 
-  # Inline path records no spawn-claude runs row; for the --spawn transport,
-  # recover the observed model from the runs log `model=` column for this issue
+  # Inline path records no runs-log row; for historical spawned rows (the
+  # transport was removed in #1636), recover the observed model from the runs
+  # log `model=` column for this issue
   # (last matching row wins). Best-effort — absence => WARN, never a false match.
   if [ -z "$OBSERVED" ]; then
     _runs_log="${PIPELINE_RUNS_LOG_OVERRIDE:-.claude/logs/runs.log}"

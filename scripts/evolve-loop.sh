@@ -256,8 +256,8 @@ charge_resume() {
 # Launch shape — mirrors scripts/calibration-run.sh's headless launch.
 # ---------------------------------------------------------------------------
 # `-u ALLOW_ORCHESTRATOR_EDIT`: the loop session that drives this script
-# exports it, and inheriting it would disable the PATH C delegation hook inside
-# the cycle being run. CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 makes print mode
+# exports it; a harmless legacy scrub since no shipped hook reads it after #1635
+# (removal is #1636). CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 makes print mode
 # wait indefinitely on dispatched background agents; the default 600 s ceiling
 # terminates a headless orchestrator ~10 minutes into its first evaluator
 # dispatch (#1306).

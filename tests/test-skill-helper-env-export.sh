@@ -35,10 +35,8 @@ PIPELINE_REPO_CONSUMERS=(
   analyze-issues.sh
   cleanup-worktree.sh
   sync-worktrees.sh
-  run-queue.sh
   auto-merge-gate.sh
   check-ci-fix-loop.sh
-  spawn-claude.sh
   retarget-pr.sh
   review-audits.sh
 )

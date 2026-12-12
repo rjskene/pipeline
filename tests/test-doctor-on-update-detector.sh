@@ -48,6 +48,28 @@ write_plugin_version() {
   printf '{\n  "name": "pipeline",\n  "version": "%s"\n}\n' "$1" > "$PLUGIN/.claude-plugin/plugin.json"
 }
 
+# write_plugin_manifest <version> <cmd>... — a manifest whose hooks block
+# registers each <cmd> as a PreToolUse command (the hook-set fingerprint input).
+write_plugin_manifest() {
+  local ver="$1"; shift
+  python3 - "$PLUGIN/.claude-plugin/plugin.json" "$ver" "$@" <<'PY'
+import json, sys
+out, ver, cmds = sys.argv[1], sys.argv[2], sys.argv[3:]
+doc = {"name": "pipeline", "version": ver,
+       "hooks": {"PreToolUse": [{"matcher": "Bash",
+                                 "hooks": [{"type": "command", "command": c} for c in cmds]}]}}
+with open(out, "w") as fh:
+    json.dump(doc, fh, indent=2)
+PY
+}
+HOOKSET="$PROJ/.claude/logs/.doctor-on-update-hooks"
+NOTICE='hook set changed — restart any other live sessions'
+
+# ac_has <json> <needle> — exit 0 iff additionalContext contains <needle>.
+ac_has() {
+  printf '%s' "$1" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if sys.argv[1] in d.get("hookSpecificOutput",{}).get("additionalContext","") else 1)' "$2" 2>/dev/null
+}
+
 # run_hook <stdin-json> — invokes the hook with the fixture env. Echoes stdout.
 run_hook() {
   CLAUDE_PLUGIN_ROOT="$PLUGIN" \
@@ -99,6 +121,12 @@ if printf '%s' "$OUT" | python3 -c 'import json,sys; d=json.load(sys.stdin); ac=
   pass_msg "delta: header names the v0.0.1 -> v0.0.2 delta"
 else
   fail_msg "delta: header does not name the version delta"
+fi
+# The directive must ask the model to surface the --fix config prune lines.
+if printf '%s' "$OUT" | python3 -c 'import json,sys; d=json.load(sys.stdin); ac=d.get("hookSpecificOutput",{}).get("additionalContext",""); sys.exit(0 if "envvars stale (commented out)" in ac else 1)' 2>/dev/null; then
+  pass_msg "delta: additionalContext asks to surface 'envvars stale (commented out)' keys"
+else
+  fail_msg "delta: additionalContext does not name 'envvars stale (commented out)'"
 fi
 if [ "$(cat "$MARKER")" = "0.0.2" ]; then
   pass_msg "delta: marker updated to 0.0.2"
@@ -307,6 +335,109 @@ if [ "$(cat "$MARKER")" = "0.0.3" ]; then
   pass_msg "flip-flop-up: marker advanced to 0.0.3"
 else
   fail_msg "flip-flop-up: marker not advanced (got '$(cat "$MARKER")')"
+fi
+
+# ---------------------------------------------------------------------------
+# Case 10: UPGRADE whose manifest hook set differs from the recorded baseline
+# -> the directive also relays the restart notice; the hook-set marker is
+# rewritten to the new set. (Live sessions that loaded the old manifest keep
+# its hook registrations until restarted.)
+# ---------------------------------------------------------------------------
+# (version marker is 0.0.3 from Case 9)
+write_plugin_manifest "0.0.4" "bash A" "bash B"
+printf '%s' "bash A" > "$HOOKSET"
+OUT10="$(run_hook '{"hook_event_name":"UserPromptSubmit","prompt":"hookset-change"}')"
+RC10=$?
+[ "$RC10" -eq 0 ] && pass_msg "hookset-changed: exit 0" || fail_msg "hookset-changed: expected exit 0, got $RC10"
+if ac_has "$OUT10" "$NOTICE"; then
+  pass_msg "hookset-changed: restart notice relayed"
+else
+  fail_msg "hookset-changed: notice missing"
+fi
+if [ "$(cat "$HOOKSET" 2>/dev/null)" = "$(printf 'bash A\nbash B')" ]; then
+  pass_msg "hookset-changed: hook-set marker holds the new set"
+else
+  fail_msg "hookset-changed: hook-set marker not written (got '$(cat "$HOOKSET" 2>/dev/null)')"
+fi
+
+# ---------------------------------------------------------------------------
+# Case 11: UPGRADE with an UNCHANGED hook set -> normal injection, no notice.
+# ---------------------------------------------------------------------------
+write_plugin_manifest "0.0.5" "bash A" "bash B"
+OUT11="$(run_hook '{"hook_event_name":"UserPromptSubmit","prompt":"hookset-same"}')"
+if ac_has "$OUT11" "doctor"; then
+  pass_msg "hookset-same: upgrade injection present"
+else
+  fail_msg "hookset-same: upgrade injection missing"
+fi
+if ac_has "$OUT11" "$NOTICE"; then
+  fail_msg "hookset-same: notice emitted for an unchanged hook set"
+else
+  pass_msg "hookset-same: no notice for an unchanged hook set"
+fi
+
+# ---------------------------------------------------------------------------
+# Case 12: no baseline (hook-set marker absent) -> no notice, marker SEEDED.
+# ---------------------------------------------------------------------------
+rm -f "$HOOKSET"
+write_plugin_manifest "0.0.6" "bash A"
+OUT12="$(run_hook '{"hook_event_name":"UserPromptSubmit","prompt":"hookset-seed"}')"
+if ac_has "$OUT12" "$NOTICE"; then
+  fail_msg "hookset-seed: notice emitted without a baseline"
+else
+  pass_msg "hookset-seed: no notice without a baseline"
+fi
+if [ -f "$HOOKSET" ] && [ "$(cat "$HOOKSET")" = "bash A" ]; then
+  pass_msg "hookset-seed: hook-set marker created"
+else
+  fail_msg "hookset-seed: hook-set marker not created"
+fi
+
+# ---------------------------------------------------------------------------
+# Case 13: DOWNGRADE with a different hook set -> no injection (existing gate)
+# and the hook-set marker is left UNTOUCHED (flip-back-up cannot misfire).
+# ---------------------------------------------------------------------------
+# (version marker is 0.0.6 from Case 12)
+write_plugin_manifest "0.0.5" "bash C"
+OUT13="$(run_hook '{"hook_event_name":"UserPromptSubmit","prompt":"hookset-downgrade"}')"
+if printf '%s' "$OUT13" | grep -q 'additionalContext\|hookSpecificOutput'; then
+  fail_msg "hookset-downgrade: injection emitted on a downgrade"
+else
+  pass_msg "hookset-downgrade: no injection on a downgrade"
+fi
+if [ "$(cat "$HOOKSET" 2>/dev/null)" = "bash A" ]; then
+  pass_msg "hookset-downgrade: hook-set marker unchanged"
+else
+  fail_msg "hookset-downgrade: hook-set marker changed (got '$(cat "$HOOKSET" 2>/dev/null)')"
+fi
+
+# ---------------------------------------------------------------------------
+# Case 14: UPGRADE with a corrupt-but-sed-parseable manifest -> the version
+# fallback still yields the upgrade injection, but jq cannot read the hook
+# set: NO notice and the hook-set marker is left UNTOUCHED (a jq failure must
+# never read as an empty hook set).
+# ---------------------------------------------------------------------------
+# (version marker is 0.0.5 from Case 13; hook-set marker holds `bash A`)
+if command -v jq >/dev/null 2>&1; then
+  printf '{"name":"pipeline", "version": "0.0.7", broken\n' > "$PLUGIN/.claude-plugin/plugin.json"
+  OUT14="$(run_hook '{"hook_event_name":"UserPromptSubmit","prompt":"hookset-corrupt"}')"
+  if ac_has "$OUT14" "doctor"; then
+    pass_msg "hookset-corrupt: upgrade injection present"
+  else
+    fail_msg "hookset-corrupt: upgrade injection missing"
+  fi
+  if ac_has "$OUT14" "$NOTICE"; then
+    fail_msg "hookset-corrupt: false notice from an unreadable hook set"
+  else
+    pass_msg "hookset-corrupt: no notice from an unreadable hook set"
+  fi
+  if [ "$(cat "$HOOKSET" 2>/dev/null)" = "bash A" ]; then
+    pass_msg "hookset-corrupt: hook-set marker unchanged"
+  else
+    fail_msg "hookset-corrupt: hook-set marker clobbered (got '$(cat "$HOOKSET" 2>/dev/null)')"
+  fi
+else
+  echo "  SKIP: jq not available — hook-set corrupt-manifest case skipped"
 fi
 
 echo ""

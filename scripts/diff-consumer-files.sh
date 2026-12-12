@@ -24,10 +24,11 @@ set -uo pipefail
 RETIRED_BASENAMES=(
   "check-subtree-drift.sh"
   "drift-report.sh"
+  "enforce-path-c-delegation.py"  # #1635
 )
 
 # Source pipeline.config (if present) so PIPELINE_REPO / PIPELINE_WORKTREE_PREFIX
-# / PIPELINE_TMUX_SESSION are available to the B.bug runtime-mismatch check.
+# are available to the B.bug runtime-mismatch check.
 # Missing config is non-fatal — buckets that don't need it still classify.
 if [ -f ./pipeline.config ]; then
   # shellcheck disable=SC1091
@@ -154,7 +155,7 @@ for sub in scripts hooks agents; do
             action="delete-local"
             # Escalate to B.bug if any hardcoded PIPELINE_* literal in the local
             # file disagrees with the runtime value sourced from pipeline.config.
-            for var in PIPELINE_REPO PIPELINE_WORKTREE_PREFIX PIPELINE_TMUX_SESSION; do
+            for var in PIPELINE_REPO PIPELINE_WORKTREE_PREFIX; do
               runtime_val="$(eval "printf '%s' \"\${$var:-}\"")"
               [ -z "$runtime_val" ] && continue
               literal="$(grep -oE "${var}[[:space:]]*=[[:space:]]*[\"'][^\"']+[\"']" \

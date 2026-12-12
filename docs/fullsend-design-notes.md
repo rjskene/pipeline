@@ -29,7 +29,7 @@
 
 - Execute runs wave by wave, cut from `origin/<base>`'s tip with an explicit `--base`. The pre-#1214 `checkout` + `pull --ff-only` pair stranded operator work, so the refresh became fetch-only (#626, #1214).
 - `setup-worktree.sh` rejects a bare issue number (#350). Next-branch routing applies only to issues labelled `next` (#1128, #1148).
-- PATH D went inline first (#700), PATH B joined (#748), then PATH C (#749/#891/#896). The run-queue is used only under `--spawn` (#750). PATH C fan-out is opt-in via `PIPELINE_PATH_C_FANOUT` (#1486).
+- PATH D went inline first (#700), PATH B joined (#748), then PATH C (#749/#891/#896). The `--spawn` run-queue (#750) was removed in #1636. PATH C fan-out is opt-in via `PIPELINE_PATH_C_FANOUT` (#1486).
 - Per-leaf worktrees fixed the #894 shared-index race (transient `index.lock`, one leaf's files folded into another's commit); the #892/#894 live branch test run with `--manual-merge` cleared the inline-C merge gate (#896).
 - One execute agent is the only shape; the two-phase split-role lane was retired (#1420). It runs the full suite before `gh pr create` because CI was catching breaks in tests the task never ran (#1108).
 - The dispatch-site prompt is the binding contract because a `general-purpose` subagent never loads the skill body; narrate-and-yield ("I'll wait for the suite") strands committed work (#752, #764, #765, #771, #838, #904).
@@ -56,7 +56,7 @@
 - An empty `WT`/`BR` would name an unrelated PR, since `git -C ""` and `gh pr list --head ""` exit 0 (#909).
 - Screenshot URLs are rewritten to the merge SHA so they survive `--delete-branch` (#506, private blob form #551; opt-out restores the #383 behaviour).
 - The `already closed` close error is benign: the merge auto-closes the issue (#813). Labels go through `finalize-issue-labels.sh` with an explicit `--repo` (#866, #888).
-- The `manual-merge` label lets the run-queue free a slot instead of waiting 90 minutes (#489).
+- The `manual-merge` label records a blocked PR's opt-out (#489); it also freed a run-queue slot until the run-queue was removed (#1636).
 - `block-cage-tests-diff` stops an agent weakening the cage tests (#1304).
 - Optimistic execute (#1536): sharing a file is not sharing a hunk, so `plan-waves.sh --stage=execute` no longer serializes on shared files by default. Each PR is rebased at merge by `fullsend-merge-rebase.sh`; a textual conflict gets one bounded `rebase-fix` agent, and a conflict that repeats its files is `block-mergeable` (the scoped halt). A `skip` or a re-fired gate never bypasses the greenlight matrix. `PIPELINE_OPTIMISTIC_EXECUTE=false` restores the #700 unified file-conflict graph, under which PATH D is not exempt from wave discipline: D's inline dispatch is a transport choice downstream of waving.
 - Script-driven merge loop (#1547): calibration run 41 spent ≈60 orchestrator turns (1190 s → 2050 s) hand-driving order → rebase → CI wait → gate → merge/block per PR, while sandbox CI took 10–19 s. `fullsend-merge-loop.sh` runs that chain in one call per wave and hands back only what needs an agent (`needs-fix`) or more CI time (`block-ci`, `deferred`); the `### Rebase at merge` prose became its `LOOP:` contract plus `### Re-entry`. The CI wait defaults to 300 s, not 600, and `PIPELINE_MERGE_LOOP_WALL_SECS` (540) defers the remaining issues, because the orchestrator's foreground Bash ceiling is 600 s. After a rebase push the loop waits for checks to re-register, since an empty rollup reads green. `fullsend-gate.sh` stays for Step 8 and hand-driving.

@@ -40,15 +40,17 @@ harness classifier enforces them from outside the pipeline:
 
 Dispatched executors (`claude -p` workers and inline `Agent` subagents) wedge in
 a few recurring ways. Triage by the **commit count**, not the pane — a frozen
-pane alone is not a stall.
+pane alone is not a stall. (The `--spawn` tmux run-queue and its `agent-stalled`
+events were removed in #1636; the `claude -p` classes below still apply to the
+calibration / evolve launchers.)
 
 - **Healthy `claude -p` looks stalled.** A live headless worker shows
   `STAT Sl+`, `WCHAN ep_poll`, ~5% CPU, and a pane/log frozen at the spawn header
   (`-p` buffers output, no TUI paint). That is API-bound and **healthy**. The
   true progress signal is `git -C <worktree> log <base>..HEAD` advancing. Do NOT
-  kill on the `agent-stalled` event for a `-p` worker; re-arm the Monitor.
+  kill a `-p` worker on a frozen pane alone.
 
-- **`pgrep`/`grep` self-match spin-loop.** Symptom: `agent-stalled` + process
+- **`pgrep`/`grep` self-match spin-loop.** Symptom: process
   tree alive + **no new commits** for many minutes + a `bash → sleep` child whose
   sleep PID increments each check. Cause: the agent improvised a wait-loop like
   `until ! pgrep -f "for t in tests/test"; do sleep 5; done` — `pgrep -f` matches
@@ -79,7 +81,7 @@ pane alone is not a stall.
      building a feature not described, STOP and report." The orchestrator then
      opens the PR + labels (tdd-implementer is a leaf and won't). The recovery
      emphasis is the plan-pinning + file tripwire — not inline-vs-queue novelty;
-     re-running a `--spawn` worker that re-reads the comment is what diverged, so
+     re-running a spawned worker that re-reads the comment is what diverged, so
      keep the re-execute plan-pinned rather than comment-driven.
 
 - **Inline execute narrate-and-yield at the test-wait step.** Inline
@@ -111,9 +113,9 @@ export PIPELINE_REPO=<owner>/<repo>
 export CLAUDE_PLUGIN_ROOT=<repo-working-tree>   # in dogfood the repo tree IS the plugin root
 ```
 
-- `run-queue.sh` hard-fails `exit 1` (`ERROR: CLAUDE_PLUGIN_ROOT unset; cannot
-  resolve sibling scripts`) without it — the skill boot's `_resolve-plugin-root.sh`
-  only runs inside a `Skill()` invocation, not a bare Bash call.
+- Scripts that resolve sibling scripts need `CLAUDE_PLUGIN_ROOT` — the skill
+  boot's `_resolve-plugin-root.sh` only runs inside a `Skill()` invocation, not a
+  bare Bash call.
 - `PIPELINE_REPO` does not reliably propagate into subshells; `export` it (also
   bites `post-plan.sh`, `derive-pr-title.sh`, `setup-worktree.sh`,
   `cleanup-worktree.sh`, `auto-merge-gate.sh`).
@@ -140,44 +142,10 @@ stopping:
 - Pass `PIPELINE_REPO` explicitly to helpers that need it
   (`PIPELINE_REPO=<owner>/<repo> ./scripts/derive-pr-title.sh <N>`).
 
-## 6. PATH C delegation hook namespacing bug (root cause (1) fixed by #1238)
+## 6. PATH C delegation hook — retired (#1635)
 
-When `/pipeline:execute-issue-plan` runs **in-session** (interactive, not via
-spawn-claude) on a PATH C (`multi-task`) issue, `hooks/enforce-path-c-delegation.py`
-(PreToolUse) could previously block the `tdd-implementer` subagent's edits to any
-**non-allowlisted** file. Root causes: (1) **FIXED by #1238** — the hook used to
-hard-match `subagent_type == "tdd-implementer"`, but the plugin-registered agent
-dispatches as the namespaced `pipeline:tdd-implementer`, so no directory was ever
-authorized; the hook now suffix-matches
-(`_stype.rsplit(":", 1)[-1] != "tdd-implementer"`), accepting both the bare and
-the namespaced form. The SAME namespacing defect independently hit
-`scripts/review-audits.sh`'s PATH C dispatch counter — every real PATH C run
-reported a false `tdd-implementer: MISSING (enforcement required since #327)`
-because its `[ "$st" = "tdd-implementer" ]` exact-equality check had the
-identical bug; it is fixed by the same suffix-match shape (`${st##*:}`). Still
-open: (2) `log_subagent.py` writes the dispatch record AFTER the Agent finishes
-(PostToolUse timing), so the sentinel never exists during its own edits; (3)
-`is_authorized` compares an absolute `file_path` against the sentinel verbatim,
-so the sentinel must name an absolute dir.
-
-- **Allowlisted (slip through, no seed needed):** extensions
-  `.md .txt .yml .yaml .toml .lock .json`, plus `tests/`, `.github/`,
-  `.claude/logs/`, `/tmp/`, `CHANGELOG`.
-- **Non-allowlisted (needs the workaround):** `.sh`, `.example`, etc.
-- **Workaround:** pre-seed `.claude/logs/subagents/<ts>_*.json` with
-  `{"session_id":"<orchestrator session>","subagent_type":"tdd-implementer","prompt":"target=<ABSOLUTE dir>/ ..."}`
-  before re-dispatching; verify with
-  `echo '<Edit payload>' | python3 hooks/enforce-path-c-delegation.py` (exit 0 =
-  authorized). The sample record above still works as-is post-fix — the hook
-  now accepts either the bare or the `pipeline:`-namespaced form. Root-level
-  files can't use a subdir sentinel (`target=.`/`/`/`./` are trivial-rejected) —
-  use the ABSOLUTE WORKTREE ROOT as the sentinel (broadly authorizes the tree;
-  acceptable for a config one-off, the edit is still done by a real dispatch).
-  The `ALLOW_ORCHESTRATOR_EDIT=true` hatch is worse — it abandons delegation
-  rather than enabling it.
-- **Real fix candidates (worth filing):** normalize `file_path` against
-  `CLAUDE_PROJECT_DIR`. (The `*:tdd-implementer` / `endswith("tdd-implementer")`
-  suffix-match candidate is DONE — see root cause (1) above.)
+Retired (#1635): the hook only fired under the legacy `spawn-claude.sh` transport, so it never guarded an inline PATH C run.
+Under `PIPELINE_PATH_C_FANOUT=true` the orchestrator MUST NOT edit impl files — a written contract, no hook.
 
 ## 7. Label set (`labels.psv`) — four test files
 
@@ -270,9 +238,9 @@ the CR is invisible in most output. This bit many scripts across the tree.
 ## 12. Headless / unattended runs (issue #1286)
 
 When `PIPELINE_HEADLESS` is true, fullsend and every stage it dispatches must
-not end a turn on an operator question — at each of the six decision sites
-(`merge-policy`, `unread-config-knob`, `stall-triage`, `ci-red-budget`,
-`permission-denied`, `ci-wait`) it
+not end a turn on an operator question — at each of the five decision sites
+(`merge-policy`, `unread-config-knob`, `ci-red-budget`, `permission-denied`,
+`ci-wait`) it
 applies the documented default, logs one
 `HEADLESS-DEFAULT: <site> decision=<what> reason=<why>` line, and continues;
 see `skills/fullsend/SKILL.md` for the full contract. Interactive mode (the
@@ -319,8 +287,8 @@ Interactive fallback at a cycle boundary: `/reload-plugins` — a built-in the m
 > via an atomic rename; a hand-rolled redirect can be read torn and resolve to a
 > spurious deny.
 
-NO launcher passes `--dangerously-skip-permissions` any more. `calibration-run.sh`,
-`evolve-loop.sh` and `spawn-claude.sh` all launch under `--permission-mode auto
+NO launcher passes `--dangerously-skip-permissions` any more. `calibration-run.sh`
+and `evolve-loop.sh` both launch under `--permission-mode auto
 --permission-prompts none` and export a queue dir, which arms the
 `PermissionRequest` bridge hook: an escalated tool call is queued for you instead
 of being granted unseen.
@@ -351,7 +319,7 @@ or delete its `<id>.json` outright. Never `allow` it — you cannot see what it 
 requests are kept however old, because they are still open questions.
 
 Set `PIPELINE_HEADLESS_PERMISSIONS=bypass` for a launch nobody will watch — a
-detached `evolve-loop.sh`, PATH C `--spawn` executors, `run-queue.sh --ci-fix`.
+detached `evolve-loop.sh`.
 It restores the old flag for that run and exports no queue dir. If a calibration
 run reports a high `bridge_prompts`, that knob is the rollback, not a revert.
 
@@ -369,3 +337,27 @@ enforces this, flagging a 5+-word grep pattern run against a SKILL.md, `referenc
 pin with no token or heading to anchor on, as `<path>:<pattern-prefix>` under a `#`
 justification comment. The list only shrinks: an entry that matches no pin fails the
 lint as `STALE:`, so converting a pin means deleting its entry in the same change.
+
+## 17. Retiring a manifest-registered hook (session-cached hook registrations)
+
+Hook registrations load once, at session start, from the plugin manifest the
+session saw then. A later `git pull` or plugin update refreshes the script FILES
+on disk but not the registrations a live session holds. Delete or rename a
+registered hook script and every session that loaded the old manifest keeps
+running it at its old path: the interpreter (`python3`/`bash`) exits 2 on the
+missing file, and Claude Code treats that as a deny, so every tool call the
+matcher covers (`Edit`, `Write`, `Bash`, ...) is refused in those sessions.
+
+- **Fix:** restart the affected session. Re-pulling or reinstalling does not
+  help; the stale registration lives in the session, not on disk.
+- **Prevention:** retire a hook with a fail-open stub for one release (see
+  [release-cadence.md](release-cadence.md#release-gotchas), "Retiring a
+  manifest-registered hook").
+- **Detection:** on a plugin upgrade, the doctor-on-update detector compares
+  the manifest's hook `command` set with the last one it recorded
+  (`.claude/logs/.doctor-on-update-hooks`) and relays
+  `hook set changed — restart any other live sessions` when it differs. It
+  fires only on a version change, so a mid-cycle dogfood `git pull` that changes
+  the hook set gives no notice; restart by hand there.
+- **CI:** `tests/test-plugin-manifest-hooks-exist.sh` fails when any manifest
+  hook `command` does not resolve to an existing file.

@@ -79,7 +79,7 @@ fi
 
 # (4) fullsend still advertises --campaign (not deprecated) AND names
 #     /pipeline:campaign as an equivalent entry.
-if grep -qF "[issue_numbers...] [--manual-merge] [--spawn] [--campaign]" "$FS"; then
+if grep -qF "[issue_numbers...] [--manual-merge] [--campaign]" "$FS"; then
   echo "  PASS: fullsend still advertises --campaign in argv shape (not deprecated)"
 else
   echo "  FAIL: fullsend argv shape no longer advertises --campaign"; fail=1

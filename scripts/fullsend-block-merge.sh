@@ -2,9 +2,9 @@
 # fullsend-block-merge.sh — auto-merge-gate step 4: route every block-* GATE /
 # MERGE line. Posts ONE `Auto-merge skipped:` comment on the PR (a
 # block-base-mismatch comment adds the retarget suggestion), then applies the
-# `manual-merge` label to the issue so the run-queue frees the slot on its next
-# poll. Never flips lifecycle labels or closes the issue. The label is
-# fail-open: a gh error only costs the queue its per-agent timeout.
+# `manual-merge` label to the issue to record the opt-out. Never flips lifecycle
+# labels or closes the issue. The label is fail-open: a gh error only loses the
+# label.
 set -uo pipefail
 
 usage() {

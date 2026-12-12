@@ -145,8 +145,8 @@ fi
 # --- Test 8: PATH C Task 0 notes orchestrator cannot Write/Edit impl files ---
 echo "Test 8: PATH C Task 0 notes orchestrator Write/Edit restriction"
 inc
-if echo "$BLOCK_C" | grep -qE "enforce-path-c-delegation|orchestrator .* (NOT|must not) .*(Write|Edit)"; then
-  pass_msg "PATH C Task 0 notes the delegation hook / orchestrator edit restriction"
+if echo "$BLOCK_C" | grep -qE "orchestrator .* (NOT|must not) .*(Write|Edit)"; then
+  pass_msg "PATH C Task 0 notes the orchestrator edit restriction"
 else
   fail_msg "PATH C Task 0 missing orchestrator-edit restriction notice"
 fi

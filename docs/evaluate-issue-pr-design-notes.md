@@ -46,4 +46,4 @@
 
 - pr-eval output is ≈20% of total pipeline spend and output tokens are uncacheable, hence the TERSENESS directive (#728).
 - The auto-merge gate moved out of the evaluator to the orchestrator (#1444); the evaluator's verdict line is its terminal state.
-- The `## Evaluation` comment goes on the PR only, with no issue mirror (#1627, #1648). `scripts/auto-merge-gate.sh` and `scripts/run-queue.sh` read PR comments only, and the issue copy double-counted in calibration verdict reads. `scripts/run-retro.sh` gate-yield now reads the PR verdict from the closing PR's comments.
+- The `## Evaluation` comment goes on the PR only, with no issue mirror (#1627, #1648). `scripts/auto-merge-gate.sh` reads PR comments only, and the issue copy double-counted in calibration verdict reads. `scripts/run-retro.sh` gate-yield now reads the PR verdict from the closing PR's comments.

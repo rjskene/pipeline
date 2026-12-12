@@ -149,19 +149,17 @@ check_contract_clause "no-bg-dispatch-site (fullsend contract paragraph)" "$F_FL
 check_skill_clause    "no-bg-skill-body (execute-issue-plan Step 6b)"     "$E_FLAT"
 
 # ---------------------------------------------------------------------------
-# 8. Scoped-ban guard: the ban is scoped to TEST RUNS, not to `run_in_background`
-#    generally. fullsend Step 6 / Step 7 legitimately launch the tmux queue
-#    runner with `run_in_background: true` + a `Monitor` waiter — that must
-#    survive. The prescribed clause deliberately does NOT contain the literal
-#    `run_in_background: true`, so this guard can only be satisfied by the real
-#    queue-launch sites, never spuriously by the new clause.
+# 8. Inverted by #1636: the only sanctioned `run_in_background: true` sites in
+#    fullsend were the Step 6 / Step 7 tmux queue-runner launches, retired with
+#    the --spawn transport. Every fullsend dispatch now runs in the foreground,
+#    so the literal `run_in_background: true` must be GONE from the skill.
 # ---------------------------------------------------------------------------
 
 inc
 if grep -Fq 'run_in_background: true' "$ROOT/$FULLSEND"; then
-  pass_msg "scoped-ban: fullsend still sanctions the tmux queue-runner launch (\`run_in_background: true\` preserved)"
+  fail_msg "no-background: fullsend still carries \`run_in_background: true\` (the queue-runner launch retired with --spawn)"
 else
-  fail_msg "scoped-ban: fullsend lost \`run_in_background: true\` — the ban was over-applied to the Step 6/7 queue launchers"
+  pass_msg "no-background: fullsend carries no \`run_in_background: true\` launch"
 fi
 
 # ---------------------------------------------------------------------------

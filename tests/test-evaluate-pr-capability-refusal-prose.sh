@@ -22,7 +22,6 @@ FULLSEND_SKILL="$ROOT/skills/fullsend/SKILL.md"
 # The wave-halt "Hard block" list lives in SKILL.md `### Scoped halt-and-report`.
 SCOPED_HALT="$FULLSEND_SKILL"
 GATE="$ROOT/scripts/auto-merge-gate.sh"
-RUN_QUEUE="$ROOT/scripts/run-queue.sh"
 ALLOWLIST="$ROOT/tests/config-drift-allowlist.txt"
 DETECTOR="$ROOT/scripts/check-capability-refusal.sh"
 OBSERVABILITY="$ROOT/docs/observability.md"
@@ -119,23 +118,20 @@ if require_file "$EVAL_SKILL" "(b)"; then
   fi
 fi
 
-echo "=== (c) fullsend: the token appears in ALL THREE enumerations ==="
+# The third enumeration (the run-queue `agent-finished ... reason=` field list)
+# retired with the --spawn transport (#1636).
+echo "=== (c) fullsend: the token appears in BOTH enumerations ==="
 if require_file "$FULLSEND_SKILL" "(c)"; then
   C_LINES="$(grep -cF "$TOKEN" "$FULLSEND_SKILL" 2>/dev/null || true)"
-  if [ "$C_LINES" -ge 3 ] 2>/dev/null; then
-    pass "(c) $TOKEN appears on $C_LINES distinct lines (>= 3)"
+  if [ "$C_LINES" -ge 2 ] 2>/dev/null; then
+    pass "(c) $TOKEN appears on $C_LINES distinct lines (>= 2)"
   else
-    fail "(c) $TOKEN appears on $C_LINES distinct line(s), expected >= 3"
+    fail "(c) $TOKEN appears on $C_LINES distinct line(s), expected >= 2"
   fi
   if grep -F "$TOKEN" "$FULLSEND_SKILL" | grep -qF 'Tokens:'; then
     pass "(c) greenlight Tokens: enumeration lists the token"
   else
     fail "(c) the greenlight 'Tokens:' enumeration does not list $TOKEN"
-  fi
-  if grep -F "$TOKEN" "$FULLSEND_SKILL" | grep -qF 'reason='; then
-    pass "(c) the agent-finished reason= field list lists the token"
-  else
-    fail "(c) the 'reason=' field list does not list $TOKEN"
   fi
   if grep -F "$TOKEN" "$SCOPED_HALT" | grep -qF 'Hard block'; then
     pass "(c) the wave-halt Hard block list lists the token"
@@ -182,15 +178,7 @@ else
   fail "(f) scripts/check-capability-refusal.sh fails bash -n"
 fi
 
-echo "=== (g) run-queue.sh extract_block_reason header enumerates the token ==="
-if require_file "$RUN_QUEUE" "(g)"; then
-  G_DIST="$(min_distance "$RUN_QUEUE" 'extract_block_reason() {' "$TOKEN")"
-  if [ "$G_DIST" -le 20 ] 2>/dev/null; then
-    pass "(g) $TOKEN is enumerated within $G_DIST line(s) of extract_block_reason()"
-  else
-    fail "(g) extract_block_reason()'s header comment does not enumerate $TOKEN (min distance $G_DIST)"
-  fi
-fi
+# (g) retired: run-queue.sh was deleted with the --spawn transport (#1636).
 
 echo "=== (h) docs/observability.md documents capture + the async hole ==="
 if require_file "$OBSERVABILITY" "(h)"; then

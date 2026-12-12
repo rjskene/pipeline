@@ -106,9 +106,9 @@ skill bodies resolve `${CLAUDE_PLUGIN_ROOT}` against, and `--plugin-dir` is what
 makes the CLI load that tree's commands/skills instead of the installed plugin.
 Set one without the other and the run silently exercises the wrong harness.
 
-The session is launched with `env -u ALLOW_ORCHESTRATOR_EDIT`, so the loop
-session's orchestrator-edit override cannot leak in and switch off the
-delegation hook the measured run exists to exercise, and with
+The session is launched with `env -u ALLOW_ORCHESTRATOR_EDIT` — a harmless
+legacy scrub of the retired PATH C guard's override (no shipped hook reads it
+since #1635; its removal is #1636) — and with
 `PIPELINE_HEADLESS=true` — the seam the fullsend headless contract (#1286) will
 read. Nothing consumes that marker yet.
 
@@ -154,7 +154,7 @@ artifact from a baseline one.
 
 `--path-c-fanout on|off` (default unset, #1486) sets the PATH C fan-out knob
 (see `pipeline.config.example`, `#1486` block) to `true|false` in the sandbox session — `on` restores the PATH C per-leaf
-`tdd-implementer` fan-out (and arms the delegation hook); `off` runs a
+`tdd-implementer` fan-out; `off` runs a
 `multi-task` issue as ONE inline execute agent, exactly as PATH B. Unset means
 the harness default (`false`, off). A set run is tagged `path_c_fanout=<v>` on
 the total line and carries a `-path-c-fanout-<v>` artifact suffix after
@@ -225,8 +225,8 @@ while there is nothing to answer.
 - `--hooks off` does NOT strip the bridge. It is the deny rail, not a guard, and
   stripping it would confound arm 2 of the hook-necessity experiment.
 - `PIPELINE_HEADLESS_PERMISSIONS=bypass` restores the old flag for one run, with
-  no bridge dir exported — honoured by all three launchers (`calibration-run.sh`,
-  `evolve-loop.sh`, `spawn-claude.sh`). Reach for it when nobody will be watching
+  no bridge dir exported — honoured by both launchers (`calibration-run.sh`,
+  `evolve-loop.sh`). Reach for it when nobody will be watching
   the queue; every unanswered escalation otherwise costs the full timeout.
 - `bridge_prompts=<n>` on the `CALIB-TOTAL` line is the measurement. Expect ≤ 3.
 

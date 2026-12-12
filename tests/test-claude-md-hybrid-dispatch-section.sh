@@ -8,8 +8,7 @@ set -euo pipefail
 F="docs/architecture.md"
 grep -q "Dispatch model (hybrid)" "$F" || { echo "FAIL: $F missing 'Dispatch model (hybrid)' section"; exit 1; }
 
-# Scope assertions to the hybrid section only (header → next '## ' header), so the
-# spawn-claude degradation note's "falls back to PATH B" line is not mis-scanned.
+# Scope assertions to the hybrid section only (header → next '## ' header).
 HYBRID=$(awk '/^## Dispatch model \(hybrid\)/{g=1; next} /^## /{if(g)exit} g{print}' "$F")
 [ -n "$HYBRID" ] || { echo "FAIL: $F hybrid section is empty"; exit 1; }
 
@@ -23,5 +22,7 @@ echo "$HYBRID" | grep -qE "PATH A.*inline.*Agent" || { echo "FAIL: $F hybrid sec
 echo "$HYBRID" | grep -qE "PATH B.*inline.*Agent" || { echo "FAIL: $F hybrid section does not state PATH B uses inline Agent dispatch"; exit 1; }
 echo "$HYBRID" | grep -qE "PATH B.*spawn-claude|spawn-claude.*PATH B" && { echo "FAIL: $F hybrid section still pairs PATH B with spawn-claude (B is inline now, #748)"; exit 1; } || true
 
-echo "$HYBRID" | grep -qE "PATH C.*spawn-claude|spawn-claude.*PATH C" || { echo "FAIL: $F hybrid section does not state PATH C uses spawn-claude.sh"; exit 1; }
+# Issue #1636 (inverted): the --spawn / spawn-claude.sh transport is removed, so
+# the hybrid section must NOT pair PATH C with spawn-claude any more.
+echo "$HYBRID" | grep -qE "PATH C.*spawn-claude|spawn-claude.*PATH C" && { echo "FAIL: $F hybrid section still pairs PATH C with spawn-claude (transport removed, #1636)"; exit 1; } || true
 echo "PASS: docs/architecture.md hybrid dispatch section"

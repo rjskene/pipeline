@@ -17,6 +17,15 @@
 #                           line, ALWAYS naming the delta as (older, newer) —
 #                           never reversed);
 #                       then update the marker so it fires ONCE per update.
+#                       The upgrade path also fingerprints the manifest's hook
+#                       `command` set into a second marker; when a recorded
+#                       set exists and differs, the directive adds a
+#                       `hook set changed — restart any other live sessions`
+#                       relay line (live sessions keep the hook registrations
+#                       they loaded at start; a removed hook script denies
+#                       their tool calls). No recorded set -> no notice (the
+#                       marker is only seeded); jq absent or failing -> the
+#                       hook-set step is skipped and its marker left as is.
 #                     - DOWNGRADE / cache flip-flop (cur older than the marker
 #                       — e.g. two coexisting plugin installs where the loader
 #                       resolves the older one) -> SILENT no-op, no injection,
@@ -32,7 +41,9 @@
 #
 # The hook is a DETECTOR, not a mutator: all GitHub/config mutation stays inside
 # the visible, gated /pipeline:doctor run (--fix labels + --fix config). The
-# ONLY thing this hook writes is the version marker, which lives under the
+# ONLY things this hook writes are the version marker
+# (.claude/logs/.doctor-on-update-version) and, on the upgrade path, the
+# hook-set marker (.claude/logs/.doctor-on-update-hooks), both under the
 # .claude/logs/ runtime allow-list.
 #
 # FAIL-OPEN everywhere (mirrors dev/hooks/dogfood-refresh.sh): exit 0 on EVERY
@@ -81,6 +92,7 @@ esac
 _proj_dir="${CLAUDE_PROJECT_DIR:-$PWD}"
 _marker_dir="$_proj_dir/.claude/logs"
 _marker="$_marker_dir/.doctor-on-update-version"
+_hookset_marker="$_marker_dir/.doctor-on-update-hooks"
 
 # 5. Cheap no-op: read the cached marker and string-compare. Equal -> exit 0
 #    with NO injection and NO marker rewrite (the dominant hot path).
@@ -120,7 +132,26 @@ _from="${_last_ver:-none}"
 # model-context-only for these events — #1047), so steer the model to LEAD its
 # relay with a distinct, recognizable header line — the closest thing to a banner
 # the platform allows — then the reconcile report.
-_directive="The pipeline plugin was just updated (v${_from} -> v${_cur_ver}). Run the doctor reconcile now to seed any new GitHub labels and pick up new PIPELINE_* config knobs, then relay the change report to the operator. LEAD your relay with this exact header line on its own line: \`🔄 plugin updated v${_from} -> v${_cur_ver}\`, immediately followed by the reconcile report. To produce it, run \`/pipeline:doctor --fix config ${_from} ${_cur_ver}\` (envvar reconcile — append-missing, never-overwrite) AND \`/pipeline:doctor --fix labels\` (idempotent label seed). Surface any 'needs your value' keys and remaining warn/fail lines."
+_directive="The pipeline plugin was just updated (v${_from} -> v${_cur_ver}). Run the doctor reconcile now to seed any new GitHub labels and pick up new PIPELINE_* config knobs, then relay the change report to the operator. LEAD your relay with this exact header line on its own line: \`🔄 plugin updated v${_from} -> v${_cur_ver}\`, immediately followed by the reconcile report. To produce it, run \`/pipeline:doctor --fix config ${_from} ${_cur_ver}\` (envvar reconcile — append-missing, never-overwrite, comment out stale) AND \`/pipeline:doctor --fix labels\` (idempotent label seed). Surface any 'needs your value' keys, any 'envvars stale (commented out)' keys, and remaining warn/fail lines."
+
+# 6b. Hook-set fingerprint (upgrade path only — the hot path above stays a pure
+#     string compare). Sessions that loaded the old manifest keep its hook
+#     registrations until restarted, so a changed hook set gets a restart
+#     notice. The block runs ONLY when jq succeeds: a jq failure (absent, or a
+#     corrupt-but-sed-parseable manifest) must never read as an empty hook set,
+#     so it emits no notice and leaves the hook-set marker untouched.
+_write_hookset=false
+if command -v jq >/dev/null 2>&1 \
+   && _cur_hooks="$(jq -r '[(.hooks // {})[]?[]?.hooks[]?.command] | unique | .[]' "$_manifest" 2>/dev/null)"; then
+  _write_hookset=true
+  _prev_hooks=""
+  if [ -f "$_hookset_marker" ]; then
+    _prev_hooks="$(cat "$_hookset_marker" 2>/dev/null || true)"
+  fi
+  if [ -n "$_prev_hooks" ] && [ "$_prev_hooks" != "$_cur_hooks" ]; then
+    _directive="${_directive} Also relay this exact line to the operator: \`hook set changed — restart any other live sessions\` (sessions that loaded the old manifest keep its hook registrations until restarted; a removed hook script denies their tool calls)."
+  fi
+fi
 
 # Build the JSON safely (jq when available; a hand-escaped fallback otherwise).
 if command -v jq >/dev/null 2>&1; then
@@ -139,5 +170,8 @@ fi
 # 7. Update the marker so we fire ONCE per update. Fail-open: any error here
 #    (unwritable dir, read-only fs) must NOT block the prompt/session.
 { mkdir -p "$_marker_dir" && printf '%s' "$_cur_ver" > "$_marker"; } 2>/dev/null || true
+if [ "$_write_hookset" = true ]; then
+  { mkdir -p "$_marker_dir" && printf '%s' "$_cur_hooks" > "$_hookset_marker"; } 2>/dev/null || true
+fi
 
 exit 0

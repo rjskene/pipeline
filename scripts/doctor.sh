@@ -44,7 +44,7 @@ RESOLVER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # pipeline depends on for defense-in-depth (#295): if a consumer has a stale
 # local copy that diverges from the plugin's, security-relevant guardrails
 # can silently fail. Add to this list whenever a hook becomes load-bearing.
-LOAD_BEARING_HOOKS=("enforce-base-branch.py" "enforce-path-c-delegation.py")
+LOAD_BEARING_HOOKS=("enforce-base-branch.py")
 
 # Shared contract primitives (#1629): resolve_label_name (used by both the
 # --fix labels seeder and the labels_exist audit below) and contract_seed_labels.
@@ -96,7 +96,7 @@ fi
 # --------------------------------------------------------------------------
 # --fix config (#1038): envvar reconcile. Append every PIPELINE_* key present
 # in pipeline.config.example but ABSENT from the host pipeline.config, at the
-# example default value. KEY-LEVEL MERGE, append-only:
+# example default value. KEY-LEVEL MERGE, append-missing:
 #   - NEVER overwrite an existing host value (PIPELINE_REPO + per-operator
 #     paths are sacred);
 #   - preserve host comments / ordering / non-PIPELINE lines (we only append);
@@ -110,9 +110,17 @@ fi
 #     "added (commented) — enable if applicable" — a phantom live command
 #     (e.g. `npx tsc` in a non-JS project) would otherwise run and fail;
 #   - a COMMENTED host line (`# PIPELINE_<KEY>=...`) counts as present (#1566), so
-#     a deliberate comment-out is respected and a re-run is a no-op.
+#     a deliberate comment-out is respected and a re-run is a no-op;
+#   - prune arm: an UNCOMMENTED host key with no example entry (commented or
+#     not) and no read site in the plugin tree (scripts/_config-knob-scan.sh)
+#     is commented out IN PLACE, never deleted, as
+#     `# <original line>   # doctor: removed in <vNEW> — no reader`, and reported
+#     under "envvars stale (commented out)". It runs before the seeding insert,
+#     so reported line numbers match the host as the operator left it; the
+#     commented line then counts as present, so a re-run is a no-op.
 # Prints a per-key report. Exits 0. The example file is the source of defaults;
-# the host file is the only thing mutated (append-only).
+# the host file is the only thing mutated (append-missing plus the in-place
+# comment-out of stale keys).
 # --------------------------------------------------------------------------
 if [ "${1:-}" = "--fix" ] && [ "${2:-}" = "config" ]; then
   CFG_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -133,6 +141,25 @@ if [ "${1:-}" = "--fix" ] && [ "${2:-}" = "config" ]; then
   if [ ! -f "$CFG_HOST" ]; then
     echo "ERROR: pipeline.config not found in $(pwd) — run /pipeline:init to bootstrap" >&2
     exit 1
+  fi
+
+  # Prune arm: comment out stale host keys in place, before seeding, so the
+  # reported line numbers are the operator's own and a pruned key then counts
+  # as present (commented) in the extraction below.
+  # shellcheck disable=SC1091
+  source "$CFG_DIR/_config-knob-scan.sh"
+  cfg_stale="$(ckscan_stale_keys "$CFG_HOST" "$CFG_EXAMPLE" "$CFG_DIR/..")"
+  if [ -n "$cfg_stale" ]; then
+    cfg_prune_ver="${4:-}"
+    if [ -z "$cfg_prune_ver" ] && [ -f "$CFG_DIR/../.claude-plugin/plugin.json" ]; then
+      cfg_prune_ver="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$CFG_DIR/../.claude-plugin/plugin.json" 2>/dev/null | head -1 || true)"
+    fi
+    cfg_prune_ver="${cfg_prune_ver:-unknown}"
+    _cfg_tmp="$(mktemp)"
+    awk -v lines=" $(printf '%s\n' "$cfg_stale" | awk '{ print $1 }' | tr '\n' ' ')" \
+        -v ann="   # doctor: removed in ${cfg_prune_ver} — no reader" \
+        'index(lines, " " NR " ") { sub(/^[ \t]+/, ""); print "# " $0 ann; next } { print }' \
+        "$CFG_HOST" > "$_cfg_tmp" && mv "$_cfg_tmp" "$CFG_HOST"
   fi
 
   # Extract the set of PIPELINE_* keys already present in the host — commented
@@ -233,6 +260,12 @@ if [ "${1:-}" = "--fix" ] && [ "${2:-}" = "config" ]; then
     for kv in ${cfg_commented[@]+"${cfg_commented[@]}"}; do
       echo "  $kv — added (commented) — enable if applicable"
     done
+  fi
+  if [ -z "$cfg_stale" ]; then
+    echo "envvars stale (commented out): none"
+  else
+    echo "envvars stale (commented out):"
+    printf '%s\n' "$cfg_stale" | awk '{ printf "  %s (line %s)\n", $2, $1 }'
   fi
   if [ "${#cfg_needs_value[@]}" -gt 0 ]; then
     echo "envvars still needing a value:"
@@ -583,6 +616,37 @@ elif [ -f "$PIPELINE_PROJECT_ROOT/pipeline.config" ] && { [ -d "$PIPELINE_PROJEC
   record project_root pass "PIPELINE_PROJECT_ROOT=$PIPELINE_PROJECT_ROOT"
 else
   record project_root fail "PIPELINE_PROJECT_ROOT=$PIPELINE_PROJECT_ROOT does not contain both pipeline.config and a .git entry"
+fi
+
+# --------------------------------------------------------------------------
+# Check: stale_config_knobs — uncommented host PIPELINE_* keys with no example
+# entry (commented or not) and no read site in the plugin tree that runs this
+# script (scripts/hooks/skills/agents/plugins; `_`-ending concat-prefix reader
+# tokens count). WARN only, never FAIL: `--fix config` comments them out.
+# Same example precedence as `--fix config` (cwd-local, then plugin-shipped).
+# --------------------------------------------------------------------------
+if [ -f pipeline.config ]; then
+  _sk_root="$(cd "$RESOLVER_DIR/.." && pwd)"
+  if [ -f pipeline.config.example ]; then
+    _sk_example="pipeline.config.example"
+  else
+    _sk_example="$_sk_root/pipeline.config.example"
+  fi
+  if [ ! -f "$_sk_example" ]; then
+    record stale_config_knobs pass "skipped — pipeline.config.example not found"
+  else
+    # shellcheck disable=SC1091
+    source "$RESOLVER_DIR/_config-knob-scan.sh"
+    _sk_hits="$(ckscan_stale_keys pipeline.config "$_sk_example" "$_sk_root")"
+    if [ -z "$_sk_hits" ]; then
+      record stale_config_knobs pass "no stale PIPELINE_* keys in pipeline.config"
+    else
+      _sk_n="$(printf '%s\n' "$_sk_hits" | wc -l | tr -d ' ')"
+      _sk_list="$(printf '%s\n' "$_sk_hits" | awk '{ printf "%s%s (line %s)", (NR > 1 ? ", " : ""), $2, $1 }')"
+      record stale_config_knobs warn "$_sk_n stale PIPELINE_* key(s) in pipeline.config with no example entry and no reader: $_sk_list — run /pipeline:doctor --fix config to comment them out"
+    fi
+  fi
+  unset _sk_root _sk_example _sk_hits _sk_n _sk_list
 fi
 
 # Below this point, several checks need PIPELINE_REPO / PIPELINE_BASE_BRANCH.
@@ -1303,26 +1367,6 @@ else
   record stdin_read_timeout_guards warn "$_srtg_n consumer hook(s) read stdin without a timeout guard ($_srtg_csv) — run /pipeline:doctor --fix stdin-guards"
 fi
 unset _srtg_hooks_dir _srtg_unguarded _srtg_f _srtg_n _srtg_csv
-
-# --------------------------------------------------------------------------
-# Check: agent_resource_caps (#918) — verify per-agent systemd-run --user
-# scopes are available so spawned agents run under a MemoryMax/TasksMax cgroup
-# ceiling. Without them, a runaway fork/memory bomb in one agent can take down
-# the host (the original incident). Severity WARN when unavailable (the agent
-# still runs, just UNBOUNDED — never FAIL). Probe mirrors spawn-claude.sh:
-# `command -v systemd-run` AND a live `--user --scope -- true` smoke (presence
-# on PATH alone is insufficient — a Git-Bash host may have the binary but no
-# user manager).
-# --------------------------------------------------------------------------
-_arc_mem="${PIPELINE_AGENT_MEMORY_MAX:-2G}"
-_arc_tasks="${PIPELINE_AGENT_TASKS_MAX:-512}"
-if command -v systemd-run >/dev/null 2>&1 \
-   && systemd-run --user --scope --quiet -- true >/dev/null 2>&1; then
-  record agent_resource_caps pass "per-agent scopes enabled (MemoryMax=${_arc_mem} TasksMax=${_arc_tasks})"
-else
-  record agent_resource_caps warn "systemd-run --user unavailable — agents run UNBOUNDED (no MemoryMax/TasksMax cgroup ceiling). Recommended host seatbelt: add swap and set MemoryMax/pids.max on the user slice (e.g. systemctl --user set-property or a drop-in), or run under a host that supports user scopes."
-fi
-unset _arc_mem _arc_tasks
 
 # --------------------------------------------------------------------------
 # Summary table + exit code.

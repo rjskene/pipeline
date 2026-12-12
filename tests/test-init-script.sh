@@ -31,7 +31,7 @@ trap "rm -rf $TMP" EXIT
 mkdir -p "$TMP/bin"
 
 # Symlink the standard utility toolkit into a sandbox bin/ so a scrubbed
-# PATH=$TMP/bin still resolves core utils. gh / jq / tmux are added per-case so
+# PATH=$TMP/bin still resolves core utils. gh / jq are added per-case so
 # system copies cannot leak through the preflight assertions.
 SYS1=/usr/bin
 SYS2=/bin
@@ -165,10 +165,11 @@ grep -qE '^PREFLIGHT: bash status=pass' <<<"$out" && pass_msg "ok: bash pass" ||
 [ "$rc" -eq 0 ] && pass_msg "ok: exit 0" || fail_msg "ok: non-zero exit ($rc)"
 
 # ---------------------------------------------------------------------------
-# Case 4: tmux absent → PREFLIGHT: tmux status=warn (NOT fail) with the
-#         queue-runner / Linux-container guidance. Warn does not gate exit.
+# Case 4: tmux is no longer a preflight dep (#1636 retired the --spawn tmux
+#         run-queue). With tmux absent there is NO `PREFLIGHT: tmux` line and
+#         exit stays 0.
 # ---------------------------------------------------------------------------
-echo "Case 4: tmux absent (warn, not fail)"
+echo "Case 4: tmux absent (not checked at all)"
 FX="$TMP/fx-no-tmux"; rm -rf "$FX"; mkdir -p "$FX"
 make_gh_shim
 make_jq_stub
@@ -181,13 +182,10 @@ rm -f "$TMP/bin/tmux"   # ensure tmux not resolvable
 ) > "$FX/out" 2> "$FX/err"
 rc=$?
 out="$(cat "$FX/out" "$FX/err")"
-grep -qE '^PREFLIGHT: tmux status=warn' <<<"$out" \
-  && pass_msg "no-tmux: emits PREFLIGHT: tmux status=warn" \
-  || { fail_msg "no-tmux: missing tmux warn line"; echo "$out" | sed 's/^/    /'; }
-grep -qiE 'queue|container|linux' <<<"$out" \
-  && pass_msg "no-tmux: carries queue-runner/container guidance" \
-  || fail_msg "no-tmux: no guidance"
-[ "$rc" -eq 0 ] && pass_msg "no-tmux: warn does not gate exit (exit 0)" || fail_msg "no-tmux: warn caused non-zero exit ($rc)"
+grep -qE '^PREFLIGHT: tmux' <<<"$out" \
+  && { fail_msg "no-tmux: init still emits a PREFLIGHT: tmux line"; echo "$out" | sed 's/^/    /'; } \
+  || pass_msg "no-tmux: no PREFLIGHT: tmux line"
+[ "$rc" -eq 0 ] && pass_msg "no-tmux: exit 0" || fail_msg "no-tmux: non-zero exit ($rc)"
 
 # ---------------------------------------------------------------------------
 # Case 5: simulated Windows shape — jq resolvable on a Windows-style dir but

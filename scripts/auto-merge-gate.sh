@@ -156,8 +156,8 @@ auto_merge_should_fire() {
   # Defense-in-depth (issue #295): refuse to merge when the PR's baseRefName
   # diverges from $PIPELINE_BASE_BRANCH. The enforce-base-branch PreToolUse
   # hook covers gh pr create + gh pr edit --base at write time, but it has
-  # bypassed in production (stale rendered spawn-claude.sh, consumer
-  # settings.json shadowing) — see dev/audits/295-root-cause.md. This
+  # bypassed in production (a stale rendered spawn script, removed in #1636;
+  # consumer settings.json shadowing) — see dev/audits/295-root-cause.md. This
   # eval-time check is the load-bearing zero-data-loss gate.
   # Self-source pipeline.config when the base branch is not in env (issue #801).
   # Callers source config in one bash step and run the gate in a separate

@@ -1,6 +1,6 @@
 ---
 name: campaign
-description: Run a coordinated-leg campaign over the approved slate — the OUTER loop that partitions work into ordered, cap-bounded legs and sequences them so the global rate-limit budget is spent in bounded batches. Equivalent standalone entry to `/pipeline:fullsend --campaign`. Usage: /pipeline:campaign [issue_numbers...] [--manual-merge] [--spawn] [--max-bc=N] [--max-ad=N]
+description: Run a coordinated-leg campaign over the approved slate — the OUTER loop that partitions work into ordered, cap-bounded legs and sequences them so the global rate-limit budget is spent in bounded batches. Equivalent standalone entry to `/pipeline:fullsend --campaign`. Usage: /pipeline:campaign [issue_numbers...] [--manual-merge] [--max-bc=N] [--max-ad=N]
 disable-model-invocation: false
 allowed-tools: Read, Bash, Glob, Grep, Agent
 ---
@@ -42,4 +42,4 @@ This skill is a **THIN entry point**: it owns NO leg-loop prose of its own. The 
 - **Autonomy + two-layer dedup (#863):** end-of-campaign filing routes through the deterministic, NON-INTERACTIVE create-issues subset only (never the interactive brainstorming dialogue), and dedups against open issues + the running campaign-filed set both per-leg and at completion.
 - **Resolver-driven execute dispatch (#1056):** each leg's PATH B / PATH D execute dispatch routes through `scripts/resolve-execute-dispatch.sh` (the single-source MODEL + carve-out resolver) exactly as fullsend's Step 6 does — inherited by reference, **no logic duplicated here**. Edit the resolver / fullsend Step 6, and campaign legs pick it up.
 
-`--spawn` (reverts PATH C to the legacy `spawn-claude.sh` run-queue transport) and `--manual-merge` compose freely with this skill exactly as they do under `/pipeline:fullsend --campaign`. There is no machinery here to maintain separately — edit the canonical `## Campaign mode` section in `skills/fullsend/SKILL.md` (body: `skills/fullsend/references/campaign-mode.md`) and both entry points pick it up.
+`--manual-merge` composes freely with this skill exactly as it does under `/pipeline:fullsend --campaign`. There is no machinery here to maintain separately — edit the canonical `## Campaign mode` section in `skills/fullsend/SKILL.md` (body: `skills/fullsend/references/campaign-mode.md`) and both entry points pick it up.

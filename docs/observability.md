@@ -18,7 +18,7 @@ Logging hooks and substrate for this repo's own dogfood operation. Since #1616 t
 
 ## Hook-denial log
 
-**dogfood-only, gated (#1352).** PreToolUse guard hooks that deny (exit 2) leave no trace in `tool-use.log` — that log is written by a PostToolUse hook, which never fires for a denied call, so a false positive was previously unauditable. `hooks/_deny_log.py` closes that gap: each guard hook (`enforce-base-branch.py`, `enforce-comment-trust.py`, `check-ci-skip-markers.py`, `enforce-ci-wait.py`, `enforce-path-c-delegation.py`) calls `log_denial(hook, tool_name, reason, command_text="")` immediately before its `sys.exit(2)` / `return 2`, appending one JSONL record to `.claude/logs/hook-denials.jsonl`:
+**dogfood-only, gated (#1352).** PreToolUse guard hooks that deny (exit 2) leave no trace in `tool-use.log` — that log is written by a PostToolUse hook, which never fires for a denied call, so a false positive was previously unauditable. `hooks/_deny_log.py` closes that gap: each guard hook (`enforce-base-branch.py`, `enforce-comment-trust.py`, `check-ci-skip-markers.py`, `enforce-ci-wait.py`) calls `log_denial(hook, tool_name, reason, command_text="")` immediately before its `sys.exit(2)` / `return 2`, appending one JSONL record to `.claude/logs/hook-denials.jsonl`:
 
 ```json
 {"ts":"2026-09-21T13:05:00Z","hook":"enforce-base-branch","tool":"Bash","session":"<CLAUDE_SESSION_ID or unknown>","reason":"<first line of the stderr reason>","command":"<masked command text via hooks/command_mask.py, truncated to 512 chars>"}
@@ -32,17 +32,17 @@ Gated on the same [`PIPELINE_LOGS_ENABLED`](#pipeline_logs_enabled-gate) flag as
 
 ## Runs log
 
-`.claude/logs/runs.log` is a tab-separated per-spawn marker written by `spawn-claude.sh` at session launch (one line per spawn). Columns: timestamp, `session=<uuid>`, `issue=<N>`, `path=<A|B|C>`, `skill=<name>`, `worktree=<path>`. The session UUID matches `--session-id` passed to the claude CLI, so it joins 1:1 with `tool-use.log` and `subagents.log` rows for that session.
+`.claude/logs/runs.log` is a tab-separated per-spawn marker that `spawn-claude.sh` wrote at session launch (one line per spawn). That writer was removed with the `--spawn` transport (#1636), so `runs.log` is no longer written; existing rows stay readable. Columns: timestamp, `session=<uuid>`, `issue=<N>`, `path=<A|B|C>`, `skill=<name>`, `worktree=<path>`. The session UUID matches `--session-id` passed to the claude CLI, so it joins 1:1 with `tool-use.log` and `subagents.log` rows for that session.
 
 Use `bash ${CLAUDE_PLUGIN_ROOT}/scripts/review-audits.sh [--last N | --path X | --deviations | --issue N | --since DATE]` to inspect runs — the script derives signals (skill sequence vs expected, subagent dispatches, TDD commit pattern) on the fly from the raw substrate, so there's no derived-audit JSON to stale. Log rotation is not automated; at steady state (~50 spawns/week) growth is negligible.
 
 ## PIPELINE_LOGS_ENABLED gate
 
-`PIPELINE_LOGS_ENABLED` (in `pipeline.config`) gates plugin writes to `.claude/logs/` — `runs.log`, `queue-*.log`, `queue-pending.txt`, per-issue `tool-use-issue-<N>.log` copies emitted by `cleanup-worktree.sh`, the analyze-mode shortlist JSON, ci-fix attempt logs, and the manifest-registered hook streams `tool-use.log`, `subagents.log`, `subagents/` and `agent-costs.jsonl` (#1616). The three hooks resolve the flag identically: process env wins when set (even `false`), else `$CLAUDE_PROJECT_DIR/pipeline.config`; enabled only on exactly `true`. Gate-off is zero disk touch (no `mkdir`, no `hook-errors.log` breadcrumb). **Default is `false`** so installing the plugin imposes no logging on consumer projects. **This repo's gitignored `pipeline.config` sets `PIPELINE_LOGS_ENABLED=true`** as a dogfood override so `scripts/capture-agent-costs.sh`, `scripts/review-audits.sh`, and `scripts/metrics-snapshot.sh` keep receiving the `runs.log` substrate they need.
+`PIPELINE_LOGS_ENABLED` (in `pipeline.config`) gates plugin writes to `.claude/logs/` — per-issue `tool-use-issue-<N>.log` copies emitted by `cleanup-worktree.sh`, the analyze-mode shortlist JSON, ci-fix attempt logs, and the manifest-registered hook streams `tool-use.log`, `subagents.log`, `subagents/` and `agent-costs.jsonl` (#1616). The three hooks resolve the flag identically: process env wins when set (even `false`), else `$CLAUDE_PROJECT_DIR/pipeline.config`; enabled only on exactly `true`. Gate-off is zero disk touch (no `mkdir`, no `hook-errors.log` breadcrumb). **Default is `false`** so installing the plugin imposes no logging on consumer projects. **This repo's gitignored `pipeline.config` sets `PIPELINE_LOGS_ENABLED=true`** as a dogfood override so `scripts/capture-agent-costs.sh`, `scripts/review-audits.sh`, and `scripts/metrics-snapshot.sh` keep receiving the `subagents.log` substrate they need.
 
 With `PIPELINE_LOGS_ENABLED=true`, `tool-use.log` now exists in consumer projects, which activates `hooks/enforce-ci-wait.py`'s evaluate-issue-pr CI-wait checks (inert today because the log is absent); gate-off consumers are unchanged.
 
-**Carve-out:** `hooks/enforce-path-c-delegation.py` and `hooks/enforce-ci-wait.py` still write `.claude/logs/enforce-*-errors.log` on hook fail-open paths — that emergency-diagnosis stream is intentionally ungated.
+**Carve-out:** `hooks/enforce-ci-wait.py` still writes `.claude/logs/enforce-ci-wait-errors.log` on hook fail-open paths — that emergency-diagnosis stream is intentionally ungated.
 
 ## Agent cost capture + `/pipeline:tokenomics`
 
