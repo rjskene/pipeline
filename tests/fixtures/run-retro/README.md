@@ -14,7 +14,7 @@ so `tests/test-run-retro.sh` never touches live data.
 | `usage-gate.jsonl` | `.claude/logs/usage-gate.jsonl` (`scripts/usage-gate.sh` snapshot) |
 | `cycle-<NN>.md` | `docs/retros/cycle-<NN>.md` (previous-cycle retro) |
 | `issues.json` | `gh issue list --json number,labels,body,comments` |
-| `prs.json` | `gh pr list --json number,title,headRefName,body,mergedAt,labels,files` |
+| `prs.json` | `gh pr list --json number,title,headRefName,body,mergedAt,labels,files,comments` (PR `## Evaluation` comments feed gate yield) |
 | `calib.txt` | latest `docs/retros/calib/<date>.txt` CALIB block (`scripts/calibration-run.sh --run`) — the UNDATED fallback, read only when `calib/` resolves nothing |
 | `calib/<date>.txt` | the same block under its real day-keyed name, e.g. `calib/2026-09-05.txt`. Newest filename wins, and the date is what the `weak-model pass` row reports as `(run <date>)` / `(run <date>, stale N cycles)` (#1395) |
 | `agent-costs.jsonl` | `.claude/logs/agent-costs.jsonl` (produced by `scripts/capture-agent-costs.sh`) |

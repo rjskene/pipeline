@@ -179,10 +179,11 @@ so the sentinel must name an absolute dir.
   `CLAUDE_PROJECT_DIR`. (The `*:tdd-implementer` / `endswith("tdd-implementer")`
   suffix-match candidate is DONE — see root cause (1) above.)
 
-## 7. `doctor.sh` LABEL_TABLE — three test files
+## 7. Label set (`labels.psv`) — four test files
 
-Changing the canonical label set in `scripts/doctor.sh` `LABEL_TABLE` requires
-updating **three** tests, not one:
+The canonical label set lives in `shared/consumer-contract/labels.psv` (#1627);
+`scripts/doctor.sh` loads it into `LABEL_TABLE` at startup. Changing it
+requires updating **three** tests beyond the file itself:
 
 1. `tests/test-doctor-fix-labels.sh` — the Case A count literal + append the row
    to the `expected=( ... )` array.
@@ -193,7 +194,11 @@ updating **three** tests, not one:
 3. `tests/test-init-script.sh` — the Case 9 `gh label create` count literal
    (`/pipeline:init` delegates to `doctor.sh --fix labels`).
 
-When planning a LABEL_TABLE change, list ALL THREE test files.
+Plus `tests/test-consumer-contract.sh` — the L1 row-count literal (17) and the
+D2 check that every label name appears in `docs/consumer-contract.md`.
+
+When planning a label-set change, list `labels.psv`, `docs/consumer-contract.md`
+and ALL FOUR test files.
 
 ## 8. Campaign / wave operations
 

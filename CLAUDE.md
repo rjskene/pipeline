@@ -14,6 +14,8 @@ Label flow: `(none) → plan-pending → plan-reviewed → plan-approved → in-
 
 ## Branches
 
+Consumer-repo contract (branch model, worktree naming, labels, issue templates, markers, minimal config): [docs/consumer-contract.md](docs/consumer-contract.md).
+
 - **`staging`** (or whatever `PIPELINE_BASE_BRANCH` is set to in `pipeline.config`) — the base branch for all pipeline work. PRs target this branch. The orchestrator session runs here.
 - **`main`** — the release branch. release-please tracks `main` and cuts releases from it.
 - **`feature/*`** — feature branches created by `/pipeline:execute-issue-plan` in worktrees, one per issue. Merged back to the base branch via PR.

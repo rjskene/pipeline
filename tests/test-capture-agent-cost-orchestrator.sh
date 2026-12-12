@@ -213,4 +213,53 @@ expect(rec["duration_ms"] is None, "large calendar gap -> duration_ms is null, n
 expect(rec["tokens"]["total"] > 0, "tokens.total > 0 (record actually emitted)")
 PY
 
+# ---------------------------------------------------------------------------
+# Case 5 (#1637): the Stop record carries `skill` — the most recent skill
+# invocation in the MAIN transcript at the fire's end. Sources: a `Skill`
+# tool_use `input.skill`, or a user-typed namespaced
+# `<command-name>/<ns>:<name></command-name>` (un-namespaced commands such as
+# /compact are ignored). The later line wins; none => "".
+# ---------------------------------------------------------------------------
+USAGE_LINE='{"type":"assistant","timestamp":"2026-05-30T12:00:09.000Z","message":{"id":"m-usage","model":"claude-opus-4-8","usage":{"input_tokens":100,"output_tokens":20,"cache_read_input_tokens":0,"cache_creation_input_tokens":2}}}'
+SKILL_TOOL_LINE='{"type":"assistant","timestamp":"2026-05-30T12:00:01.000Z","message":{"id":"m-skill","model":"claude-opus-4-8","content":[{"type":"tool_use","id":"tu1","name":"Skill","input":{"skill":"pipeline:fullsend"}}]}}'
+CMD_LINE='{"type":"user","timestamp":"2026-05-30T12:00:02.000Z","message":{"role":"user","content":"<command-message>pipeline:campaign</command-message>\n<command-name>/pipeline:campaign</command-name>"}}'
+COMPACT_LINE='{"type":"user","timestamp":"2026-05-30T12:00:03.000Z","message":{"role":"user","content":[{"type":"text","text":"<command-name>/compact</command-name>"}]}}'
+
+# skill_case <label> <expected-skill> <transcript-line>...
+skill_case() {
+  local label="$1" want="$2"; shift 2
+  local proj out t payload
+  proj="$(make_project)"
+  out="$proj/.claude/logs/agent-costs.jsonl"
+  t="$proj/transcript-skill.jsonl"
+  printf '%s\n' "$@" > "$t"
+  payload="$(printf '{"session_id":"skill-%s","transcript_path":"%s"}' "$label" "$t")"
+  env -u PIPELINE_LOGS_ENABLED CLAUDE_PROJECT_DIR="$proj" \
+    python3 "$HOOK" <<<"$payload" || fail "case5$label: hook exited non-zero"
+  [ -f "$out" ] || fail "case5$label: agent-costs.jsonl NOT written"
+  python3 - "$out" "$want" "$label" <<'PY' || fail "case5$label: skill assertion failed"
+import json, sys
+with open(sys.argv[1]) as fh:
+    rec = json.loads(fh.readline())
+want, label = sys.argv[2], sys.argv[3]
+if "skill" not in rec:
+    raise SystemExit("assert failed (%s): Stop record has no `skill` key (rec=%r)" % (label, rec))
+if rec["skill"] != want:
+    raise SystemExit("assert failed (%s): skill == %r, got %r" % (label, want, rec["skill"]))
+PY
+}
+
+# (a) Skill tool_use
+skill_case a "pipeline:fullsend" "$SKILL_TOOL_LINE" "$USAGE_LINE"
+# (b) user-typed namespaced slash command
+skill_case b "pipeline:campaign" "$CMD_LINE" "$USAGE_LINE"
+# (c) both present -> the LATER line wins (both orders)
+skill_case c1 "pipeline:campaign" "$SKILL_TOOL_LINE" "$CMD_LINE" "$USAGE_LINE"
+skill_case c2 "pipeline:fullsend" "$CMD_LINE" "$SKILL_TOOL_LINE" "$USAGE_LINE"
+# (d) neither -> ""
+skill_case d "" "$USAGE_LINE"
+# (e) un-namespaced /compact is ignored (does not reset a prior skill either)
+skill_case e1 "" "$COMPACT_LINE" "$USAGE_LINE"
+skill_case e2 "pipeline:fullsend" "$SKILL_TOOL_LINE" "$COMPACT_LINE" "$USAGE_LINE"
+
 echo "PASS: test-capture-agent-cost-orchestrator.sh"

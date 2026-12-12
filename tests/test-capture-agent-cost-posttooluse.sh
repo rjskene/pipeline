@@ -95,6 +95,26 @@ expect(rec["session_id"] == "s1", "session_id from top-level")
 expect(rec["tokens"]["total"] == 100, "tokens.total == 10+20+30+40")
 expect(rec["duration_ms"] == 1344, "duration_ms from top-level duration_ms")
 expect(rec["duration_ms"] != 0, "duration_ms is non-zero (regression guard)")
+expect(rec["effort"] == "", "#1634: no tool_input.effort -> effort == ''")
+PY
+
+# ---------------------------------------------------------------------------
+# Case 1b (#1634): tool_input.effort is recorded on the forward row, so the
+# per-stage effort lever is measurable in /pipeline:tokenomics.
+# ---------------------------------------------------------------------------
+PROJ1B="$(make_project)"
+OUT1B="$PROJ1B/.claude/logs/agent-costs.jsonl"
+PAYLOAD_EFFORT="$(python3 -c 'import json,sys; p=json.loads(sys.argv[1]); p["tool_input"]["effort"]="medium"; print(json.dumps(p))' "$PAYLOAD_AGENT")"
+env -u PIPELINE_LOGS_ENABLED CLAUDE_PROJECT_DIR="$PROJ1B" \
+  python3 "$HOOK" <<<"$PAYLOAD_EFFORT" \
+  || fail "effort: hook exited non-zero"
+[ -f "$OUT1B" ] || fail "effort: agent-costs.jsonl NOT written"
+python3 - "$OUT1B" <<'PY' || fail "effort: record does not carry effort=medium"
+import json, sys
+with open(sys.argv[1]) as fh:
+    rec = json.loads(fh.readline())
+if rec.get("effort") != "medium":
+    raise SystemExit("assert failed: effort==medium (rec=%r)" % (rec,))
 PY
 
 # ---------------------------------------------------------------------------

@@ -101,6 +101,11 @@
 #   duration_ms/tool_calls; else the LAST queue-operation task-notification
 #   sets duration_ms/tool_calls only. Both fields are retroactive-only (the
 #   forward hook does not emit them); schema_version stays 2.
+#   #1637 forward-ORCHESTRATOR-only extra: `skill` — the most recent skill
+#   invoked in the main transcript at the Stop fire's end ("" when none),
+#   stamped by hooks/capture_agent_cost.py build_stop_record only. This
+#   (retroactive) producer emits no orchestrator rows, so it never writes
+#   `skill`; inline forward rows never carry it either. schema_version stays 2.
 #   tokens.total = input + output + cache_read + cache_creation.
 #
 #   v2 (#1443) is ADDITIVE: the three fields above are new TOP-LEVEL keys;

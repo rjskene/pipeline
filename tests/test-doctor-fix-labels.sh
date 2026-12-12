@@ -80,7 +80,8 @@ grep -Fq "Seeded 17 labels" "$FX/out" \
   && pass_msg "A: stdout reports 'Seeded 17 labels'" \
   || fail_msg "A: stdout missing 'Seeded 17 labels' (got: $(grep -F 'Seeded' "$FX/out" || true))"
 
-# Canonical (name, color, description) — must match doctor.sh LABEL_TABLE and README.
+# Canonical (name, color, description) — must match shared/consumer-contract/labels.psv
+# (the doctor.sh LABEL_TABLE source, #1627) and README.
 expected=(
   "plan-pending|C2E0C6|Plan posted, awaiting review"
   "plan-reviewed|BFD4F2|Plan evaluated"

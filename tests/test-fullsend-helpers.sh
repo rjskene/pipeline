@@ -231,6 +231,8 @@ if [ -f "$S/fullsend-dispatch-specs.sh" ]; then
   export GH_LABELS="quick-fix"
   run bash "$S/fullsend-dispatch-specs.sh" 7
   if printf '%s\n' "$OUT" | grep -q '^DISPATCH issue=#7 .*PATH=D .*MODEL='; then pass_msg "quick-fix => PATH=D with MODEL="; else fail_msg "dispatch D out=$OUT"; fi
+  # #1634: the flattening passes EFFORT= through, directly after MODEL=.
+  if printf '%s\n' "$OUT" | grep -q '^DISPATCH issue=#7 .*MODEL=[a-z]* EFFORT=high '; then pass_msg "DISPATCH line carries EFFORT=high after MODEL="; else fail_msg "dispatch D EFFORT out=$OUT"; fi
   export GH_LABELS="multi-task"
   run bash "$S/fullsend-dispatch-specs.sh" 7 8
   if [ "$(printf '%s\n' "$OUT" | grep -c '^DISPATCH ')" = "2" ] && printf '%s\n' "$OUT" | grep -q 'PATH=C'; then pass_msg "multi-task => PATH=C, one line per issue"; else fail_msg "dispatch C out=$OUT"; fi

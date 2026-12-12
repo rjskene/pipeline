@@ -20,6 +20,7 @@
 #
 #   retroactive: scripts/capture-agent-costs.sh  (make_record dict)
 #   forward:     hooks/capture_agent_cost.py      (build_record dict)
+#   orchestrator: hooks/capture_agent_cost.py     (build_stop_record dict, #1637)
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -39,9 +40,16 @@ EXPECTED_TOP='agent_id agent_kind agent_type ctx_first ctx_last duration_ms issu
 EXPECTED_TOKENS='cache_creation cache_read input output total'
 # #1470: retroactive-only extras. The forward hook is untouched (no hook
 # edits), so the retroactive exact set = shared EXPECTED_TOP + RETRO_EXTRA and
-# the forward exact set = EXPECTED_TOP alone.
+# the forward exact set = EXPECTED_TOP + FWD_EXTRA (#1634).
 RETRO_EXTRA='output_complete tool_calls'
 RETRO_TOP=$(printf '%s\n' $EXPECTED_TOP $RETRO_EXTRA | sort | tr '\n' ' ' | sed 's/ $//')
+# #1634: forward-only extra — the dispatch `effort` from tool_input ("" when absent).
+FWD_EXTRA='effort'
+FWD_TOP=$(printf '%s\n' $EXPECTED_TOP $FWD_EXTRA | sort | tr '\n' ' ' | sed 's/ $//')
+# #1637: forward-ORCHESTRATOR-only extra — the last-invoked skill on Stop rows
+# ("" when none). Mirrors the RETRO_EXTRA pattern; schema_version stays 2.
+ORCH_EXTRA='skill'
+ORCH_TOP=$(printf '%s\n' $EXPECTED_TOP $ORCH_EXTRA | sort | tr '\n' ' ' | sed 's/ $//')
 
 # --- drive the RETROACTIVE producer against the fixtures ------------------
 RHOME="$TMP/rhome"
@@ -81,6 +89,25 @@ else
 fi
 FWD_REC=$(head -n 1 "$FWD_OUT")
 
+# --- drive the FORWARD producer with an orchestrator Stop payload (#1637) --
+# A Stop payload (session_id + transcript_path, NO tool_name) yields the
+# orchestrator record, whose exact set = EXPECTED_TOP + ORCH_EXTRA. `skill` is
+# orchestrator-only: the inline forward record above must NOT carry it.
+OPROJ="$TMP/oproject"
+mkdir -p "$OPROJ/.claude/logs"
+OTRANSCRIPT="$OPROJ/transcript.jsonl"
+printf '%s\n' '{"type":"assistant","timestamp":"2026-05-30T10:00:01.000Z","message":{"id":"m1","model":"claude-opus","usage":{"input_tokens":100,"output_tokens":20,"cache_read_input_tokens":5,"cache_creation_input_tokens":2}}}' > "$OTRANSCRIPT"
+OPAYLOAD=$(printf '{"session_id":"orch123","transcript_path":"%s"}' "$OTRANSCRIPT")
+printf '%s' "$OPAYLOAD" | CLAUDE_PROJECT_DIR="$OPROJ" PIPELINE_LOGS_ENABLED=true \
+  python3 "$FWD_SRC" >/dev/null 2>&1
+ORCH_OUT="$OPROJ/.claude/logs/agent-costs.jsonl"
+if [ -s "$ORCH_OUT" ]; then
+  pass_msg "forward producer emitted an orchestrator (Stop) record"
+else
+  fail_msg "forward producer emitted an orchestrator (Stop) record"
+fi
+ORCH_REC=$(head -n 1 "$ORCH_OUT")
+
 # --- assert EXACT field sets on both records -----------------------------
 assert_keys() {
   local label="$1" rec="$2" want_top="$3"
@@ -100,7 +127,13 @@ assert_keys() {
 }
 
 assert_keys "retroactive" "$RETRO_REC" "$RETRO_TOP"
-assert_keys "forward" "$FWD_REC" "$EXPECTED_TOP"
+assert_keys "forward" "$FWD_REC" "$FWD_TOP"
+assert_keys "orchestrator" "$ORCH_REC" "$ORCH_TOP"
+if printf '%s' "$FWD_REC" | python3 -c 'import json,sys; sys.exit(0 if "skill" not in json.load(sys.stdin) else 1)'; then
+  pass_msg "inline forward record carries NO orchestrator-only \"skill\""
+else
+  fail_msg "inline forward record leaked the orchestrator-only \"skill\" key"
+fi
 
 # --- source-level field-name guard ---------------------------------------
 # Every field name must appear quoted in BOTH record-assembling source files.

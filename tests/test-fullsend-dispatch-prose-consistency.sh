@@ -19,9 +19,15 @@ set -uo pipefail
 # regions must not silently contradict each other, one describing a single agent
 # while another still describes a red/green pair.
 #
-# Static-grep/awk over skills/fullsend/SKILL.md ONLY (no live dispatch). Never
-# compares version literals and never whole-repo greps (per CLAUDE.md
-# release-hygiene).
+# Assertions (1)-(4): static-grep/awk over skills/fullsend/SKILL.md (no live
+# dispatch). Assertion (5) (#1633) widens scope to every tracked skills/**/*.md:
+# each `pipeline:` Agent shape must pin `model=` / `model:` and (#1634)
+# `effort=` / `effort:`. Never compares
+# version literals and never whole-repo greps (per CLAUDE.md release-hygiene).
+# Assertion (6) (#1649) pins the test-run rules (Bash `timeout: 600000`, no
+# `| tail`/`| head` on a commit-gating rc, wait-for-sentinel.sh waits) in the
+# fullsend dispatch contract, execute-issue-plan Turn discipline and
+# evaluate-issue-pr Step 7.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FULLSEND="$ROOT/skills/fullsend/SKILL.md"
@@ -123,6 +129,18 @@ assert_model_pin() {
   fi
 }
 
+# #1634: the effort lever rides beside the model pin in every prose home.
+assert_effort_pin() {
+  local label="$1" flat="$2"
+  inc
+  if printf '%s' "$flat" | grep -Fq "effort='<resolved-effort>'" \
+     || printf '%s' "$flat" | grep -Fq 'effort=$EFFORT'; then
+    pass_msg "$label: names a resolved effort pin (effort='<resolved-effort>' or effort=\$EFFORT)"
+  else
+    fail_msg "$label: no resolved effort pin — an unpinned dispatch runs at the session effort (#1634)"
+  fi
+}
+
 assert_desc() {
   local label="$1" flat="$2"
   inc
@@ -138,10 +156,13 @@ B_FLAT="$(routing_pathb_execute_flat)"
 C_FLAT="$(resolver_flat)"
 
 assert_model_pin "(3a) region-A Step 6 split dispatch" "$A_FLAT"
+assert_effort_pin "(3c) region-A Step 6 split dispatch" "$A_FLAT"
 assert_desc      "(3b) region-A Step 6 split dispatch" "$A_FLAT"
 assert_model_pin "(3a) region-B routing PATH B execute" "$B_FLAT"
+assert_effort_pin "(3c) region-B routing PATH B execute" "$B_FLAT"
 assert_desc      "(3b) region-B routing PATH B execute" "$B_FLAT"
 assert_model_pin "(3a) region-C resolver section" "$C_FLAT"
+assert_effort_pin "(3c) region-C resolver section" "$C_FLAT"
 assert_desc      "(3b) region-C resolver section" "$C_FLAT"
 
 # === Assertion (4): CROSS-SECTION AGREEMENT on the single shape (#1420) — NO
@@ -173,6 +194,129 @@ assert_no_banned() {
 assert_no_banned "(4) region-A Step 6 split dispatch" "$A_FLAT"
 assert_no_banned "(4) region-B routing PATH B execute" "$B_FLAT"
 assert_no_banned "(4) region-C resolver section" "$C_FLAT"
+
+# === Assertion (5) (#1633): every `pipeline:` Agent shape in tracked
+#     skills/**/*.md pins a model. The head of each shape (from `Agent(` to the
+#     FIRST `description`, `prompt` or `)`, capped at 600 chars) must carry
+#     `model=` / `model:` and (#1634) `effort=` / `effort:` — this also
+#     enforces the arg order subagent_type, model, effort, description, prompt.
+MODEL_SCAN="$(cd "$ROOT" && git ls-files skills | grep '\.md$' | python3 -c '
+import re, sys
+files = [l.strip() for l in sys.stdin if l.strip()]
+total = 0
+per = {}
+for f in files:
+    text = open(f, encoding="utf-8").read()
+    for m in re.finditer(r"Agent\(", text):
+        rest = text[m.end():m.end() + 600]
+        cut = re.search(r"description|prompt|\)", rest)
+        head = rest[:cut.start()] if cut else rest
+        if not re.search(r"subagent_type\s*[=:]\s*[\x27\"]pipeline:", head):
+            continue
+        total += 1
+        per[f] = per.get(f, 0) + 1
+        if not re.search(r"\bmodel\s*[=:]", head):
+            line = text.count("\n", 0, m.start()) + 1
+            print("OFFENDER %s:%d" % (f, line))
+        if not re.search(r"\beffort\s*[=:]", head):
+            line = text.count("\n", 0, m.start()) + 1
+            print("EFFORT-OFFENDER %s:%d" % (f, line))
+print("TOTAL %d" % total)
+for f, n in per.items():
+    print("FILE %s %d" % (f, n))
+')"
+
+while IFS= read -r off; do
+  [ -n "$off" ] || continue
+  inc
+  fail_msg "(5) ${off#OFFENDER } — unpinned dispatch inherits the session model (#1633)"
+done <<< "$(printf '%s\n' "$MODEL_SCAN" | grep '^OFFENDER ' || true)"
+
+while IFS= read -r off; do
+  [ -n "$off" ] || continue
+  inc
+  fail_msg "(5) ${off#EFFORT-OFFENDER } — no effort pin; the dispatch runs at the session effort (#1634)"
+done <<< "$(printf '%s\n' "$MODEL_SCAN" | grep '^EFFORT-OFFENDER ' || true)"
+
+SHAPE_TOTAL="$(printf '%s\n' "$MODEL_SCAN" | sed -n 's/^TOTAL //p')"
+inc
+if [ "${SHAPE_TOTAL:-0}" -ge 15 ]; then
+  pass_msg "(5) non-vacuity: ${SHAPE_TOTAL} pipeline: Agent shapes scanned (>= 15)"
+else
+  fail_msg "(5) non-vacuity: only ${SHAPE_TOTAL:-0} pipeline: Agent shapes scanned (< 15) — scanner broken?"
+fi
+
+for named in skills/fullsend/references/dispatch-routing.md \
+             skills/execute-issue-plan/references/path-c-per-leaf-worktrees.md \
+             skills/hotfix/SKILL.md \
+             skills/plan-issue/SKILL.md; do
+  inc
+  n="$(printf '%s\n' "$MODEL_SCAN" | awk -v f="$named" '$1 == "FILE" && $2 == f { print $3 }')"
+  if [ "${n:-0}" -ge 1 ]; then
+    pass_msg "(5) non-vacuity: $named has ${n} pipeline: Agent shape(s)"
+  else
+    fail_msg "(5) non-vacuity: $named has no pipeline: Agent shape scanned"
+  fi
+done
+
+# === Assertion (6): the test-run rules ride in all three execute/eval homes.
+#     Each region (a single flattened line) must require an explicit Bash
+#     `timeout: 600000`, forbid piping a commit-gating rc through `| tail` /
+#     `| head`, and route waits through wait-for-sentinel.sh, never
+#     `sleep` / `read -t`.
+EXECPLAN="$ROOT/skills/execute-issue-plan/SKILL.md"
+EVALPR="$ROOT/skills/evaluate-issue-pr/SKILL.md"
+for f in "$EXECPLAN" "$EVALPR"; do
+  if [ ! -f "$f" ]; then echo "ERROR: $f not found" >&2; exit 1; fi
+done
+
+line_region() {
+  local file="$1" prefix="$2"
+  awk -v p="$prefix" 'index($0, p) == 1 { print }' "$file" | tr '\n' ' '
+}
+
+F6_FLAT="$(line_region "$FULLSEND" '   **Inline execute dispatch prompt contract (mandatory).**')"
+E6_FLAT="$(line_region "$EXECPLAN" '   **Turn discipline.**')"
+V6_FLAT="$(line_region "$EVALPR" '7. **Fix**')"
+
+TEST_RUN_NEEDLES=(
+  'timeout: 600000'
+  '| tail'
+  '| head'
+  'wait-for-sentinel.sh'
+  'sleep'
+  'read -t'
+)
+
+assert_test_run_rules() {
+  local label="$1" flat="$2" needle
+  inc
+  if [ -n "${flat// /}" ]; then
+    pass_msg "(6) anchor $label: region extracted"
+  else
+    fail_msg "(6) anchor $label: region is EMPTY (SKILL restructured?)"
+    return
+  fi
+  for needle in "${TEST_RUN_NEEDLES[@]}"; do
+    inc
+    if printf '%s' "$flat" | grep -Fq -- "$needle"; then
+      pass_msg "(6) $label: carries '$needle'"
+    else
+      fail_msg "(6) $label: missing '$needle' (test-run rule: Bash timeout, no rc piping, sentinel waits)"
+    fi
+  done
+}
+
+assert_test_run_rules "fullsend inline execute dispatch contract" "$F6_FLAT"
+assert_test_run_rules "execute-issue-plan Turn discipline" "$E6_FLAT"
+assert_test_run_rules "evaluate-issue-pr Step 7 Fix" "$V6_FLAT"
+
+inc
+if [ -f "$ROOT/scripts/wait-for-sentinel.sh" ]; then
+  pass_msg "(6) non-vacuity: scripts/wait-for-sentinel.sh exists"
+else
+  fail_msg "(6) non-vacuity: scripts/wait-for-sentinel.sh is missing — the named waiter does not exist"
+fi
 
 echo ""
 echo "== summary: $PASS passed, $FAIL failed (of $TESTS) =="

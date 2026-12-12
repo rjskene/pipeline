@@ -142,6 +142,17 @@ else
   fail_msg "(1e) fullsend/SKILL.md missing namespaced Agent(subagent_type='pipeline:tdd-implementer' (#1238)"
 fi
 
+# (1i) #1633/#1634: the PATH D collapsed dispatch literal pins the resolved model
+# and effort —
+# an unpinned dispatch inherits the session model. Anchored on the dispatch
+# tokens up to `(PATH D` (prose-pins lint, #1562), not the description sentence.
+inc
+if printf '%s' "$RUN_BODY" | grep -qF "Agent(subagent_type='pipeline:tdd-implementer', model=\$MODEL, effort=\$EFFORT, description='execute-issue-plan #<N> (PATH D"; then
+  pass_msg "(1i) PATH D collapsed dispatch literal carries model=\$MODEL effort=\$EFFORT"
+else
+  fail_msg "(1i) PATH D collapsed dispatch literal missing model=\$MODEL effort=\$EFFORT (#1633/#1634 — unpinned dispatch inherits the session model/effort)"
+fi
+
 # (1f) #1238 INVERTED (was: "the namespaced form must be ABSENT"). The
 # namespaced form must now be PRESENT, and no BARE dispatch literal may
 # survive anywhere in the whitespace-normalized body — an all-or-nothing

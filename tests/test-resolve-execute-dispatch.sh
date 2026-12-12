@@ -164,6 +164,8 @@ run_resolver() {
         -u PIPELINE_TRUST_PROFILE \
         -u PIPELINE_PRE_PR_REVIEW \
         -u PIPELINE_PATH_C_FANOUT \
+        -u PIPELINE_PATH_B_EFFORT_EXECUTE \
+        -u PIPELINE_PATH_D_EFFORT_EXECUTE \
     bash "$HELPER" 999 "$pathletter" 2>/dev/null)"
   printf '%s\n' "$out" >> "$ALL_OUT_FILE"
   printf '%s\n' "$out"
@@ -571,6 +573,8 @@ OUT32="$(PATH="$STUB_DIR:$PATH" GH_FIXTURE="$FIX29" \
       -u PIPELINE_TRUST_PROFILE \
       -u PIPELINE_PRE_PR_REVIEW \
       -u PIPELINE_PATH_C_FANOUT \
+      -u PIPELINE_PATH_B_EFFORT_EXECUTE \
+      -u PIPELINE_PATH_D_EFFORT_EXECUTE \
   bash "$HELPER" 999 B 2>"$WORKDIR/err32")"
 assert_tok "(32) garbage knob PATH B" "PRE_PR_REVIEW=off" "$OUT32"
 inc
@@ -631,6 +635,8 @@ OUT38="$(PATH="$STUB_DIR:$PATH" GH_FIXTURE="$FIX29" \
       -u PIPELINE_TRUST_PROFILE \
       -u PIPELINE_PRE_PR_REVIEW \
       -u PIPELINE_PATH_C_FANOUT \
+      -u PIPELINE_PATH_B_EFFORT_EXECUTE \
+      -u PIPELINE_PATH_D_EFFORT_EXECUTE \
   bash "$HELPER" 999 C 2>"$WORKDIR/err38")"
 assert_tok "(38) garbage knob PATH C" "PATH_C_FANOUT=off" "$OUT38"
 inc
@@ -646,6 +652,75 @@ fi
 CFG39=$(make_config_root 'PIPELINE_PATH_C_FANOUT=true')
 for pl in A B D; do
   assert_no_key "(39) PATH $pl knob=true" "PATH_C_FANOUT" "$(run_resolver "$FIX29" "$CFG39" "$pl")"
+done
+
+# ---- #1634 EFFORT= token: execute effort routing ------------------------------
+# Default `high` on every path (the single execute agent is the quality floor
+# since #1420). Knobs PIPELINE_PATH_B_EFFORT_EXECUTE / PIPELINE_PATH_D_EFFORT_EXECUTE
+# (B/D only); W2 is a floor (low|medium -> high). Shared scripts/_effort.sh.
+
+# (40) knobs unset -> EFFORT=high on A, B, C, D.
+CFG40=$(make_config_root)
+for pl in A B C D; do
+  assert_tok "(40) PATH $pl knobs unset" "EFFORT=high" "$(run_resolver "$FIX29" "$CFG40" "$pl")"
+done
+
+# (41) knobs honored on their own path.
+assert_tok "(41) PIPELINE_PATH_B_EFFORT_EXECUTE=medium PATH B" "EFFORT=medium" \
+  "$(run_resolver "$FIX29" "$(make_config_root 'PIPELINE_PATH_B_EFFORT_EXECUTE=medium')" B)"
+assert_tok "(41) PIPELINE_PATH_D_EFFORT_EXECUTE=low PATH D" "EFFORT=low" \
+  "$(run_resolver "$FIX29" "$(make_config_root 'PIPELINE_PATH_D_EFFORT_EXECUTE=low')" D)"
+
+# (42) W2 fixture + knob low -> high (floor) on B (via REASON=high-uncertainty) and D.
+OUT42B=$(run_resolver "$FIX3" "$(make_config_root 'PIPELINE_PATH_B_EFFORT_EXECUTE=low')" B)
+assert_tok "(42) W2 PATH B + knob low" "REASON=high-uncertainty" "$OUT42B"
+assert_tok "(42) W2 PATH B + knob low -> high" "EFFORT=high" "$OUT42B"
+OUT42D=$(run_resolver "$FIX9" "$(make_config_root 'PIPELINE_PATH_D_EFFORT_EXECUTE=low')" D)
+assert_tok "(42) W2 PATH D + knob low -> high" "EFFORT=high" "$OUT42D"
+
+# (43) B/D knobs do NOT affect A or C.
+CFG43=$(make_config_root 'PIPELINE_PATH_B_EFFORT_EXECUTE=low' 'PIPELINE_PATH_D_EFFORT_EXECUTE=low')
+for pl in A C; do
+  assert_tok "(43) PATH $pl ignores B/D effort knobs" "EFFORT=high" "$(run_resolver "$FIX29" "$CFG43" "$pl")"
+done
+
+# (44) garbage knob -> high + exactly ONE stderr WARN naming the knob.
+CFG44=$(make_config_root 'PIPELINE_PATH_B_EFFORT_EXECUTE=turbo')
+OUT44="$(PATH="$STUB_DIR:$PATH" GH_FIXTURE="$FIX29" \
+  PIPELINE_REPO="owner/repo" PIPELINE_PROJECT_ROOT="$CFG44" \
+  env -u PIPELINE_BASE_BRANCH \
+      -u PIPELINE_PATH_A_MODEL_EXECUTE \
+      -u PIPELINE_PATH_B_MODEL_EXECUTE \
+      -u PIPELINE_PATH_C_MODEL_EXECUTE \
+      -u PIPELINE_PATH_D_MODEL_EXECUTE \
+      -u PIPELINE_PATH_B_ELIGIBLE_SCOPE \
+      -u PIPELINE_PATH_B_SPLIT_ROLE \
+      -u PIPELINE_TRUST_PROFILE \
+      -u PIPELINE_PRE_PR_REVIEW \
+      -u PIPELINE_PATH_C_FANOUT \
+      -u PIPELINE_PATH_B_EFFORT_EXECUTE \
+      -u PIPELINE_PATH_D_EFFORT_EXECUTE \
+  bash "$HELPER" 999 B 2>"$WORKDIR/err44")"
+assert_tok "(44) garbage effort knob PATH B" "EFFORT=high" "$OUT44"
+inc
+WARN44=$(grep -cE '^WARN:.*PIPELINE_PATH_B_EFFORT_EXECUTE' "$WORKDIR/err44" || true)
+if [ "$WARN44" = "1" ]; then
+  pass_msg "(44) garbage effort knob -> exactly one stderr WARN"
+else
+  fail_msg "(44) garbage effort knob: expected 1 WARN line, got $WARN44:
+$(cat "$WORKDIR/err44")"
+fi
+
+# (45) order: EFFORT= directly follows MODEL= on every path.
+for pl in A B C D; do
+  _o45=$(run_resolver "$FIX29" "$CFG40" "$pl")
+  inc
+  if printf '%s\n' "$_o45" | grep -A1 '^MODEL=' | sed -n 2p | grep -q '^EFFORT='; then
+    pass_msg "(45) PATH $pl: EFFORT= directly follows MODEL="
+  else
+    fail_msg "(45) PATH $pl: expected EFFORT= on the line after MODEL=, got:
+$_o45"
+  fi
 done
 
 echo ""

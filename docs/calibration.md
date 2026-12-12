@@ -296,9 +296,10 @@ the first line of the block.
   `agent_id`, keeping the max `tokens.total` (#1406).
 - `verdicts` — plan-eval and pr-eval verdicts, slash-separated. Each half has
   its own source: the plan half is the last `**Verdict:**` inside a
-  `## Plan Evaluation` comment on the issue, and no other comment — the PR
-  evaluator posts its `## Evaluation` on the issue too, so an unfiltered read
-  reports the PR verdict twice. The pr half is the last `**Verdict:**` in the
+  `## Plan Evaluation` comment on the issue, and no other comment. The PR
+  evaluator now posts its `## Evaluation` on the PR only, but legacy issues
+  carry a mirrored copy, so the filter stays as a defensive guard against an
+  unfiltered read reporting the PR verdict twice. The pr half is the last `**Verdict:**` in the
   merging PR's own comments, else the OPEN PR referencing the issue, else `n/a`.
 - `reftest` — the sandbox issue's reference test after the PR lands. `pass` /
   `fail` were graded against the merged tree; `blocked` means the PR was

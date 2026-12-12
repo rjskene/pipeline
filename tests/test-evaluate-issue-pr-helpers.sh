@@ -217,6 +217,26 @@ else
   fail_msg "rebase-check helper missing the mergeability query or reads the rollup"
 fi
 
+scenario "C7: a config-sourced PIPELINE_* never reaches a touched test"
+# The helper sources pipeline.config (tier-3 walk-up: dir with config + .git)
+# for its own reads; the touched tests it runs must still see no PIPELINE_*,
+# matching CI. The trailing empty PIPELINE_BASE_BRANCH= overrides run_checks'
+# `main` so _resolve-config.sh does not early-return.
+mkdir -p "$TMP/proj/.git"
+cat > "$TMP/proj/pipeline.config" <<'CFG'
+set -a
+PIPELINE_BASE_BRANCH=main
+PIPELINE_LABELS_EXCLUDED="x|y"
+set +a
+CFG
+printf '%s\n' '#!/bin/bash' 'echo "LE=${PIPELINE_LABELS_EXCLUDED:-UNSET}"' > "$TMP/proj/tests/test-leak.sh"
+run_checks 'PREFLIGHT=fail REASON=ci-red' STUB_NAMES='tests/test-leak.sh' PIPELINE_BASE_BRANCH=
+if out_has 'LE=UNSET' && ! out_has 'LE=x|y'; then
+  pass_msg "touched test saw no config PIPELINE_LABELS_EXCLUDED"
+else
+  fail_msg "config PIPELINE_* leaked into the touched test: $(tr '\n' ' ' < "$TMP/out")"
+fi
+
 echo ""
 echo "=============================="
 echo "  PASS: $PASS   FAIL: $FAIL"

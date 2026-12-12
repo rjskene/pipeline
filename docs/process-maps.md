@@ -8,7 +8,8 @@ ASCII maps, each showing the traversal shape of a different layer:
 3. **Wave-plan flow** — what `fullsend` does across many issues in parallel.
 
 Authoritative definitions live in each skill's own SKILL.md; this doc only
-shows the shapes.
+shows the shapes. The label set and the consumer-repo conventions are in
+[consumer-contract.md](consumer-contract.md).
 
 ## Full lifecycle map
 

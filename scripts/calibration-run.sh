@@ -1182,10 +1182,10 @@ issue_wall() {
 # issue_verdicts <issue> — `<plan-eval>/<pr-eval>`, each `n/a` when absent.
 # Both halves are reduced locally, each from its OWN source (#1451):
 #   plan half  the last `**Verdict:**` inside a `## Plan Evaluation` comment on
-#              the issue. The heading filter is load-bearing, not cosmetic: the
-#              PR evaluator posts its `## Evaluation` on the ISSUE too, so an
-#              unfiltered `last` across all comments reports the PR verdict as
-#              the plan half (run 20 printed `verdicts=Flagged/n/a`).
+#              the issue. The heading filter is load-bearing, not cosmetic:
+#              legacy issues carry a mirrored PR `## Evaluation`; the filter
+#              keeps an unfiltered `last` from reporting it as the plan half
+#              (run 20 printed `verdicts=Flagged/n/a`).
 #   PR half    the last `**Verdict:**` in the merging PR's own comments, else
 #              the OPEN PR referencing the issue — a Flagged-and-unmerged PR is
 #              the gate working, and must not read as `n/a`. Unfiltered by

@@ -13,8 +13,8 @@ Usage: fullsend-dispatch-specs.sh <N>...
 
 First line: INLINE_MAX_CONCURRENT=<n|all> (`all` = 0/unset or >= wave size:
 dispatch every issue in ONE message). Then ONE line per issue:
-  DISPATCH issue=#<N> ISSUE=<N> PATH=<A|B|C|D> MODEL=<model> ... PRE_PR_REVIEW=<on|off> [PATH_C_FANOUT=<on|off>] REASON=<token>
-Always pass model=$MODEL from the line; relay PRE_PR_REVIEW= (and PATH C's
+  DISPATCH issue=#<N> ISSUE=<N> PATH=<A|B|C|D> MODEL=<model> EFFORT=<effort> PRE_PR_REVIEW=<on|off> [PATH_C_FANOUT=<on|off>] REASON=<token>
+Always pass model=$MODEL effort=$EFFORT from the line; relay PRE_PR_REVIEW= (and PATH C's
 PATH_C_FANOUT=) into the execute prompt. Exit 0.
 Env: PIPELINE_REPO, PIPELINE_INLINE_MAX_CONCURRENT.
 USAGE

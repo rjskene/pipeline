@@ -477,6 +477,16 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 #PIPELINE_PATH_A_MODEL_EXECUTE=opus      # docs-only execute; was a silent inherit
 #PIPELINE_PATH_C_MODEL_EXECUTE=opus      # tdd-implementer leaves; was a silent inherit
 
+# --- per-stage EFFORT routing (#1634: the Agent `effort` lever) ---
+# Values: low | medium | high | xhigh (garbage => stage default + one stderr WARN).
+# The W2 high-uncertainty carve-out is a FLOOR (low|medium => high), never a cap.
+# Single source: the two resolvers above (shared scripts/_effort.sh); A/C execute is fixed high.
+#PIPELINE_STAGE_EFFORT_PLAN=medium
+#PIPELINE_STAGE_EFFORT_PLAN_EVAL=high
+#PIPELINE_STAGE_EFFORT_PR_EVAL=high
+#PIPELINE_PATH_B_EFFORT_EXECUTE=high
+#PIPELINE_PATH_D_EFFORT_EXECUTE=high
+
 # --- #1291 trust profile (spec §12.2, resolver half) ---
 # strict (default) = today's behaviour, byte-identical. lean = non-W2 PATH A/D
 # plan-eval emits SKIP=true (fullsend flips plan-pending -> plan-approved with an
