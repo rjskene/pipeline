@@ -274,9 +274,15 @@ orchestrator session**:
   session start, even after merge+pull — the Skill tool does NOT re-read
   `SKILL.md` from disk. Stale until the session is **restarted** (restart, NOT
   reinstall — the symlink already points at the live tree).
+- **Hook registrations are session-cached too.** The set of registered hooks
+  (which script runs on which event/matcher) is loaded at session start, like
+  skill bodies. A pulled change that adds, removes or renames a hook does not
+  reach a running session; a removed script makes the session's stale
+  registration deny the matcher's tool calls until the session is **restarted**
+  (see [operational-notes.md §17](operational-notes.md#17-retiring-a-manifest-registered-hook-session-cached-hook-registrations)).
 - **Everything else reads fresh:** inline `Agent(subagent_type=...)` subagents whose prompt says "follow
-  `skills/.../SKILL.md`", scripts (`plan-waves.sh`, `setup-worktree.sh`, …), and hooks
-  (repo-rooted) all read the current on-disk file.
+  `skills/.../SKILL.md`", scripts (`plan-waves.sh`, `setup-worktree.sh`, …), and the
+  BODIES of already-registered hook scripts (repo-rooted) all read the current on-disk file.
 
 So: to test a just-merged change that lives in an **orchestrator-driven** skill
 body (`run`/`status`, `fullsend` dispatch logic), restart the session after

@@ -337,3 +337,27 @@ enforces this, flagging a 5+-word grep pattern run against a SKILL.md, `referenc
 pin with no token or heading to anchor on, as `<path>:<pattern-prefix>` under a `#`
 justification comment. The list only shrinks: an entry that matches no pin fails the
 lint as `STALE:`, so converting a pin means deleting its entry in the same change.
+
+## 17. Retiring a manifest-registered hook (session-cached hook registrations)
+
+Hook registrations load once, at session start, from the plugin manifest the
+session saw then. A later `git pull` or plugin update refreshes the script FILES
+on disk but not the registrations a live session holds. Delete or rename a
+registered hook script and every session that loaded the old manifest keeps
+running it at its old path: the interpreter (`python3`/`bash`) exits 2 on the
+missing file, and Claude Code treats that as a deny, so every tool call the
+matcher covers (`Edit`, `Write`, `Bash`, ...) is refused in those sessions.
+
+- **Fix:** restart the affected session. Re-pulling or reinstalling does not
+  help; the stale registration lives in the session, not on disk.
+- **Prevention:** retire a hook with a fail-open stub for one release (see
+  [release-cadence.md](release-cadence.md#release-gotchas), "Retiring a
+  manifest-registered hook").
+- **Detection:** on a plugin upgrade, the doctor-on-update detector compares
+  the manifest's hook `command` set with the last one it recorded
+  (`.claude/logs/.doctor-on-update-hooks`) and relays
+  `hook set changed — restart any other live sessions` when it differs. It
+  fires only on a version change, so a mid-cycle dogfood `git pull` that changes
+  the hook set gives no notice; restart by hand there.
+- **CI:** `tests/test-plugin-manifest-hooks-exist.sh` fails when any manifest
+  hook `command` does not resolve to an existing file.
