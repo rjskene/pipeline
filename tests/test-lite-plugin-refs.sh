@@ -4,10 +4,17 @@
 # is plugins/lite itself, so nothing may point outside it: no `../` escapes, and
 # every ${CLAUDE_PLUGIN_ROOT}/<path> token must exist under the plugin root.
 #
-# Assembled files (listed in <root>/.assembled) are verbatim copies of canonical
-# repo docs that DESCRIBE the full pipeline (e.g. `scripts/doctor.sh`); they are
-# held to the executable-reference rules (${CLAUDE_PLUGIN_ROOT}/ tokens, `../`)
-# but not to the backticked-path rule, which applies to hand-authored files.
+# Assembled files (listed in <root>/.assembled) are held to the executable-
+# reference rules (${CLAUDE_PLUGIN_ROOT}/ tokens, `../`) over their full text.
+# The backticked-path rule (hand-authored files) is scoped per transform:
+# - `copy` entries are verbatim canonical docs that DESCRIBE the full pipeline
+#   (e.g. `scripts/doctor.sh`), so they are exempt from it;
+# - `include` entries are checked on their lite-authored skeleton lines only
+#   (the lite-src template minus `<!-- lite:include ... -->` directives); the
+#   included full-pipeline sections stay exempt.
+# The include map (<dest>=<template>) comes from ASSEMBLY in
+# scripts/build-lite-plugin.sh; an empty or partial parse fails the test, so a
+# parse break cannot silently re-exempt a whole include file.
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0
