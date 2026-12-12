@@ -136,11 +136,32 @@ assert "include entry's included-section path stays exempt" "! printf '%s' \"\$I
 assert "include entry reports include-checked=<rel>" \
   "printf '%s' \"\$INC_OUT\" | grep -qx 'include-checked=skills/setup/SKILL.md'"
 
+# Regression fixture (green on HEAD too): an include entry whose skeleton holds
+# only directive lines and resolving refs passes.
+SB=$(mk); echo '# a' > "$SB/shared/a.md"
+printf '%s\n' 'Read `shared/a.md`.' '<!-- lite:include x.md ## X -->' > "$SB/tmpl.md"
+printf '%s\n' 'Read `shared/a.md`.' 'Included: `scripts/foo.sh`.' > "$SB/skills/setup/SKILL.md"
+echo 'skills/setup/SKILL.md' > "$SB/.assembled"
+assert "include entry with directive-only + resolving skeleton passes" \
+  "check_refs '$SB' 'skills/setup/SKILL.md=$SB/tmpl.md' >/dev/null"
+
+# Include map for the live scan: <dest>=<template> from ASSEMBLY in the build.
+INCLUDES=$(sed -nE 's/^  "([^|]+)\|([^|]+)\|include"$/\2=\1/p' "$REPO_ROOT/scripts/build-lite-plugin.sh")
+assert "ASSEMBLY include map is non-empty" "[ -n \"\$INCLUDES\" ]"
+assert "ASSEMBLY include entries all parsed" \
+  "[ \"\$(printf '%s\n' \$INCLUDES | grep -c .)\" = \"\$(grep -c '|include\"\$' \"\$REPO_ROOT/scripts/build-lite-plugin.sh\")\" ]"
+for p in $INCLUDES; do
+  assert "include template ${p#*=} exists" "[ -f \"\$REPO_ROOT/${p#*=}\" ]"
+done
+
 # Live plugins/lite (0 skills today is a valid pass).
-OUT=$(check_refs "$REPO_ROOT/plugins/lite" 2>&1; echo "rc=$?") || true
-printf '%s\n' "$OUT" | grep -E '^(DANGLING|scanned=)' || true
+INC_ARGS=()
+for p in $INCLUDES; do INC_ARGS+=("${p%%=*}=$REPO_ROOT/${p#*=}"); done
+OUT=$(check_refs "$REPO_ROOT/plugins/lite" "${INC_ARGS[@]}" 2>&1; echo "rc=$?") || true
+printf '%s\n' "$OUT" | grep -E '^(DANGLING|include-checked=|scanned=)' || true
 assert "live plugins/lite references all resolve" "printf '%s' \"\$OUT\" | grep -qx 'rc=0'"
 assert "live scan reports scanned=<n>" "printf '%s' \"\$OUT\" | grep -qE '^scanned=[0-9]+$'"
+assert "live scan path-checks the create-issues include skeleton" "printf '%s' \"\$OUT\" | grep -qx 'include-checked=skills/create-issues/SKILL.md'"
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
