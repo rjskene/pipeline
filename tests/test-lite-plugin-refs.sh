@@ -13,16 +13,19 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0
 assert() { if eval "$2"; then echo "  PASS: $1"; PASS=$((PASS+1)); else echo "  FAIL: $1"; FAIL=$((FAIL+1)); fi; }
 
-# check_refs <plugin-root> — prints `DANGLING: <file>: <ref>` per unresolved
-# reference and `scanned=<n>`; returns 1 on any dangling reference.
+# check_refs <plugin-root> [<dest>=<template> ...] — prints `DANGLING: <file>: <ref>`
+# per unresolved reference, `include-checked=<dest>` per include entry checked,
+# and `scanned=<n>`; returns 1 on any dangling reference.
 check_refs() {
-  python3 - "$1" <<'PY'
+  python3 - "$@" <<'PY'
 import os, re, sys
 root = os.path.realpath(sys.argv[1])
 ledger = set()
 lp = os.path.join(root, ".assembled")
 if os.path.isfile(lp):
     ledger = {l.strip() for l in open(lp) if l.strip()}
+include = dict(a.split("=", 1) for a in sys.argv[2:])
+DIRECTIVE = re.compile(r"^<!-- lite:include .* -->$")
 files = []
 for top in ("skills", "shared"):
     for dp, _, fns in os.walk(os.path.join(root, top)):
@@ -41,8 +44,18 @@ for f in sorted(files):
         refs += [("../", False)]
     refs += [("${CLAUDE_PLUGIN_ROOT}/" + m, inside(os.path.join(root, m)) and ".." not in m.split("/"))
              for m in TOKEN.findall(text)]
+    tick_text = None
     if rel not in ledger:
-        for m in TICK.findall(text):
+        tick_text = text
+    elif rel in include:
+        tmpl = include[rel]
+        if os.path.isfile(tmpl):
+            lines = open(tmpl, encoding="utf-8", errors="replace").read().splitlines()
+            tick_text = "\n".join(l for l in lines if not DIRECTIVE.match(l))
+        else:
+            refs.append((f"{tmpl} (include template missing)", False))
+    if tick_text is not None:
+        for m in TICK.findall(tick_text):
             m2 = m.rstrip(".")
             ok = inside(os.path.join(root, m2)) or inside(os.path.join(os.path.dirname(f), m2))
             refs.append((m2, ok and ".." not in m2.split("/")))
@@ -50,6 +63,8 @@ for f in sorted(files):
         if not ok:
             print(f"DANGLING: {rel}: {ref}")
             bad = 1
+    if rel in ledger and rel in include and tick_text is not None:
+        print(f"include-checked={rel}")
 print(f"scanned={len(files)}")
 sys.exit(bad)
 PY
@@ -106,6 +121,20 @@ assert "resolving fixture passes" "check_refs '$SB' >/dev/null"
 SB=$(mk); echo 'Read by `scripts/doctor.sh` in the full pipeline.' > "$SB/shared/contract.md"
 echo 'shared/contract.md' > "$SB/.assembled"
 assert "assembled doc's descriptive backticked path is not a dangling ref" "check_refs '$SB' >/dev/null"
+
+# Include entry: lite-authored skeleton lines are path-checked; included
+# sections (rendered from the full pipeline) stay exempt.
+SB=$(mk)
+printf '%s\n' 'See `scripts/nope.sh`.' '<!-- lite:include x.md ## X -->' > "$SB/tmpl.md"
+printf '%s\n' 'See `scripts/nope.sh`.' 'Included: `scripts/foo.sh`.' > "$SB/skills/setup/SKILL.md"
+echo 'skills/setup/SKILL.md' > "$SB/.assembled"
+INC_OUT=$(check_refs "$SB" "skills/setup/SKILL.md=$SB/tmpl.md" 2>&1; echo "rc=$?") || true
+assert "include entry's lite-authored dangling path fails the scan" "! printf '%s' \"\$INC_OUT\" | grep -qx 'rc=0'"
+assert "include entry's lite-authored dangling path is reported" \
+  "printf '%s' \"\$INC_OUT\" | grep -qxF 'DANGLING: skills/setup/SKILL.md: scripts/nope.sh'"
+assert "include entry's included-section path stays exempt" "! printf '%s' \"\$INC_OUT\" | grep -qF 'scripts/foo.sh'"
+assert "include entry reports include-checked=<rel>" \
+  "printf '%s' \"\$INC_OUT\" | grep -qx 'include-checked=skills/setup/SKILL.md'"
 
 # Live plugins/lite (0 skills today is a valid pass).
 OUT=$(check_refs "$REPO_ROOT/plugins/lite" 2>&1; echo "rc=$?") || true
