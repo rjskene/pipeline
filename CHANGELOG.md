@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.26.0](https://github.com/rjskene/pipeline/compare/v0.25.7...v0.26.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* sunset --spawn transport, doctor stale-knob prune, manifest hook guards ([#1674](https://github.com/rjskene/pipeline/issues/1674))
+* remove PIPELINE_TMUX_SESSION and the run-queue-only config knobs ([#1636](https://github.com/rjskene/pipeline/issues/1636))
+* **fullsend:** remove the --spawn flag from fullsend and campaign ([#1636](https://github.com/rjskene/pipeline/issues/1636))
+* delete spawn-claude.sh, run-queue.sh, queue-status.sh and their tests ([#1636](https://github.com/rjskene/pipeline/issues/1636))
+
+### Features
+
+* **doctor:** --fix config comments out stale host knobs in place ([2fa88a0](https://github.com/rjskene/pipeline/commit/2fa88a0096d9b724849c31691a276f4c4f6a915b))
+* **doctor:** add shared PIPELINE_* knob scan helper with stale-key detection ([1330c5d](https://github.com/rjskene/pipeline/commit/1330c5de85f9441c8683e182982bb9a1cdbe6c05))
+* **doctor:** relay stale-knob prune lines from the on-update directive ([8481a7e](https://github.com/rjskene/pipeline/commit/8481a7e94bec4fb59d9b9500b58b4a187368115c))
+* **doctor:** surface and comment out stale host pipeline.config knobs that no longer exist in the example or at any read site ([7dd37df](https://github.com/rjskene/pipeline/commit/7dd37df53f46fafe1515f0b8b61a51244d298b2e))
+* **doctor:** warn on stale host pipeline.config knobs (stale_config_knobs) ([622c65e](https://github.com/rjskene/pipeline/commit/622c65ebb0b6a476c0416850b0ef395219829662))
+* **fullsend:** re-dispatch the CI-fix executor inline instead of via run-queue.sh ([#1636](https://github.com/rjskene/pipeline/issues/1636)) ([188767e](https://github.com/rjskene/pipeline/commit/188767e33ce1d3baf6938e1df435070a1051b264))
+* **fullsend:** remove the --spawn flag from fullsend and campaign ([#1636](https://github.com/rjskene/pipeline/issues/1636)) ([3725113](https://github.com/rjskene/pipeline/commit/37251131d6c8af8d0cf20476c305e4c65edaf74a))
+* sunset --spawn transport, doctor stale-knob prune, manifest hook guards ([#1674](https://github.com/rjskene/pipeline/issues/1674)) ([7d387d7](https://github.com/rjskene/pipeline/commit/7d387d714d0a91d58c7efda721198ff4e646e80c))
+
+
+### Bug Fixes
+
+* **hooks:** doctor-on-update relays a restart notice when the hook set changes ([7835ff5](https://github.com/rjskene/pipeline/commit/7835ff5a86c330e206d1daa2eaf114f53f9cf791))
+* **hooks:** enforce-path-c-delegation.py never fires on the inline transport — gated on CLAUDE_PIPELINE_ISSUE_NUMBER, exported only by spawn-claude.sh ([cd936f0](https://github.com/rjskene/pipeline/commit/cd936f08ae61cd48e7417f5798b8b4ed69ab5ae0))
+* **hooks:** retiring a manifest-registered hook breaks Edit/Write in live sessions until restart — fail-open stub, restart notice, manifest-exists guard ([817bcc7](https://github.com/rjskene/pipeline/commit/817bcc72284980ede967abd151e57c537f6a6ac0))
+* **lite:** path-check lite-authored text of include-assembled skills ([b9a864c](https://github.com/rjskene/pipeline/commit/b9a864c5cd7a0a870c24b73d6c3c46f6ca417638))
+* **lite:** test-lite-plugin-refs.sh exemption should cover included sections only, not whole assembled files ([e6dcfb0](https://github.com/rjskene/pipeline/commit/e6dcfb0dd1f043d1e0ad14ae9266615ab47c1ce2))
+
+
+### Code Refactoring
+
+* delete spawn-claude.sh, run-queue.sh, queue-status.sh and their tests ([#1636](https://github.com/rjskene/pipeline/issues/1636)) ([7bcf723](https://github.com/rjskene/pipeline/commit/7bcf72344a737c610e171ab39cb5de7ec2a33d04))
+* remove PIPELINE_TMUX_SESSION and the run-queue-only config knobs ([#1636](https://github.com/rjskene/pipeline/issues/1636)) ([2ed007e](https://github.com/rjskene/pipeline/commit/2ed007e0985b77634906b4def41ea6feb9945407))
+
 ## [0.25.7](https://github.com/rjskene/pipeline/compare/v0.25.6...v0.25.7) (2026-12-12)
 
 
