@@ -68,6 +68,8 @@ mkfx() {
   local fx="$TMP/fx$FXN"
   mkdir -p "$fx/bin" "$fx/tests" "$fx/docs/retros"
   cp "$LINT_SRC" "$fx/bin/check-config-drift.sh"
+  # The lint sources its sibling scan helper, so the copy needs it alongside.
+  cp "$ROOT/scripts/_config-knob-scan.sh" "$fx/bin/_config-knob-scan.sh"
   : > "$fx/tests/config-drift-allowlist.txt"
   cat > "$fx/pipeline.config.example" <<'EOF'
 PIPELINE_SYNTH_DOCS_ONLY=""

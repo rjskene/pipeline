@@ -28,6 +28,9 @@ set -euo pipefail
 # Exit 2 on bad invocation (missing config-example / scan dir).
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Shared declared/referenced scans live in the sibling helper.
+# shellcheck disable=SC1091
+source "$(cd "$(dirname "$0")" && pwd)/_config-knob-scan.sh"
 
 CONFIG_EXAMPLE="${1:-$REPO_ROOT/pipeline.config.example}"
 shift || true
@@ -59,13 +62,10 @@ if [ "${#EXISTING_SCAN_DIRS[@]}" -eq 0 ]; then
 fi
 
 # --- Declared set ---------------------------------------------------------
-DECLARED=$( { grep -hE '^\s*#?\s*PIPELINE_[A-Z0-9_]+=' "$CONFIG_EXAMPLE" || true; } \
-  | sed -E 's/^\s*#?\s*(PIPELINE_[A-Z0-9_]+)=.*/\1/' \
-  | sort -u)
+DECLARED=$(ckscan_declared "$CONFIG_EXAMPLE")
 
 # --- Referenced set -------------------------------------------------------
-REFERENCED=$( { grep -rEohI "${SCAN_EXCLUDES[@]+"${SCAN_EXCLUDES[@]}"}" '\bPIPELINE_[A-Z0-9_]+\b' "${EXISTING_SCAN_DIRS[@]}" 2>/dev/null || true; } \
-  | sort -u)
+REFERENCED=$(ckscan_referenced ${SCAN_EXCLUDES[@]+"${SCAN_EXCLUDES[@]}"} "${EXISTING_SCAN_DIRS[@]}")
 
 # --- Allowlist parser -----------------------------------------------------
 ALLOW_EXACT=()
