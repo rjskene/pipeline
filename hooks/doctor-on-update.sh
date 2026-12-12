@@ -120,7 +120,7 @@ _from="${_last_ver:-none}"
 # model-context-only for these events — #1047), so steer the model to LEAD its
 # relay with a distinct, recognizable header line — the closest thing to a banner
 # the platform allows — then the reconcile report.
-_directive="The pipeline plugin was just updated (v${_from} -> v${_cur_ver}). Run the doctor reconcile now to seed any new GitHub labels and pick up new PIPELINE_* config knobs, then relay the change report to the operator. LEAD your relay with this exact header line on its own line: \`🔄 plugin updated v${_from} -> v${_cur_ver}\`, immediately followed by the reconcile report. To produce it, run \`/pipeline:doctor --fix config ${_from} ${_cur_ver}\` (envvar reconcile — append-missing, never-overwrite) AND \`/pipeline:doctor --fix labels\` (idempotent label seed). Surface any 'needs your value' keys and remaining warn/fail lines."
+_directive="The pipeline plugin was just updated (v${_from} -> v${_cur_ver}). Run the doctor reconcile now to seed any new GitHub labels and pick up new PIPELINE_* config knobs, then relay the change report to the operator. LEAD your relay with this exact header line on its own line: \`🔄 plugin updated v${_from} -> v${_cur_ver}\`, immediately followed by the reconcile report. To produce it, run \`/pipeline:doctor --fix config ${_from} ${_cur_ver}\` (envvar reconcile — append-missing, never-overwrite, comment out stale) AND \`/pipeline:doctor --fix labels\` (idempotent label seed). Surface any 'needs your value' keys, any 'envvars stale (commented out)' keys, and remaining warn/fail lines."
 
 # Build the JSON safely (jq when available; a hand-escaped fallback otherwise).
 if command -v jq >/dev/null 2>&1; then

@@ -100,6 +100,12 @@ if printf '%s' "$OUT" | python3 -c 'import json,sys; d=json.load(sys.stdin); ac=
 else
   fail_msg "delta: header does not name the version delta"
 fi
+# The directive must ask the model to surface the --fix config prune lines.
+if printf '%s' "$OUT" | python3 -c 'import json,sys; d=json.load(sys.stdin); ac=d.get("hookSpecificOutput",{}).get("additionalContext",""); sys.exit(0 if "envvars stale (commented out)" in ac else 1)' 2>/dev/null; then
+  pass_msg "delta: additionalContext asks to surface 'envvars stale (commented out)' keys"
+else
+  fail_msg "delta: additionalContext does not name 'envvars stale (commented out)'"
+fi
 if [ "$(cat "$MARKER")" = "0.0.2" ]; then
   pass_msg "delta: marker updated to 0.0.2"
 else

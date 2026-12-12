@@ -2,13 +2,13 @@
 # test-doctor-fix-config.sh — contract test for `doctor.sh --fix config`
 # (the envvar-reconcile mode, issue #1038).
 #
-# `--fix config` is a KEY-LEVEL MERGE, append-only:
+# `--fix config` is a KEY-LEVEL MERGE, append-missing:
 #   - append every PIPELINE_* key present in pipeline.config.example but ABSENT
 #     from the host pipeline.config, at the example default value;
 #   - NEVER overwrite an existing host value (PIPELINE_REPO + per-operator paths
 #     are sacred);
-#   - preserve host comments / ordering / non-PIPELINE lines (append-only — no
-#     in-place rewrite of existing lines);
+#   - preserve host comments / ordering / non-PIPELINE lines (the only in-place
+#     rewrite is commenting out a stale key — no example entry, no reader);
 #   - surface placeholder / no-safe-default keys (empty default, owner/repo,
 #     /path/...) as "added — needs your value" rather
 #     than silently running empty;
@@ -37,9 +37,10 @@ WORK="$(mktemp -d)"
 WORK2="$(mktemp -d)"
 WORK3="$(mktemp -d)"
 WORK4="$(mktemp -d)"
+WORK5="$(mktemp -d)"
 # One combined trap, set after every fixture dir exists (a repeated `trap ... EXIT`
 # overwrites the previous one and leaks the earlier dirs; set -u forbids unset vars).
-trap 'rm -rf "$WORK" "$WORK2" "$WORK3" "$WORK4"' EXIT
+trap 'rm -rf "$WORK" "$WORK2" "$WORK3" "$WORK4" "$WORK5"' EXIT
 
 # --- Fixture: example carries A=1, B=2, a placeholder, and a no-default key. ---
 cat > "$WORK/pipeline.config.example" <<'EOF'
@@ -289,6 +290,84 @@ if cmp -s "$HOST4" "$WORK4/pipeline.config.run1" \
   pass_msg "second --fix config run is idempotent (byte-identical, envvars added: none)"
 else
   fail_msg "second --fix config run changed the host or reported additions"
+fi
+
+# --- Prune arm: stale host keys (no example entry, no reader) commented out ---
+# Fixture key names are built at runtime (P=PIPELINE): a literal token under
+# tests/ would be a scripts/check-config-drift.sh UNDOCUMENTED finding. The
+# reader scan runs over the real plugin tree that holds doctor.sh.
+P=PIPELINE
+STALE_KEY="${P}_ZETA"
+READ_KEY="${P}_CAPABILITY_REFUSAL_SOURCES"
+cat > "$WORK5/pipeline.config.example" <<'EXEOF'
+set -a
+PIPELINE_REPO="owner/repo"
+PIPELINE_ALPHA=1
+set +a
+EXEOF
+cat > "$WORK5/pipeline.config.orig" <<HEOF
+set -a
+PIPELINE_REPO="rjskene/pipeline"
+PIPELINE_ALPHA=7
+  ${STALE_KEY}="old"
+${READ_KEY}=x
+set +a
+HEOF
+cp "$WORK5/pipeline.config.orig" "$WORK5/pipeline.config"
+HOST5="$WORK5/pipeline.config"
+
+OUT5="$(cd "$WORK5" && bash "$DOCTOR" --fix config 0.25.6 0.25.7 2>&1)"; RC5=$?
+
+# Case 19: exits 0 and the stale line is commented in place, annotated.
+[ "$RC5" -eq 0 ] && pass_msg "prune: exit 0" || fail_msg "prune: expected exit 0, got $RC5"
+EXPECT_LINE="# ${STALE_KEY}=\"old\"   # doctor: removed in 0.25.7 — no reader"
+if [ "$(sed -n 4p "$HOST5")" = "$EXPECT_LINE" ]; then
+  pass_msg "prune: stale line 4 commented in place with the version annotation"
+else
+  fail_msg "prune: line 4 is '$(sed -n 4p "$HOST5")', expected '$EXPECT_LINE'"
+fi
+# Case 20: the read key and PIPELINE_REPO lines are byte-identical.
+if [ "$(sed -n 5p "$HOST5")" = "$(sed -n 5p "$WORK5/pipeline.config.orig")" ]; then
+  pass_msg "prune: read key line untouched"
+else
+  fail_msg "prune: read key line changed to '$(sed -n 5p "$HOST5")'"
+fi
+if [ "$(sed -n 2p "$HOST5")" = 'PIPELINE_REPO="rjskene/pipeline"' ] \
+   && [ "$(wc -l < "$HOST5")" -eq "$(wc -l < "$WORK5/pipeline.config.orig")" ]; then
+  pass_msg "prune: PIPELINE_REPO untouched and no lines added or removed"
+else
+  fail_msg "prune: PIPELINE_REPO line or line count changed"
+fi
+# Case 21: the report names the pruned key and its line.
+if printf '%s\n' "$OUT5" | grep -Fxq 'envvars stale (commented out):' \
+   && printf '%s\n' "$OUT5" | grep -Fxq "  ${STALE_KEY} (line 4)"; then
+  pass_msg "prune: report lists '${STALE_KEY} (line 4)' under envvars stale (commented out)"
+else
+  fail_msg "prune: report lacks the stale section; got: $OUT5"
+fi
+if printf '%s\n' "$OUT5" | grep -qF "$READ_KEY"; then
+  fail_msg "prune: report names the read key"
+else
+  pass_msg "prune: report does not name the read key"
+fi
+# Case 22: a second run is a byte-identical no-op reporting none.
+cp "$HOST5" "$WORK5/pipeline.config.run1"
+OUT5B="$(cd "$WORK5" && bash "$DOCTOR" --fix config 0.25.6 0.25.7 2>&1)"
+if cmp -s "$HOST5" "$WORK5/pipeline.config.run1" \
+   && printf '%s\n' "$OUT5B" | grep -Fxq 'envvars stale (commented out): none'; then
+  pass_msg "prune: second run byte-identical, reports envvars stale (commented out): none"
+else
+  fail_msg "prune: second run changed the host or did not report none; got: $OUT5B"
+fi
+# Case 23: with no version args the annotation falls back to plugin.json .version.
+PLUGIN_VER="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$REPO_ROOT/.claude-plugin/plugin.json" | head -1)"
+cp "$WORK5/pipeline.config.orig" "$HOST5"
+(cd "$WORK5" && bash "$DOCTOR" --fix config >/dev/null 2>&1)
+if [ -n "$PLUGIN_VER" ] \
+   && [ "$(sed -n 4p "$HOST5")" = "# ${STALE_KEY}=\"old\"   # doctor: removed in ${PLUGIN_VER} — no reader" ]; then
+  pass_msg "prune: no version args -> annotation uses plugin.json version ${PLUGIN_VER}"
+else
+  fail_msg "prune: no-arg annotation is '$(sed -n 4p "$HOST5")' (plugin version '${PLUGIN_VER}')"
 fi
 
 echo ""
