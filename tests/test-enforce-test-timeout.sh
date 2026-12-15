@@ -113,6 +113,10 @@ ALLOW_CMDS=(
   'echo "bash tests/test-a.sh"'
   "$HEREDOC_CMD"
   'ls'
+  'bash -c "cat /abs/tests/test-a.sh"'
+  'sh -c "wc -l scripts/run-test-suite.sh"'
+  'bash -lc "grep -n x /abs/tests/test_b.sh"'
+  'bash -n tests/test-a.sh'
 )
 for c in "${ALLOW_CMDS[@]}"; do
   expect_rc 0 "allow: ${c//$'\n'/\\n}" "$(payload "$c")"

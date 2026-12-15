@@ -42,6 +42,7 @@ SUITE_BASENAME = "run-test-suite.sh"
 TEST_PATH_RE = re.compile(r"(^|/)tests/test[^/]*\.sh$")
 TEST_CMD_VARS = {"$PIPELINE_TEST_CMD", "${PIPELINE_TEST_CMD}"}
 SHELLS = {"bash", "sh"}
+_NO_SCRIPT_FLAG_RE = re.compile(r"^-[a-zA-Z]*[cn][a-zA-Z]*$")
 DENY_MSG = (
     "BLOCKED: test run without Bash timeout >= 600000 — re-issue this exact "
     "call with the Bash tool parameter timeout: 600000 (the harness "
@@ -80,8 +81,14 @@ def _is_test_segment(words: list, configured: list) -> bool:
     if configured and words[idx:idx + len(configured)] == configured:
         return True
     if _basename(head) in SHELLS:
-        operand = next((w for w in words[idx + 1:] if not w.startswith("-")), None)
-        return operand is not None and _is_test_target(operand)
+        for w in words[idx + 1:]:
+            if not w.startswith("-"):
+                return _is_test_target(w)
+            # `-c`/`-lc`: the operand is a command string (segments() recurses
+            # into it); `-n`: syntax check only, nothing executes.
+            if _NO_SCRIPT_FLAG_RE.match(w):
+                return False
+        return False
     return False
 
 
