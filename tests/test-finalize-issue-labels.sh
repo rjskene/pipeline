@@ -287,6 +287,42 @@ else
   echo "    stderr:"; sed 's/^/      /' "$K/stderr"
 fi
 
+# ---- Case L: --refs-only (#1680) — strip lifecycle only, never add merged ----
+echo "Case L: --refs-only strips lifecycle labels only, no merged"
+inc
+L="$TMP/case-l"; reset_case "$L"
+export LABELS="pr-open,manual-merge,in-progress,quick-fix,priority/P1,bug"
+if bash "$HELPER" 1680 --refs-only >"$L/stdout" 2>"$L/stderr"; then
+  ok=1
+  for l in pr-open manual-merge in-progress; do
+    grep -qF -- "--remove-label $l" "$SHIM_LOG" || { ok=0; fail_msg "refs-only: $l not removed"; }
+  done
+  for l in quick-fix priority/P1 bug; do
+    if grep -qF -- "--remove-label $l" "$SHIM_LOG"; then ok=0; fail_msg "refs-only: $l must survive"; fi
+  done
+  if grep -qF -- '--add-label merged' "$SHIM_LOG"; then ok=0; fail_msg "refs-only: --add-label merged recorded"; fi
+  grep -qxF 'FINALIZED: issue=1680 labels=refs-only stripped=3' "$L/stdout" \
+    || { ok=0; fail_msg "refs-only: audit line wrong: $(cat "$L/stdout")"; }
+  [ "$ok" = "1" ] && pass_msg "refs-only: pr-open/manual-merge/in-progress stripped; path/priority/bug kept; no merged; stripped=3"
+  [ "$ok" = "1" ] || sed 's/^/    /' "$SHIM_LOG"
+else
+  rc=$?
+  fail_msg "refs-only: helper exited $rc; expected 0"
+  echo "    stderr:"; sed 's/^/      /' "$L/stderr"
+fi
+
+echo "Case L2: --refs-only with no lifecycle label present => no edit, stripped=0"
+inc
+L2="$TMP/case-l2"; reset_case "$L2"
+export LABELS="bug"
+if bash "$HELPER" 1680 --refs-only >"$L2/stdout" 2>"$L2/stderr" \
+   && ! grep -qF 'issue edit' "$SHIM_LOG" \
+   && grep -qxF 'FINALIZED: issue=1680 labels=refs-only stripped=0' "$L2/stdout"; then
+  pass_msg "refs-only: nothing to strip => no gh issue edit, stripped=0"
+else
+  fail_msg "refs-only: empty strip mishandled"; sed 's/^/    /' "$SHIM_LOG" "$L2/stdout" "$L2/stderr"
+fi
+
 # ---- Grep-guards: the three call sites delegate to the helper ----
 echo "Case G: call sites delegate to the shared helper"
 
