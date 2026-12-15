@@ -64,8 +64,13 @@ case "$SUB" in
 esac
 case "$SUB" in
   decide|label-apply)
-    [ -n "${CURRENT_LABELS+x}" ] || CURRENT_LABELS=$(gh issue view "$N" --repo "$PIPELINE_REPO" --json labels --jq '.labels[].name') ;;
+    [ -n "${CURRENT_LABELS+x}" ] || CURRENT_LABELS=$(gh issue view "$N" --repo "$PIPELINE_REPO" --json labels --jq '.labels[].name') || _la_fetch_rc=$? ;;
 esac
+# A failed label fetch is a gh failure, not a no-op: report it and edit nothing.
+if [ "$SUB" = label-apply ] && [ "${_la_fetch_rc:-0}" -ne 0 ]; then
+  echo "LABEL-APPLY issue=#${N} path=${RECOMMENDED_PATH} added=- removed=- result=error"
+  exit 1
+fi
 [ -n "$TABLE_ARG" ] && TABLE_PATH="$TABLE_ARG"
 
 if [ "$SUB" = freshness ] || { [ "$SUB" = decide ] && [ -z "${CLASS_FRESH:-}" ]; }; then
@@ -181,6 +186,7 @@ _la_result=noop
 [ "$_la_tried" -eq 1 ] && _la_result=ok
 [ "$_la_fail" -eq 1 ] && _la_result=error
 echo "LABEL-APPLY issue=#${ISSUE_N} path=${RECOMMENDED_PATH} added=${_la_added:--} removed=${_la_removed:--} result=${_la_result}"
+[ "$_la_fail" -eq 0 ] || exit 1
 # END-LABEL-APPLY
 fi
 
