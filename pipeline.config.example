@@ -91,6 +91,10 @@ PIPELINE_TEST_CMD="npm test"                       # Test command
 # locked-test gate — was removed with the lane, along with the companion #1201
 # basename-glob knob that narrowed that gate's lock to discoverable test files.
 # The sweep is the sole reader now.
+# A root may also be a single FILE. The sweep never auto-discovers extra test
+# trees, so list a second package's tests (client/tests/) and JS test files
+# (Python assert / JS deep-equal pins are swept too) explicitly, e.g.
+#   PIPELINE_TEST_ROOTS="tests/ client/tests/ docs/e2e/live-test.js"
 #PIPELINE_TEST_ROOTS="subagents/*/testing/ testing/"
 PIPELINE_TYPECHECK_CMD="npx tsc --noEmit"          # Type check command
 PIPELINE_CONTEXT_FILES="CLAUDE.md"                 # Space-separated list of CLAUDE.md files to read
