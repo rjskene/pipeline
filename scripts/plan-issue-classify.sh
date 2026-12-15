@@ -157,26 +157,30 @@ _has_label multi-task && current_c=1
 _has_label quick-fix  && current_d=1
 desired_a=0; desired_c=0; desired_d=0
 case "$RECOMMENDED_PATH" in A) desired_a=1 ;; C) desired_c=1 ;; D) desired_d=1 ;; esac
+_la_added=""; _la_removed=""; _la_fail=0; _la_tried=0
+# _la_edit <remove|add> <label>: guard, run the edit, record the outcome.
+_la_edit() {
+  _la_tried=1
+  if _safe_label "$2" && gh issue edit "$ISSUE_N" --repo "$REPO" --"$1"-label "$2"; then
+    if [ "$1" = remove ]; then _la_removed="${_la_removed:+$_la_removed,}$2"; else _la_added="${_la_added:+$_la_added,}$2"; fi
+  else
+    _la_fail=1
+  fi
+}
 # Remove first, add second — avoids any momentary both-labels-present state
 # that could trip a hook checking label invariants.
-if [ "$current_a" -eq 1 ] && [ "$desired_a" -eq 0 ]; then
-  _safe_label docs-only  && gh issue edit "$ISSUE_N" --repo "$REPO" --remove-label docs-only
-fi
-if [ "$current_c" -eq 1 ] && [ "$desired_c" -eq 0 ]; then
-  _safe_label multi-task && gh issue edit "$ISSUE_N" --repo "$REPO" --remove-label multi-task
-fi
-if [ "$current_d" -eq 1 ] && [ "$desired_d" -eq 0 ]; then
-  _safe_label quick-fix  && gh issue edit "$ISSUE_N" --repo "$REPO" --remove-label quick-fix
-fi
-if [ "$desired_a" -eq 1 ] && [ "$current_a" -eq 0 ]; then
-  _safe_label docs-only  && gh issue edit "$ISSUE_N" --repo "$REPO" --add-label    docs-only
-fi
-if [ "$desired_c" -eq 1 ] && [ "$current_c" -eq 0 ]; then
-  _safe_label multi-task && gh issue edit "$ISSUE_N" --repo "$REPO" --add-label    multi-task
-fi
-if [ "$desired_d" -eq 1 ] && [ "$current_d" -eq 0 ]; then
-  _safe_label quick-fix  && gh issue edit "$ISSUE_N" --repo "$REPO" --add-label    quick-fix
-fi
+if [ "$current_a" -eq 1 ] && [ "$desired_a" -eq 0 ]; then _la_edit remove docs-only;  fi
+if [ "$current_c" -eq 1 ] && [ "$desired_c" -eq 0 ]; then _la_edit remove multi-task; fi
+if [ "$current_d" -eq 1 ] && [ "$desired_d" -eq 0 ]; then _la_edit remove quick-fix;  fi
+if [ "$desired_a" -eq 1 ] && [ "$current_a" -eq 0 ]; then _la_edit add    docs-only;  fi
+if [ "$desired_c" -eq 1 ] && [ "$current_c" -eq 0 ]; then _la_edit add    multi-task; fi
+if [ "$desired_d" -eq 1 ] && [ "$current_d" -eq 0 ]; then _la_edit add    quick-fix;  fi
+# One result line in every case: noop (no edit attempted), ok (all edits succeeded),
+# error (any edit failed or was REFUSED).
+_la_result=noop
+[ "$_la_tried" -eq 1 ] && _la_result=ok
+[ "$_la_fail" -eq 1 ] && _la_result=error
+echo "LABEL-APPLY issue=#${ISSUE_N} path=${RECOMMENDED_PATH} added=${_la_added:--} removed=${_la_removed:--} result=${_la_result}"
 # END-LABEL-APPLY
 fi
 
