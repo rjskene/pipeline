@@ -178,9 +178,12 @@ done
 # Both the Step 7 merge loop and the Step 8 / hand-drive gate helper.
 for helper in "$LOOP_HELPER" "$GATE_HELPER"; do
   hn="$(basename "$helper")"
+  # Capture once, then here-string: piping a multi-write grep -v into grep -q
+  # races on SIGPIPE under pipefail (#1657).
+  helper_body="$(grep -vE '^[[:space:]]*#' "$helper")"
   for needle in 'source "$SELF_DIR/auto-merge-gate.sh"' 'check-capability-refusal.sh" --resolve-sources' 'PIPELINE_CAPABILITY_REFUSAL_SOURCES' 'REASON=$(auto_merge_should_fire'; do
     inc
-    if grep -vE '^[[:space:]]*#' "$helper" | grep -qF -- "$needle"; then
+    if grep -qF -- "$needle" <<<"$helper_body"; then
       pass_msg "C: $hn carries \"$needle\""
     else
       fail_msg "C: $hn MISSING \"$needle\""

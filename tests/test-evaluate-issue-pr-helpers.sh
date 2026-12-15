@@ -132,7 +132,9 @@ run_checks 'PREFLIGHT=ok REASON=none' PIPELINE_TYPECHECK_CMD='echo TYPECHECK-RAN
 if out_has 'TYPECHECK-RAN'; then pass_msg "typecheck command ran"; else fail_msg "typecheck command did not run"; fi
 
 scenario "C6: the checks helper never reads the rollup"
-if grep -vE '^[[:space:]]*#' "$ROOT/scripts/evaluate-issue-pr-checks.sh" 2>/dev/null | grep -qF 'statusCheckRollup'; then
+# Capture, then here-string: a SIGPIPE in a grep -v pipe would pass this check (#1657).
+checks_body="$(grep -vE '^[[:space:]]*#' "$ROOT/scripts/evaluate-issue-pr-checks.sh" 2>/dev/null || true)"
+if grep -qF 'statusCheckRollup' <<<"$checks_body"; then
   fail_msg "checks helper queries statusCheckRollup (the CI-wait hook would wedge)"
 else
   pass_msg "checks helper issues no statusCheckRollup query"
