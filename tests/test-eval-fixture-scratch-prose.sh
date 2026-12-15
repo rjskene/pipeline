@@ -3,8 +3,8 @@ set -euo pipefail
 # Guard (#1335): the "Build a fixture when needed" bullet in
 # evaluate-issue-plan and evaluate-issue-pr SKILL.md must prescribe a
 # `$PWD/.claude/scratch`-anchored mktemp AND a literal-path (never-a-variable)
-# cleanup instruction — the wording the .claude/scratch carve-out in
-# hooks/block_deletions.py (#1335) exists to make safe.
+# cleanup instruction — fixtures stay inside the gitignored scratch area and
+# cleanup never deletes through an unexpanded variable.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 PLAN_SKILL="$REPO_ROOT/skills/evaluate-issue-plan/SKILL.md"

@@ -80,11 +80,12 @@ assert_override_works_without_repo \
 # Block 2 — title normalization for path-escape substrings (Task 2 of #361).
 # ---------------------------------------------------------------------------
 # The helper rewrites the literal substring `../` to `..⁄` (U+2044, FRACTION
-# SLASH) on every exit path so the resulting PR title can never trip the
-# restrict_paths.py PreToolUse hook when interpolated into `gh pr create
-# --title "$PR_TITLE"`. Other shell metachars ($, backticks, single quotes,
-# `;`, `&&`) are passed through unchanged — those are the executor's
-# here-doc / double-quote boundary's responsibility.
+# SLASH) on every exit path so the resulting PR title carries no path-escape
+# substring for the session permission rail's path heuristics to flag when
+# interpolated into `gh pr create --title "$PR_TITLE"` (originally added for
+# the since-retired path guard hook, #1418). Other shell metachars ($,
+# backticks, single quotes, `;`, `&&`) are passed through unchanged — those
+# are the executor's here-doc / double-quote boundary's responsibility.
 
 # assert_stdout_eq <desc> <expected> <args...>
 assert_stdout_eq() {

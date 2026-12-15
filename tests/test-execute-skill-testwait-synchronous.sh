@@ -5,9 +5,9 @@ set -uo pipefail
 # out at the test-wait step (#752, recurred on #759/#750 after #764's
 # dispatch-prompt band-aid merged). The narrate-and-yield failure mode: the
 # agent backgrounds a test monitor, then tries to `Read` its `/tmp/...` output
-# to learn the result — but the dogfood boundary hook (`restrict_paths.py`)
-# blocks reads under `/tmp` (outside the project boundary), the `Read` fails,
-# and the agent narrates an intention to "wait" and ends its turn, stranding
+# to learn the result — but at the time the dogfood boundary hook (retired in
+# #1418) blocked reads under `/tmp` (outside the project boundary), the
+# `Read` failed, and the agent narrates an intention to "wait" and ends its turn, stranding
 # committed-but-unpushed work (no commit, no push, no PR).
 #
 # #764 patched the inline-execute DISPATCH PROMPT (guarded by
