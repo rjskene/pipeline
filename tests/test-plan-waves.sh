@@ -288,6 +288,44 @@ else
   fi
 fi
 
+# ---- Cases J-N (#1678): dependency-declaration forms → EDGE blockers ----
+# Helper: assert the `EDGE #3 blockers=<want>` line for a #3 body.
+# Args: case label, case dir name, #3 body, expected blockers csv, description
+edge_case() {
+  local label="$1" dname="$2" body="$3" want="$4" desc="$5"
+  echo "Case $label: $desc"
+  inc
+  local d="$TMP/$dname"; mkdir -p "$d"; export GH_ISSUE_DIR="$d"
+  write_issue "$d" 1 "priority/P2" "Touches \`one.sh\`."
+  write_issue "$d" 2 "priority/P2" "Touches \`two.sh\`."
+  write_issue "$d" 3 "priority/P2" "$body"
+  local out rc
+  if out=$(run_helper --emit-edges 1 2 3 2>"$d/stderr"); then
+    if echo "$out" | grep -qE "^EDGE #3 blockers=${want} "; then
+      pass_msg "Case $label: EDGE #3 blockers=$want"
+    else
+      fail_msg "Case $label: expected 'EDGE #3 blockers=$want'"
+      echo "    stdout:"; echo "$out" | sed 's/^/      /'
+    fi
+  else
+    rc=$?
+    fail_msg "Case $label: helper exited $rc"
+    echo "    stderr:"; sed 's/^/      /' "$d/stderr"
+  fi
+}
+
+edge_case J case-j "Touches \`three.sh\`.
+**Depends on:** #1, #2" "1,2" "bold label with comma list → both blockers"
+edge_case K case-k "Touches \`three.sh\`.
+Depends on: #1" "1" "plain colon form → blocker captured"
+edge_case L case-l "Touches \`three.sh\`.
+Depends on #1 and #2" "1,2" "'and' list → both blockers"
+edge_case M case-m "Touches \`three.sh\`.
+Blocked by: #1; #2" "1,2" "colon + semicolon list → both blockers"
+edge_case N case-n "Touches \`three.sh\`.
+Depends on #1. See also #2 for context.
+Related: #2" "1" "stray #N references after the list are not blockers"
+
 echo ""
 echo "================================"
 echo "  $TESTS tests: $PASS passed, $FAIL failed"
