@@ -96,6 +96,13 @@ PIPELINE_TEST_CMD="npm test"                       # Test command
 # (Python assert / JS deep-equal pins are swept too) explicitly, e.g.
 #   PIPELINE_TEST_ROOTS="tests/ client/tests/ docs/e2e/live-test.js"
 #PIPELINE_TEST_ROOTS="subagents/*/testing/ testing/"
+# PIPELINE_TEST_SLICES (issue #1700): template the evaluate-issue-pr checks
+# helper runs instead of the full PIPELINE_TEST_CMD when every touched test in
+# the PR is non-shell (e.g. tests/test_x.py). {files} expands to the
+# shell-quoted touched test paths (appended when absent). Unset (default): full
+# PIPELINE_TEST_CMD. Read-site default ${PIPELINE_TEST_SLICES:-}; overrides-only,
+# never seeded.
+# PIPELINE_TEST_SLICES='python3 -m pytest {files}'
 PIPELINE_TYPECHECK_CMD="npx tsc --noEmit"          # Type check command
 PIPELINE_CONTEXT_FILES="CLAUDE.md"                 # Space-separated list of CLAUDE.md files to read
 PIPELINE_SYNC_ENVS=""                              # Space-separated .env files to sync to worktrees
