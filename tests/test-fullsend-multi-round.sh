@@ -46,7 +46,15 @@ case "$1 $2" in
     case "$args" in
       *baseRefName*) echo "$PIPELINE_BASE_BRANCH" ;;
       *mergeCommit*) echo "abc123" ;;
-      *closingIssuesReferences*) echo "${GH_CLOSES:-}" ;;
+      *closingIssuesReferences*)
+        # GH_PR_JSON set => evaluate the script's REAL --jq over that payload
+        # (exercises the body-regex arm); else the canned GH_CLOSES answer.
+        if [ -n "${GH_PR_JSON:-}" ]; then
+          jqx=${args#* --jq }; jqx=${jqx% }
+          printf '%s' "$GH_PR_JSON" | jq -r "$jqx"
+        else
+          echo "${GH_CLOSES:-}"
+        fi ;;
       *) echo "" ;;
     esac ;;
   "issue view") printf '%s\n' ${GH_LABELS:-} ;;
@@ -184,6 +192,19 @@ grep -q '^gh issue comment 7' "$GH_LOG" && fail_msg "(g) Refs comment posted" ||
 scenario "(g2) empty closing read => legacy close path (fail toward pre-change)"
 merge_green
 grep -q '^gh issue close 7' "$GH_LOG" && pass_msg "(g2) issue 7 closed" || fail_msg "(g2) gh calls: $(cat "$GH_LOG")"
+
+scenario "(g3) staging base: empty closingIssuesReferences, body keyword decides (real jq)"
+# On a non-default base GitHub leaves closingIssuesReferences EMPTY, so the body
+# arm is what closes a normal pipeline PR. Positive/negative differ only in body.
+merge_green GH_PR_JSON='{"closingIssuesReferences":[],"body":"Closes #7\n\nSummary"}'
+grep -q '^gh issue close 7' "$GH_LOG" && grep -q -- '--add-label merged' "$GH_LOG" \
+  && pass_msg "(g3) body 'Closes #7' closes + merged" || fail_msg "(g3) gh calls: $(cat "$GH_LOG")"
+merge_green GH_PR_JSON='{"closingIssuesReferences":[],"body":"Refs #7\n\nSummary"}'
+grep -q '^gh issue close 7' "$GH_LOG" && fail_msg "(g3) Refs body closed issue 7" \
+  || pass_msg "(g3) body 'Refs #7' leaves issue open"
+merge_green GH_PR_JSON='{"closingIssuesReferences":[],"body":"Closes #70"}'
+grep -q '^gh issue close 7' "$GH_LOG" && fail_msg "(g3) 'Closes #70' closed issue 7" \
+  || pass_msg "(g3) 'Closes #70' does not close #7"
 
 scenario "(h) two open round PRs => block-no-pr, nothing merged"
 merge_green GH_OPEN_alpha=44 GH_CLOSES=true
