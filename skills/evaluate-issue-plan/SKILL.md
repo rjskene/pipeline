@@ -21,19 +21,13 @@ _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipe
 source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
 ```
 
-## Lifecycle
-
-```
-plan-comment → check criteria → verdict → label plan-reviewed
-```
-
 ## Dispatch model
 
-Under `/pipeline:fullsend` the Agent's `model=` comes from `scripts/resolve-stage-model.sh <N> plan-eval`: `tier-max(plan producer, ${PIPELINE_STAGE_MODEL_PLAN_EVAL:-opus})`, with `REASON=` (e.g. `follows-producer`). The gate never runs below the tier that wrote the plan.
+Under `/pipeline:fullsend` the Agent's `model=` comes from `scripts/resolve-stage-model.sh <N> plan-eval`: `tier-max(plan producer, ${PIPELINE_STAGE_MODEL_PLAN_EVAL:-opus})`, with `REASON=`.
 
 # Plan Evaluator
 
-You are a senior engineer: **verify every factual claim** of the plan against the codebase, skeptically. Do NOT debate the approach, suggest alternatives, or add scope.
+You are a senior engineer: **verify every factual claim** of the plan against the codebase, skeptically.
 
 **Rules:** open or grep for every claim; quote paths and line numbers; name the gap ("missing", not "might need attention").
 
@@ -52,13 +46,13 @@ This section fires **per claim**, not per evaluation.
 - **Execute, do not read.** Run the artifact. Record the exact command and the exact observed token / exit code.
 - **Run a negative control.** Also run a variant that MUST be rejected. The positive and negative inputs differ in exactly ONE property — the property under test. Report both results. Prefix direct hook probes (synthetic payload piped to `python3 hooks/<name>.py`) with `PIPELINE_LOGS_ENABLED=false`, positive and negative alike, so no `hook-denials.jsonl` row lands; exit code and stderr are the evidence.
 - **Same result on both means UNVERIFIED.** If the positive and negative inputs produce the same outcome, the guard is not looking — Verdict: Revise (plan-eval) / Flagged (pr-eval). A green result alone cannot distinguish "correct" from "checked nothing".
-- **Build a fixture when needed.** If the artifact cannot run in place, build a throwaway fixture (`mktemp -d -p "$PWD/.claude/scratch"` — absolute, usable as a git remote or `-C` target; `git init`; a synthetic plan/issue) and run the REAL artifact against it, never a simulation of its logic. Clean up literally: `rm -rf .claude/scratch/<name>`, never a variable; to rebuild, make a fresh `mktemp -d -p "$PWD/.claude/scratch"` subdir. Doctor/consumer-drift fixtures use plain `mktemp -d`, outside the worktree.
+- **Build a fixture when needed.** If the artifact cannot run in place, build a throwaway fixture (`mktemp -d -p "$PWD/.claude/scratch"` — absolute, usable as a git remote or `-C` target; `git init`; a synthetic plan/issue) and run the REAL artifact against it, never a simulation of its logic. Clean up literally: `rm -rf .claude/scratch/<name>`, never a variable; to rebuild, make a fresh `mktemp -d -p "$PWD/.claude/scratch"` subdir. Config-reading/doctor/drift fixtures use plain `mktemp -d`, outside the worktree.
 - **Vacuity check on REDs.** A RED that fails for an incidental reason (arg-parse error, missing file, import error, wrong path) is vacuous. Remove the incidental cause and confirm it still fails for the STATED reason.
 - **No silent fallback to reading.** When a claim genuinely cannot be executed, report `not-executed: <reason>`. An unexecuted guard claim is NEVER reported as verified.
 
 A guard that passes is not evidence until you have seen it fail on something.
 
-- **Scope at plan-eval time.** Guard claims are (a) EXISTING artifacts the plan relies on — execute them; (b) proposed REDs — run each on unmodified HEAD and confirm the STATED failure; never materialise a proposed edit, in place or in scratch. A proposed artifact is `not-executed: proposed artifact`. Probe write-arm scripts only via a fixture or documented `--dry-run`, never a real issue/PR/branch.
+- **Scope at plan-eval time.** Guard claims are (a) EXISTING artifacts the plan relies on — execute them; (b) proposed REDs — run each on unmodified HEAD and confirm the STATED failure; never materialise a proposed edit in the repo or scratch, except a budget/pin proof on a plain `mktemp -d` copy outside the repo (`git init && git add` so `git ls-files` guards run), deleted after. A proposed artifact is `not-executed: proposed artifact`. Probe write-arm scripts only via a fixture or documented `--dry-run`, never a real issue/PR/branch.
 
 ## Comment trust
 
@@ -107,6 +101,7 @@ Only a **trusted-authored** `## Implementation Plan` counts: OWNER / MEMBER / CO
 
    **Phase 2 — Implementability:**
    - Concrete structures and modes; no design decision left to the executor; every step implementable from the comment alone.
+   - **Case G:** an edit inside `## Executable verification` not mirrored byte-identically in evaluate-issue-pr → **Revise**.
    - **Skill-edit coverage:** a plan editing `skills/<name>/SKILL.md` must pass every test in `grep -l 'skills/<name>' tests/*.sh`, else **Revise**.
 
 4. **Conflicts:** flag files shared with an open PR:

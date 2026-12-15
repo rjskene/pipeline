@@ -24,19 +24,9 @@ source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
 ARGV="<the raw flags this skill was invoked with, e.g. --debug-first; empty if none>"
 ```
 
-## Lifecycle
-
-```
-issue → classify (inline) → plan → PATH-aware Task shape → comment → label plan-pending
-```
-
 ## Caller contract
 
 When `/pipeline:fullsend` (Step 1b) dispatches this skill, its prompt MUST carry the terminal contract — the only valid terminal states are `post-plan.sh` exit 0 (success line) or non-zero (FAILED line). Returning the plan body in chat is a skill failure: the plan exists only once the `## Implementation Plan` comment is posted and `plan-pending` applied.
-
-# Planning Agent
-
-Receive an issue number as argument (or from context).
 
 ## Flags
 
@@ -96,6 +86,8 @@ Receive an issue number as argument (or from context).
    ```
 
    For every `EXACT_MATCH_GUARD=` hit the change breaks (a key/element it adds, renames or removes, reachable by `SUBJECT` or `SYMBOL`), list that `FILE` under `**Test changes:**`. Roots: positional args > `$PIPELINE_TEST_ROOTS` > the default `tests/`.
+
+   **Skill/reference edits.** When `**Files to change:**` lists a `skills/*/SKILL.md` or `references/*.md`, `**Risks/unknowns:**` names its `tests/test-*-mass-budget.sh` ceiling and current headroom (bodies carry no `#NNN` citations; trim before adding), and every phrase a trim deletes is `grep -rnF`'d across `tests/` — the sweep sees only Python assert pins. Edits inside `## Executable verification` must land byte-identically in both evaluator skills (Case G).
 
 4a. **Root-cause diagnosis gate.** Runs ONLY when the issue carries `needs-debug` OR `--debug-first` was passed (`DEBUG_FIRST=true`); else skip. No human gate. `DIAGNOSIS=fresh` ⇒ read the trusted `## Root-Cause Diagnosis` from `$TRUSTED` as `$DIAGNOSIS`, do not re-diagnose.
 
