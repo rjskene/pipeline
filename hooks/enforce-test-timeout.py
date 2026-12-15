@@ -10,19 +10,27 @@ heredoc bodies never trip it):
   - a segment whose head word is `run-test-suite.sh` or a test path
   - a `bash`/`sh` segment whose first non-flag operand is one of those
   - a segment headed by `$PIPELINE_TEST_CMD` / `${PIPELINE_TEST_CMD}`
+  - a segment whose words start with the configured PIPELINE_TEST_CMD
+    (env var, else $CLAUDE_PROJECT_DIR/pipeline.config), e.g. `npm test`
   (`bash -c "..."` / `eval ...` operands are recursed by segments()).
 
 Exempt: `run_in_background: true` (deliberate backgrounding is governed by
 other rules). Fail-open: unreadable/malformed event, unparseable command,
 non-numeric timeout, or any exception -> exit 0. Deny -> exit 2.
 """
+import os
 import re
+import shlex
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from subagent_log_utils import read_event_stdin  # noqa: E402
 from command_mask import segments, head_index, _basename  # noqa: E402
+try:
+    import _pipeline_config  # noqa: E402
+except ImportError:  # partial install: the configured-command matcher is off
+    _pipeline_config = None
 try:  # #1352 fail-open: a partial hook install must never crash a guard hook.
     from _deny_log import log_denial  # noqa: E402
 except ImportError:
@@ -46,12 +54,30 @@ def _is_test_target(word: str) -> bool:
     return _basename(word) == SUITE_BASENAME or bool(TEST_PATH_RE.search(word))
 
 
-def _is_test_segment(words: list) -> bool:
+def _configured_test_words() -> list:
+    """Words of the configured PIPELINE_TEST_CMD (env var wins over
+    pipeline.config), from its command word on. [] = matcher off."""
+    value = os.environ.get("PIPELINE_TEST_CMD")
+    if value is None and _pipeline_config is not None:
+        value = _pipeline_config.read("PIPELINE_TEST_CMD")
+    if not value:
+        return []
+    try:
+        words = shlex.split(value)
+    except ValueError:
+        return []
+    idx = head_index(words)
+    return words[idx:] if idx != -1 else []
+
+
+def _is_test_segment(words: list, configured: list) -> bool:
     idx = head_index(words)
     if idx == -1:
         return False
     head = words[idx]
     if head in TEST_CMD_VARS or _is_test_target(head):
+        return True
+    if configured and words[idx:idx + len(configured)] == configured:
         return True
     if _basename(head) in SHELLS:
         operand = next((w for w in words[idx + 1:] if not w.startswith("-")), None)
@@ -71,7 +97,8 @@ def _run(data: dict) -> int:
     segs = segments(command)
     if segs is None:
         return 0
-    if not any(_is_test_segment(words) for _, words in segs):
+    configured = _configured_test_words()
+    if not any(_is_test_segment(words, configured) for _, words in segs):
         return 0
     timeout = tool_input.get("timeout")
     if timeout is not None:

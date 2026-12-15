@@ -127,6 +127,18 @@ expect_rc 0 "fail-open: non-numeric timeout" \
 expect_rc 0 "fail-open: unterminated quote" \
   "$(payload "bash tests/test-foo.sh 'unterminated")"
 
+echo "Task 2: configured PIPELINE_TEST_CMD (pipeline.config)"
+printf 'PIPELINE_TEST_CMD="npm test"\n' >"$PROJ/pipeline.config"
+expect_rc 2 "config deny: npm test" "$(payload 'npm test')"
+expect_rc 2 "config deny: npm test -- --watch=false" "$(payload 'npm test -- --watch=false')"
+expect_rc 0 "config allow: npm install" "$(payload 'npm install')"
+expect_rc 0 "config allow: npm test with timeout=600000" "$(payload 'npm test' 600000)"
+
+echo "Task 2: env PIPELINE_TEST_CMD overrides config"
+expect_rc 2 "env deny: make check" "$(payload 'make check')" PIPELINE_TEST_CMD='make check'
+expect_rc 0 "env override: npm test no longer matched" "$(payload 'npm test')" PIPELINE_TEST_CMD='make check'
+rm -f "$PROJ/pipeline.config"
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed, $TESTS total"
 [ "$FAIL" -eq 0 ]
