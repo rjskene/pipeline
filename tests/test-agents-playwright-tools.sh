@@ -16,6 +16,12 @@ set -uo pipefail
 #   P6  execute-issue-plan and evaluate-issue-pr load the deferred Playwright
 #       tools via `ToolSearch` (`select:mcp__playwright__browser_navigate`);
 #       P1 also requires `ToolSearch` on the three `tools:` lines (#1595)
+#   P7  the three `tools:` lines also name the plugin-installed server's
+#       pattern `mcp__plugin_<plugin>_<server>__*`, derived from
+#       .claude-plugin/plugin.json `name` + .mcp.json server key (#1676)
+#   P8  execute-issue-plan and evaluate-issue-pr `allowed-tools:` name that
+#       pattern; their bodies name `<prefix>browser_navigate` and the
+#       `+playwright` ToolSearch keyword fallback
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ROUTING="$ROOT/skills/fullsend/references/dispatch-routing.md"
@@ -31,6 +37,12 @@ tools_line() { frontmatter "$1" | grep -E '^tools:' | head -1; }
 has_playwright() { printf '%s\n' "$1" | grep -qE '(^|[ ,:])mcp__playwright__\*([ ,]|$)'; }
 names_tool() { printf '%s\n' "$1" | grep -qE "(^|[^A-Za-z_])$2([^A-Za-z_]|\$)"; }
 has_toolsearch() { names_tool "$1" ToolSearch; }
+
+PLUGIN="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["name"])' "$ROOT/.claude-plugin/plugin.json")"
+SERVER="$(python3 -c 'import json,sys;print(next(iter(json.load(open(sys.argv[1]))["mcpServers"])))' "$ROOT/.mcp.json")"
+PLUGIN_PAT="mcp__plugin_${PLUGIN}_${SERVER}__*"
+PLUGIN_PREFIX="${PLUGIN_PAT%\*}"
+has_plugin_pat() { printf '%s\n' "$1" | grep -qE "(^|[ ,:])${PLUGIN_PREFIX}\\*([ ,]|\$)"; }
 
 AGENTS="stage-executor stage-reader tdd-implementer"
 
@@ -94,6 +106,9 @@ if has_playwright "tools: Read, Write, Edit, Bash, Grep, Glob"; then fail_msg "m
 if has_playwright "tools: Read, mcp__playwright__browser_click"; then fail_msg "matcher accepts a single tool for the wildcard"; else pass_msg "matcher rejects a single tool for the wildcard"; fi
 if names_tool "tools: Read, Glob, Skill" Skill; then pass_msg "names_tool catches Skill"; else fail_msg "names_tool misses Skill"; fi
 if has_toolsearch "tools: Read, mcp__playwright__*"; then fail_msg "has_toolsearch accepts a line without ToolSearch"; else pass_msg "has_toolsearch rejects a line without ToolSearch"; fi
+if has_plugin_pat "tools: Read, ToolSearch, mcp__playwright__*"; then fail_msg "plugin matcher accepts a line with only mcp__playwright__*"; else pass_msg "plugin matcher rejects a line with only mcp__playwright__*"; fi
+if has_plugin_pat "tools: Read, ${PLUGIN_PREFIX}browser_click"; then fail_msg "plugin matcher accepts a single tool for the wildcard"; else pass_msg "plugin matcher rejects a single tool for the wildcard"; fi
+if has_plugin_pat "tools: Read, $PLUGIN_PAT"; then pass_msg "plugin matcher accepts the wildcard entry"; else fail_msg "plugin matcher misses the wildcard entry"; fi
 
 # ---------------------------------------------------------------------------
 scenario "P6: skills load the deferred Playwright tools via ToolSearch"
@@ -101,6 +116,28 @@ for s in execute-issue-plan evaluate-issue-pr; do
   f="$ROOT/skills/$s/SKILL.md"
   for needle in 'ToolSearch' 'select:mcp__playwright__browser_navigate'; do
     if grep -qF "$needle" "$f"; then pass_msg "$s: names $needle"; else fail_msg "$s: lacks $needle"; fi
+  done
+done
+
+# ---------------------------------------------------------------------------
+scenario "P7: tools lines cover the plugin-installed server name"
+if [ "$PLUGIN_PAT" = 'mcp__plugin_pipeline_playwright__*' ]; then pass_msg "derived plugin pattern is $PLUGIN_PAT"; else
+  fail_msg "derived plugin pattern '$PLUGIN_PAT' != mcp__plugin_pipeline_playwright__*"; fi
+for a in $AGENTS; do
+  T="$(tools_line "$ROOT/agents/$a.md")"
+  if has_plugin_pat "$T"; then pass_msg "$a: tools names $PLUGIN_PAT"; else fail_msg "$a: tools line '$T' lacks $PLUGIN_PAT"; fi
+  if has_playwright "$T"; then pass_msg "$a: tools still names mcp__playwright__*"; else fail_msg "$a: tools line '$T' dropped mcp__playwright__*"; fi
+done
+
+# ---------------------------------------------------------------------------
+scenario "P8: skills cover the plugin-installed server"
+for s in execute-issue-plan evaluate-issue-pr; do
+  f="$ROOT/skills/$s/SKILL.md"
+  A="$(frontmatter "$f" | grep -E '^allowed-tools:' | head -1)"
+  if has_plugin_pat "$A"; then pass_msg "$s: allowed-tools names $PLUGIN_PAT"; else fail_msg "$s: allowed-tools '$A' lacks $PLUGIN_PAT"; fi
+  B="$(awk 'NR==1 && /^---$/ { infm=1; next } infm && /^---$/ { infm=0; next } !infm { print }' "$f")"
+  for needle in "${PLUGIN_PREFIX}browser_navigate" '+playwright'; do
+    if printf '%s\n' "$B" | grep -qF -- "$needle"; then pass_msg "$s: body names $needle"; else fail_msg "$s: body lacks $needle"; fi
   done
 done
 
