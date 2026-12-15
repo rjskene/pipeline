@@ -82,12 +82,12 @@ When `/pipeline:fullsend` (Step 1b) dispatches this skill, its prompt MUST carry
    **Exact-match guard sweep.** Declare the exact-match tests the plan breaks:
 
    ```bash
-   PIPELINE_TEST_ROOTS="${PIPELINE_TEST_ROOTS:-}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/exact-match-guard-sweep.sh"
+   PIPELINE_TEST_ROOTS="${PIPELINE_TEST_ROOTS:-}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/exact-match-guard-sweep.sh" --against <each-planned-file>
    ```
 
-   For every `EXACT_MATCH_GUARD=` hit the change breaks (a key/element it adds, renames or removes, reachable by `SUBJECT` or `SYMBOL`), list that `FILE` under `**Test changes:**`. Roots: positional args > `$PIPELINE_TEST_ROOTS` > the default `tests/`.
+   For every `EXACT_MATCH_GUARD=` hit the change breaks (a key/element/needle it adds, renames or removes, reachable by `SUBJECT` or `SYMBOL`), list that `FILE` under `**Test changes:**`. Roots: positional args > `$PIPELINE_TEST_ROOTS` > the default `tests/`.
 
-   **Skill/reference edits.** When `**Files to change:**` lists a `skills/*/SKILL.md` or `references/*.md`, `**Risks/unknowns:**` names its `tests/test-*-mass-budget.sh` ceiling and current headroom (bodies carry no `#NNN` citations; trim before adding), and every phrase a trim deletes is `grep -rnF`'d across `tests/` — the sweep sees only Python assert pins. Edits inside `## Executable verification` must land byte-identically in both evaluator skills (Case G).
+   **Skill/reference edits.** When `**Files to change:**` lists a `skills/*/SKILL.md` or `references/*.md`, `**Risks/unknowns:**` names its `tests/test-*-mass-budget.sh` ceiling and current headroom (bodies carry no `#NNN` citations; trim before adding), and every phrase a trim deletes is `grep -rnF`'d across `tests/` — the sweep's needles cover bash pins only. Edits inside `## Executable verification` must land byte-identically in both evaluator skills (Case G).
 
 4a. **Root-cause diagnosis gate.** Runs ONLY when the issue carries `needs-debug` OR `--debug-first` was passed (`DEBUG_FIRST=true`); else skip. No human gate. `DIAGNOSIS=fresh` ⇒ read the trusted `## Root-Cause Diagnosis` from `$TRUSTED` as `$DIAGNOSIS`, do not re-diagnose.
 

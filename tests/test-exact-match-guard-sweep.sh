@@ -473,6 +473,8 @@ assert_eq "14e exit 0" "0" "$CODE"
 echo "Case 15: evaluate-issue-plan/SKILL.md invokes the sweep + threads PIPELINE_TEST_ROOTS"
 assert_file_contains "15a eval-plan invokes sweep" "$EVAL_SKILL" "exact-match-guard-sweep.sh"
 assert_file_contains "15b eval-plan threads test roots" "$EVAL_SKILL" "PIPELINE_TEST_ROOTS="
+# #1660: the evaluator scopes needle pins to the files the plan edits.
+assert_file_contains "15c eval-plan passes --against" "$EVAL_SKILL" "--against"
 
 # ---------------------------------------------------------------------------
 # Case 16 — fail-loud wiring: the vacuous-scope token is named AND tied to Revise.
@@ -504,6 +506,8 @@ fi
 # ---------------------------------------------------------------------------
 echo "Case 17: plan-issue/SKILL.md references the sweep"
 assert_file_contains "17a plan-issue references sweep" "$PLAN_SKILL" "exact-match-guard-sweep.sh"
+# #1660: 17c (not the retired 17b) — the planner passes its planned files.
+assert_file_contains "17c plan-issue passes --against" "$PLAN_SKILL" "--against"
 
 # ---------------------------------------------------------------------------
 # Case 18 — packaging: executable, bash shebang.

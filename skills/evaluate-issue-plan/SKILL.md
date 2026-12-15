@@ -90,11 +90,11 @@ Only a **trusted-authored** `## Implementation Plan` counts: OWNER / MEMBER / CO
 
      ```bash
      PIPELINE_TEST_ROOTS="${PIPELINE_TEST_ROOTS:-}" \
-       bash "${CLAUDE_PLUGIN_ROOT}/scripts/exact-match-guard-sweep.sh"; echo "rc=$?"
+       bash "${CLAUDE_PLUGIN_ROOT}/scripts/exact-match-guard-sweep.sh" --against <each-planned-file>; echo "rc=$?"
      ```
 
      - **Scope rule:** roots resolve positional args > `$PIPELINE_TEST_ROOTS` > the default `tests/`; `REASON=no-test-root` (exit 3) → `**Spec gaps:**` and **Revise** with a valid root.
-     - An `EXACT_MATCH_GUARD=` hit whose pinned keyset/literal the plan alters, with `FILE` undeclared under `**Test changes:**` → **Revise**, quoting `FILE:LINE` and the bullet to add.
+     - An `EXACT_MATCH_GUARD=` hit whose pinned keyset/literal/needle the plan alters, with `FILE` undeclared under `**Test changes:**` → **Revise**, quoting `FILE:LINE` and the bullet to add.
      - Other hits go under `**Missing files:**`; unbroken hits are advisory only.
    - **Executable verification:** execute each trigger-matching claim plus a negative control; unexecuted is never verified.
    - **Divergence is BLOCKING:** an observation contradicting a prediction (red vs green, or red for another reason) → **Revise**, naming claim, command and output.
