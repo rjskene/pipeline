@@ -24,6 +24,7 @@ if [ -z "${__ADVISORY_TEXT_LOADED:-}" ]; then
 block_deletions.py|retired: the plugin no longer ships this hook — delete the local copy
 enforce-base-branch.py|capability preserved: plugin manifest registers ${CLAUDE_PLUGIN_ROOT}/hooks/enforce-base-branch.py
 check-ci-skip-markers.py|capability preserved: plugin manifest registers ${CLAUDE_PLUGIN_ROOT}/hooks/check-ci-skip-markers.py
+enforce-test-timeout.py|capability preserved: plugin manifest registers ${CLAUDE_PLUGIN_ROOT}/hooks/enforce-test-timeout.py
 enforce-path-c-delegation.py|retired: the plugin no longer ships this hook — delete the local copy
 restrict_paths.py|retired: the plugin no longer ships this hook — delete the local copy
 enforce-ci-wait.py|capability preserved: plugin manifest registers ${CLAUDE_PLUGIN_ROOT}/hooks/enforce-ci-wait.py

@@ -41,6 +41,17 @@ Legacy install (`install.sh`, the `.claude-pipeline/` subtree, and the subtree-d
 
 `log-tool-use.sh`, `log_subagent.py` and `capture_agent_cost.py` are registered in the published manifest (#1616) and gated by `PIPELINE_LOGS_ENABLED` (default `false`): each hook exits before writing anything unless the flag resolves to exactly `true` (process env, else `pipeline.config`). This repo's `.claude/settings.json` no longer registers them. See [observability.md](observability.md).
 
+## Test-run timeout guard
+
+`hooks/enforce-test-timeout.py` (PreToolUse, matcher `Bash`, #1661) denies (exit 2) a Bash call that runs tests without the Bash tool parameter `timeout: 600000`. Below that the harness auto-backgrounds the call at 120s, and the agent narrates a wait instead of reading the exit code.
+
+- **Trigger shapes** (matched on argument structure via `hooks/command_mask.py`, never raw text): a segment headed by `run-test-suite.sh` or a `tests/test*.sh` path; a `bash`/`sh` segment whose first non-flag operand is one of those; a segment headed by `$PIPELINE_TEST_CMD`; a segment starting with the configured `PIPELINE_TEST_CMD` words (env var, else `pipeline.config`). `bash -c` / `eval` operands are recursed; `cat`/`grep`/`git add` on a test file, quoted strings and heredoc bodies never match.
+- **Floor:** `timeout >= 600000` (the documented contract value and the harness max). A shell `timeout 600` wrapper does not count; the tool parameter is still required.
+- **Exempt:** `run_in_background: true`. The failure mode is the silent 120s auto-background, not deliberate backgrounding.
+- **Fail-open:** an unreadable or malformed event, an unparseable command, a non-numeric `timeout`, or any exception exits 0.
+- **Not load-bearing:** it is an advisory nudge, so it is not in `LOAD_BEARING_HOOKS`.
+- Live sessions pick it up only after a restart: hook registrations are session-cached (see [operational-notes.md §17](operational-notes.md#17-retiring-a-manifest-registered-hook-session-cached-hook-registrations)).
+
 ## Bash subshells & CLAUDE_PLUGIN_ROOT resolution
 
 `CLAUDE_PLUGIN_ROOT` is not guaranteed to be exported into the Bash tool's subshell — Claude Code does not consistently propagate it. Every consumer-facing skill sources `scripts/_resolve-plugin-root.sh` in its `## Boot` block, which (when the env var is empty) picks the highest-version directory under `~/.claude/plugins/cache/claude-pipeline/pipeline/` and exports it.
