@@ -28,6 +28,8 @@ set -uo pipefail
 # `| tail`/`| head` on a commit-gating rc, wait-for-sentinel.sh waits) in the
 # fullsend dispatch contract, execute-issue-plan Turn discipline and
 # evaluate-issue-pr Step 7.
+# Assertion (7) (#1665) pins the pr-eval verdict set `Approved|Flagged` across
+# the fullsend PR-eval contract, evaluate-issue-pr Step 9 and auto-merge-gate row 1.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FULLSEND="$ROOT/skills/fullsend/SKILL.md"
@@ -317,6 +319,48 @@ if [ -f "$ROOT/scripts/wait-for-sentinel.sh" ]; then
 else
   fail_msg "(6) non-vacuity: scripts/wait-for-sentinel.sh is missing — the named waiter does not exist"
 fi
+
+# === Assertion (7) (#1665): the pr-eval verdict vocabulary agrees across its
+#     three homes — the fullsend inline PR-eval contract, evaluate-issue-pr's
+#     Step 9 template and the auto-merge-gate greenlight row 1. Each region must
+#     name the set `Approved|Flagged` and carry no stray verdict token
+#     (`Blocked`, `Revise` — plan-eval only — or `for user review`).
+GATEREF="$ROOT/skills/fullsend/references/auto-merge-gate.md"
+if [ ! -f "$GATEREF" ]; then echo "ERROR: $GATEREF not found" >&2; exit 1; fi
+
+VERDICT_SET='Approved|Flagged'
+F7_FLAT="$(line_region "$FULLSEND" '   **Inline PR-eval dispatch prompt contract (mandatory).**')"
+V7_FLAT="$(line_region "$EVALPR" '   **Verdict:**')"
+G7_FLAT="$(line_region "$GATEREF" '1. Latest `## Evaluation`')"
+
+assert_verdict_set() {
+  local label="$1" flat="$2" bad
+  inc
+  if [ -n "${flat// /}" ]; then
+    pass_msg "(7a) anchor $label: region extracted"
+  else
+    fail_msg "(7a) anchor $label: region is EMPTY (doc restructured?)"
+    return
+  fi
+  inc
+  if printf '%s' "$flat" | grep -qF -- "$VERDICT_SET"; then
+    pass_msg "(7b) $label: names the verdict set '$VERDICT_SET'"
+  else
+    fail_msg "(7b) $label: does not name the verdict set '$VERDICT_SET'"
+  fi
+  for bad in 'Blocked' 'Revise' 'for user review'; do
+    inc
+    if printf '%s' "$flat" | grep -qF -- "$bad"; then
+      fail_msg "(7c) $label: carries stray verdict token '$bad'"
+    else
+      pass_msg "(7c) $label: no stray '$bad'"
+    fi
+  done
+}
+
+assert_verdict_set "fullsend inline PR-eval dispatch contract" "$F7_FLAT"
+assert_verdict_set "evaluate-issue-pr Step 9 Verdict template" "$V7_FLAT"
+assert_verdict_set "auto-merge-gate greenlight row 1" "$G7_FLAT"
 
 echo ""
 echo "== summary: $PASS passed, $FAIL failed (of $TESTS) =="
