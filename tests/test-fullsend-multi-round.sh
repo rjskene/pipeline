@@ -1,0 +1,125 @@
+#!/bin/bash
+set -uo pipefail
+#
+# tests/test-fullsend-multi-round.sh — issues that ship in more than one PR
+# (#1680). Each round gets its own `wt-<N>-<slug>` worktree and branch; the
+# fullsend merge machinery must resolve the round whose branch has an OPEN PR
+# (not the first glob match), refuse to pick when more than one is open, and
+# leave the issue open when the merged PR only `Refs` it.
+#
+# Substrate (shape of tests/test-fullsend-helpers.sh): a stub `gh` on PATH logs
+# every call and answers `pr list --head feature/<slug>` PER BRANCH from env
+# (`GH_OPEN_<slug>`, or `GH_MERGED_<slug>` when `--state merged` is in argv);
+# real `git init` worktree dirs under $PROJ/.claude/worktrees/ supply branches.
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+S="$ROOT/scripts"
+
+PASS=0
+FAIL=0
+pass_msg() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
+fail_msg() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
+scenario() { echo ""; echo "-- $1 --"; }
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+mkdir -p "$TMP/bin"
+cat > "$TMP/bin/gh" <<'STUB'
+#!/bin/bash
+echo "gh $*" >> "$GH_LOG"
+args=" $* "
+case "$1 $2" in
+  "pr list")
+    case "$args" in
+      *" --head feature/"*)
+        slug=${args#* --head feature/}; slug=${slug%% *}
+        case "$args" in
+          *" --state merged "*) v="GH_MERGED_$slug" ;;
+          *) v="GH_OPEN_$slug" ;;
+        esac
+        f="GH_FAIL_$slug"; [ -n "${!f:-}" ] && { echo "HTTP 502" >&2; exit 1; }
+        echo "${!v:-}" ;;
+      *) echo "" ;;
+    esac ;;
+  "pr view")
+    case "$args" in
+      *baseRefName*) echo "$PIPELINE_BASE_BRANCH" ;;
+      *mergeCommit*) echo "abc123" ;;
+      *closingIssuesReferences*) echo "${GH_CLOSES:-}" ;;
+      *) echo "" ;;
+    esac ;;
+esac
+exit 0
+STUB
+chmod +x "$TMP/bin/gh"
+
+export GH_LOG="$TMP/gh.log" PATH="$TMP/bin:$PATH"
+export PIPELINE_REPO=o/r PIPELINE_BASE_BRANCH=evolve
+export PIPELINE_WORKTREE_PREFIX=wt PIPELINE_SCREENSHOT_REWRITE_ENABLED=false
+unset CLAUDE_PLUGIN_ROOT MANUAL_MERGE GH_CLOSES 2>/dev/null || true
+
+# mk_wt <proj> <issue> <slug> <mtime> — a real git worktree dir on feature/<slug>
+mk_wt() {
+  local wt="$1/.claude/worktrees/wt-$2-$3"
+  mkdir -p "$wt"
+  git -C "$wt" init -q -b "feature/$3" 2>/dev/null \
+    || { git -C "$wt" init -q && git -C "$wt" symbolic-ref HEAD "refs/heads/feature/$3"; }
+  touch -d "$4" "$wt"
+}
+
+# resolve <proj> <fn> <issue> — run a resolver in a subshell, print its outputs
+resolve() {
+  : > "$GH_LOG"
+  RES="$( { cd "$1" && export PIPELINE_PROJECT_ROOT="$1" && source "$S/_fullsend-resolve-pr.sh" \
+    && "$2" "$3"; echo "WT=[${WT##*/}] BR=[$BR] PR=[$PR_NUM]"; } 2>"$TMP/err")"
+}
+
+# ---------------------------------------------------------------------------
+scenario "(a) older merged round sorts first, newer round has the open PR"
+P="$TMP/pa"
+mk_wt "$P" 7 alpha "2026-01-01 00:00"
+mk_wt "$P" 7 zeta  "2026-02-01 00:00"
+GH_MERGED_alpha=41 GH_OPEN_zeta=45 resolve "$P" fullsend_resolve_pr 7
+[ "$RES" = "WT=[wt-7-zeta] BR=[feature/zeta] PR=[45]" ] \
+  && pass_msg "(a) resolves the round with the open PR" || fail_msg "(a) got $RES"
+
+# ---------------------------------------------------------------------------
+scenario "(b) two rounds with open PRs => refuse to pick (fail closed)"
+GH_OPEN_alpha=44 GH_OPEN_zeta=45 resolve "$P" fullsend_resolve_pr 7
+[ "$RES" = "WT=[] BR=[] PR=[]" ] && pass_msg "(b) PR_NUM, WT, BR empty" || fail_msg "(b) got $RES"
+grep -q '#44' "$TMP/err" && grep -q '#45' "$TMP/err" \
+  && pass_msg "(b) stderr names both candidates" || fail_msg "(b) stderr: $(cat "$TMP/err")"
+grep -q 'multiple open PRs' "$TMP/err" \
+  && pass_msg "(b) stderr says multiple open PRs" || fail_msg "(b) stderr: $(cat "$TMP/err")"
+
+GH_FAIL_alpha=1 GH_OPEN_zeta=45 resolve "$P" fullsend_resolve_pr 7
+[ "$RES" = "WT=[] BR=[] PR=[]" ] \
+  && pass_msg "(b) a failed gh read across rounds => refuse" || fail_msg "(b) gh failure got $RES"
+grep -q 'refusing to pick' "$TMP/err" \
+  && pass_msg "(b) gh failure refusal on stderr" || fail_msg "(b) stderr: $(cat "$TMP/err")"
+
+# ---------------------------------------------------------------------------
+scenario "(c) single worktree: unchanged (one --head call, PR 42)"
+P="$TMP/pc"
+mk_wt "$P" 7 solo "2026-01-01 00:00"
+GH_OPEN_solo=42 resolve "$P" fullsend_resolve_pr 7
+[ "$RES" = "WT=[wt-7-solo] BR=[feature/solo] PR=[42]" ] \
+  && pass_msg "(c) single worktree resolves PR 42" || fail_msg "(c) got $RES"
+[ "$(cat "$GH_LOG")" = "gh pr list --repo o/r --head feature/solo --json number --jq .[0].number" ] \
+  && pass_msg "(c) exactly the legacy gh call" || fail_msg "(c) gh calls: $(cat "$GH_LOG")"
+resolve "$P" fullsend_resolve_pr 7
+[ "$RES" = "WT=[wt-7-solo] BR=[feature/solo] PR=[]" ] \
+  && pass_msg "(c) single worktree, no PR => WT/BR kept, PR empty" || fail_msg "(c) got $RES"
+
+# ---------------------------------------------------------------------------
+scenario "(d) no worktree => all empty, no --head gh call (fail closed)"
+P="$TMP/pd"; mkdir -p "$P/.claude/worktrees"
+GH_OPEN_alpha=44 resolve "$P" fullsend_resolve_pr 7
+[ "$RES" = "WT=[] BR=[] PR=[]" ] && pass_msg "(d) all empty" || fail_msg "(d) got $RES"
+grep -q -- '--head' "$GH_LOG" && fail_msg "(d) gh --head called" || pass_msg "(d) no --head call"
+
+# @@TAIL@@
+echo ""
+echo "  PASS: $PASS   FAIL: $FAIL"
+[ "$FAIL" -eq 0 ]
