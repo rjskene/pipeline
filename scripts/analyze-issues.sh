@@ -116,6 +116,14 @@ else
     > "$ISSUES_FILE"
 fi
 
+# Skip PIPELINE_LABELS_EXCLUDED issues entirely (an anchored regex alternation,
+# as in SKIP_LABELS). Trackers are selected from this file, so an excluded
+# tracker drops out too. The empty-value guard is defensive only: `:-`
+# substitutes the default for an empty value.
+EXCL_FILTERED=$(jq -c --arg ex "${PIPELINE_LABELS_EXCLUDED:-excluded}" '
+  [ .[] | select(($ex != "") and any((.labels // [])[]?; .name | test("^(" + $ex + ")$")) | not) ]
+' "$ISSUES_FILE") && printf '%s\n' "$EXCL_FILTERED" > "$ISSUES_FILE"
+
 # fetch_tracker_body <num> — prefer per-tracker fixture file, else fall back to
 # the body already present in issues.json (live mode hits `gh issue view`).
 fetch_tracker_body() {
