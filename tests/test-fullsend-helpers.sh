@@ -209,6 +209,10 @@ if [ -f "$S/fullsend-block-merge.sh" ]; then
   if printf '%s\n' "$OUT" | grep -q '^BLOCK: issue=#7 pr=#42 reason=block-ci'; then pass_msg "BLOCK: line emitted"; else fail_msg "BLOCK line: $OUT"; fi
   run bash "$S/fullsend-block-merge.sh" 7:block-base-mismatch
   if grep -q 'retarget-pr.sh 42 evolve' "$GH_LOG" && grep -q 'gh pr edit 42 --base evolve' "$GH_LOG"; then pass_msg "base-mismatch comment carries the retarget suggestion"; else fail_msg "retarget suggestion missing"; fi
+  run bash "$S/fullsend-block-merge.sh" 7:no-verdict
+  if grep -q 'pr comment 42 .*Auto-merge skipped: no-verdict' "$GH_LOG" && grep -q 'pr comment 42 .*## Evaluation' "$GH_LOG"; then pass_msg "no-verdict comment names the ## Evaluation heading"; else fail_msg "no-verdict comment missing heading"; fi
+  if grep -q 'issue edit 7 .*--add-label manual-merge' "$GH_LOG"; then fail_msg "no-verdict applied manual-merge"; else pass_msg "no-verdict => no manual-merge label"; fi
+  if [ "$OUT" = "BLOCK: issue=#7 pr=#42 reason=no-verdict comment=posted label=skipped" ]; then pass_msg "no-verdict BLOCK: line label=skipped"; else fail_msg "no-verdict BLOCK line: $OUT"; fi
   unset GH_PR_NUM
   run bash "$S/fullsend-block-merge.sh" 9:block-no-pr
   if grep -q 'pr comment' "$GH_LOG"; then fail_msg "commented with no PR"; else pass_msg "no PR => no comment"; fi
