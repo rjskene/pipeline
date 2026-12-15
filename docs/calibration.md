@@ -356,6 +356,10 @@ the first line of the block.
 - `path_c_fanout` — an OPTIONAL per-RUN atom like `bexec`: `on` or `off`, the
   arm `--path-c-fanout` launched under (#1486). Absent when the flag was not
   passed.
+- `effort_plan` / `effort_b_exec` / `effort_d_exec` — OPTIONAL per-RUN atoms
+  like `bexec`: `low|medium|high|xhigh`, the arms `--effort-plan`,
+  `--effort-b-execute` and `--effort-d-execute` launched under (#1656). Each is
+  absent when its flag was not passed; no artifact suffix.
 - `output_complete` — a per-RUN atom on the `CALIB-TOTAL` line only: `<n>/<N>`
   priced rows whose output tokens are complete (`n/a` when the pricing JSON lacks
   the keys); appended rather than a grammar field (#1470).
