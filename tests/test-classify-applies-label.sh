@@ -328,6 +328,30 @@ else
   fail_msg "step 4 missing Acceptance + skip/do not count rule"
 fi
 
+# --- Tests 21-24: one LABEL-APPLY result line per run (#1699) ---
+# check_line <desc> <expected line>: out.txt holds exactly one LABEL-APPLY line, equal to <expected>.
+check_line() {
+  inc
+  if [ "$(grep -c '^LABEL-APPLY ' "$WORKDIR/out.txt")" = "1" ] \
+     && grep -qxF -- "$2" "$WORKDIR/out.txt"; then
+    pass_msg "$1"
+  else
+    fail_msg "$1: got $(tr '\n' ';' < "$WORKDIR/out.txt")"
+  fi
+}
+echo "Test 21: PATH B + no labels -> result=noop line"
+run_apply B "" 333
+check_line "B no-op prints result=noop" "LABEL-APPLY issue=#333 path=B added=- removed=- result=noop"
+echo "Test 22: PATH A + no labels -> result=ok line"
+run_apply A "" 111
+check_line "A add prints result=ok" "LABEL-APPLY issue=#111 path=A added=docs-only removed=- result=ok"
+echo "Test 23: rec C + docs-only -> result=ok line with removed"
+run_apply C "docs-only" 444
+check_line "A->C swap prints added+removed" "LABEL-APPLY issue=#444 path=C added=multi-task removed=docs-only result=ok"
+echo "Test 24: rec A + already docs-only -> result=noop line"
+run_apply A "docs-only" 666
+check_line "idempotent A prints result=noop" "LABEL-APPLY issue=#666 path=A added=- removed=- result=noop"
+
 echo ""
 echo "================================"
 echo "  $TESTS tests: $PASS passed, $FAIL failed"
