@@ -705,6 +705,97 @@ else
   echo "           got:";      printf '%s\n' "$DECOY_HITS"     | sed 's/^/             /'
 fi
 
+# ---------------------------------------------------------------------------
+# Case 22 (#1660) — needle kind: bash literal pins (`grep -F` / `grep -c` /
+# `== *"…"*` / a call to a helper defined in the same file) whose quoted needle
+# occurs in an `--against` subject file. Only `zqx-` needles, so the fixture can
+# never collide with a real skill phrase.
+# ---------------------------------------------------------------------------
+NEEDLE="$WORKDIR/needle"
+mkdir -p "$NEEDLE/tests" "$NEEDLE/skill"
+cat > "$NEEDLE/skill/SKILL.md" <<'MD'
+# Fixture skill
+
+Step one pins zqx-alpha-needle and zqx-gamma-needle. The next phrase wraps: zqx beta
+needle sits across a line break. Helpers pin zqx-delta-needle and globs pin
+zqx-epsilon-needle; a case-folded pin matches zqx-zeta-needle.
+MD
+cat > "$NEEDLE/tests/test-fixture-pins.sh" <<'PINS'
+#!/usr/bin/env bash
+F=skill/SKILL.md
+OUT=$(cat "$F")
+X=$OUT
+VAR=zqx
+out_has() { grep -qF -- "$1" <<< "$OUT"; }
+check_pins() {
+  grep -qF 'zqx-alpha-needle' "$F"  # P01
+  grep -F "zqx beta needle" "$F"  # P02
+  grep -c 'zqx-gamma-needle' "$F"  # P03
+}
+out_has 'zqx-delta-needle'  # P04
+[[ "$X" == *"zqx-epsilon-needle"* ]]  # P05
+grep -qiF 'ZQX-ZETA-NEEDLE' "$F"  # P06
+grep -qF 'zqx-absent-needle' "$F"  # N11
+echo 'zqx-alpha-needle'  # N12
+# grep -qF 'zqx-alpha-needle' "$F"  # N13
+grep -qF "$VAR" "$F"  # N14
+PINS
+PINF="$NEEDLE/tests/test-fixture-pins.sh"
+
+# assert_needle_guard <label> <marker> <expected-needle>
+assert_needle_guard() {
+  local label="$1" ln lines n
+  ln=$(lineno "$PINF" "# $2")
+  inc
+  lines=$(guard_for "test-fixture-pins.sh" "$ln" | { grep '^EXACT_MATCH_GUARD=needle ' || true; })
+  n=$(count_nonempty "$lines")
+  if [ "$n" -ne 1 ]; then
+    fail_msg "$label: expected exactly 1 needle line at test-fixture-pins.sh:$ln, got $n"
+    printf '%s\n' "$lines" | sed 's/^/           /'
+    return
+  fi
+  case "$(tok "$lines" IN)" in
+    *SKILL.md) ;;
+    *) fail_msg "$label: IN= does not end in SKILL.md: $lines"; return ;;
+  esac
+  if [ "$(tok "$lines" SUBJECT)" = "$3" ]; then
+    pass_msg "$label: needle $3 reported at line $ln"
+  else
+    fail_msg "$label: expected SUBJECT=$3: $lines"
+  fi
+}
+
+echo "Case 22 (#1660): needle kind — bash literal pins found in an --against subject"
+run_sweep "$NEEDLE" "__UNSET__" --against skill/SKILL.md
+assert_eq "22a exit 0" "0" "$CODE"
+assert_needle_guard "22b grep -qF" P01 "zqx-alpha-needle"
+assert_needle_guard "22c grep -F, wrapped subject" P02 "zqx_beta_needle"
+assert_needle_guard "22d grep -c" P03 "zqx-gamma-needle"
+assert_needle_guard "22e same-file helper call" P04 "zqx-delta-needle"
+assert_needle_guard "22f == *\"…\"* glob" P05 "zqx-epsilon-needle"
+assert_needle_guard "22g case-folded pin" P06 "ZQX-ZETA-NEEDLE"
+for m in N11 N12 N13 N14; do
+  assert_no_guard "22h negative $m" "test-fixture-pins.sh" "$(lineno "$PINF" "# $m")"
+done
+S22=$(summary_line)
+assert_eq "22i GUARDS == guard-line count" "$(count_nonempty "$(guard_lines)")" "$(tok "$S22" GUARDS)"
+assert_eq "22j six needle lines in total" "6" \
+  "$(printf '%s\n' "$OUT" | { grep -c '^EXACT_MATCH_GUARD=needle ' || true; })"
+
+run_sweep "$NEEDLE" "__UNSET__"
+assert_eq "22k no --against ⇒ exit 0" "0" "$CODE"
+assert_eq "22l no --against ⇒ zero needle lines" "0" \
+  "$(printf '%s\n' "$OUT" | { grep -c '^EXACT_MATCH_GUARD=needle' || true; })"
+
+run_sweep "$NEEDLE" "__UNSET__" --against tests/test-fixture-pins.sh
+assert_eq "22m a test that is itself a subject is not needle-scanned" "0" \
+  "$(printf '%s\n' "$OUT" | { grep -c '^EXACT_MATCH_GUARD=needle' || true; })"
+
+run_sweep "$NEEDLE" "__UNSET__" --against
+assert_eq "22n --against with no value ⇒ exit 2" "2" "$CODE"
+run_sweep "$NEEDLE" "__UNSET__" --against skill/MISSING.md
+assert_eq "22o --against a missing file ⇒ exit 2" "2" "$CODE"
+
 echo ""
 echo "================================"
 echo "  $TESTS tests: $PASS passed, $FAIL failed"
