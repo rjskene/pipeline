@@ -119,6 +119,24 @@ GH_OPEN_alpha=44 resolve "$P" fullsend_resolve_pr 7
 [ "$RES" = "WT=[] BR=[] PR=[]" ] && pass_msg "(d) all empty" || fail_msg "(d) got $RES"
 grep -q -- '--head' "$GH_LOG" && fail_msg "(d) gh --head called" || pass_msg "(d) no --head call"
 
+# ---------------------------------------------------------------------------
+scenario "(e) closed-issue re-entry: latest merged round PR wins"
+P="$TMP/pa"
+GH_MERGED_alpha=41 GH_MERGED_zeta=45 resolve "$P" fullsend_resolve_merged_pr 7
+[ "$RES" = "WT=[wt-7-zeta] BR=[feature/zeta] PR=[45]" ] \
+  && pass_msg "(e) highest merged PR (45) wins" || fail_msg "(e) got $RES"
+GH_MERGED_alpha=46 GH_MERGED_zeta=45 resolve "$P" fullsend_resolve_merged_pr 7
+case "$RES" in *"PR=[46]") pass_msg "(e) highest number wins regardless of mtime" ;; *) fail_msg "(e) got $RES" ;; esac
+grep -q -- '--state merged' "$GH_LOG" && pass_msg "(e) reads --state merged" || fail_msg "(e) gh calls: $(cat "$GH_LOG")"
+P="$TMP/pd"
+GH_MERGED_alpha=41 resolve "$P" fullsend_resolve_merged_pr 7
+[ "$RES" = "WT=[] BR=[] PR=[]" ] && pass_msg "(e) no worktree => empty" || fail_msg "(e) got $RES"
+grep -q -- '--head' "$GH_LOG" && fail_msg "(e) gh --head called" || pass_msg "(e) no --head call"
+P="$TMP/pc"
+GH_MERGED_solo=42 resolve "$P" fullsend_resolve_merged_pr 7
+[ "$(cat "$GH_LOG")" = "gh pr list --repo o/r --head feature/solo --state merged --json number --jq .[0].number" ] \
+  && pass_msg "(e) single worktree: exactly the legacy pre-pass gh call" || fail_msg "(e) gh calls: $(cat "$GH_LOG")"
+
 # @@TAIL@@
 echo ""
 echo "  PASS: $PASS   FAIL: $FAIL"

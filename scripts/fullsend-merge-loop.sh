@@ -150,10 +150,8 @@ PRS=()
 for N in "$@"; do
   STATE=$(gh issue view "$N" --repo "$PIPELINE_REPO" --json state --jq .state 2>/dev/null)
   if [ "$STATE" = CLOSED ]; then
-    CWT=$(ls -d "${PIPELINE_PROJECT_ROOT:-$(pwd)}/.claude/worktrees/${PIPELINE_WORKTREE_PREFIX:-wt}-$N-"* 2>/dev/null | head -1)
-    CBR=$([ -n "$CWT" ] && git -C "$CWT" branch --show-current)
-    MPR=$([ -n "$CBR" ] && gh pr list --repo "$PIPELINE_REPO" --head "$CBR" --state merged --json number --jq '.[0].number')
-    loop_line "$N" "${MPR:-none}" already-merged
+    fullsend_resolve_merged_pr "$N"
+    loop_line "$N" "${PR_NUM:-none}" already-merged
     continue
   fi
   fullsend_resolve_pr "$N"

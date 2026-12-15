@@ -71,3 +71,23 @@ fullsend_resolve_pr() {
   esac
   return 0
 }
+
+# fullsend_resolve_merged_pr <N> — closed-issue re-entry: the issue's latest
+# merged round PR. Same worktree loop, `--state merged`; the highest PR number
+# wins (rounds merge in order). No worktree / no merged PR => all empty.
+# shellcheck disable=SC2034  # WT/BR/PR_NUM are this function's outputs
+fullsend_resolve_merged_pr() {
+  local w b p
+  WT=""; BR=""; PR_NUM=""
+  while IFS= read -r w; do
+    [ -n "$w" ] || continue
+    b=$(git -C "$w" branch --show-current)
+    [ -n "$b" ] || continue
+    p=$(gh pr list --repo "$PIPELINE_REPO" --head "$b" --state merged --json number --jq '.[0].number')
+    [[ "$p" =~ ^[0-9]+$ ]] || continue
+    if [ -z "$PR_NUM" ] || [ "$p" -gt "$PR_NUM" ]; then
+      WT="$w"; BR="$b"; PR_NUM="$p"
+    fi
+  done < <(_fullsend_round_worktrees "$1")
+  return 0
+}
