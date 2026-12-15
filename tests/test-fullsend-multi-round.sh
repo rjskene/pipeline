@@ -49,6 +49,7 @@ case "$1 $2" in
       *closingIssuesReferences*) echo "${GH_CLOSES:-}" ;;
       *) echo "" ;;
     esac ;;
+  "issue view") printf '%s\n' ${GH_LABELS:-} ;;
 esac
 exit 0
 STUB
@@ -136,6 +137,61 @@ P="$TMP/pc"
 GH_MERGED_solo=42 resolve "$P" fullsend_resolve_merged_pr 7
 [ "$(cat "$GH_LOG")" = "gh pr list --repo o/r --head feature/solo --state merged --json number --jq .[0].number" ] \
   && pass_msg "(e) single worktree: exactly the legacy pre-pass gh call" || fail_msg "(e) gh calls: $(cat "$GH_LOG")"
+
+# ---------------------------------------------------------------------------
+# fullsend-merge-green.sh on a fixture COPY of scripts/ with a fake green gate
+# (as tests/test-fullsend-merge-green-regate.sh does). Issue 7 has two rounds:
+# alpha (merged) and zeta (open PR 45).
+mkdir -p "$TMP/scripts"
+cp -r "$S/." "$TMP/scripts/"
+cat > "$TMP/scripts/auto-merge-gate.sh" <<'FAKE'
+# fake gate (test fixture): always green
+auto_merge_should_fire() { echo green; }
+FAKE
+P="$TMP/pa"
+merge_green() {
+  : > "$GH_LOG"
+  OUT="$(cd "$P" && env PIPELINE_PROJECT_ROOT="$P" GH_MERGED_alpha=41 GH_OPEN_zeta=45 \
+    GH_LABELS="pr-open quick-fix" "$@" bash "$TMP/scripts/fullsend-merge-green.sh" 7 2>"$TMP/err")"; RC=$?
+}
+
+scenario "(f) Refs-only PR: merged, issue left open, no merged label"
+merge_green GH_CLOSES=false
+[ "$RC" -eq 0 ] && pass_msg "(f) rc 0" || fail_msg "(f) rc=$RC err=$(cat "$TMP/err")"
+printf '%s\n' "$OUT" | grep -qx 'MERGE: issue=#7 pr=#45 reason=green sha=abc123' \
+  && pass_msg "(f) MERGE line for the current round PR 45" || fail_msg "(f) out: $OUT"
+grep -q '^gh pr merge 45 ' "$GH_LOG" && pass_msg "(f) gh pr merge 45" || fail_msg "(f) no merge 45"
+grep -q '^gh issue close 7' "$GH_LOG" && fail_msg "(f) issue 7 closed" || pass_msg "(f) issue 7 not closed"
+grep -q -- '--add-label merged' "$GH_LOG" && fail_msg "(f) merged label added" || pass_msg "(f) no merged label"
+grep -q '^gh issue edit 7 .*--remove-label pr-open' "$GH_LOG" \
+  && pass_msg "(f) pr-open stripped" || fail_msg "(f) gh calls: $(cat "$GH_LOG")"
+grep -q -- '--remove-label quick-fix' "$GH_LOG" && fail_msg "(f) path label stripped" || pass_msg "(f) path label kept"
+grep -qF 'gh issue comment 7 --repo o/r --body Merged via #45 (Refs — issue left open)' "$GH_LOG" \
+  && pass_msg "(f) Refs comment posted" || fail_msg "(f) gh calls: $(cat "$GH_LOG")"
+printf '%s\n' "$OUT" | grep -qx 'Issue #7 left open: PR #45 only references it.' \
+  && pass_msg "(f) left-open line" || fail_msg "(f) out: $OUT"
+grep -q 'closingIssuesReferences,body' "$GH_LOG" \
+  && pass_msg "(f) closing check reads closingIssuesReferences + body" || fail_msg "(f) gh calls: $(cat "$GH_LOG")"
+
+scenario "(g) Closes PR: issue closed + merged label (legacy order kept)"
+merge_green GH_CLOSES=true
+printf '%s\n' "$OUT" | grep -qx 'MERGE: issue=#7 pr=#45 reason=green sha=abc123' \
+  && pass_msg "(g) MERGE line" || fail_msg "(g) out: $OUT"
+grep -q -- '--add-label merged' "$GH_LOG" && pass_msg "(g) merged label added" || fail_msg "(g) gh calls: $(cat "$GH_LOG")"
+grep -q '^gh issue close 7' "$GH_LOG" && pass_msg "(g) issue 7 closed" || fail_msg "(g) gh calls: $(cat "$GH_LOG")"
+grep -q '^gh issue comment 7' "$GH_LOG" && fail_msg "(g) Refs comment posted" || pass_msg "(g) no Refs comment"
+
+scenario "(g2) empty closing read => legacy close path (fail toward pre-change)"
+merge_green
+grep -q '^gh issue close 7' "$GH_LOG" && pass_msg "(g2) issue 7 closed" || fail_msg "(g2) gh calls: $(cat "$GH_LOG")"
+
+scenario "(h) two open round PRs => block-no-pr, nothing merged"
+merge_green GH_OPEN_alpha=44 GH_CLOSES=true
+printf '%s\n' "$OUT" | grep -qx 'MERGE: issue=#7 pr=#none reason=block-no-pr' \
+  && pass_msg "(h) block-no-pr" || fail_msg "(h) out: $OUT"
+grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(h) gh pr merge called" || pass_msg "(h) no merge"
+grep -q '#44' "$TMP/err" && grep -q '#45' "$TMP/err" \
+  && pass_msg "(h) stderr names both candidates" || fail_msg "(h) err: $(cat "$TMP/err")"
 
 # @@TAIL@@
 echo ""
