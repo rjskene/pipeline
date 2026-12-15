@@ -19,6 +19,8 @@ set -euo pipefail
 #   2. synthetic ORPHAN flagged (rc=1; ORPHAN group + token named)
 #   3. synthetic UNDOCUMENTED flagged (rc=1; UNDOCUMENTED group + token named)
 #   4. allowlist suppression (synthetic UNDOCUMENTED suppressed -> rc=0)
+#   5. bare concat-prefix text (token ending in `_`) is not a knob; the full
+#      token beside it is still UNDOCUMENTED
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -145,6 +147,34 @@ if [ "$rc" -eq 0 ]; then
   pass_msg "allowlist concat-prefix suppressed UNDOCUMENTED"
 else
   fail_msg "expected rc=0, got rc=$rc; err=$(cat "$WORKDIR/c5.err")"
+fi
+
+echo "Sub-case 5: bare prefix text is not a knob -> only the full token is UNDOCUMENTED"
+inc
+FX6="$WORKDIR/c6"
+mkdir -p "$FX6/scan"
+: >"$FX6/pipeline.config.example"
+# Literal tokens: both sit under the live allowlist's PIPELINE_TEST_PREFIX_
+# entry, so the default scan stays clean; this fixture's empty allowlist
+# still flags them.
+cat >"$FX6/scan/script.sh" <<'EOF'
+# knobs named PIPELINE_TEST_PREFIX_ are runner knobs
+echo "${PIPELINE_TEST_PREFIX_REAL_KNOB}"
+EOF
+: >"$FX6/allowlist.txt"
+set +e
+PIPELINE_CONFIG_DRIFT_ALLOWLIST="$FX6/allowlist.txt" \
+  bash "$LINT" "$FX6/pipeline.config.example" "$FX6/scan" \
+  >"$WORKDIR/c6.out" 2>"$WORKDIR/c6.err"
+rc=$?
+set -e
+if [ "$rc" -eq 1 ] \
+   && grep -q '^UNDOCUMENTED' "$WORKDIR/c6.err" \
+   && grep -q 'PIPELINE_TEST_PREFIX_REAL_KNOB' "$WORKDIR/c6.err" \
+   && ! grep -qx '  PIPELINE_TEST_PREFIX_' "$WORKDIR/c6.err"; then
+  pass_msg "bare prefix ignored; full token still UNDOCUMENTED"
+else
+  fail_msg "expected rc=1 + full token only (no bare prefix line); got rc=$rc; err=$(cat "$WORKDIR/c6.err")"
 fi
 
 echo ""

@@ -7,8 +7,11 @@
 # never queries the rollup itself — that row would arm hooks/enforce-ci-wait.py.
 #   green rollup (PREFLIGHT=ok + REASON=none|mergeable, PIPELINE_CI_CHECK_ENABLED
 #   not false) -> skip the full local PIPELINE_TEST_CMD re-run.
-#   anything else -> run tests locally, scoped to touched test files from the
-#   PR diff; none touched -> the full PIPELINE_TEST_CMD.
+#   anything else -> run tests locally, scoped to the touched shell tests
+#   (tests/test*.sh) from the PR diff, each run as bash. Fixtures and other
+#   non-test files under tests/ are never run. A touched non-shell test
+#   (e.g. tests/test_x.py), or no touched test at all -> the full
+#   PIPELINE_TEST_CMD (the repo's own runner owns non-shell tests).
 # Run it at most once per eval, in the foreground — never via run_in_background
 # (no overlapping or duplicate full-suite sweeps).
 set -uo pipefail
@@ -20,8 +23,10 @@ Usage: evaluate-issue-pr-checks.sh <PR> --preflight "<PREFLIGHT line>"
 Typecheck (only when PIPELINE_TYPECHECK_CMD is set), then tests:
   [PREFLIGHT issue=#<N>] PREFLIGHT=ok REASON=none|mergeable
                                       -> prints the green-rollup skip line
-  any other line, or CI checks off    -> runs touched tests (timeout 300 each),
-                                         else the full PIPELINE_TEST_CMD
+  any other line, or CI checks off    -> run tests locally: touched shell tests
+                                         (tests/test*.sh, timeout 300 each);
+                                         a touched non-shell test, or none
+                                         touched -> the full PIPELINE_TEST_CMD
 Env: PIPELINE_REPO, PIPELINE_TEST_CMD, PIPELINE_TYPECHECK_CMD,
      PIPELINE_CI_CHECK_ENABLED (default true).
 USAGE
@@ -68,13 +73,20 @@ if [ "$ROLLUP_GREEN" = "true" ] && [ "${PIPELINE_CI_CHECK_ENABLED-true}" = "true
 fi
 
 # Fallback — not green, no CI, or CI checks disabled: run tests locally.
-TOUCHED_TESTS=$(gh pr diff "$PR" --repo "${PIPELINE_REPO:-}" --name-only | grep -E '(^|/)tests?/' || true)
+CHANGED=$(gh pr diff "$PR" --repo "${PIPELINE_REPO:-}" --name-only || true)
+# Touched shell tests: direct children of a tests dir named test*.sh (fixtures
+# in subdirs never match).
+SHELL_TESTS=$(grep -E '(^|/)tests?/test[^/]*\.sh$' <<<"$CHANGED" || true)
+# Touched non-shell tests (test_x.py, x_test.go, ...) outside fixtures: the
+# repo's own runner owns them, never bash.
+OTHER_TESTS=$(grep -E '(^|/)tests?/' <<<"$CHANGED" | grep -vE '(^|/)fixtures/' \
+  | grep -E '(^|/)(test[^/]*|[^/]*_test)\.[A-Za-z0-9]+$' | grep -vE '\.sh$' || true)
 RC=0
-if [ -n "$TOUCHED_TESTS" ]; then
+if [ -n "$SHELL_TESTS" ] && [ -z "$OTHER_TESTS" ]; then
   while IFS= read -r t; do
     [ -f "$t" ] || continue
     ( scrub_pipeline_env; timeout 300 bash "$t" </dev/null ) || { RC=1; echo "FAILED: $t"; }
-  done <<< "$TOUCHED_TESTS"
+  done <<< "$SHELL_TESTS"
 else
   _TEST_CMD="${PIPELINE_TEST_CMD:?PIPELINE_TEST_CMD unset}"
   ( scrub_pipeline_env; timeout 600 bash -c "$_TEST_CMD" </dev/null ) 2>&1 | tail -30

@@ -8,7 +8,8 @@ set -uo pipefail
 #   C*  checks helper: a green preflight line (bare `PREFLIGHT=ok ...` or the
 #       fullsend `PREFLIGHT issue=#N PREFLIGHT=ok ...` shape) skips the suite;
 #       every other line (or CI checks disabled) runs tests locally, scoped to
-#       touched tests
+#       touched tests/test*.sh files; fixtures are never run, and a touched
+#       non-shell test hands off to the full PIPELINE_TEST_CMD
 #   D*  diff helper: PR_NUM=<n> then the diff; no PR -> STOP line, rc 1
 #   R*  rebase-check helper: REBASE=skip only on MERGEABLE + CLEAN|UNSTABLE
 #       with no file changed on both sides since the merge-base
@@ -59,12 +60,14 @@ for h in $HELPERS; do
 done
 
 # run_checks <preflight-line> [env...] — runs the checks helper from the
-# fixture project; stdout+stderr land in $TMP/out.
+# fixture project; stdout+stderr land in $TMP/out, the helper's rc in $TMP/rc.
 run_checks() {
   local line="$1"; shift
+  local rc=0
   ( cd "$TMP/proj" && env PATH="$TMP/bin:$PATH" PIPELINE_REPO=fake/repo PIPELINE_BASE_BRANCH=main \
       PIPELINE_TEST_CMD='echo SUITE-RAN' "$@" \
-      bash "$ROOT/scripts/evaluate-issue-pr-checks.sh" 123 --preflight "$line" ) > "$TMP/out" 2>&1
+      bash "$ROOT/scripts/evaluate-issue-pr-checks.sh" 123 --preflight "$line" ) > "$TMP/out" 2>&1 || rc=$?
+  echo "$rc" > "$TMP/rc"
 }
 out_has() { grep -qF -- "$1" "$TMP/out"; }
 
@@ -237,6 +240,43 @@ if out_has 'LE=UNSET' && ! out_has 'LE=x|y'; then
   pass_msg "touched test saw no config PIPELINE_LABELS_EXCLUDED"
 else
   fail_msg "config PIPELINE_* leaked into the touched test: $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+# Touched non-test files must never be run as bash (#1663). Their content is
+# `exit 1`, so running one yields a FAILED: line and rc 1.
+mkdir -p "$TMP/proj/tests/fixtures/run-retro"
+printf '%s\n' 'exit 1' > "$TMP/proj/tests/fixtures/run-retro/README.md"
+printf '%s\n' 'exit 1' > "$TMP/proj/tests/fixtures/run-retro/issues.json"
+printf '%s\n' 'exit 1' > "$TMP/proj/tests/fixtures/run-retro/prs.json"
+printf '%s\n' 'import os' 'echo PY-RAN-AS-BASH' 'exit 1' > "$TMP/proj/tests/test_thing.py"
+rc_is() { [ "$(cat "$TMP/rc" 2>/dev/null)" = "$1" ]; }
+
+scenario "C8: fixtures-only diff -> full PIPELINE_TEST_CMD, no fixture run as bash"
+run_checks 'PREFLIGHT=ok REASON=no-ci' \
+  STUB_NAMES=$'tests/fixtures/run-retro/README.md\ntests/fixtures/run-retro/issues.json'
+if rc_is 0 && out_has 'SUITE-RAN' && ! out_has 'FAILED:'; then
+  pass_msg "fixtures-only -> suite ran, rc 0, no FAILED:"
+else
+  fail_msg "fixtures-only wrong (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+scenario "C9: shell test + fixture -> only the shell test runs"
+run_checks 'PREFLIGHT=ok REASON=no-ci' \
+  STUB_NAMES=$'tests/test-touched.sh\ntests/fixtures/run-retro/prs.json'
+if rc_is 0 && out_has 'TOUCHED-RAN' && ! out_has 'SUITE-RAN' && ! out_has 'FAILED:'; then
+  pass_msg "mixed shell + fixture -> touched test ran, fixture skipped, rc 0"
+else
+  fail_msg "mixed shell + fixture wrong (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+scenario "C10: a touched non-shell test -> full PIPELINE_TEST_CMD, never bash"
+run_checks 'PREFLIGHT=ok REASON=no-ci' \
+  STUB_NAMES=$'tests/test_thing.py\ntests/test-touched.sh'
+if rc_is 0 && out_has 'SUITE-RAN' && ! out_has 'FAILED: tests/test_thing.py' \
+   && ! out_has 'PY-RAN-AS-BASH'; then
+  pass_msg "non-shell test -> suite ran, .py never run as bash"
+else
+  fail_msg "non-shell test wrong (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
 fi
 
 echo ""
