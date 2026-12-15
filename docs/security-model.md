@@ -14,7 +14,7 @@ Treat every in-repo guard as a **best-effort tripwire**, not a wall.
 The pipeline ships **no path-boundary or deletion guard hook** — #1418 retired
 that class, so nothing it ships stands between an agent and a path or a delete.
 What survives (`enforce-base-branch.py`,
-`check-ci-skip-markers.py`, `enforce-ci-wait.py` in the published manifest, plus
+`check-ci-skip-markers.py`, `enforce-ci-wait.py`, `enforce-test-timeout.py` in the published manifest, plus
 `enforce-comment-trust.py` on comment bytes, registered on this repo's dogfood
 `.claude/settings.json` only) are **denylist tripwires over pipeline RULES a permission
 classifier cannot know**: they string-scan tool calls for a narrow set of
