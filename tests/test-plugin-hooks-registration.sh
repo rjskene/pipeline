@@ -19,6 +19,7 @@ hooks = manifest.get("hooks", {})
 EXPECTED = [
     ("PreToolUse",  "Bash",  "enforce-base-branch.py"),
     ("PreToolUse",  "Bash",  "check-ci-skip-markers.py"),
+    ("PreToolUse",  "Bash",  "enforce-test-timeout.py"),
     ("Stop",        "*",     "enforce-ci-wait.py"),
 ]
 

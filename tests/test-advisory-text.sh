@@ -27,6 +27,7 @@ fi
 MANIFEST_HOOKS=(
   enforce-base-branch.py
   check-ci-skip-markers.py
+  enforce-test-timeout.py
   enforce-ci-wait.py
   log-tool-use.sh
   log_subagent.py
@@ -95,14 +96,14 @@ else
   fail_msg "advisory_for_hook unknown basename returns empty"
 fi
 
-# list_pipeline_hook_basenames prints the 8 known basenames — the union of the
+# list_pipeline_hook_basenames prints every known basename — the union of the
 # manifest, dogfood and retired arrays.
 listing="$(list_pipeline_hook_basenames | sort -u)"
 expected="$(printf '%s\n' "${MANIFEST_HOOKS[@]}" "${DOGFOOD_HOOKS[@]}" "${RETIRED_HOOKS[@]}" | sort -u)"
 if [ "$listing" = "$expected" ]; then
-  pass_msg "list_pipeline_hook_basenames prints the 8 known basenames"
+  pass_msg "list_pipeline_hook_basenames prints every known basename"
 else
-  fail_msg "list_pipeline_hook_basenames prints the 8 known basenames (diff follows)"
+  fail_msg "list_pipeline_hook_basenames prints every known basename (diff follows)"
   diff <(echo "$listing") <(echo "$expected") || true
 fi
 
