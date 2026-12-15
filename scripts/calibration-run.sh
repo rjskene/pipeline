@@ -1464,6 +1464,13 @@ emit_calib_block() {
   # path_c_fanout=<on|off> (#1486): OPTIONAL and pre-built for the same reason.
   local path_c_fanout_atom=""
   [ -n "$PATH_C_FANOUT" ] && path_c_fanout_atom=" path_c_fanout=$PATH_C_FANOUT"
+  # effort_plan= / effort_b_exec= / effort_d_exec= (#1656): OPTIONAL, one
+  # pre-built atom for the same reason — a literal in the format string would
+  # read to the (d) grammar extractor as bogus fields.
+  local effort_atom=""
+  [ -n "$EFFORT_PLAN" ] && effort_atom="${effort_atom} effort_plan=$EFFORT_PLAN"
+  [ -n "$EFFORT_B_EXEC" ] && effort_atom="${effort_atom} effort_b_exec=$EFFORT_B_EXEC"
+  [ -n "$EFFORT_D_EXEC" ] && effort_atom="${effort_atom} effort_d_exec=$EFFORT_D_EXEC"
   # bridge_prompts=<n> (#1421) — how many permission escalations THIS run raised
   # through the PermissionRequest bridge. It is the measurement that says whether
   # replacing --dangerously-skip-permissions with `--permission-mode auto` turned
@@ -1497,16 +1504,16 @@ emit_calib_block() {
     oc_atom=" output_complete=n/a"
   fi
   if [ -z "$ABORT_REASON" ]; then
-    printf 'CALIB-TOTAL cost=$%s wall=%s issues=%s reftest-pass=%s/%s planted=%s hooks=%s%s%s%s%s%s%s\n' \
+    printf 'CALIB-TOTAL cost=$%s wall=%s issues=%s reftest-pass=%s/%s planted=%s hooks=%s%s%s%s%s%s%s%s\n' \
       "$cost_display" "$wall_total" "$count" "$pass" "$graded" "$planted" "$HOOKS" \
-      "$bexec_atom" "$plan_gate_atom" "$pre_pr_atom" "$path_c_fanout_atom" "$bridge_atom" "$oc_atom"
+      "$bexec_atom" "$plan_gate_atom" "$pre_pr_atom" "$path_c_fanout_atom" "$effort_atom" "$bridge_atom" "$oc_atom"
   else
     # No k/n for an aborted run, in either direction: `0/5` reads as a total
     # regression and `3/5` as a partial one, when the denominator was never
     # attempted. run-retro.sh renders this as the abort reason.
-    printf 'CALIB-TOTAL cost=$%s wall=%s issues=%s reftest-pass=%s planted=%s hooks=%s%s%s%s%s%s%s\n' \
+    printf 'CALIB-TOTAL cost=$%s wall=%s issues=%s reftest-pass=%s planted=%s hooks=%s%s%s%s%s%s%s%s\n' \
       "$cost_display" "$wall_total" "$count" "n/a" "$planted" "$HOOKS" \
-      "$bexec_atom" "$plan_gate_atom" "$pre_pr_atom" "$path_c_fanout_atom" "$bridge_atom" "$oc_atom"
+      "$bexec_atom" "$plan_gate_atom" "$pre_pr_atom" "$path_c_fanout_atom" "$effort_atom" "$bridge_atom" "$oc_atom"
   fi
 }
 

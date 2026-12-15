@@ -248,6 +248,11 @@ if [ -n "${CALIB_TEST_LAUNCH_ENV:-}" ]; then
     echo "PIPELINE_PLAN_GATE=${PIPELINE_PLAN_GATE:-unset}"
     # #1464: same story for the --pre-pr-review arm (execute Step 8 reads it).
     echo "PIPELINE_PRE_PR_REVIEW=${PIPELINE_PRE_PR_REVIEW:-unset}"
+    # #1656: same story for the effort arms (the #1634 EFFORT knobs the stage /
+    # execute resolvers read inside the session).
+    echo "PIPELINE_STAGE_EFFORT_PLAN=${PIPELINE_STAGE_EFFORT_PLAN:-unset}"
+    echo "PIPELINE_PATH_B_EFFORT_EXECUTE=${PIPELINE_PATH_B_EFFORT_EXECUTE:-unset}"
+    echo "PIPELINE_PATH_D_EFFORT_EXECUTE=${PIPELINE_PATH_D_EFFORT_EXECUTE:-unset}"
     # #1579: the run tag reaches setup-worktree.sh ONLY as this env var.
     echo "PIPELINE_BRANCH_SUFFIX=${PIPELINE_BRANCH_SUFFIX:-unset}"
   } > "$CALIB_TEST_LAUNCH_ENV"
@@ -2792,6 +2797,51 @@ else
   fail_msg "the launched session's environment must carry PIPELINE_BRANCH_SUFFIX=r515151 (got: $(printf '%s' "$LAUNCH_ENV_BSFX" | tr '\n' ' '))"
 fi
 unset PIPELINE_BRANCH_SUFFIX
+unset CALIB_TEST_CLAUDE_SCRIPT
+
+# ---------------------------------------------------------------------------
+scenario "Scenario 29: --effort-plan reaches the sandbox session and labels the run (#1656)"
+# ---------------------------------------------------------------------------
+# Same contract as Scenario 26: the explicit set must come AFTER #1390's scrub,
+# so a poison value in the launching shell loses to the flag and is gone
+# entirely when the flag is absent. No artifact suffix (run-retro.sh peels a
+# fixed list) — the arm is recorded in the CALIB-TOTAL atom. Seeds 7500/7600
+# are used by no other scenario.
+
+echo 7500 > "$TMP/issue-counter"
+rm -f "$COST_LOG" "$CALLS" "$LAUNCH_ENV"
+export CALIB_TEST_CLAUDE_SCRIPT="$TMP/claude-noop.sh"
+export PIPELINE_STAGE_EFFORT_PLAN="bogus"
+run_helper --run --harness "$HARNESS" --effort-plan medium
+expect_rc "--run --effort-plan medium exits 0" 0
+
+LAUNCH_ENV_EFP="$(cat "$LAUNCH_ENV" 2>/dev/null)"
+if printf '%s\n' "$LAUNCH_ENV_EFP" | grep -qxF -- "PIPELINE_STAGE_EFFORT_PLAN=medium"; then
+  pass_msg "--effort-plan medium hands the session PIPELINE_STAGE_EFFORT_PLAN=medium"
+else
+  fail_msg "the launched session's environment must carry PIPELINE_STAGE_EFFORT_PLAN=medium (got: $(printf '%s' "$LAUNCH_ENV_EFP" | tr '\n' ' '))"
+fi
+
+TOTAL_EFP="$(printf '%s\n' "$OUT" | grep '^CALIB-TOTAL ' | head -1)"
+expect_sub "the CALIB-TOTAL line records the effort_plan arm" "$TOTAL_EFP" " effort_plan=medium"
+
+# Control: same poisoned launching shell, flag ABSENT.
+echo 7600 > "$TMP/issue-counter"
+rm -f "$COST_LOG" "$CALLS" "$LAUNCH_ENV"
+run_helper --run --harness "$HARNESS"
+expect_rc "--run with no --effort-plan exits 0" 0
+
+LAUNCH_ENV_NO_EFP="$(cat "$LAUNCH_ENV" 2>/dev/null)"
+if printf '%s\n' "$LAUNCH_ENV_NO_EFP" | grep -qxF -- "PIPELINE_STAGE_EFFORT_PLAN=unset"; then
+  pass_msg "an inherited PIPELINE_STAGE_EFFORT_PLAN is scrubbed when the flag is absent"
+else
+  fail_msg "the launched session must NOT inherit PIPELINE_STAGE_EFFORT_PLAN (got: $(printf '%s' "$LAUNCH_ENV_NO_EFP" | tr '\n' ' '))"
+fi
+unset PIPELINE_STAGE_EFFORT_PLAN
+
+TOTAL_NO_EFP="$(printf '%s\n' "$OUT" | grep '^CALIB-TOTAL ' | head -1)"
+refute_sub "an unset-arm CALIB-TOTAL carries no effort_plan atom" "$TOTAL_NO_EFP" "effort_plan="
+
 unset CALIB_TEST_CLAUDE_SCRIPT
 
 # ---------------------------------------------------------------------------
