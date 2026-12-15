@@ -47,6 +47,10 @@ PIPELINE_RESOLVE_MODE
 PIPELINE_RPR_IPFILE
 PIPELINE_RPR_SETTINGS
 PIPELINE_PROJECT_SETTINGS_FILE
+# #1679 plugin-root pin: a per-call shell variable each SKILL.md Boot fence
+# sets (the agent substitutes the SKILL.md's plugin root) and
+# _resolve-plugin-root.sh reads. Not a pipeline.config knob.
+PIPELINE_PLUGIN_ROOT_PIN
 
 # Per-spawn injected vars (orchestrator-to-subprocess contract, not user-config).
 PIPELINE_ISSUE_NUMBER
