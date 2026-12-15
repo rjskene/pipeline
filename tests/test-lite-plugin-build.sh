@@ -9,43 +9,41 @@ BUILD="$REPO_ROOT/scripts/build-lite-plugin.sh"
 PASS=0; FAIL=0
 assert() { if eval "$2"; then echo "  PASS: $1"; PASS=$((PASS+1)); else echo "  FAIL: $1"; FAIL=$((FAIL+1)); fi; }
 
-SOURCES=(
-  docs/consumer-contract.md
-  shared/consumer-contract/labels.psv
-  shared/consumer-contract/issue-body.md
-  shared/consumer-contract/tracker-body.md
-  scripts/lib/repo-contract-setup.sh
-  lite-src/create-issues/SKILL.md.tmpl
-)
-DESTS=(
-  shared/consumer-contract.md
-  shared/consumer-contract/labels.psv
-  shared/consumer-contract/issue-body.md
-  shared/consumer-contract/tracker-body.md
-  scripts/lib/repo-contract-setup.sh
-  skills/create-issues/SKILL.md
-)
+# Fixture lists are DERIVED from the build script's ASSEMBLY array (#1654), so a
+# new entry needs no fixture edit. Parser couples to the one-quoted-entry-per-line
+# layout; the guard below turns any reformat into a loud FAIL, never a vacuous pass.
+parse_assembly() {
+  sed -n '/^ASSEMBLY=(/,/^)/p' "$1" | sed -n 's/^[[:space:]]*"\([^"]*\)".*/\1/p'
+}
+SOURCES=(); DESTS=()
+while IFS= read -r entry; do
+  IFS='|' read -r src dest xform extra <<< "$entry"
+  if [ -z "$src" ] || [ -z "$dest" ] || [ -n "$extra" ] \
+     || { [ "$xform" != copy ] && [ "$xform" != include ]; }; then
+    echo "  FAIL: ASSEMBLY parse (bad entry: $entry)"; exit 1
+  fi
+  SOURCES+=("$src"); DESTS+=("$dest")
+done < <(parse_assembly "$BUILD")
+if [ "${#SOURCES[@]}" = 0 ]; then echo "  FAIL: ASSEMBLY parse (0 entries)"; exit 1; fi
 
 SANDBOXES=()
 cleanup() { for d in "${SANDBOXES[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done; }
 trap cleanup EXIT
 
-# Sandbox: copy the build script into <sb>/scripts/, fake the canonical
-# sources and a hand-authored plugins/lite manifest. Echoes the sandbox path.
+# Sandbox: copy the build script (default $BUILD) into <sb>/scripts/, fake one
+# generic fixture per parsed ASSEMBLY source (no `lite:include` directives, so
+# `include` renders verbatim) and a hand-authored plugins/lite manifest.
 make_sandbox() {
-  local dir
+  local build="${1:-$BUILD}" dir entry src
   dir=$(mktemp -d)
-  mkdir -p "$dir/scripts/lib" "$dir/docs" "$dir/shared/consumer-contract" \
-           "$dir/lite-src/create-issues" "$dir/plugins/lite/.claude-plugin"
-  cp "$BUILD" "$dir/scripts/build-lite-plugin.sh" 2>/dev/null || true
-  echo '# Consumer contract (fixture)'        > "$dir/docs/consumer-contract.md"
-  printf 'plan-pending|fbca04|desc\n'         > "$dir/shared/consumer-contract/labels.psv"
-  echo '## Context (issue fixture)'           > "$dir/shared/consumer-contract/issue-body.md"
-  echo '## Rollout sequence (tracker fixture)' > "$dir/shared/consumer-contract/tracker-body.md"
-  echo '# repo-contract-setup (lib fixture, #1629)' > "$dir/scripts/lib/repo-contract-setup.sh"
-  # `include` transform with no directives renders the skeleton verbatim (#1630).
-  echo '# lite skill skeleton (fixture, #1630)' > "$dir/lite-src/create-issues/SKILL.md.tmpl"
-  echo '{"name":"pipeline-lite"}'             > "$dir/plugins/lite/.claude-plugin/plugin.json"
+  mkdir -p "$dir/scripts" "$dir/plugins/lite/.claude-plugin"
+  cp "$build" "$dir/scripts/build-lite-plugin.sh" 2>/dev/null || true
+  while IFS= read -r entry; do
+    src="${entry%%|*}"
+    mkdir -p "$dir/$(dirname "$src")"
+    echo "# fixture: $src" > "$dir/$src"
+  done < <(parse_assembly "$build")
+  echo '{"name":"pipeline-lite"}' > "$dir/plugins/lite/.claude-plugin/plugin.json"
   echo "$dir"
 }
 run_build() { (cd "$1" && bash scripts/build-lite-plugin.sh "${@:2}") 2>&1; }
@@ -72,24 +70,24 @@ assert "(b) second build changes nothing (diff -r)" "diff -r '$SNAP/plugins' '$S
 assert "(c) --check exits 0 when fresh" "run_build '$SB' --check >/dev/null"
 
 # (d) edit source => --check exits 1 naming the stale dest.
-echo 'drift' >> "$SB/docs/consumer-contract.md"
+echo 'drift' >> "$SB/${SOURCES[0]}"
 OUT=$(run_build "$SB" --check; echo "rc=$?") || true
 assert "(d) --check exits 1 after source edit" "printf '%s' \"\$OUT\" | grep -q 'rc=1'"
-assert "(d) --check prints STALE: shared/consumer-contract.md" \
-  "printf '%s' \"\$OUT\" | grep -qx 'STALE: shared/consumer-contract.md'"
+assert "(d) --check prints STALE: ${DESTS[0]}" \
+  "printf '%s' \"\$OUT\" | grep -qx 'STALE: ${DESTS[0]}'"
 assert "(d) --check prints the rebuild hint" \
   "printf '%s' \"\$OUT\" | grep -qF 'run: bash scripts/build-lite-plugin.sh'"
 assert "(d) --check does not modify the tree" \
-  "! cmp -s '$SB/docs/consumer-contract.md' '$SB/plugins/lite/shared/consumer-contract.md'"
+  "! cmp -s '$SB/${SOURCES[0]}' '$SB/plugins/lite/${DESTS[0]}'"
 
 # (e) dest deleted => --check exits 1.
 SB=$(make_sandbox); SANDBOXES+=("$SB")
 run_build "$SB" >/dev/null || true
-rm -f "$SB/plugins/lite/shared/consumer-contract/labels.psv"
+rm -f "$SB/plugins/lite/${DESTS[0]}"
 OUT=$(run_build "$SB" --check; echo "rc=$?") || true
 assert "(e) --check exits 1 when a dest is deleted" "printf '%s' \"\$OUT\" | grep -q 'rc=1'"
 assert "(e) --check names the deleted dest" \
-  "printf '%s' \"\$OUT\" | grep -qx 'STALE: shared/consumer-contract/labels.psv'"
+  "printf '%s' \"\$OUT\" | grep -qx 'STALE: ${DESTS[0]}'"
 
 # (f) each missing source => build exits 2 with MISSING-SOURCE: <src>.
 for src in "${SOURCES[@]}"; do
@@ -130,6 +128,18 @@ assert "(h) non-ledger skill file survives build" "[ -f '$SB/plugins/lite/skills
 assert "(h) non-ledger shared file survives build" "[ -f '$SB/plugins/lite/shared/notes.md' ]"
 assert "(h) non-ledger files are not in the ledger" "[ -f '$SB/plugins/lite/.assembled' ] && ! grep -qE '^(skills/setup/|shared/notes\.md|\.claude-plugin/)' '$SB/plugins/lite/.assembled'"
 assert "(h) --check fresh with non-ledger files present" "run_build '$SB' --check >/dev/null"
+
+# (i) a new ASSEMBLY entry needs no fixture edit (#1654): the sandbox derives
+# its fixtures from the build script it is given.
+PATCHED=$(mktemp); SANDBOXES+=("$PATCHED")
+sed '/^ASSEMBLY=(/,/^)/{/^)/i\
+  "extra/new-src.md|shared/new-dest.md|copy"
+}' "$BUILD" > "$PATCHED"
+SB=$(make_sandbox "$PATCHED"); SANDBOXES+=("$SB")
+OUT=$(run_build "$SB"; echo "rc=$?") || true
+assert "(i) build with a new ASSEMBLY entry exits 0" "printf '%s' \"\$OUT\" | grep -q 'rc=0'"
+assert "(i) new dest byte-equal to its source" \
+  "cmp -s '$SB/extra/new-src.md' '$SB/plugins/lite/shared/new-dest.md'"
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
