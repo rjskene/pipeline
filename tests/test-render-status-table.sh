@@ -913,6 +913,77 @@ else
 fi
 
 # ----------------------------------------------------------------------
+# Issue #1681: PIPELINE_LABELS_EXCLUDED issues are dropped from every
+# section (orphans, tracker children, counts); an excluded tracker
+# contributes no children, so its open children fall back to orphans.
+# ----------------------------------------------------------------------
+PROJ_ROOT_X=$(mktemp -d)   # empty dir: keeps the live pipeline.config out
+cat > "$TMP/excl-issues.json" <<'JSON'
+[{"number":10,"title":"ten","labels":[{"name":"excluded"}],"body":""},
+ {"number":11,"title":"eleven","labels":[{"name":"evolve"},{"name":"paused"}],"body":""},
+ {"number":12,"title":"twelve","labels":[],"body":""},
+ {"number":13,"title":"tracker thirteen","labels":[{"name":"tracker"}],"body":""}]
+JSON
+printf '%s' '{"13":"## Rollout sequence\n- [ ] **#10 — ten**\n- [ ] **#11 — eleven**\n- [ ] **#12 — twelve**\n"}' \
+  > "$TMP/excl-trackers.json"
+
+# X.1 — PIPELINE_LABELS_EXCLUDED="excluded|evolve": #10 and #11 vanish.
+env PIPELINE_PROJECT_ROOT="$PROJ_ROOT_X" PIPELINE_LABELS_EXCLUDED='excluded|evolve' bash "$HELPER" \
+  --issues "$TMP/excl-issues.json" --trackers "$TMP/excl-trackers.json" \
+  --today 2026-12-15 >"$TMP/outX1" 2>"$TMP/errX1"
+inc
+if ! grep -qE '#1[01] ' "$TMP/outX1" && grep -q '#12 ' "$TMP/outX1"; then
+  pass_msg "X.1 excluded|evolve issues absent; #12 still renders"
+else
+  fail_msg "X.1 excluded|evolve issues absent; #12 still renders" "$(cat "$TMP/outX1" "$TMP/errX1")"
+fi
+inc
+if grep -qx '1 epics + 1 children + 0 orphans = 2 open' "$TMP/outX1"; then
+  pass_msg "X.1 footer counts exclude excluded issues"
+else
+  fail_msg "X.1 footer counts exclude excluded issues" "$(tail -1 "$TMP/outX1")"
+fi
+
+# X.2 — default (PIPELINE_LABELS_EXCLUDED unset → excluded): #10 drops,
+# #11 still renders as a child of #13.
+env -u PIPELINE_LABELS_EXCLUDED PIPELINE_PROJECT_ROOT="$PROJ_ROOT_X" bash "$HELPER" \
+  --issues "$TMP/excl-issues.json" --trackers "$TMP/excl-trackers.json" \
+  --today 2026-12-15 >"$TMP/outX2" 2>"$TMP/errX2"
+inc
+if ! grep -q '#10 ' "$TMP/outX2" && grep -q '^        #11 ' "$TMP/outX2"; then
+  pass_msg "X.2 default excludes #10; #11 renders as a child of #13"
+else
+  fail_msg "X.2 default excludes #10; #11 renders as a child of #13" "$(cat "$TMP/outX2" "$TMP/errX2")"
+fi
+inc
+if grep -qx '1 epics + 2 children + 0 orphans = 3 open' "$TMP/outX2"; then
+  pass_msg "X.2 default footer counts"
+else
+  fail_msg "X.2 default footer counts" "$(tail -1 "$TMP/outX2")"
+fi
+
+# X.3 — an excluded tracker contributes no children: #12 falls back to ORPHANS.
+jq '(.[] | select(.number == 13) | .labels) = [{"name":"tracker"},{"name":"excluded"}]' \
+  "$TMP/excl-issues.json" > "$TMP/excl-issues3.json"
+env PIPELINE_PROJECT_ROOT="$PROJ_ROOT_X" PIPELINE_LABELS_EXCLUDED='excluded|evolve' bash "$HELPER" \
+  --issues "$TMP/excl-issues3.json" --trackers "$TMP/excl-trackers.json" \
+  --today 2026-12-15 >"$TMP/outX3" 2>"$TMP/errX3"
+inc
+if awk '/^ORPHANS/{o=1} o && /#12 .*\(ready\)/{f=1} END{exit !f}' "$TMP/outX3" \
+   && ! grep -q '#13 ' "$TMP/outX3"; then
+  pass_msg "X.3 excluded tracker: #12 renders (ready) under ORPHANS"
+else
+  fail_msg "X.3 excluded tracker: #12 renders (ready) under ORPHANS" "$(cat "$TMP/outX3" "$TMP/errX3")"
+fi
+inc
+if grep -qx '0 epics + 0 children + 1 orphans = 1 open' "$TMP/outX3"; then
+  pass_msg "X.3 excluded tracker footer counts"
+else
+  fail_msg "X.3 excluded tracker footer counts" "$(tail -1 "$TMP/outX3")"
+fi
+rm -rf "$PROJ_ROOT_X"
+
+# ----------------------------------------------------------------------
 # Summary
 # ----------------------------------------------------------------------
 echo ""

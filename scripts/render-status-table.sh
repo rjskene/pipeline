@@ -152,6 +152,7 @@ fi
 # `scope` def is retained for compatibility but no longer drives orphan
 # grouping.
 ROWS_JSON=$(jqr -c \
+  --arg excluded  "$PIPELINE_LABELS_EXCLUDED" \
   --arg later     "$PIPELINE_LABELS_LATER" \
   --arg human     "$PIPELINE_LABELS_HUMAN" \
   --arg brainst   "$PIPELINE_LABELS_BRAINSTORM" \
@@ -160,6 +161,10 @@ ROWS_JSON=$(jqr -c \
   --arg nextbranch "$PIPELINE_NEXT_BRANCH" '
   def labelnames: [(.labels // [])[].name];
   def has_label(n): labelnames | any(. == n);
+  # Issues carrying any PIPELINE_LABELS_EXCLUDED label (an anchored regex
+  # alternation, as in SKIP_LABELS) are dropped from every section.
+  def is_excluded:
+    ($excluded != "") and (labelnames | any(test("^(" + $excluded + ")$")));
   def priority_tier:
     ([labelnames[] | capture("^priority/P(?<n>[0-3])$").n] | first)
     | if . == null then "9" else . end;
@@ -222,7 +227,7 @@ ROWS_JSON=$(jqr -c \
     if $count > 1 then "\($letter)!" else $letter end;
   def blocked_by:
     ([.body // "" | scan("(?i)(?:blocked by|depends on) +#([0-9]+)")] | flatten | map("#" + .) | join(", "));
-  [ .[] | {
+  [ .[] | select(is_excluded | not) | {
       number,
       title,
       body: (.body // ""),
@@ -275,6 +280,9 @@ if [ -n "$TRACKERS_FILE" ]; then
   # Iterate tracker keys in the JSON map.
   while IFS= read -r tracker_num; do
     [ -n "$tracker_num" ] || continue
+    # A tracker absent from the open rows (e.g. excluded) contributes no
+    # children; they fall back to orphans.
+    printf '%s\n' "$OPEN_NUMBERS" | grep -qx "$tracker_num" || continue
     body=$(jqr -r --arg k "$tracker_num" '.[$k] // ""' "$TRACKERS_FILE")
     [ -n "$body" ] || continue
     raw_children=$(printf '%s\n' "$body" | bash "$PARSE_CHILDREN" -)
