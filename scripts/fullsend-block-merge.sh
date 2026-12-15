@@ -48,7 +48,7 @@ Run \`\$CLAUDE_PLUGIN_ROOT/scripts/retarget-pr.sh $PR_NUM $PIPELINE_BASE_BRANCH\
     fi
   elif [ "$REASON" = "no-verdict" ]; then
     if gh pr comment "$PR_NUM" --repo "$PIPELINE_REPO" \
-      --body "Auto-merge skipped: no-verdict — no PR comment headed \`## Evaluation\` (or \`## PR Evaluation\`) with a \`**Verdict:** Approved|Flagged…|Revise|Reject\` line was found. Post the verdict under that heading and re-run the merge loop; nothing is blocking." >/dev/null; then
+      --body "Auto-merge skipped: no-verdict — no PR comment headed \`## Evaluation\` (or \`## PR Evaluation\`) with a \`**Verdict:** Approved|Flagged…\` line was found. Post the verdict under that heading and re-run the merge loop; nothing is blocking." >/dev/null; then
       COMMENT=posted
     else
       COMMENT=failed

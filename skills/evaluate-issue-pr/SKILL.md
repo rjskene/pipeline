@@ -112,7 +112,7 @@ A guard that passes is not evidence until you have seen it fail on something.
    ```
    Only on `REBASE=needed`: `git rebase origin/$PIPELINE_BASE_BRANCH`, push, re-arm Step 5. Textual conflict ⇒ `git rebase --abort`, evaluate the un-rebased branch, record `REBASE=conflict`. Flag semantic conflicts.
 
-9. **Post** on the PR only — the gate reads PR comments; no issue mirror: `gh pr comment <PR> --repo $PIPELINE_REPO --body "<evaluation>"`:
+9. **Post** on the PR only — the gate reads only `## Evaluation` comments (else `no-verdict`); no issue mirror: `gh pr comment <PR> --repo $PIPELINE_REPO --body "<evaluation>"`:
 
    > **TERSENESS:** decisions, not narration. Reference `#N` / `#PR`; never paste the plan or diff. ≤3 one-line bullets per prose row; drop "None" rows.
 
