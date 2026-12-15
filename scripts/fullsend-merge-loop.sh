@@ -32,7 +32,8 @@ pred=/orig= while stacked. Prints, on stdout:
   LOOP: log=<path>   (stderr log under .claude/scratch/merge-loop/; precedes the trailer)
   LOOP: done | LOOP: pending issues=<csv>      (trailer)
 Outcomes: merged sha=<sha>, already-merged, needs-fix files=<csv> head=<sha>
-[attempt=<k>] [reason=dirty], block-ci, deferred, block-rebase-error, or the
+[attempt=<k>] [reason=dirty], block-ci, deferred, block-rebase-error,
+no-verdict (no ## Evaluation verdict found; comment only, no label), or the
 routed block-* token. pending = needs-fix + block-ci + deferred. Each rebase
 conflict is recorded in .claude/scratch/merge-loop/<P>.conflicts (removed on
 merge); a repeat of a recorded files= on the same head, or the attempt past

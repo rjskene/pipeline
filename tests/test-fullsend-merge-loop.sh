@@ -332,6 +332,21 @@ grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(d) gh pr merge called" || pass_ms
 [ -e "$PROJ/.claude/scratch/merge-loop/42.deferred" ] && fail_msg "(d) terminal block-verdict wrote 42.deferred" || pass_msg "(d) terminal token never touches the deferral counter"
 
 # ---------------------------------------------------------------------------
+scenario "(d2) no-verdict: routed once, terminal, no manual-merge label"
+reset_gate
+echo no-verdict > "$FAKE_GATE_DIR/7"
+run 7
+rc0 "(d2)"
+has_line 'LOOP: issue=#7 pr=#42 outcome=no-verdict' && pass_msg "(d2) outcome=no-verdict" || fail_msg "(d2) outcome wrong: $OUT"
+printf '%s\n' "$OUT" | grep -q '^BLOCK: issue=#7 pr=#42 reason=no-verdict .*label=skipped' && pass_msg "(d2) BLOCK: line relayed, label=skipped" || fail_msg "(d2) BLOCK: line: $OUT"
+[ "$(grep -c -- '--add-label manual-merge' "$GH_LOG")" = 0 ] && pass_msg "(d2) zero manual-merge label calls" || fail_msg "(d2) manual-merge label applied"
+has_line 'LOOP: done' && pass_msg "(d2) no-verdict is not pending" || fail_msg "(d2) trailer wrong: $OUT"
+grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(d2) gh pr merge called" || pass_msg "(d2) no gh pr merge"
+[ -e "$PROJ/.claude/scratch/merge-loop/42.deferred" ] && fail_msg "(d2) no-verdict wrote 42.deferred" || pass_msg "(d2) no-verdict never touches the deferral counter"
+bash "$ROOT/scripts/fullsend-merge-loop.sh" --help | grep -q no-verdict && pass_msg "(d2) merge-loop --help lists no-verdict" || fail_msg "(d2) merge-loop --help lacks no-verdict"
+bash "$ROOT/scripts/fullsend-gate.sh" --help | grep -q no-verdict && pass_msg "(d2) gate --help lists no-verdict" || fail_msg "(d2) gate --help lacks no-verdict"
+
+# ---------------------------------------------------------------------------
 scenario "(g) failed check: exactly one rerun of the run id, then block-ci"
 reset_gate
 echo block-ci > "$FAKE_GATE_DIR/7"

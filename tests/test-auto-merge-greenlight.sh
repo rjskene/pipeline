@@ -31,7 +31,15 @@ case "$ALL_ARGS" in
     printf '%s\n' "${GH_BASE_REF:-staging}"
     ;;
   *"pr view"*"--json comments"*"Evaluation"*)
-    printf '%s' "${GH_EVAL_BODY:-}"
+    # GH_COMMENTS_JSON set => apply the gate's real --jq filter to it with jq
+    # (exercises heading selection); else return GH_EVAL_BODY verbatim.
+    if [ -n "${GH_COMMENTS_JSON:-}" ]; then
+      q=""; prev=""
+      for a in "$@"; do [ "$prev" = "--jq" ] && q="$a"; prev="$a"; done
+      printf '%s' "$GH_COMMENTS_JSON" | jq -r "$q"
+    else
+      printf '%s' "${GH_EVAL_BODY:-}"
+    fi
     ;;
   *"pr view"*"--json statusCheckRollup,mergeable,mergeStateStatus"*)
     printf '%s' "${GH_ROLLUP:-}"
@@ -214,6 +222,52 @@ check "superseded SUCCESS + fresh FAILURE → block-ci" "block-ci" "$(run_gate)"
 # other is a single SUCCESS => green overall.
 export GH_ROLLUP='{"statusCheckRollup":[{"name":"lint-pr-title","conclusion":"FAILURE"},{"name":"lint-pr-title","conclusion":"SUCCESS"},{"name":"ci","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}'
 check "superseded FAILURE + SUCCESS + other SUCCESS → green" "green" "$(run_gate)"
+
+echo "=== Verdict source (no-verdict when no ## Evaluation verdict is found) ==="
+unset MANUAL_MERGE NO_VERDICT GH_COMMENTS_JSON
+export GH_LABELS="" GH_BASE_REF="staging"
+export GH_ROLLUP="$(make_rollup success MERGEABLE CLEAN)"
+# (a) no eval comment at all => no-verdict.
+export GH_EVAL_BODY=""
+check "(a) no eval comment" "no-verdict" "$(run_gate)"
+# (b) ## Evaluation heading with no **Verdict:** line => no-verdict.
+export GH_EVAL_BODY="$(printf '## Evaluation\n\nLooks fine.\n')"
+check "(b) eval comment without Verdict line" "no-verdict" "$(run_gate)"
+# (b2) unrecognized verdict token => no-verdict.
+export GH_EVAL_BODY="$(make_eval Approve)"
+check "(b2) unrecognized verdict token" "no-verdict" "$(run_gate)"
+# (c) ## PR Evaluation + Approved => green.
+export GH_EVAL_BODY="$(printf '## PR Evaluation\n\n**Verdict:** Approved\n')"
+check "(c) ## PR Evaluation Approved" "green" "$(run_gate)"
+# (e) control: Flagged => block-verdict (unchanged).
+export GH_EVAL_BODY="$(make_eval 'Flagged for user review')"
+check "(e) Flagged stays block-verdict" "block-verdict" "$(run_gate)"
+# (e2) control: Revise => block-verdict (unchanged).
+export GH_EVAL_BODY="$(make_eval Revise)"
+check "(e2) Revise stays block-verdict" "block-verdict" "$(run_gate)"
+# (f) hotfix lane: NO_VERDICT=1 + empty body => green.
+export GH_EVAL_BODY="" NO_VERDICT=1
+check "(f) NO_VERDICT=1 + no eval comment" "green" "$(run_gate)"
+unset NO_VERDICT
+
+# (d) jq-applying fake gh: the gate's real --jq filter selects the heading.
+export GH_COMMENTS_JSON='{"comments":[{"body":"## Plan Evaluation\n\n**Verdict:** Approved"}]}'
+check "(d) ## Plan Evaluation only" "no-verdict" "$(run_gate)"
+export GH_COMMENTS_JSON='{"comments":[{"body":"## PR Evaluation\n\n**Verdict:** Approved"},{"body":"## Plan Evaluation\n\n**Verdict:** Revise"}]}'
+check "(d2) PR Evaluation beats a later Plan Evaluation" "green" "$(run_gate)"
+export GH_COMMENTS_JSON='{"comments":[{"body":"## Evaluations\n\n**Verdict:** Approved"}]}'
+check "(d3) ## Evaluations is not matched" "no-verdict" "$(run_gate)"
+unset GH_COMMENTS_JSON
+
+echo "=== _AMG_EVAL_JQ filter (real jq) ==="
+jq_sel() { printf '%s' "$1" | jq -r "${_AMG_EVAL_JQ:-.__unset__}" 2>/dev/null; }
+check "filter defined at file scope" "set" "${_AMG_EVAL_JQ:+set}"
+check "PR Evaluation selected over Plan Evaluation" "## PR Evaluation
+**Verdict:** Approved" "$(jq_sel '{"comments":[{"body":"## PR Evaluation\n**Verdict:** Approved"},{"body":"## Plan Evaluation\n**Verdict:** Revise"}]}')"
+check "plan-only selects null" "null" "$(jq_sel '{"comments":[{"body":"## Plan Evaluation\n**Verdict:** Revise"}]}')"
+check "## Evaluations not matched" "null" "$(jq_sel '{"comments":[{"body":"## Evaluations\n**Verdict:** Approved"}]}')"
+check "CRLF ## Evaluation matched" "yes" "$(jq_sel '{"comments":[{"body":"## Evaluation\r\n**Verdict:** Approved"}]}' | grep -q Approved && echo yes)"
+check "mid-body heading matched" "yes" "$(jq_sel '{"comments":[{"body":"note\n## Evaluation\n**Verdict:** Approved"}]}' | grep -q Approved && echo yes)"
 
 if [ "$FAILED" -ne 0 ]; then
   echo "FAILED: $FAILED check(s)"

@@ -1,26 +1,26 @@
 # Auto-merge gate — the orchestrator's post-evaluation merge procedure
 
-Read this from `skills/fullsend/SKILL.md` Step 7, on any token the gate returns.
+Read this from `skills/fullsend/SKILL.md` Step 7, on any gate token.
 
 **Owner: the ORCHESTRATOR.** The evaluator posts its `## Evaluation` verdict and stops. `scripts/auto-merge-gate.sh` (`auto_merge_should_fire`) emits ONE TOKEN and performs no action; every `gh` write lives in the `scripts/fullsend-*.sh` helpers below.
 
-**Greenlight matrix — all 4 must hold** (otherwise the PR is left for manual merge with a `block-*` reason):
-1. Latest `## Evaluation` PR comment carries `**Verdict:** Approved` (set `Approved|Flagged`; anything else ⇒ `block-verdict`).
+**Greenlight matrix — all 4 must hold** (otherwise the PR is left unmerged with a `block-*` or `no-verdict` reason):
+1. Latest `## Evaluation` or `## PR Evaluation` comment carries `**Verdict:** Approved` (set `Approved|Flagged`; other ⇒ `block-verdict`, none ⇒ `no-verdict`).
 2. Every `statusCheckRollup` entry has `conclusion == SUCCESS` (an empty rollup passes for repos with no CI).
 3. `mergeable == MERGEABLE`.
 4. `mergeStateStatus == CLEAN` (not BLOCKED/BEHIND/DIRTY/UNSTABLE).
 
-Base-branch enforcement is layered: the gate's `baseRefName` assertion (`block-base-mismatch`), a TOCTOU re-read before `gh pr merge`, the quoted `--base` in `execute-issue-plan` Step 9b, and the `enforce-base-branch.py` hook. The eval-time gate is the load-bearing layer.
+Base-branch enforcement is layered: the gate's `baseRefName` assertion (`block-base-mismatch`), a TOCTOU re-read before `gh pr merge`, the quoted `--base` in `execute-issue-plan` Step 9b, and the `enforce-base-branch.py` hook; the eval-time gate is load-bearing.
 
 1. **Flag parsing.** `--manual-merge` may appear anywhere in argv; `MANUAL_MERGE=1` (from the inline PR-eval prompt) is equivalent. Either ⇒ skip the gate, Approved-but-not-merged.
 
 2. **Run the merge loop** — `scripts/fullsend-merge-loop.sh <N>...` (one call per wave, SKILL.md Step 7). Each issue's PR is DERIVED (every `wt-<N>-*` round worktree → branch → `gh pr list --head`), never recalled; the round whose branch has an OPEN PR wins, and more than one open PR is refused (candidates on stderr, empty PR ⇒ `block-no-pr`); the `[ -n ]` guards fail closed, since `git -C ""` and `gh pr list --head ""` exit 0 naming an unrelated branch/PR, so an empty PR yields a visible `block-no-pr`, never a silent skip. It sources the helper, then `check-capability-refusal.sh --resolve-sources` resolves the MAIN checkout's log dir and threads `PIPELINE_CAPABILITY_REFUSAL_SOURCES` before each `auto_merge_should_fire` call: `resolved` exports the knob; `no-log-dir` / `unresolvable-root` leave it unexported (fail-open, stderr NOTE).
-   Two phases over `ORDER:` (fewest-overlap-first). Phase A, no waits: a PR sharing no file runs `fullsend-merge-rebase.sh` onto base; overlapping PRs stack onto the previous member's tip (`--onto`, stderr `STACK:`). Phase B, in `ORDER:`: a bounded `gh pr checks --watch` after a push (`PIPELINE_MERGE_LOOP_CI_WAIT_SECS`; stacked CI runs overlap, so one wait covers the chain), then the gate. A stacked member that does not merge un-stacks its successors (`--onto <base> --from <pred>`, stderr `UNSTACK:`) and defers them. Checks in order: `MANUAL_MERGE` env, `manual-merge` label, the 4 greenlight conditions, capability-refusal, `baseRefName == $PIPELINE_BASE_BRANCH`. Prints exactly one token: `green`, `block-flag`, `block-label`, `block-cage-tests-diff`, `block-verdict`, `block-capability-refused`, `block-base-mismatch`, `block-ci`, `block-mergeable`, or `block-mergestate`. A stderr `NOTE: capability-refusal arm skipped (REASON=async-dispatch …)` is expected for background dispatches. A pending `block-ci` gets one wait, a failed one a single `gh run rerun --failed` (`PIPELINE_MERGE_LOOP_CI_RERUN`). One line per issue, then the trailer:
+   Two phases over `ORDER:` (fewest-overlap-first). Phase A, no waits: a PR sharing no file runs `fullsend-merge-rebase.sh` onto base; overlapping PRs stack onto the previous member's tip (`--onto`, stderr `STACK:`). Phase B, in `ORDER:`: a bounded `gh pr checks --watch` after a push (`PIPELINE_MERGE_LOOP_CI_WAIT_SECS`; stacked CI runs overlap, so one wait covers the chain), then the gate. A stacked member that does not merge un-stacks its successors (`--onto <base> --from <pred>`, stderr `UNSTACK:`) and defers them. Prints exactly one token: `green`, `block-flag`, `block-label`, `block-cage-tests-diff`, `block-verdict`, `no-verdict`, `block-capability-refused`, `block-base-mismatch`, `block-ci`, `block-mergeable`, or `block-mergestate`. A stderr `NOTE: capability-refusal arm skipped (REASON=async-dispatch …)` is expected for background dispatches. A pending `block-ci` gets one wait, a failed one a single `gh run rerun --failed` (`PIPELINE_MERGE_LOOP_CI_RERUN`). One line per issue, then the trailer:
    ```text
    LOOP: issue=#<N> pr=#<P> outcome=merged sha=<sha>
    LOOP: issue=#<N> pr=#<P> outcome=already-merged
    LOOP: issue=#<N> pr=#<P> outcome=needs-fix files=<csv> head=<sha> attempt=<k>
-   LOOP: issue=#<N> pr=#<P> outcome=<block-* token>
+   LOOP: issue=#<N> pr=#<P> outcome=<block-*|no-verdict>
    LOOP: issue=#<N> pr=#<P> outcome=deferred
    LOOP: log=<path>   (stderr log; informational, precedes the trailer)
    LOOP: done | LOOP: pending issues=<csv>
@@ -38,6 +38,7 @@ Base-branch enforcement is layered: the gate's `baseRefName` assertion (`block-b
    - **Refs-only PR:** before the two steps above, read whether the PR closes `#N` (`closingIssuesReferences`, or a `Closes`/`Fixes`/`Resolves #N` keyword in the body). When it does not, run `finalize-issue-labels.sh "$ISSUE" --repo "$PIPELINE_REPO" --refs-only` instead (lifecycle labels only, no `merged`), comment `Merged via #<P> (Refs — issue left open)`, and do not close. An empty read keeps the close path.
 
 4. **On any `block-*` reason** except `block-ci` (handed back) and `block-mergestate`/`block-mergeable` (settled, then deferred up to `PIPELINE_MERGE_LOOP_DEFER_MAX` re-entries before routing), the loop calls `fullsend-block-merge.sh <N>:<reason>`: one `Auto-merge skipped: <reason>. Run \`gh pr merge\` manually.` comment, then `--add-label "manual-merge"` (fail-open; stays as history). No other label flip, no close: Approved-but-not-merged. One blocked PR never stops its siblings.
+   - `no-verdict` routes here too: comment names the heading, no label; post the verdict, re-run.
    - `block-base-mismatch` adds a `retarget-pr.sh <PR> <base>` (or `gh pr edit <PR> --base <base>`) suggestion.
    - **`block-capability-refused` remediation:** re-dispatch the refused task to the PR-opening role (the inline execute `Agent` on PATH A/B, the orchestrator on PATH C fan-out) per `execute-issue-plan` Step 8's owner rule, then re-run the evaluation.
 
