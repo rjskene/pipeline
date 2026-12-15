@@ -119,7 +119,7 @@ A guard that passes is not evidence until you have seen it fail on something.
    ```markdown
    ## Evaluation
 
-   **Verdict:** Approved / Flagged for user review
+   **Verdict:** Approved|Flagged
 
    **Plan compliance:**
    - [x] <plan item> — implemented correctly
