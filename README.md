@@ -154,7 +154,7 @@ This repo runs the plugin against its own working tree. Three things exist only 
   ```
   /plugin install pipeline-lite@claude-pipeline
   ```
-  Then run `/pipeline-lite:init`.
+  Then run `/pipeline-lite:init`; `/pipeline-lite:create-issues` files contract-shaped issues.
 
 ## Project layout
 
