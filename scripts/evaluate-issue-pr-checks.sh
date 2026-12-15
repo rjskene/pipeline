@@ -11,7 +11,12 @@
 #   (tests/test*.sh) from the PR diff, each run as bash. Fixtures and other
 #   non-test files under tests/ are never run. A touched non-shell test
 #   (e.g. tests/test_x.py), or no touched test at all -> the full
-#   PIPELINE_TEST_CMD (the repo's own runner owns non-shell tests).
+#   PIPELINE_TEST_CMD (the repo's own runner owns non-shell tests) — unless
+#   every touched test is non-shell and PIPELINE_TEST_SLICES is set: then that
+#   template runs instead, {files} = the shell-quoted touched non-shell tests
+#   (appended when the token is absent). The {files} replacement is
+#   double-quoted: bash >=5.2 patsub_replacement would otherwise strip the
+#   printf %q backslash before `&` and let a PR-authored name inject a command.
 # Run it at most once per eval, in the foreground — never via run_in_background
 # (no overlapping or duplicate full-suite sweeps).
 set -uo pipefail
@@ -27,8 +32,11 @@ Typecheck (only when PIPELINE_TYPECHECK_CMD is set), then tests:
                                          (tests/test*.sh, timeout 300 each);
                                          a touched non-shell test, or none
                                          touched -> the full PIPELINE_TEST_CMD
+                                         (all-non-shell touched tests +
+                                         PIPELINE_TEST_SLICES -> that slice)
 Env: PIPELINE_REPO, PIPELINE_TEST_CMD, PIPELINE_TYPECHECK_CMD,
-     PIPELINE_CI_CHECK_ENABLED (default true).
+     PIPELINE_CI_CHECK_ENABLED (default true),
+     PIPELINE_TEST_SLICES (unset = full suite).
 USAGE
 }
 
@@ -50,6 +58,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # the config sourced above is for this helper's own reads only.
 # shellcheck source=scripts/_scrub-pipeline-env.sh
 . "$SELF_DIR/_scrub-pipeline-env.sh"
+
+_SLICES="${PIPELINE_TEST_SLICES:-}"
 
 # (a) typecheck
 if [ -n "${PIPELINE_TYPECHECK_CMD:-}" ]; then
@@ -82,14 +92,36 @@ SHELL_TESTS=$(grep -E '(^|/)tests?/test[^/]*\.sh$' <<<"$CHANGED" || true)
 OTHER_TESTS=$(grep -E '(^|/)tests?/' <<<"$CHANGED" | grep -vE '(^|/)fixtures/' \
   | grep -E '(^|/)(test[^/]*|[^/]*_test)\.[A-Za-z0-9]+$' | grep -vE '\.sh$' || true)
 RC=0
+run_full_suite() {
+  _TEST_CMD="${PIPELINE_TEST_CMD:?PIPELINE_TEST_CMD unset}"
+  ( scrub_pipeline_env; timeout 600 bash -c "$_TEST_CMD" </dev/null ) 2>&1 | tail -30
+  RC=${PIPESTATUS[0]}
+}
 if [ -n "$SHELL_TESTS" ] && [ -z "$OTHER_TESTS" ]; then
   while IFS= read -r t; do
     [ -f "$t" ] || continue
     ( scrub_pipeline_env; timeout 300 bash "$t" </dev/null ) || { RC=1; echo "FAILED: $t"; }
   done <<< "$SHELL_TESTS"
+elif [ -z "$SHELL_TESTS" ] && [ -n "$OTHER_TESTS" ] && [ -n "$_SLICES" ]; then
+  # PR diff names are contributor-controlled: %q-quote each, and keep the
+  # replacement double-quoted so patsub_replacement cannot unescape `\&`.
+  _FILES=""
+  while IFS= read -r t; do
+    [ -f "$t" ] || continue
+    _FILES="${_FILES:+$_FILES }$(printf '%q' "$t")"
+  done <<< "$OTHER_TESTS"
+  if [ -z "$_FILES" ]; then
+    run_full_suite
+  else
+    case "$_SLICES" in
+      *'{files}'*) _CMD="${_SLICES//\{files\}/"$_FILES"}" ;;
+      *) _CMD="$_SLICES $_FILES" ;;
+    esac
+    echo "TEST-SLICE: $_CMD"
+    ( scrub_pipeline_env; timeout 600 bash -c "$_CMD" </dev/null ) 2>&1 | tail -30
+    RC=${PIPESTATUS[0]}
+  fi
 else
-  _TEST_CMD="${PIPELINE_TEST_CMD:?PIPELINE_TEST_CMD unset}"
-  ( scrub_pipeline_env; timeout 600 bash -c "$_TEST_CMD" </dev/null ) 2>&1 | tail -30
-  RC=${PIPESTATUS[0]}
+  run_full_suite
 fi
 exit "$RC"
