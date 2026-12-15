@@ -340,5 +340,18 @@ STDERR=$(
 )
 assert_eq "Case P5: pin equal to the highest cached version is silent" "" "$STDERR"
 
+ACTUAL=$(
+  unset CLAUDE_PLUGIN_ROOT PIPELINE_USE_LOCAL_PLUGIN
+  HOME="$TMP/hp6"; make_pin_home "$HOME"
+  cd "$HOME/$PCACHE_REL/0.25.6" || exit 1
+  # shellcheck disable=SC2034  # read by the sourced resolver
+  PIPELINE_PLUGIN_ROOT_PIN="."
+  # shellcheck disable=SC1090
+  source "$HELPER" 2>/dev/null
+  echo "$CLAUDE_PLUGIN_ROOT"
+)
+assert_eq "Case P6: relative pin is ignored even when it carries the resolver" \
+  "$TMP/hp6/$PCACHE_REL/0.26.0" "$ACTUAL"
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]

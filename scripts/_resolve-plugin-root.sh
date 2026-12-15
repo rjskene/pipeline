@@ -112,10 +112,12 @@ _rpr_pick() {
 # Plugin-root pin: SKILL.md Boot fences set PIPELINE_PLUGIN_ROOT_PIN to the root
 # that holds the skills/ dir of the SKILL.md being followed, so a dispatched
 # agent stays on the orchestrator's version even when a newer copy is cached.
-# Valid only when it carries this resolver; an unsubstituted placeholder or a
-# typo falls through. NOTE on stderr when a newer cached version exists.
+# Valid only when absolute and carrying this resolver; an unsubstituted
+# placeholder, a relative path or a typo falls through. NOTE on stderr when a
+# newer cached version exists.
 _rpr_pin="${PIPELINE_PLUGIN_ROOT_PIN:-}"
 _rpr_pin="${_rpr_pin%/}"
+case "$_rpr_pin" in /*) ;; *) _rpr_pin="" ;; esac
 if [ -n "$_rpr_pin" ] && [ -f "$_rpr_pin/scripts/_resolve-plugin-root.sh" ]; then
   export CLAUDE_PLUGIN_ROOT="$_rpr_pin"
   _rpr_cache="${PIPELINE_PLUGIN_CACHE_DIR:-${HOME}/.claude/plugins/cache/claude-pipeline/pipeline}"
