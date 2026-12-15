@@ -34,6 +34,10 @@
 # need the per-project active plugin (notably doctor.sh's consumer_drift
 # check), so the default mode's behavior is byte-stable.
 #
+# Resolution order: PIPELINE_USE_LOCAL_PLUGIN > pre-set CLAUDE_PLUGIN_ROOT >
+# PIPELINE_PLUGIN_ROOT_PIN (validated; NOTE on stderr when a newer cached
+# version exists) > dogfood tie-break > active-project > highest cached.
+#
 # Idempotent. Silent on success. No-op when already set or when no cache exists.
 #
 # BOOT ANCHOR: SKILL.md ## Boot blocks bootstrap this resolver via the cache
@@ -70,6 +74,63 @@ fi
 if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then
   return 0 2>/dev/null || exit 0
 fi
+
+_rpr_pick() {
+  # Emit `<sort-key>\t<basename>` for each cache entry, sort numerically on the
+  # 5-field key, then strip the key and pick the tail. Skip dirnames that do not
+  # match the expected MAJOR.MINOR.PATCH[-rc.N] shape so a stray dir never wins.
+  local d base major minor patch pre_rank pre_num
+  local -a rows=()
+  for d in "$_rpr_cache"/*/; do
+    [ -d "$d" ] || continue
+    base="$(basename "$d")"
+    if [[ "$base" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-rc\.([0-9]+))?$ ]]; then
+      major="${BASH_REMATCH[1]}"
+      minor="${BASH_REMATCH[2]}"
+      patch="${BASH_REMATCH[3]}"
+      if [ -n "${BASH_REMATCH[4]}" ]; then
+        # Prerelease: rank=0 so it sorts BELOW stable (rank=1) at the same MMP
+        # under ascending sort + `tail -n 1`. Rank field comes BEFORE the numeric
+        # rc index so 0.4.0 (stable, rank=1) outranks 0.4.0-rc.99 (rank=0, num=99)
+        # at the same MMP.
+        pre_rank=0
+        pre_num="${BASH_REMATCH[5]}"
+      else
+        pre_rank=1
+        pre_num=0
+      fi
+      rows+=("${major}.${minor}.${patch}.${pre_rank}.${pre_num}	${base}")
+    fi
+  done
+  [ "${#rows[@]}" -gt 0 ] || return 0
+  printf '%s\n' "${rows[@]}" \
+    | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n -k5,5n \
+    | tail -n 1 \
+    | cut -f2
+}
+
+# Plugin-root pin: SKILL.md Boot fences set PIPELINE_PLUGIN_ROOT_PIN to the root
+# that holds the skills/ dir of the SKILL.md being followed, so a dispatched
+# agent stays on the orchestrator's version even when a newer copy is cached.
+# Valid only when it carries this resolver; an unsubstituted placeholder or a
+# typo falls through. NOTE on stderr when a newer cached version exists.
+_rpr_pin="${PIPELINE_PLUGIN_ROOT_PIN:-}"
+_rpr_pin="${_rpr_pin%/}"
+if [ -n "$_rpr_pin" ] && [ -f "$_rpr_pin/scripts/_resolve-plugin-root.sh" ]; then
+  export CLAUDE_PLUGIN_ROOT="$_rpr_pin"
+  _rpr_cache="${PIPELINE_PLUGIN_CACHE_DIR:-${HOME}/.claude/plugins/cache/claude-pipeline/pipeline}"
+  _rpr_cache="${_rpr_cache%/}"
+  if [ -d "$_rpr_cache" ] && [ "${_rpr_pin%/*}" = "$_rpr_cache" ]; then
+    _rpr_latest="$(_rpr_pick)"
+    if [ -n "$_rpr_latest" ] && [ "$_rpr_latest" != "${_rpr_pin##*/}" ]; then
+      echo "NOTE: plugin root pinned to ${_rpr_pin##*/}; newer cached version ${_rpr_latest} present" >&2
+    fi
+  fi
+  unset -f _rpr_pick
+  unset _rpr_pin _rpr_cache _rpr_latest
+  return 0 2>/dev/null || exit 0
+fi
+unset _rpr_pin
 
 # Default-mode dogfood tie-break (#625): when running inside a project that has
 # the local-marketplace install (pipeline@claude-pipeline-local) ENABLED, prefer
@@ -162,6 +223,7 @@ for e in entries:
   if [ -n "$_rpr_local" ] && [ -d "$_rpr_local" ]; then
     export CLAUDE_PLUGIN_ROOT="$_rpr_local"
     unset _rpr_ip_file _rpr_settings_file _rpr_local _rpr_proj
+    unset -f _rpr_pick
     return 0 2>/dev/null || exit 0
   fi
   unset _rpr_local
@@ -216,6 +278,7 @@ print(pool[-1][1])
     if [ -n "$_rpr_active" ] && [ -d "$_rpr_active" ]; then
       export CLAUDE_PLUGIN_ROOT="$_rpr_active"
       unset _rpr_plugins_file _rpr_active
+      unset -f _rpr_pick
       return 0 2>/dev/null || exit 0
     fi
     unset _rpr_active
@@ -228,42 +291,9 @@ _rpr_cache="${PIPELINE_PLUGIN_CACHE_DIR:-${HOME}/.claude/plugins/cache/claude-pi
 
 if [ ! -d "$_rpr_cache" ]; then
   unset _rpr_cache
+  unset -f _rpr_pick
   return 0 2>/dev/null || exit 0
 fi
-
-_rpr_pick() {
-  # Emit `<sort-key>\t<basename>` for each cache entry, sort numerically on the
-  # 5-field key, then strip the key and pick the tail. Skip dirnames that do not
-  # match the expected MAJOR.MINOR.PATCH[-rc.N] shape so a stray dir never wins.
-  local d base major minor patch pre_rank pre_num
-  local -a rows=()
-  for d in "$_rpr_cache"/*/; do
-    [ -d "$d" ] || continue
-    base="$(basename "$d")"
-    if [[ "$base" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-rc\.([0-9]+))?$ ]]; then
-      major="${BASH_REMATCH[1]}"
-      minor="${BASH_REMATCH[2]}"
-      patch="${BASH_REMATCH[3]}"
-      if [ -n "${BASH_REMATCH[4]}" ]; then
-        # Prerelease: rank=0 so it sorts BELOW stable (rank=1) at the same MMP
-        # under ascending sort + `tail -n 1`. Rank field comes BEFORE the numeric
-        # rc index so 0.4.0 (stable, rank=1) outranks 0.4.0-rc.99 (rank=0, num=99)
-        # at the same MMP.
-        pre_rank=0
-        pre_num="${BASH_REMATCH[5]}"
-      else
-        pre_rank=1
-        pre_num=0
-      fi
-      rows+=("${major}.${minor}.${patch}.${pre_rank}.${pre_num}	${base}")
-    fi
-  done
-  [ "${#rows[@]}" -gt 0 ] || return 0
-  printf '%s\n' "${rows[@]}" \
-    | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n -k5,5n \
-    | tail -n 1 \
-    | cut -f2
-}
 
 _rpr_latest="$(_rpr_pick)"
 if [ -n "$_rpr_latest" ]; then

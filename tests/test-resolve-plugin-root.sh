@@ -266,5 +266,79 @@ else
   fail_msg "Case 17: pipeline.config.example must document 'PIPELINE_USE_LOCAL_PLUGIN=false' (live or commented)"
 fi
 
+# ---------------- Cases P1-P5: PIPELINE_PLUGIN_ROOT_PIN ----------------
+# The Boot fence sets PIPELINE_PLUGIN_ROOT_PIN to the plugin root of the
+# SKILL.md being followed; the resolver honors a VALID pin (one carrying
+# scripts/_resolve-plugin-root.sh) ahead of the cache scan.
+make_pin_home() {  # $1=home; seeds 0.25.6 and 0.26.0, each with a resolver file
+  local home="$1" v
+  make_home "$home" 0.25.6 0.26.0
+  for v in 0.25.6 0.26.0; do
+    mkdir -p "$home/.claude/plugins/cache/claude-pipeline/pipeline/$v/scripts"
+    : > "$home/.claude/plugins/cache/claude-pipeline/pipeline/$v/scripts/_resolve-plugin-root.sh"
+  done
+}
+PCACHE_REL=".claude/plugins/cache/claude-pipeline/pipeline"
+
+ACTUAL=$(
+  unset CLAUDE_PLUGIN_ROOT PIPELINE_USE_LOCAL_PLUGIN
+  HOME="$TMP/hp1"; make_pin_home "$HOME"
+  PIPELINE_PLUGIN_ROOT_PIN="$HOME/$PCACHE_REL/0.25.6"
+  # shellcheck disable=SC1090
+  source "$HELPER" 2>/dev/null
+  echo "$CLAUDE_PLUGIN_ROOT"
+)
+assert_eq "Case P1: valid pin beats the highest cached version" \
+  "$TMP/hp1/$PCACHE_REL/0.25.6" "$ACTUAL"
+
+ACTUAL=$(
+  unset CLAUDE_PLUGIN_ROOT PIPELINE_USE_LOCAL_PLUGIN
+  HOME="$TMP/hp2"; make_pin_home "$HOME"
+  PIPELINE_PLUGIN_ROOT_PIN="$HOME/$PCACHE_REL/9.9.9"
+  # shellcheck disable=SC1090
+  source "$HELPER" 2>/dev/null
+  A="$CLAUDE_PLUGIN_ROOT"; unset CLAUDE_PLUGIN_ROOT
+  PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
+  # shellcheck disable=SC1090
+  source "$HELPER" 2>/dev/null
+  echo "$A|$CLAUDE_PLUGIN_ROOT"
+)
+assert_eq "Case P2: invalid pin (missing dir / literal placeholder) is ignored" \
+  "$TMP/hp2/$PCACHE_REL/0.26.0|$TMP/hp2/$PCACHE_REL/0.26.0" "$ACTUAL"
+
+ACTUAL=$(
+  unset PIPELINE_USE_LOCAL_PLUGIN
+  export CLAUDE_PLUGIN_ROOT="/already/set"
+  HOME="$TMP/hp3"; make_pin_home "$HOME"
+  PIPELINE_PLUGIN_ROOT_PIN="$HOME/$PCACHE_REL/0.25.6"
+  # shellcheck disable=SC1090
+  source "$HELPER" 2>/dev/null
+  echo "$CLAUDE_PLUGIN_ROOT"
+)
+assert_eq "Case P3: pre-set CLAUDE_PLUGIN_ROOT wins over the pin" "/already/set" "$ACTUAL"
+
+STDERR=$( {
+  STDOUT=$(
+    unset CLAUDE_PLUGIN_ROOT PIPELINE_USE_LOCAL_PLUGIN
+    HOME="$TMP/hp4"; make_pin_home "$HOME"
+    PIPELINE_PLUGIN_ROOT_PIN="$HOME/$PCACHE_REL/0.25.6"
+    # shellcheck disable=SC1090
+    source "$HELPER"
+  )
+  printf '%s' "$STDOUT" > "$TMP/hp4.out"
+} 2>&1 )
+assert_eq "Case P4: pin below the highest cached version emits the NOTE on stderr" \
+  "NOTE: plugin root pinned to 0.25.6; newer cached version 0.26.0 present" "$STDERR"
+assert_eq "Case P4: stdout stays empty (Case 7 silence contract)" "" "$(cat "$TMP/hp4.out")"
+
+STDERR=$(
+  unset CLAUDE_PLUGIN_ROOT PIPELINE_USE_LOCAL_PLUGIN
+  HOME="$TMP/hp5"; make_pin_home "$HOME"
+  PIPELINE_PLUGIN_ROOT_PIN="$HOME/$PCACHE_REL/0.26.0"
+  # shellcheck disable=SC1090
+  source "$HELPER" 2>&1 >/dev/null
+)
+assert_eq "Case P5: pin equal to the highest cached version is silent" "" "$STDERR"
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
