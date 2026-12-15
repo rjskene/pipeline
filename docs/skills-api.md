@@ -109,6 +109,7 @@ Beyond argv, commands read and write these shared surfaces.
 - `PIPELINE_TRUST_PROFILE` — `strict` (default) | `lean` (lean may skip plan-eval on non-high-uncertainty PATH A/D).
 - `PIPELINE_USAGE_GATE_ENABLED` / `PIPELINE_USAGE_GATE_THRESHOLD_PCT` — the pause-5h / halt-7d gate (default on, 85%).
 - `PIPELINE_HEADLESS` / `PIPELINE_HEADLESS_PERMISSIONS` / `PIPELINE_PERMISSION_BRIDGE_DIR` / `PIPELINE_PERMISSION_BRIDGE_TIMEOUT` — unattended-run contract and the permission bridge (defaults `false` / `auto` / empty / 840 s).
+- `PIPELINE_TEST_SLICES` — overrides-only template (e.g. `python3 -m pytest {files}`) the pr-eval checks helper runs when every touched test is non-shell; unset (default) runs the full `PIPELINE_TEST_CMD`.
 - `PIPELINE_CI_CHECK_ENABLED` / `PIPELINE_CI_FIX_LOOP_ENABLED` / `PIPELINE_CI_FIX_RETRY_BUDGET` — the pr-eval CI check and the red-CI re-dispatch loop (default on / on / 2).
 - `PIPELINE_LOGS_ENABLED` / `PIPELINE_LOGS_RETENTION_DAYS` — gates tokenomics/observability logs (default `false`) and the `prune-logs.sh` window (default 30).
 - `PIPELINE_RELEASE_PR_LABEL` — label identifying release-bot PRs to discover.

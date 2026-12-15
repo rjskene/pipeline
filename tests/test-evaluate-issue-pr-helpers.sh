@@ -10,6 +10,7 @@ set -uo pipefail
 #       every other line (or CI checks disabled) runs tests locally, scoped to
 #       touched tests/test*.sh files; fixtures are never run, and a touched
 #       non-shell test hands off to the full PIPELINE_TEST_CMD
+#       (PIPELINE_TEST_SLICES runs only non-shell touched tests via the template)
 #   D*  diff helper: PR_NUM=<n> then the diff; no PR -> STOP line, rc 1
 #   R*  rebase-check helper: REBASE=skip only on MERGEABLE + CLEAN|UNSTABLE
 #       with no file changed on both sides since the merge-base
@@ -277,6 +278,63 @@ if rc_is 0 && out_has 'SUITE-RAN' && ! out_has 'FAILED: tests/test_thing.py' \
   pass_msg "non-shell test -> suite ran, .py never run as bash"
 else
   fail_msg "non-shell test wrong (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+# PIPELINE_TEST_SLICES (#1700): an all-non-shell touched-test diff runs the
+# templated slice instead of the full suite; {files} is the shell-quoted list.
+SLICE_T='echo SLICE-RAN {files}'
+
+scenario "C11: PIPELINE_TEST_SLICES + non-shell touched test -> slice, not the suite"
+run_checks 'PREFLIGHT=ok REASON=no-ci' STUB_NAMES='tests/test_thing.py' PIPELINE_TEST_SLICES="$SLICE_T"
+if rc_is 0 && out_has 'SLICE-RAN tests/test_thing.py' && ! out_has 'SUITE-RAN' \
+   && ! out_has 'PY-RAN-AS-BASH'; then
+  pass_msg "slice template ran with the touched test, suite skipped"
+else
+  fail_msg "slice not run (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+scenario "C12: knob unset -> full PIPELINE_TEST_CMD (default unchanged)"
+run_checks 'PREFLIGHT=ok REASON=no-ci' STUB_NAMES='tests/test_thing.py'
+if out_has 'SUITE-RAN' && ! out_has 'SLICE-RAN'; then
+  pass_msg "unset knob -> full suite"
+else
+  fail_msg "unset knob wrong (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+scenario "C13: mixed shell + non-shell touched tests -> full suite even with the knob"
+run_checks 'PREFLIGHT=ok REASON=no-ci' \
+  STUB_NAMES=$'tests/test_thing.py\ntests/test-touched.sh' PIPELINE_TEST_SLICES="$SLICE_T"
+if out_has 'SUITE-RAN' && ! out_has 'SLICE-RAN'; then
+  pass_msg "mixed diff -> full suite"
+else
+  fail_msg "mixed diff wrong (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+scenario "C14: PR-controlled \$(...) in a test name never shell-expands"
+printf '%s\n' 'exit 1' > "$TMP/proj/tests/"'test_$(echo INJECTED).py'
+run_checks 'PREFLIGHT=ok REASON=no-ci' STUB_NAMES='tests/test_$(echo INJECTED).py' \
+  PIPELINE_TEST_SLICES="$SLICE_T"
+if out_has 'SLICE-RAN tests/test_$(echo INJECTED).py' && ! out_has 'test_INJECTED.py'; then
+  pass_msg "\$(...) name passed literally"
+else
+  fail_msg "\$(...) name expanded or slice not run (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+scenario "C15: touched non-shell test deleted -> full suite"
+run_checks 'PREFLIGHT=ok REASON=no-ci' STUB_NAMES='tests/test_gone.py' PIPELINE_TEST_SLICES="$SLICE_T"
+if out_has 'SUITE-RAN' && ! out_has 'SLICE-RAN'; then
+  pass_msg "no existing slice file -> full suite"
+else
+  fail_msg "deleted-file diff wrong (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+scenario "C16: PR-controlled & in a test name never splits the slice command"
+printf '%s\n' 'exit 1' > "$TMP/proj/tests/"'test_a&b.py'
+run_checks 'PREFLIGHT=ok REASON=no-ci' STUB_NAMES='tests/test_a&b.py' PIPELINE_TEST_SLICES="$SLICE_T"
+if rc_is 0 && out_has 'SLICE-RAN tests/test_a&b.py' && ! out_has 'command not found'; then
+  pass_msg "& name passed literally (quoted patsub replacement)"
+else
+  fail_msg "& name split the command (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
 fi
 
 echo ""
