@@ -550,6 +550,48 @@ run_helper --dry-run --harness "$HARNESS" --path-c-fanout garbage
 expect_rc "--path-c-fanout garbage is a usage error" 2
 expect_sub "--path-c-fanout garbage names the accepted values" "$OUT" "on|off"
 
+# #1656: the effort arms — --effort-plan / --effort-b-execute /
+# --effort-d-execute map onto the #1634 EFFORT knobs, and the unset default
+# pins none of them (harness default plan=medium, B/D execute=high).
+refute_sub "the default preview sets no PIPELINE_STAGE_EFFORT_PLAN" \
+  "$LAUNCH" "PIPELINE_STAGE_EFFORT_PLAN="
+refute_sub "the default preview sets no PIPELINE_PATH_B_EFFORT_EXECUTE" \
+  "$LAUNCH" "PIPELINE_PATH_B_EFFORT_EXECUTE="
+refute_sub "the default preview sets no PIPELINE_PATH_D_EFFORT_EXECUTE" \
+  "$LAUNCH" "PIPELINE_PATH_D_EFFORT_EXECUTE="
+refute_sub "the default preview names no effort_plan arm" "$LAUNCH" "effort_plan="
+refute_sub "the default preview names no effort_b_exec arm" "$LAUNCH" "effort_b_exec="
+refute_sub "the default preview names no effort_d_exec arm" "$LAUNCH" "effort_d_exec="
+
+rm -f "$CALLS"
+run_helper --dry-run --harness "$HARNESS" --effort-plan medium
+expect_rc "--effort-plan medium dry-run exits 0" 0
+LAUNCH_EFP="$(printf '%s\n' "$OUT" | grep '^CALIB-LAUNCH ' | head -1)"
+expect_sub "--effort-plan medium previews PIPELINE_STAGE_EFFORT_PLAN=medium" \
+  "$LAUNCH_EFP" "PIPELINE_STAGE_EFFORT_PLAN=medium"
+expect_sub "--effort-plan medium is named in the dry-run preview" "$LAUNCH_EFP" "effort_plan=medium"
+
+rm -f "$CALLS"
+run_helper --dry-run --harness "$HARNESS" --effort-b-execute=low
+expect_rc "--effort-b-execute=low dry-run exits 0" 0
+LAUNCH_EFB="$(printf '%s\n' "$OUT" | grep '^CALIB-LAUNCH ' | head -1)"
+expect_sub "--effort-b-execute=low previews PIPELINE_PATH_B_EFFORT_EXECUTE=low" \
+  "$LAUNCH_EFB" "PIPELINE_PATH_B_EFFORT_EXECUTE=low"
+expect_sub "--effort-b-execute=low is named in the dry-run preview" "$LAUNCH_EFB" "effort_b_exec=low"
+
+rm -f "$CALLS"
+run_helper --dry-run --harness "$HARNESS" --effort-d-execute xhigh
+expect_rc "--effort-d-execute xhigh dry-run exits 0" 0
+LAUNCH_EFD="$(printf '%s\n' "$OUT" | grep '^CALIB-LAUNCH ' | head -1)"
+expect_sub "--effort-d-execute xhigh previews PIPELINE_PATH_D_EFFORT_EXECUTE=xhigh" \
+  "$LAUNCH_EFD" "PIPELINE_PATH_D_EFFORT_EXECUTE=xhigh"
+expect_sub "--effort-d-execute xhigh is named in the dry-run preview" "$LAUNCH_EFD" "effort_d_exec=xhigh"
+
+rm -f "$CALLS"
+run_helper --dry-run --harness "$HARNESS" --effort-plan garbage
+expect_rc "--effort-plan garbage is a usage error" 2
+expect_sub "--effort-plan garbage names the accepted values" "$OUT" "low|medium|high|xhigh"
+
 # #1421 escape hatch: PIPELINE_HEADLESS_PERMISSIONS=bypass restores the old
 # flag for one run and exports NO bridge dir, so an unattended launch with no
 # operator watching the queue cannot stall 840 s per escalation.
