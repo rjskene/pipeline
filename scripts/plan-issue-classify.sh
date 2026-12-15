@@ -15,7 +15,8 @@ Usage: plan-issue-classify.sh <subcommand> [args]
   decide <N> [--table A|B|C|D]     freshness + marker + hint, then
                                    PATH_LETTER=<A-D>, PATH_SOURCE=<marker|cached|label|table|hint|default>
   label-apply <N> <A|B|C|D>        reconcile the docs-only/multi-task/quick-fix label
-                                   (remove first, add second; any other label is REFUSED)
+                                   (remove first, add second; any other label is REFUSED);
+                                   prints LABEL-APPLY … result=ok|noop|error; exit 1 on a gh failure
   verify-post <N>                  CLASS_COUNT=<n>; exit 1 when 0
 
 Env (each fetched when unset; a set value wins): TRUSTED (filter-trusted-comments.sh <N>),

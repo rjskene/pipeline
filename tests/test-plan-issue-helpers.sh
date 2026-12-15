@@ -160,6 +160,8 @@ GH_VIEW_RC=1 run bash "$S/plan-issue-classify.sh" label-apply 7 B
 if [ "$RC" -ne 0 ] && has "LABEL-APPLY issue=#7 path=B added=- removed=- result=error" && ! grep -q 'issue edit' "$GH_LOG"; then
   pass_msg "label fetch failure => rc non-zero, result=error, no edit attempted"
 else fail_msg "label fetch failure: rc=$RC out=$OUT log=$(tr '\n' ';' < "$GH_LOG")"; fi
+if grep -qF 'result=ok|noop|error' "$REF"; then pass_msg "reference step 5a names the LABEL-APPLY result line"; else fail_msg "reference step 5a lacks result=ok|noop|error"; fi
+if grep -qF 'result=ok|noop|error' "$S/plan-issue-classify.sh"; then pass_msg "label-apply usage names the LABEL-APPLY result line"; else fail_msg "label-apply usage lacks result=ok|noop|error"; fi
 
 # ---------------------------------------------------------------------------
 scenario "plan-issue-classify.sh hint == reference BEGIN-PATH-HINT-PARSE fence"
