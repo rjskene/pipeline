@@ -193,7 +193,6 @@ grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(h) gh pr merge called" || pass_ms
 grep -q '#44' "$TMP/err" && grep -q '#45' "$TMP/err" \
   && pass_msg "(h) stderr names both candidates" || fail_msg "(h) err: $(cat "$TMP/err")"
 
-# @@TAIL@@
 echo ""
 echo "  PASS: $PASS   FAIL: $FAIL"
 [ "$FAIL" -eq 0 ]
