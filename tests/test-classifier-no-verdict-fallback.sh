@@ -7,7 +7,7 @@ set -uo pipefail
 #   N1  execute-issue-plan body and tdd-implementer body carry the fallback
 #   N2  execute + evaluate `allowed-tools` name `mcp__playwright__*`, and
 #       neither SKILL.md carries the one-underscore `mcp__playwright_*`
-#   N3  tdd-implementer `tools:` line is unchanged
+#   N3  tdd-implementer `tools:` line is pinned exactly
 #   N4  negative controls
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -54,9 +54,9 @@ for f in "$EXEC" "$EVAL"; do
 done
 
 # ---------------------------------------------------------------------------
-scenario "N3: tdd-implementer tools line untouched"
+scenario "N3: tdd-implementer tools line pinned"
 T="$(frontmatter "$TDD" | grep -E '^tools:' | head -1)"
-if [ "$T" = "tools: Read, Write, Edit, Bash, Grep, Glob, ToolSearch, mcp__playwright__*" ]; then pass_msg "tools line unchanged"; else
+if [ "$T" = "tools: Read, Write, Edit, Bash, Grep, Glob, ToolSearch, mcp__playwright__*, mcp__plugin_pipeline_playwright__*" ]; then pass_msg "tools line pinned"; else
   fail_msg "tools line changed: '$T'"; fi
 
 # ---------------------------------------------------------------------------

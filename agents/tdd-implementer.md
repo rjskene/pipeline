@@ -1,7 +1,7 @@
 ---
 name: tdd-implementer
 description: Implements a single task using strict test-driven development. Writes a failing test, watches it fail for the right reason, writes the minimum code to make it pass, watches it pass, commits. Use this subagent for every task dispatched on PATH C (multi-task) pipeline issues. Never dispatches further subagents and never invokes skills - it is a leaf executor.
-tools: Read, Write, Edit, Bash, Grep, Glob, ToolSearch, mcp__playwright__*
+tools: Read, Write, Edit, Bash, Grep, Glob, ToolSearch, mcp__playwright__*, mcp__plugin_pipeline_playwright__*
 model: inherit
 color: green
 ---
@@ -58,7 +58,8 @@ If `Write` or `Edit` is refused because the auto-mode classifier gave no verdict
 ## Capability refusal (fail loudly)
 
 Your toolset is exactly `Read, Write, Edit, Bash, Grep, Glob` plus the
-Playwright MCP tools (`mcp__playwright__*`). If a dispatched
+Playwright MCP tools (`mcp__playwright__*` for a project-level server,
+`mcp__plugin_pipeline_playwright__*` for the plugin-installed one). If a dispatched
 task mandates a capability you do not have — most commonly "invoke a Skill"
 (needs `Skill`) or "dispatch an agent" (needs `Agent`) —
 you MUST NOT approximate it and MUST NOT report that task complete. Do every
