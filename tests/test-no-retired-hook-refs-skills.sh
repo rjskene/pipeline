@@ -33,6 +33,8 @@ skills/execute-issue-plan/SKILL.md
 skills/status/SKILL.md
 skills/status/references/housekeeping.md
 skills/hotfix/SKILL.md
+skills/evaluate-issue-pr/SKILL.md
+skills/evaluate-issue-plan/SKILL.md
 "
 
 # The retired hook basenames, sans `.py` so a bare-module mention also reds.
@@ -44,7 +46,7 @@ for f in $SCAN_FILES; do
   [ -f "$ROOT/$f" ] || MISSING="$MISSING $f"
 done
 if [ -z "$MISSING" ]; then
-  pass_msg "all 4 scan targets exist"
+  pass_msg "all 6 scan targets exist"
 else
   fail_msg "scan target(s) missing —$MISSING (the scan below would be vacuous)"
 fi
