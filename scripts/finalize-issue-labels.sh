@@ -25,29 +25,38 @@
 # be stripped. A new lifecycle/path label registered later must be added to the
 # STRIP_LABELS array below (and to the contract test).
 #
+# REFS-ONLY MODE (#1680): `--refs-only` is for a merged PR that only `Refs` the
+# issue (a multi-round issue stays open for its next round). It strips ONLY the
+# lifecycle subset (plan-pending, plan-reviewed, plan-approved, in-progress,
+# pr-open, manual-merge), keeps path/priority labels for the next round, and
+# NEVER adds `merged`. No present lifecycle label => no edit at all.
+#
 # Usage:
-#   bash finalize-issue-labels.sh <issue> [--repo <owner/repo>]
+#   bash finalize-issue-labels.sh <issue> [--repo <owner/repo>] [--refs-only]
 #
 # Repo resolution order: --repo flag > $PIPELINE_REPO env > `gh repo view`
 # current-repo (git remote) fallback (#888). One of these must resolve.
 #
 # Emits one audit line to stdout:
 #   FINALIZED: issue=<N> labels=merged stripped=<count>
+#   FINALIZED: issue=<N> labels=refs-only stripped=<count>   (--refs-only)
 # where <count> is the ACTUAL number of strip-set labels removed (the present
 # intersection size), not the strip-set size — and 0 on a combined-edit failure.
 set -euo pipefail
 
 REPO="${PIPELINE_REPO:-}"
 ISSUE=""
+REFS_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --repo) REPO="$2"; shift 2 ;;
+    --refs-only) REFS_ONLY=1; shift ;;
     -h|--help)
-      echo "Usage: finalize-issue-labels.sh <issue> [--repo <owner/repo>]" >&2
+      echo "Usage: finalize-issue-labels.sh <issue> [--repo <owner/repo>] [--refs-only]" >&2
       exit 0 ;;
     -*)
       echo "finalize-issue-labels.sh: unknown arg: $1" >&2
-      echo "Usage: finalize-issue-labels.sh <issue> [--repo <owner/repo>]" >&2
+      echo "Usage: finalize-issue-labels.sh <issue> [--repo <owner/repo>] [--refs-only]" >&2
       exit 2 ;;
     *)
       if [ -z "$ISSUE" ]; then ISSUE="$1"
@@ -60,7 +69,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ -z "$ISSUE" ]; then
-  echo "Usage: finalize-issue-labels.sh <issue> [--repo <owner/repo>]" >&2
+  echo "Usage: finalize-issue-labels.sh <issue> [--repo <owner/repo>] [--refs-only]" >&2
   exit 2
 fi
 
@@ -93,6 +102,9 @@ STRIP_LABELS=(
   docs-only multi-task quick-fix
   priority/P0 priority/P1 priority/P2 priority/P3
 )
+# --refs-only strip-set: the lifecycle subset only (#1680).
+REFS_ONLY_LABELS=(plan-pending plan-reviewed plan-approved in-progress pr-open manual-merge)
+if [ "$REFS_ONLY" = 1 ]; then STRIP_LABELS=("${REFS_ONLY_LABELS[@]}"); fi
 
 # Query the labels actually present, then strip ONLY the intersection with the
 # strip-set. gh applies a combined `--remove-label` set all-or-nothing and 422s
@@ -110,6 +122,16 @@ for l in "${STRIP_LABELS[@]}"; do
     STRIPPED=$((STRIPPED + 1))
   fi
 done
+
+# --refs-only: remove-only edit, never `merged`; a failure is a WARN (exit 0).
+if [ "$REFS_ONLY" = 1 ]; then
+  if [ "$STRIPPED" -gt 0 ] && ! EDIT_ERR="$(gh issue edit "$ISSUE" --repo "$REPO" "${REMOVE_ARGS[@]}" 2>&1)"; then
+    STRIPPED=0
+    echo "WARN: finalize-issue-labels: refs-only strip failed for issue=${ISSUE} repo=${REPO}; labels may be stale. gh: ${EDIT_ERR}" >&2
+  fi
+  echo "FINALIZED: issue=${ISSUE} labels=refs-only stripped=${STRIPPED}"
+  exit 0
+fi
 
 # Single edit: always add `merged`; remove only the present strip-set labels.
 # Because every --remove-label target is known-present, this no longer 422s on

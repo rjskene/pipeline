@@ -395,9 +395,41 @@ fi
 #   2. Secondary — the issue's linked PR head (the worktree may already be torn
 #      down): closedByPullRequestsReferences[0].headRefName, then
 #      `gh pr list --search "linked:<N>" --state open` (mirrors check-ci-fix-loop).
-BRANCH=$(git worktree list --porcelain 2>/dev/null | awk -v p="${PIPELINE_WORKTREE_PREFIX}-${ISSUE}" '
+#   MULTI-ROUND (#1680): an issue that ships in rounds has one worktree per
+#   round. One matching block => its branch, no extra gh call (as before). More
+#   than one => the branch with an OPEN PR (more than one open => stderr warning
+#   naming them, the first open one is taken); none open => the first branch
+#   without a MERGED PR, else the first branch.
+WT_BRANCHES=$(git worktree list --porcelain 2>/dev/null | awk -v p="${PIPELINE_WORKTREE_PREFIX}-${ISSUE}" '
   /^worktree / { base=$2; sub(/.*\//,"",base); inmatch=(base==p || base ~ "^"p"-") }
-  inmatch && /^branch / { sub(/^branch refs\/heads\//,"",$0); print $0; exit }')
+  inmatch && /^branch / { sub(/^branch refs\/heads\//,"",$0); print $0 }')
+BRANCH=""
+if [ "$(printf '%s\n' "$WT_BRANCHES" | grep -c .)" -le 1 ]; then
+  BRANCH="$WT_BRANCHES"
+else
+  OPEN_BRANCHES=""; OPEN_DESC=""; UNMERGED_BRANCH=""; FIRST_BRANCH=""
+  while IFS= read -r _b; do
+    [ -n "$_b" ] || continue
+    [ -n "$FIRST_BRANCH" ] || FIRST_BRANCH="$_b"
+    _p=$(gh pr list --repo "$PIPELINE_REPO" --head "$_b" --json number \
+      --jq '.[0].number // empty' 2>/dev/null || true)
+    if [ -n "$_p" ]; then
+      OPEN_BRANCHES="${OPEN_BRANCHES:+$OPEN_BRANCHES }$_b"
+      OPEN_DESC="${OPEN_DESC:+$OPEN_DESC }#$_p ($_b)"
+    elif [ -z "$UNMERGED_BRANCH" ]; then
+      _m=$(gh pr list --repo "$PIPELINE_REPO" --head "$_b" --state merged --json number \
+        --jq '.[0].number // empty' 2>/dev/null || true)
+      [ -n "$_m" ] || UNMERGED_BRANCH="$_b"
+    fi
+  done <<< "$WT_BRANCHES"
+  if [ -n "$OPEN_BRANCHES" ]; then
+    BRANCH="${OPEN_BRANCHES%% *}"
+    [ "$BRANCH" = "$OPEN_BRANCHES" ] \
+      || echo "WARN: verify-execute-completion: issue #$ISSUE has multiple open round PRs: $OPEN_DESC — checking $BRANCH" >&2
+  else
+    BRANCH="${UNMERGED_BRANCH:-$FIRST_BRANCH}"
+  fi
+fi
 
 if [ -z "$BRANCH" ]; then
   BRANCH=$(gh issue view "$ISSUE" --repo "$PIPELINE_REPO" \
