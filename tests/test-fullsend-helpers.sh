@@ -236,6 +236,17 @@ if [ -f "$S/fullsend-dispatch-specs.sh" ]; then
   export GH_LABELS="multi-task"
   run bash "$S/fullsend-dispatch-specs.sh" 7 8
   if [ "$(printf '%s\n' "$OUT" | grep -c '^DISPATCH ')" = "2" ] && printf '%s\n' "$OUT" | grep -q 'PATH=C'; then pass_msg "multi-task => PATH=C, one line per issue"; else fail_msg "dispatch C out=$OUT"; fi
+  # #1662: a per-issue OUTDIR= token ends each DISPATCH line.
+  if [ "$(printf '%s\n' "$OUT" | grep -c '^DISPATCH .* OUTDIR=')" = "2" ]; then pass_msg "(a) every DISPATCH line carries OUTDIR="; else fail_msg "(a) OUTDIR= missing out=$OUT"; fi
+  OD7="$(printf '%s\n' "$OUT" | sed -n 's/^DISPATCH issue=#7 .*OUTDIR=\([^ ]*\)$/\1/p')"
+  OD8="$(printf '%s\n' "$OUT" | sed -n 's/^DISPATCH issue=#8 .*OUTDIR=\([^ ]*\)$/\1/p')"
+  if [ -n "$OD7" ] && [ "$OD7" != "$OD8" ] && [ "${OD7%/exec-7}" != "$OD7" ] && [ "${OD8%/exec-8}" != "$OD8" ]; then pass_msg "(b) OUTDIR values distinct, end in /exec-7 and /exec-8"; else fail_msg "(b) OUTDIR values OD7=$OD7 OD8=$OD8"; fi
+  if [ -n "$OD7" ] && [ -d "$OD7" ] && [ -n "$OD8" ] && [ -d "$OD8" ]; then pass_msg "(c) both OUTDIR dirs exist"; else fail_msg "(c) OUTDIR dirs missing: $OD7 $OD8"; fi
+  case "$OD7|$OD8" in "$PROJ/.claude/scratch/"*"|$PROJ/.claude/scratch/"*) pass_msg "(d) OUTDIR dirs sit under \$PROJ/.claude/scratch/" ;; *) fail_msg "(d) OUTDIR outside scratch: $OD7 $OD8" ;; esac
+  if [ "$(printf '%s\n' "$OUT" | grep -c '  OUTDIR=')" = "0" ]; then pass_msg "(e) single-space separator before OUTDIR="; else fail_msg "(e) double space before OUTDIR= out=$OUT"; fi
+  : > "$TMP/notadir"
+  run env PIPELINE_PROJECT_ROOT="$TMP/notadir" bash "$S/fullsend-dispatch-specs.sh" 7
+  if [ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^DISPATCH issue=#7 ' && ! printf '%s\n' "$OUT" | grep -q 'OUTDIR=' && grep -q 'NOTE:' "$TMP/err"; then pass_msg "(f) mkdir failure => NOTE:, no OUTDIR=, exit 0"; else fail_msg "(f) mkdir-fail rc=$RC out=$OUT err=$(cat "$TMP/err")"; fi
   export GH_LABELS=""
   run bash "$S/fullsend-dispatch-specs.sh" 7
   if printf '%s\n' "$OUT" | grep -q 'PATH=B'; then pass_msg "no path label => PATH=B"; else fail_msg "dispatch B out=$OUT"; fi
