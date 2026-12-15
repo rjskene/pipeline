@@ -19,6 +19,9 @@ set -uo pipefail
 #   P7  the three `tools:` lines also name the plugin-installed server's
 #       pattern `mcp__plugin_<plugin>_<server>__*`, derived from
 #       .claude-plugin/plugin.json `name` + .mcp.json server key (#1676)
+#   P8  execute-issue-plan and evaluate-issue-pr `allowed-tools:` name that
+#       pattern; their bodies name `<prefix>browser_navigate` and the
+#       `+playwright` ToolSearch keyword fallback
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ROUTING="$ROOT/skills/fullsend/references/dispatch-routing.md"
@@ -124,6 +127,18 @@ for a in $AGENTS; do
   T="$(tools_line "$ROOT/agents/$a.md")"
   if has_plugin_pat "$T"; then pass_msg "$a: tools names $PLUGIN_PAT"; else fail_msg "$a: tools line '$T' lacks $PLUGIN_PAT"; fi
   if has_playwright "$T"; then pass_msg "$a: tools still names mcp__playwright__*"; else fail_msg "$a: tools line '$T' dropped mcp__playwright__*"; fi
+done
+
+# ---------------------------------------------------------------------------
+scenario "P8: skills cover the plugin-installed server"
+for s in execute-issue-plan evaluate-issue-pr; do
+  f="$ROOT/skills/$s/SKILL.md"
+  A="$(frontmatter "$f" | grep -E '^allowed-tools:' | head -1)"
+  if has_plugin_pat "$A"; then pass_msg "$s: allowed-tools names $PLUGIN_PAT"; else fail_msg "$s: allowed-tools '$A' lacks $PLUGIN_PAT"; fi
+  B="$(awk 'NR==1 && /^---$/ { infm=1; next } infm && /^---$/ { infm=0; next } !infm { print }' "$f")"
+  for needle in "${PLUGIN_PREFIX}browser_navigate" '+playwright'; do
+    if printf '%s\n' "$B" | grep -qF -- "$needle"; then pass_msg "$s: body names $needle"; else fail_msg "$s: body lacks $needle"; fi
+  done
 done
 
 echo ""
