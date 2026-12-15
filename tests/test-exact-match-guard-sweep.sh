@@ -796,6 +796,60 @@ assert_eq "22n --against with no value ⇒ exit 2" "2" "$CODE"
 run_sweep "$NEEDLE" "__UNSET__" --against skill/MISSING.md
 assert_eq "22o --against a missing file ⇒ exit 2" "2" "$CODE"
 
+# ---------------------------------------------------------------------------
+# Cases 23-24 (#1660) — Python bare `assert … ==` and JS deep-equal literal pins.
+# ---------------------------------------------------------------------------
+PYJS="$WORKDIR/pyjs"
+mkdir -p "$PYJS/tests"
+cat > "$PYJS/tests/test_assert_pins.py" <<'PY'
+def test_pins():
+    assert set(SHARED_RANK) == {"a", "b"}  # A01
+    assert names == ["x", "y"]  # A02
+    assert routes == [  # A03
+        "/one",
+        "/two",
+        "/three",
+        "/four",
+        "/five",
+        "/six",
+    ]
+    assert count == 3  # A11
+    assert x != [1]  # A12
+PY
+cat > "$PYJS/tests/live-test.js" <<'JS'
+const assert = require("assert");
+assert.deepStrictEqual(Object.keys(o), ["a", "b"]);  // J01
+expect(r).toEqual({a: 1});  // J02
+assert.strictEqual(n, 3);  // J11
+JS
+cat > "$PYJS/tests/test-bash-assert.sh" <<'SH'
+#!/usr/bin/env bash
+assert "manifest d==[] is not a pin" "python3 -c 'print(1)'"  # A13
+SH
+PYF="$PYJS/tests/test_assert_pins.py"
+JSF="$PYJS/tests/live-test.js"
+
+run_sweep "$PYJS" "__UNSET__"
+PYJS_SUMMARY=$(summary_line)
+
+echo "Case 23 (#1660): Python bare assert == pins"
+assert_guard "23a assert set(...) == {...} ⇒ keyset" "test_assert_pins.py" "$(lineno "$PYF" '# A01')" "keyset"
+assert_guard "23b assert x == [...] ⇒ literal" "test_assert_pins.py" "$(lineno "$PYF" '# A02')" "literal"
+assert_guard "23c multi-line assert x == [ ⇒ literal" "test_assert_pins.py" "$(lineno "$PYF" '# A03')" "literal"
+assert_no_guard "23d scalar == 3" "test_assert_pins.py" "$(lineno "$PYF" '# A11')"
+assert_no_guard "23e != [...]" "test_assert_pins.py" "$(lineno "$PYF" '# A12')"
+assert_no_guard "23g bash assert \"<label>\" helper" "test-bash-assert.sh" \
+  "$(lineno "$PYJS/tests/test-bash-assert.sh" '# A13')"
+assert_eq "23f keyset SUBJECT" "set(SHARED_RANK)" \
+  "$(tok "$(guard_for test_assert_pins.py "$(lineno "$PYF" '# A01')")" SUBJECT)"
+
+echo "Case 24 (#1660): JS deep-equal literal pins"
+assert_guard "24a deepStrictEqual(_, [...]) ⇒ literal" "live-test.js" "$(lineno "$JSF" '// J01')" "literal"
+assert_guard "24b .toEqual({...}) ⇒ literal" "live-test.js" "$(lineno "$JSF" '// J02')" "literal"
+assert_no_guard "24c strictEqual(_, 3)" "live-test.js" "$(lineno "$JSF" '// J11')"
+assert_eq "24d GUARDS == guard-line count" "$(count_nonempty "$(guard_lines)")" "$(tok "$PYJS_SUMMARY" GUARDS)"
+assert_eq "24e exactly five pins" "5" "$(tok "$PYJS_SUMMARY" GUARDS)"
+
 echo ""
 echo "================================"
 echo "  $TESTS tests: $PASS passed, $FAIL failed"

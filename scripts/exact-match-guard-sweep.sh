@@ -54,6 +54,13 @@
 #     literal <=> NOT keyset AND assertEqual\(.+,[[:space:]]*(\[|\{)
 #     `assertNotEqual(` does not contain the substring `assertEqual(` and is
 #     therefore never matched.
+#   Python bare assert and JS deep-equal (#1660), tried only when the line has
+#   no `assertEqual(` (so no FILE+LINE is ever reported twice):
+#     keyset  <=> ^\s*assert\s+set\(  AND  ==\s*\{
+#     literal <=> ^\s*assert\s+<unquoted>  AND  ==\s*(\[|\{)   (assembled over `(`/`[`/`{`
+#                 balance, up to 20 lines — route lists run long)
+#     literal <=> deepStrictEqual( / deepEqual( whose 2nd arg opens `[`/`{`, or
+#                 .toEqual( / .toStrictEqual( whose arg opens `[`/`{`
 #
 #   Needle kind (#1660) — ONLY when one or more `--against <file>` subjects are
 #   given (the files a plan edits). Without `--against` it is off, so the no-arg
@@ -224,6 +231,43 @@ fi
 # markers on them are still recorded for symbol tracking. LINE= is always the
 # physical line number of the `assertEqual(`.
 AWK_PROG='
+function bal3(s,   i, n, c, b) {
+  b = 0; n = length(s)
+  for (i = 1; i <= n; i++) {
+    c = substr(s, i, 1)
+    if (c == "(" || c == "[" || c == "{") b++
+    else if (c == ")" || c == "]" || c == "}") b--
+  }
+  return b
+}
+function topcomma(rest,   i, n, ch, d) {
+  # index of the first top-level comma in an arg list, or -1 at its close.
+  d = 0; n = length(rest)
+  for (i = 1; i <= n; i++) {
+    ch = substr(rest, i, 1)
+    if (ch == "(" || ch == "[" || ch == "{") d++
+    else if (ch == ")" || ch == "]" || ch == "}") { if (d == 0) return -1; d-- }
+    else if (ch == "," && d == 0) return i
+  }
+  return -1
+}
+function emit(kind, startline, subj) {
+  printf "EXACT_MATCH_GUARD=%s FILE=%s LINE=%d SYMBOL=%s SUBJECT=%s\n", \
+    kind, curfile, startline, symbol_now(), subj
+}
+function assemble(first, cap,   nxt, extra, b) {
+  # Pull continuation lines while (/[/{ stay open; consumed lines are tracked
+  # for symbols but never rescanned.
+  b = first; extra = 0
+  while (bal3(b) > 0 && extra < cap) {
+    if ((getline nxt) <= 0) break
+    if (FILENAME != curfile) break
+    extra++
+    track(nxt, FNR)
+    b = b " " nxt
+  }
+  return b
+}
 function bal_of(s,   i, n, c, b) {
   b = 0; n = length(s)
   for (i = 1; i <= n; i++) {
@@ -273,6 +317,36 @@ function symbol_now() {
   if (cls != "") return cls
   return "-"
 }
+function other_pins(   startline, buf, subj, q, rest, c, tok, k) {
+  startline = FNR
+  # A quoted first operand is a bash `assert "<label>" …` helper, not Python.
+  if ($0 ~ /^[ \t]*assert[ \t]+[^ \t"\047]/) {
+    buf = assemble($0, 20)
+    if (buf !~ /==[[:space:]]*(\[|\{)/) return
+    subj = buf; sub(/^[ \t]*assert[ \t]+/, "", subj)
+    q = index(subj, "=="); subj = norm(substr(subj, 1, q - 1))
+    if (buf ~ /^[ \t]*assert[ \t]+set\(/ && buf ~ /==[[:space:]]*\{/) emit("keyset", startline, subj)
+    else emit("literal", startline, subj)
+    return
+  }
+  tok = ""
+  if (index($0, "deepStrictEqual(")) tok = "deepStrictEqual("
+  else if (index($0, "deepEqual(")) tok = "deepEqual("
+  if (tok != "") {
+    buf = assemble(substr($0, index($0, tok)), 4)
+    rest = substr(buf, length(tok) + 1)
+    c = topcomma(rest)
+    if (c < 0) return
+    if (substr(rest, c + 1) ~ /^[[:space:]]*(\[|\{)/) emit("literal", startline, norm(substr(rest, 1, c - 1)))
+    return
+  }
+  if (match($0, /\.to(Strict)?Equal\([[:space:]]*(\[|\{)/)) {
+    subj = substr($0, 1, RSTART - 1)
+    k = index(subj, "expect(")
+    if (k > 0) { subj = substr(subj, k + 7); sub(/\)[[:space:]]*$/, "", subj) }
+    emit("literal", startline, norm(subj))
+  }
+}
 BEGIN { curfile = ""; cls = ""; clsline = 0; fn = ""; fnline = 0 }
 {
   if (FILENAME != curfile) {
@@ -280,7 +354,7 @@ BEGIN { curfile = ""; cls = ""; clsline = 0; fn = ""; fnline = 0 }
   }
   track($0, FNR)
   p = index($0, "assertEqual(")
-  if (p == 0) next
+  if (p == 0) { other_pins(); next }
   startline = FNR
   buf = substr($0, p)
   bal = bal_of(buf)
