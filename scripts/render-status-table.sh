@@ -162,7 +162,8 @@ ROWS_JSON=$(jqr -c \
   def labelnames: [(.labels // [])[].name];
   def has_label(n): labelnames | any(. == n);
   # Issues carrying any PIPELINE_LABELS_EXCLUDED label (an anchored regex
-  # alternation, as in SKIP_LABELS) are dropped from every section.
+  # alternation, as in SKIP_LABELS) are dropped from every section. The
+  # empty-value guard is defensive only: `:=` above defaults an empty value.
   def is_excluded:
     ($excluded != "") and (labelnames | any(test("^(" + $excluded + ")$")));
   def priority_tier:
