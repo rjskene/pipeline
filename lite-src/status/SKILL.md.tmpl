@@ -34,7 +34,7 @@ Skipped under `--table`. Advisory only:
 
 ```bash
 # 1) Branch advisory — never pulls or switches.
-_cur=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "?")
+_cur=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || _cur="?"
 [ "$_cur" = "$PIPELINE_BASE_BRANCH" ] || echo "WARN: on $_cur, expected $PIPELINE_BASE_BRANCH"
 # 2) PR feeds for the release-PR and UNMERGED PRs blocks.
 RELEASE_PRS=$(PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/list-release-prs.sh" 2>/dev/null || true)
