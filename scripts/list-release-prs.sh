@@ -24,6 +24,10 @@ elif [ -f "$REPO_ROOT/pipeline.config.example" ]; then
   source "$REPO_ROOT/pipeline.config.example"
 fi
 
+# No config beside the script (e.g. the pipeline-lite plugin cache): fall back
+# to the release-please default label.
+: "${PIPELINE_RELEASE_PR_LABEL:=autorelease: pending}"
+
 LIMIT="${RELEASE_PR_LIMIT:-5}"
 
 gh pr list --repo "$PIPELINE_REPO" --state open \
