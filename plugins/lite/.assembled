@@ -1,6 +1,14 @@
+scripts/auto-close-trackers.sh
+scripts/filter-issues-by-label.sh
 scripts/lib/repo-contract-setup.sh
+scripts/list-open-prs.sh
+scripts/list-release-prs.sh
+scripts/parse-tracker-children.sh
+scripts/render-status-table.sh
+scripts/strip-code-spans.sh
 shared/consumer-contract.md
 shared/consumer-contract/issue-body.md
 shared/consumer-contract/labels.psv
 shared/consumer-contract/tracker-body.md
 skills/create-issues/SKILL.md
+skills/status/SKILL.md
