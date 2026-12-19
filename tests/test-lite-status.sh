@@ -76,5 +76,28 @@ assert "list-release-prs.sh exits 0 without a config (rc=$RC: $(head -c 200 "$SB
 assert "gh called with --label 'autorelease: pending'" \
   "[ -f '$SB/c/gh.argv' ] && grep -A1 -x -- '--label' '$SB/c/gh.argv' | grep -qx 'autorelease: pending'"
 
+# ----- (d) the lite status skill: read-only + lite-namespaced -----
+echo "(d) plugins/lite/skills/status/SKILL.md"
+SKILL="$LITE/skills/status/SKILL.md"
+assert "lite status skill exists" "[ -f '$SKILL' ]"
+if [ -f "$SKILL" ]; then
+  FM=$(awk 'NR==1&&/^---$/{f=1;next} f&&/^---$/{exit} f' "$SKILL")
+  assert "frontmatter name: status" "printf '%s\n' \"\$FM\" | grep -qx 'name: status'"
+  assert "allowed-tools carries neither Write nor Edit" \
+    "printf '%s\n' \"\$FM\" | grep -q '^allowed-tools:' && ! printf '%s\n' \"\$FM\" | grep '^allowed-tools:' | grep -qE 'Write|Edit'"
+  for needle in '/pipeline-lite:status' '--table' '--label' 'filter-issues-by-label.sh' \
+                'render-status-table.sh' 'auto-close-trackers.sh' 'ready to close'; do
+    assert "skill names '$needle'" "grep -qF -- '$needle' '$SKILL'"
+  done
+  for banned in '/pipeline:' '--apply' 'git pull' 'sync-worktrees' 'prune-logs' 'usage-surface' \
+                'usage-gate' '--keep-trees' '--analyze' '_resolve-plugin-root' '.claude/settings.json'; do
+    assert "skill never names '$banned'" "! grep -qF -- '$banned' '$SKILL'"
+  done
+  assert "skill names no consumer .claude/{skills,hooks,scripts,agents}" \
+    "! grep -qE '\\.claude/(skills|hooks|scripts|agents)' '$SKILL'"
+fi
+assert "ASSEMBLY include map carries skills/status/SKILL.md=lite-src/status/SKILL.md.tmpl" \
+  "sed -nE 's/^  \"([^|]+)\\|([^|]+)\\|include\"\$/\\2=\\1/p' '$REPO_ROOT/scripts/build-lite-plugin.sh' | grep -qx 'skills/status/SKILL.md=lite-src/status/SKILL.md.tmpl'"
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]

@@ -169,6 +169,7 @@ printf '%s\n' "$OUT" | grep -E '^(DANGLING|include-checked=|scanned=)' || true
 assert "live plugins/lite references all resolve" "printf '%s' \"\$OUT\" | grep -qx 'rc=0'"
 assert "live scan reports scanned=<n>" "printf '%s' \"\$OUT\" | grep -qE '^scanned=[0-9]+$'"
 assert "live scan path-checks the create-issues include skeleton" "printf '%s' \"\$OUT\" | grep -qx 'include-checked=skills/create-issues/SKILL.md'"
+assert "live scan path-checks the status include skeleton" "printf '%s' \"\$OUT\" | grep -qx 'include-checked=skills/status/SKILL.md'"
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]

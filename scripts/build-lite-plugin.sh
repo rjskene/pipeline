@@ -38,6 +38,7 @@ ASSEMBLY=(
   "scripts/list-release-prs.sh|scripts/list-release-prs.sh|copy"
   "scripts/auto-close-trackers.sh|scripts/auto-close-trackers.sh|copy"
   "lite-src/create-issues/SKILL.md.tmpl|skills/create-issues/SKILL.md|include"
+  "lite-src/status/SKILL.md.tmpl|skills/status/SKILL.md|include"
 )
 
 # Fence-aware section extractor (byte-identical in the lite create-issues contract
