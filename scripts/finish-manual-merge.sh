@@ -34,8 +34,17 @@
 #
 # Repo resolution: $PIPELINE_REPO env (or --repo flag) is required.
 #
+# Refs-only (#1705): when the hand-merged PR only `Refs` the issue (neither
+# closingIssuesReferences nor a closing keyword for #<N> in its body — the
+# shared `_pr-closes-issue.sh` read), the issue is LEFT OPEN: the lifecycle
+# labels are stripped via `finalize-issue-labels.sh --refs-only` (never
+# `merged`) and a `Merged via #<PR> (Refs — issue left open)` comment is posted.
+# Only an explicit `false` read takes that path; an empty/failed read keeps the
+# legacy close.
+#
 # Emits one audit line to stdout:
 #   FINISHED: issue=<N> pr=<PR> labels=merged closed=yes
+#   FINISHED: issue=<N> pr=<PR> labels=refs-only closed=no   (Refs-only PR)
 set -euo pipefail
 
 REPO="${PIPELINE_REPO:-}"
@@ -70,6 +79,16 @@ fi
 if [ -z "$REPO" ]; then
   echo "finish-manual-merge.sh: PIPELINE_REPO (or --repo) is required" >&2
   exit 2
+fi
+
+# Refs-only PR (#1705): leave the issue open. Shared lib keeps the closing
+# regex identical to fullsend-merge-green.sh / cleanup-worktree.sh.
+# shellcheck source=scripts/_pr-closes-issue.sh
+source "$(dirname "${BASH_SOURCE[0]}")/_pr-closes-issue.sh"
+if [ "$(pr_closes_issue "$PR" "$ISSUE" "$REPO")" = false ]; then
+  refs_only_finalize "$ISSUE" "$PR" "$REPO"
+  echo "FINISHED: issue=${ISSUE} pr=${PR} labels=refs-only closed=no"
+  exit 0
 fi
 
 # Flip labels via the shared strip-set helper (issue #866): add `merged` and

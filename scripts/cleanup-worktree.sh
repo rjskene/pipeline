@@ -7,10 +7,14 @@ source "${PIPELINE_PROJECT_ROOT:-$(pwd)}/pipeline.config"
 
 # Logging gate helper (pipeline_logging_enabled).
 source "$(dirname "${BASH_SOURCE[0]}")/_logging.sh"
+# Shared closing read + Refs-only finalize (#1705): pr_closes_issue, refs_only_finalize.
+# shellcheck source=scripts/_pr-closes-issue.sh
+source "$(dirname "${BASH_SOURCE[0]}")/_pr-closes-issue.sh"
 
 # Clean up a worktree after its PR has been merged/closed.
-# Verifies PR is closed, closes the issue, consolidates logs,
-# removes worktree, and deletes the branch.
+# Verifies PR is closed, closes the issue unless the PR is Refs-only (#1705:
+# then the issue stays open with refs-only labels + a Refs comment),
+# consolidates logs, removes worktree, and deletes the branch.
 #
 # Usage: bash ${CLAUDE_PLUGIN_ROOT}/scripts/cleanup-worktree.sh <issue-number> [--force]
 #   --force  Skip the PR-closed check (for manual cleanup of abandoned worktrees)
@@ -83,12 +87,18 @@ fi
 echo "[2/6] Closing issue #${ISSUE_NUM}..."
 ISSUE_STATE="$(gh issue view "$ISSUE_NUM" --repo "$PIPELINE_REPO" --json state --jq '.state' 2>/dev/null || echo "")"
 if [ "$ISSUE_STATE" = "OPEN" ]; then
-  gh issue close "$ISSUE_NUM" --repo "$PIPELINE_REPO" --reason completed
-  # Flip labels via the shared strip-set helper (issue #866): add `merged`, strip
-  # the full pipeline lifecycle/path/priority set. Resolve via CLAUDE_PLUGIN_ROOT
-  # when plugin-invoked, else relative to this script when run from the repo.
-  bash "${CLAUDE_PLUGIN_ROOT:-$(dirname "${BASH_SOURCE[0]}")/..}/scripts/finalize-issue-labels.sh" "$ISSUE_NUM" --repo "$PIPELINE_REPO" 2>/dev/null || true
-  echo "  Issue #${ISSUE_NUM} closed"
+  # Refs-only PR (#1705): only an explicit `false` leaves the issue open; an
+  # empty/failed read or PR_NUM=none keeps the legacy close.
+  if [ "$(pr_closes_issue "$PR_NUM" "$ISSUE_NUM" "$PIPELINE_REPO")" = false ]; then
+    refs_only_finalize "$ISSUE_NUM" "$PR_NUM" "$PIPELINE_REPO"
+  else
+    gh issue close "$ISSUE_NUM" --repo "$PIPELINE_REPO" --reason completed
+    # Flip labels via the shared strip-set helper (issue #866): add `merged`, strip
+    # the full pipeline lifecycle/path/priority set. Resolve via CLAUDE_PLUGIN_ROOT
+    # when plugin-invoked, else relative to this script when run from the repo.
+    bash "${CLAUDE_PLUGIN_ROOT:-$(dirname "${BASH_SOURCE[0]}")/..}/scripts/finalize-issue-labels.sh" "$ISSUE_NUM" --repo "$PIPELINE_REPO" 2>/dev/null || true
+    echo "  Issue #${ISSUE_NUM} closed"
+  fi
 elif [ "$ISSUE_STATE" = "CLOSED" ]; then
   echo "  Issue #${ISSUE_NUM} already closed"
 else
