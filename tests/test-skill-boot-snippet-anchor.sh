@@ -28,12 +28,18 @@ set -uo pipefail
 #  (E) #1292 static: every Boot block carries the local-plugin anchor line,
 #      ORDERED after the ${CLAUDE_PLUGIN_ROOT:+…} seed and before the
 #      claude-pipeline-local cache glob (ordering, not mere presence).
-#  (F) #1679 static: every Boot block carries the plugin-root pin line directly
-#      after the ${CLAUDE_PLUGIN_ROOT:+…} seed, and every Boot block is
-#      byte-identical to the canonical one (skills/evaluate-issue-plan/SKILL.md),
-#      which run_snippet executes.
-#  (G) #1724 static: the line directly after the pin line is a `#` comment
-#      naming `skills/` and `CLAUDE_PLUGIN_ROOT wins` (what to substitute).
+#  (F) #1679/#1714 static: every Boot block carries the empty-default pin line
+#      PIPELINE_PLUGIN_ROOT_PIN="${PIPELINE_PLUGIN_ROOT_PIN:-}" directly after the
+#      ${CLAUDE_PLUGIN_ROOT:+…} seed, and every Boot block is byte-identical to
+#      the canonical one (skills/evaluate-issue-plan/SKILL.md), which run_snippet
+#      executes.
+#  (G) #1724/#1714 static: the line directly after the pin line is a `#` comment
+#      naming `skills/` and `CLAUDE_PLUGIN_ROOT wins`, with no `placeholder` /
+#      `Replace` wording (the pin is optional; the fence runs as-is).
+#  (H) #1714 static: the Boot resolver `source` line ends `2>&1 || true` and
+#      carries no `2>/dev/null`, so the resolver's stderr NOTE reaches the agent.
+#  B6 #1714 hermetic: a pin below the highest cached version surfaces the
+#      resolver NOTE on the fence's STDOUT (caller discards stderr).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$SCRIPT_DIR/.."
@@ -42,10 +48,9 @@ REPO_ROOT="$SCRIPT_DIR/.."
 # literal (the line is full of regex metacharacters) matched with `grep -F`.
 ANCHOR='_cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed '"'"'s|$|/|'"'"')}"'
 
-# #1679: the Boot pin line. The agent substitutes the placeholder with the
-# absolute dir that contains the skills/ dir holding the SKILL.md it Read.
-PIN_PLACEHOLDER='<plugin-root-of-this-SKILL.md>'
-PIN_LINE="PIPELINE_PLUGIN_ROOT_PIN=\"$PIN_PLACEHOLDER\""
+# #1679/#1714: the Boot pin line — an empty default, so the fence runs correctly
+# as-is and a pin pre-set via env or pipeline.config survives.
+PIN_LINE='PIPELINE_PLUGIN_ROOT_PIN="${PIPELINE_PLUGIN_ROOT_PIN:-}"'
 
 # Canonical Boot block: CLAUDE_PLUGIN_ROOT seed through the resolver source line.
 boot_block() {
@@ -109,8 +114,8 @@ for skill_md in $SKILLS; do
   else
     fail_msg "$rel does NOT carry the plugin-root pin line directly after the seed (#1679)"
   fi
-  # (G) #1724: the line after the pin is a comment telling the agent what to
-  # substitute for the placeholder (absolute dir holding skills/).
+  # (G) #1724/#1714: the line after the pin is a comment naming what the optional
+  # pin holds (absolute dir holding skills/) — no placeholder/Replace wording.
   if [ -n "$pin_ln" ]; then
     after_pin="$(printf '%s\n' "$head30" | sed -n "$((pin_ln + 1))p")"
   else
@@ -118,10 +123,20 @@ for skill_md in $SKILLS; do
   fi
   if [ "${after_pin#\#}" != "$after_pin" ] &&
      printf '%s' "$after_pin" | grep -qF 'skills/' &&
-     printf '%s' "$after_pin" | grep -qF 'CLAUDE_PLUGIN_ROOT wins'; then
-    pass_msg "$rel carries the pin-substitution comment after the pin line (#1724)"
+     printf '%s' "$after_pin" | grep -qF 'CLAUDE_PLUGIN_ROOT wins' &&
+     ! printf '%s' "$after_pin" | grep -qF 'placeholder' &&
+     ! printf '%s' "$after_pin" | grep -qF 'Replace'; then
+    pass_msg "$rel carries the optional-pin comment after the pin line (#1724/#1714)"
   else
-    fail_msg "$rel does NOT carry the pin-substitution comment after the pin line (#1724)"
+    fail_msg "$rel does NOT carry the optional-pin comment after the pin line (#1724/#1714)"
+  fi
+  # (H) #1714: the resolver source line surfaces stderr (2>&1), never discards it.
+  src_line="$(printf '%s\n' "$head30" | grep -E '^source "\$\{_cpr_dir\}scripts/_resolve-plugin-root\.sh"' | head -1)"
+  if [ -n "$src_line" ] && [ "${src_line% 2>&1 || true}" != "$src_line" ] &&
+     [ "${src_line#*2>/dev/null}" = "$src_line" ]; then
+    pass_msg "$rel Boot resolver source line ends '2>&1 || true' (#1714)"
+  else
+    fail_msg "$rel Boot resolver source line does not end '2>&1 || true' or still has 2>/dev/null (#1714)"
   fi
   # (F) #1679: Boot block byte-identical to the canonical block run_snippet executes.
   if [ -n "$CANON_BLOCK" ] && [ "$(boot_block "$skill_md")" = "$CANON_BLOCK" ]; then
@@ -144,15 +159,13 @@ CWD="$TMP/consumer"   # consumer cwd with NO ./scripts
 mkdir -p "$CWD"
 
 run_snippet() {  # args: 1=extra env assignments evaluated before the snippet, 2=cwd (default $CWD),
-                 #       3=pin value substituted for the placeholder (default: left literal)
+                 #       3=pin value exported as PIPELINE_PLUGIN_ROOT_PIN (default: empty)
   local block="$CANON_BLOCK"
-  if [ -n "${3:-}" ]; then
-    block="$(printf '%s\n' "$block" | sed "s|$PIN_PLACEHOLDER|$3|")"
-  fi
   (
     cd "${2:-$CWD}"
     export HOME="$FAKE_HOME"
     unset CLAUDE_PLUGIN_ROOT PIPELINE_PLUGIN_ROOT_PIN
+    export PIPELINE_PLUGIN_ROOT_PIN="${3:-}"   # #1714: block runs byte-for-byte
     unset PIPELINE_USE_LOCAL_PLUGIN   # keep B1/B2/B3 hermetic if the knob leaks in
     eval "$1"
     # canonical Boot block extracted from skills/evaluate-issue-plan/SKILL.md
@@ -218,7 +231,7 @@ else
   fail_msg "anchor fired without the knob (got '$(run_snippet ':' "$GITREPO")')"
 fi
 
-# B5 (#1679): a substituted pin makes the cache-located resolver pick the
+# B5 (#1679): an env-set pin makes the cache-located resolver pick the
 # pinned (lower) version. Fresh fake HOME; both versions carry the REAL resolver.
 PIN_HOME="$TMP/pinhome"
 PIN_CACHE="$PIN_HOME/.claude/plugins/cache/claude-pipeline/pipeline"
@@ -228,19 +241,29 @@ for v in 0.25.6 0.26.0; do
 done
 B5="$(run_snippet "export HOME=$PIN_HOME" "$CWD" "$PIN_CACHE/0.25.6" 2>/dev/null)"
 if [ "${B5##*/}" = "0.25.6" ]; then
-  pass_msg "B5: substituted pin resolves to the pinned lower version (#1679)"
+  pass_msg "B5: env-set pin resolves to the pinned lower version (#1679)"
 else
-  fail_msg "B5: substituted pin did not win (got '$B5')"
+  fail_msg "B5: env-set pin did not win (got '$B5')"
 fi
 
-# B5 negative twin: placeholder left literal — the pin is ignored and the
-# highest cached version resolves (not UNRESOLVED).
+# B5 negative twin: fence as-is (empty pin) — no pin applies and the highest
+# cached version resolves (not UNRESOLVED).
 B5N="$(run_snippet "export HOME=$PIN_HOME" "$CWD" 2>/dev/null)"
 if [ "${B5N##*/}" = "0.26.0" ]; then
-  pass_msg "B5 twin: literal placeholder falls through to the highest cached version (#1679)"
+  pass_msg "B5 twin: as-is (empty pin) falls through to 0.26.0 (#1679/#1714)"
 else
-  fail_msg "B5 twin: literal placeholder did not fall through (got '$B5N')"
+  fail_msg "B5 twin: as-is (empty pin) did not fall through to 0.26.0 (got '$B5N')"
 fi
+
+# B6 (#1714): the resolver's NOTE (stderr) reaches the fence's STDOUT via 2>&1.
+# The caller discards stderr, so the NOTE can only arrive through the fence.
+B6="$(run_snippet "export HOME=$PIN_HOME" "$CWD" "$PIN_CACHE/0.25.6" 2>/dev/null)"
+case "$B6" in
+  *"NOTE: plugin root pinned to 0.25.6; newer cached version 0.26.0 present"*)
+    pass_msg "B6: pin NOTE surfaces on the fence's stdout (#1714)" ;;
+  *)
+    fail_msg "B6: pin NOTE absent from the fence's stdout (got '$B6')" ;;
+esac
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
