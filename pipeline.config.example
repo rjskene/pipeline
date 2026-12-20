@@ -133,6 +133,9 @@ PIPELINE_RELEASE_PR_LABEL="autorelease: pending"   # Label that identifies relea
 #PIPELINE_MERGE_LOOP_CI_WAIT_SECS="300"
 #PIPELINE_MERGE_LOOP_WALL_SECS="540"
 #PIPELINE_MERGE_LOOP_CI_RERUN="1"
+# Check registration (#1709): scripts/await-pr-checks.sh polls every POLL_SECS, up to WAIT_SECS, for the PR head's first check before a `--watch`.
+#PIPELINE_CI_REGISTER_WAIT_SECS="90"
+#PIPELINE_CI_REGISTER_POLL_SECS="5"
 # DEFER_MAX caps re-entries of a PR whose merge-state token never settles (counter under .claude/scratch/merge-loop/), then it is routed to manual-merge. REBASE_FIX_MAX caps a PR's needs-fix rebase-fixes (<P>.conflicts) before block-mergeable.
 #PIPELINE_MERGE_LOOP_DEFER_MAX="3"
 #PIPELINE_REBASE_FIX_MAX="3"

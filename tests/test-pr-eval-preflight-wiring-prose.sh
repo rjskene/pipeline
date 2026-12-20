@@ -216,6 +216,25 @@ else
 fi
 
 # ===========================================================================
+# (k) the re-emitted watch waits for check registration first (#1709)
+# ===========================================================================
+inc_scenario "(k) scripts/await-pr-checks.sh runs before the triple's --watch"
+# Right after a push the new head has no registered check yet, so a --watch
+# exits at once with `no checks reported` and the wait is lost. The poll-only
+# helper must be named on a CI_CHECK line BEFORE the bounded watch line.
+AWAIT_LN="$(grep -nF 'scripts/await-pr-checks.sh' <<<"$CI_REGION" | head -1 | cut -d: -f1)"
+WATCH_LN="$(grep -nE 'timeout 600 gh pr checks' <<<"$CI_REGION" | head -1 | cut -d: -f1)"
+if [ -z "$AWAIT_LN" ]; then
+  fail_msg "the CI_CHECK region never names scripts/await-pr-checks.sh"
+elif [ -z "$WATCH_LN" ]; then
+  fail_msg "the CI_CHECK region lost its 'timeout 600 gh pr checks' line"
+elif [ "$AWAIT_LN" -lt "$WATCH_LN" ]; then
+  pass_msg "scripts/await-pr-checks.sh (line $AWAIT_LN) precedes the watch (line $WATCH_LN) in CI_CHECK"
+else
+  fail_msg "scripts/await-pr-checks.sh (line $AWAIT_LN) does not precede the watch (line $WATCH_LN)"
+fi
+
+# ===========================================================================
 # (j) Step 8 reads mergeability ITSELF (binding amendment)
 # ===========================================================================
 inc_scenario "(j) Step 8 does not key the rebase off REASON=mergeable"

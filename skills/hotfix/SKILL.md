@@ -130,6 +130,7 @@ parse args → look up / file issue → snapshot cwd + trap → create worktree 
      # Let freshly-created CI settle; a still-in-flight rollup would race to block-ci.
      # `|| true` so a long/never-completing watch falls through to one gate evaluation
      # rather than hanging the emergency lane indefinitely.
+     bash "${CLAUDE_PLUGIN_ROOT}/scripts/await-pr-checks.sh" "$PR" || true
      gh pr checks "$PR" --repo "$PIPELINE_REPO" --watch --interval 30 || true
      GATE=$(NO_VERDICT=1 auto_merge_should_fire "$N" "$PR")
      if [ "$GATE" = "green" ]; then
