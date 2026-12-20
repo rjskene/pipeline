@@ -79,5 +79,69 @@ for rel in "${SKILLS[@]}"; do
   fi
 done
 
+# S2: usage-anchored per-call rerun rule. The Boot fence exports
+# CLAUDE_PLUGIN_ROOT into ONE shell; every later Bash tool call starts fresh.
+# A dispatched stage skill that references ${CLAUDE_PLUGIN_ROOT} after Boot
+# must say, in its Boot section, to rerun the fence in each such call.
+RERUN_RULE='Rerun this fence in every Bash call using `${CLAUDE_PLUGIN_ROOT}`'
+
+boot_has_rerun_rule() {
+  awk '/^## Boot/{f=1;next} f&&/^## /{f=0} f' "$1" | grep -qF -- "$RERUN_RULE"
+}
+
+uses_root_outside_boot() {
+  awk '/^## Boot/{f=1;next} f&&/^## /{f=0} !f' "$1" | grep -qE '\$\{CLAUDE_PLUGIN_ROOT'
+}
+
+# Prints the failure line (if any) for one file; caller decides pass/fail.
+check_rerun_rule() {
+  local file="$1" rel="$2"
+  if uses_root_outside_boot "$file" && ! boot_has_rerun_rule "$file"; then
+    echo "$rel uses \${CLAUDE_PLUGIN_ROOT} after Boot but Boot lacks the per-call rerun rule"
+  fi
+}
+
+STAGE_SKILLS=(
+  "skills/plan-issue/SKILL.md"
+  "skills/evaluate-issue-plan/SKILL.md"
+  "skills/execute-issue-plan/SKILL.md"
+  "skills/evaluate-issue-pr/SKILL.md"
+)
+
+for rel in "${STAGE_SKILLS[@]}"; do
+  msg="$(check_rerun_rule "$REPO_ROOT/$rel" "$rel")"
+  if [ -n "$msg" ]; then
+    fail_msg "$msg"
+  else
+    pass_msg "$rel Boot carries the per-call rerun rule (or never uses the var after Boot)"
+  fi
+done
+
+# S2 negative fixture: a Boot fence plus a later CLAUDE_PLUGIN_ROOT fence and no
+# rule must be reported (non-vacuous).
+FIXTURE_DIR_1736="$(mktemp -d)"
+trap 'rm -rf "$FIXTURE_DIR_1736"' EXIT
+cat > "$FIXTURE_DIR_1736/SKILL.md" <<'FIXTURE'
+## Boot
+
+Source the config first:
+
+```bash
+source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>&1 || true
+```
+
+## Steps
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/x.sh"
+```
+FIXTURE
+msg="$(check_rerun_rule "$FIXTURE_DIR_1736/SKILL.md" "fixture")"
+if [ -n "$msg" ]; then
+  pass_msg "negative fixture without the rerun rule is reported"
+else
+  fail_msg "negative fixture without the rerun rule was NOT reported (vacuous check)"
+fi
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]

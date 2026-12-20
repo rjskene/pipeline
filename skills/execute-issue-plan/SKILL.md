@@ -7,7 +7,7 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Skill, mcp__playwright__*, m
 
 ## Boot
 
-Subagent invocations run in fresh shells, so source `pipeline.config` first:
+Rerun this fence in every Bash call using `${CLAUDE_PLUGIN_ROOT}`:
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config

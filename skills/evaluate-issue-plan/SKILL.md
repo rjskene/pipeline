@@ -7,7 +7,7 @@ allowed-tools: Read, Bash, Glob, Grep, Skill
 
 ## Boot
 
-Fresh shells: source `pipeline.config` first.
+Rerun this fence in every Bash call using `${CLAUDE_PLUGIN_ROOT}`:
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
