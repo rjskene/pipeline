@@ -79,7 +79,7 @@ When `PIPELINE_HEADLESS=true`, fullsend and every dispatched stage MUST NOT end 
 - **unread-config-knob** (config key with no read site). `HEADLESS-DEFAULT: unread-config-knob decision=ignore-and-continue reason=not-a-contradiction`.
 - **ci-red-budget** (Step 6b `red-retry`/`red-budget-exhausted`). `HEADLESS-DEFAULT: ci-red-budget decision=autonomous-retry-then-flag reason=continue-the-wave`.
 - **permission-denied** (`PermissionRequest` bridge timeout/deny, or a Bash result containing `denied by the Claude Code auto mode classifier`). `HEADLESS-DEFAULT: permission-denied decision=skip-step reason=classifier-deny site=<step> issue=#<N>` — retry an identical classifier-denied command ONCE, then skip the step, label unchanged, list it Flagged in Step 8's table, continue the slate; a bridge timeout/deny skips without retry.
-- **ci-wait** (any PR-CI wait). `HEADLESS-DEFAULT: ci-wait decision=foreground-poll reason=print-mode-exits-on-idle` — poll FOREGROUND via `timeout 590 gh pr checks --watch` until terminal.
+- **ci-wait** (any PR-CI wait). `HEADLESS-DEFAULT: ci-wait decision=foreground-poll reason=print-mode-exits-on-idle` — poll FOREGROUND via `scripts/await-pr-checks.sh` then `timeout 590 gh pr checks --watch` until terminal.
 
 ## Campaign mode
 

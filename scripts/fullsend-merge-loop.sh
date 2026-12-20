@@ -45,7 +45,8 @@ Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH, PIPELINE_PROJECT_ROOT,
 PIPELINE_WORKTREE_PREFIX, MANUAL_MERGE, PIPELINE_MERGE_LOOP_CI_WAIT_SECS (300),
 PIPELINE_MERGE_LOOP_WALL_SECS (540), PIPELINE_MERGE_LOOP_CI_RERUN (1),
 PIPELINE_MERGE_LOOP_DEFER_MAX (3), PIPELINE_REBASE_FIX_MAX (3),
-PIPELINE_MERGEABILITY_POLL_SECS/_MAX.
+PIPELINE_MERGEABILITY_POLL_SECS/_MAX, PIPELINE_CI_REGISTER_WAIT_SECS (90; via
+scripts/await-pr-checks.sh before each watch).
 USAGE
 }
 case "${1:-}" in -h|--help) usage; exit 0 ;; esac
@@ -108,11 +109,18 @@ settle_registration() {
 }
 # wall_ok — one more CI wait still returns before the wall budget.
 wall_ok() { [ $((SECONDS + CI_WAIT)) -le "$WALL" ]; }
-# ci_wait <P> — bounded watch, output relayed to stderr; rc 3 when gh saw no
-# checks yet (`no checks reported`), rc 4 when the watch timed out, else 0
-# (the gate decides). LAST_CW keeps the rc for the post-watch settle.
+# ci_wait <P> — first await-pr-checks.sh (#1709: poll until the head has a
+# registered check, capped by PIPELINE_CI_REGISTER_WAIT_SECS and the wall left
+# after one CI wait), then a bounded watch, output relayed to stderr; rc 3 when
+# gh still saw no checks (`no checks reported`, the backstop), rc 4 when the
+# watch timed out, else 0 (the gate decides). LAST_CW keeps the rc for the
+# post-watch settle.
 ci_wait() {
-  local out rc=0
+  local out rc=0 reg
+  reg=$((WALL - SECONDS - CI_WAIT))
+  [ "$reg" -gt "${PIPELINE_CI_REGISTER_WAIT_SECS:-90}" ] && reg="${PIPELINE_CI_REGISTER_WAIT_SECS:-90}"
+  [ "$reg" -lt 0 ] && reg=0
+  bash "$SELF_DIR/await-pr-checks.sh" "$1" --max-secs "$reg" >&2 || true
   if [ -n "$TIMEOUT_BIN" ]; then
     out=$("$TIMEOUT_BIN" "$CI_WAIT" gh pr checks "$1" --repo "$PIPELINE_REPO" --watch --interval 10 2>&1) || rc=$?
   else

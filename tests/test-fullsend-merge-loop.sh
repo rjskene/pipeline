@@ -105,6 +105,12 @@ case "$1 $2" in
         sleep "$ws"
         [ -n "${GH_WATCH_FLIP:-}" ] && echo green > "$FAKE_GATE_DIR/$(( $3 - 35 ))"
         ;;
+      *" --json name "*)
+        # scripts/await-pr-checks.sh registration read (#1709): the first
+        # GH_CHECKS_UNREG_<P> reads answer [] (counter under ${GH_LOG%/*}).
+        un="GH_CHECKS_UNREG_$3"; k="${!un:-0}"; uf="${GH_LOG%/*}/unreg-$3"
+        c=$(cat "$uf" 2>/dev/null); c=$(( ${c:-0} + 1 )); echo "$c" > "$uf"
+        if [ "$c" -le "$k" ]; then echo '[]'; else echo '[{"name":"t"}]'; fi ;;
       *) v="GH_CHECKS_$3"; echo "${!v:-[]}" ;;
     esac ;;
 esac
@@ -124,12 +130,12 @@ done
 export GH_LOG="$TMP/gh.log" FAKE_GATE_DIR="$TMP/gate" PATH="$TMP/bin:$PATH"
 export PIPELINE_REPO=o/r PIPELINE_BASE_BRANCH=evolve PIPELINE_PROJECT_ROOT="$PROJ"
 export PIPELINE_WORKTREE_PREFIX=wt PIPELINE_SCREENSHOT_REWRITE_ENABLED=false
-export PIPELINE_MERGE_LOOP_CI_WAIT_SECS=2 PIPELINE_MERGEABILITY_POLL_SECS=0
+export PIPELINE_MERGE_LOOP_CI_WAIT_SECS=2 PIPELINE_MERGEABILITY_POLL_SECS=0 PIPELINE_CI_REGISTER_POLL_SECS=0
 unset CLAUDE_PLUGIN_ROOT MANUAL_MERGE PIPELINE_MERGE_LOOP_WALL_SECS PIPELINE_MERGE_LOOP_CI_RERUN 2>/dev/null || true
 
 # run <issues...> — OUT/RC/ERR set; the gh log is reset per run.
 run() {
-  : > "$GH_LOG"; : > "$TMP/watchn"; : > "$TMP/watch-slept"; rm -f "$TMP"/pushed-*
+  : > "$GH_LOG"; : > "$TMP/watchn"; : > "$TMP/watch-slept"; rm -f "$TMP"/pushed-* "$TMP"/unreg-*
   OUT="$(cd "$PROJ" && bash "$TMP/scripts/fullsend-merge-loop.sh" "$@" 2>"$TMP/err")"; RC=$?
   ERR="$(cat "$TMP/err")"
 }
@@ -370,6 +376,19 @@ rc0 "(i)"
 has_line 'LOOP: issue=#7 pr=#42 outcome=merged sha=abc42' && pass_msg "(i) outcome=merged" || fail_msg "(i) not merged: $OUT"
 [ "$(grep -c '^gh pr checks 42 .*--watch' "$GH_LOG")" = 2 ] && pass_msg "(i) exactly two watches (empty one not counted)" || fail_msg "(i) watch count != 2: $(grep -c '^gh pr checks 42 .*--watch' "$GH_LOG")"
 unset FAKE_REBASE_42 GH_ROLLUP_42 GH_WATCH_FLIP GH_WATCH_NOCHECKS_FIRST
+
+# ---------------------------------------------------------------------------
+scenario "(w) checks not yet registered: the loop polls registration before the one --watch (#1709)"
+reset_gate
+export FAKE_REBASE_42=done GH_CHECKS_UNREG_42=2
+run 7
+rc0 "(w)"
+has_line 'LOOP: issue=#7 pr=#42 outcome=merged sha=abc42' && pass_msg "(w) outcome=merged" || fail_msg "(w) not merged: $OUT"
+REG_READS=$(awk '/^gh pr checks 42 .*--watch/ { exit } /^gh pr checks 42 .*--json name/ { c++ } END { print c + 0 }' "$GH_LOG")
+[ "$REG_READS" -ge 3 ] && pass_msg "(w) $REG_READS registration reads precede the first watch" || fail_msg "(w) registration reads before the first watch=$REG_READS (want >= 3)"
+[ "$(grep -c '^gh pr checks 42 .*--watch' "$GH_LOG")" = 1 ] && pass_msg "(w) exactly one watch" || fail_msg "(w) watch count != 1: $(grep -c '^gh pr checks 42 .*--watch' "$GH_LOG")"
+printf '%s\n' "$ERR" | grep -qx 'CHECKS=registered count=1 reads=3' && pass_msg "(w) stderr relays CHECKS=registered ... reads=3" || fail_msg "(w) CHECKS= line missing: $ERR"
+unset FAKE_REBASE_42 GH_CHECKS_UNREG_42
 
 # ---------------------------------------------------------------------------
 scenario "(v) completed watch, rollup lags: block-ci twice then green => merged, one watch"

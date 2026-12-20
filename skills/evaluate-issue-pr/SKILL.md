@@ -85,7 +85,7 @@ A guard that passes is not evidence until you have seen it fail on something.
    - no line — run `bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/pr-eval-preflight.sh" <N> --pr <PR>` once.
    - `block` — STOP: no verdict, report `block-<REASON>`.
 
-   The line is STALE after any `git push` (Step 7 fixes, Step 8 rebase): then, and on `ci-pending`, re-emit the triple as THREE SEPARATE foreground `bash` calls:
+   The line is STALE after any `git push` (Step 7 fixes, Step 8 rebase): then, and on `ci-pending`, run `bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/await-pr-checks.sh" <PR>`; re-emit the triple as THREE SEPARATE foreground `bash` calls:
    ```bash
    gh pr view <PR> --repo $PIPELINE_REPO --json statusCheckRollup
    ```
