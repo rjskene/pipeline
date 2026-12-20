@@ -20,6 +20,7 @@ set -uo pipefail
 #   S9  negative controls for the S5 matcher and the S6 path check
 #   S10 stage agents load by Read, never the Skill tool (#1534)
 #       (e) plan-eval terminal contract + negative control (#1541)
+#   S11 stage agent bodies name the Bash test timeout `timeout: 600000` (#1734)
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FULLSEND="$ROOT/skills/fullsend/SKILL.md"
@@ -243,6 +244,19 @@ if grep -qF 'plan-eval terminal contract' "$FULLSEND"; then pass_msg "S10(e) ful
 if grep -qF 'stays by design; the fullsend gate arm approves or re-plans' "$ROOT/skills/evaluate-issue-plan/SKILL.md"; then
   pass_msg "S10(e) evaluate-issue-plan says Revise leaves plan-pending by design"; else
   fail_msg "S10(e) evaluate-issue-plan lacks 'stays by design; the fullsend gate arm approves or re-plans'"; fi
+
+# ---------------------------------------------------------------------------
+scenario "S11: stage agent bodies name the Bash test timeout"
+
+for f in "$READER" "$EXECUTOR" "$ROOT/agents/tdd-implementer.md"; do
+  [ -f "$f" ] || { fail_msg "${f#"$ROOT"/} missing — cannot check timeout rule"; continue; }
+  if agent_body "$f" | grep -qF 'timeout: 600000'; then pass_msg "${f#"$ROOT"/} body names timeout: 600000"; else
+    fail_msg "${f#"$ROOT"/} body lacks 'timeout: 600000'"; fi
+done
+for needle in 'tests/' 'exact-match-guard-sweep.sh'; do
+  if agent_body "$READER" | grep -qF "$needle"; then pass_msg "agents/stage-reader.md body names $needle"; else
+    fail_msg "agents/stage-reader.md body lacks '$needle'"; fi
+done
 
 echo ""
 echo "=============================="
