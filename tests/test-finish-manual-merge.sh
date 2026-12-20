@@ -64,7 +64,19 @@ case "$sub1 $sub2" in
     done
     exit "$rc"
     ;;
+  "pr view")
+    # #1705 closing read: evaluate the helper's REAL --jq over $PR_JSON. Empty
+    # $PR_JSON => empty stdout (the legacy-close default for Cases A-E).
+    if [ -n "${PR_JSON:-}" ]; then
+      args=" $* "
+      jqx=${args#* --jq }; jqx=${jqx% }
+      printf '%s' "$PR_JSON" | jq -r "$jqx"
+    fi
+    exit 0
+    ;;
   "issue view")
+    # #1705 idempotent Refs-comment check: no prior Refs comment.
+    case " $* " in *" comments "*) echo false; exit 0 ;; esac
     # Simulate `gh issue view <N> --repo R --json labels --jq '.labels[].name'`.
     # finalize-issue-labels.sh (delegated to by finish-manual-merge.sh) queries
     # the present labels first, then strips only the intersection (#963), so the
@@ -180,6 +192,54 @@ else
     echo "    stderr:"; sed 's/^/      /' "$E/stderr"
   fi
 fi
+
+# ---- Case F: Refs-only hand-merged PR → issue left open (#1705) ----
+echo "Case F: Refs-only PR → issue left open"
+inc
+F="$TMP/case-f"; reset_case "$F"
+export LABELS="pr-open,manual-merge,quick-fix"
+export STATE="OPEN"
+export PR_JSON='{"closingIssuesReferences":[],"body":"Refs #655"}'
+if bash "$HELPER" 655 4242 >"$F/stdout" 2>"$F/stderr"; then
+  ok=1
+  grep -qE 'issue close 655' "$SHIM_LOG"                  && { ok=0; fail_msg "refs-only: issue close 655 recorded"; }
+  grep -qF -- '--add-label merged' "$SHIM_LOG"            && { ok=0; fail_msg "refs-only: --add-label merged recorded"; }
+  grep -qF -- '--remove-label pr-open' "$SHIM_LOG"        || { ok=0; fail_msg "refs-only: no --remove-label pr-open recorded"; }
+  grep -qF -- '--remove-label quick-fix' "$SHIM_LOG"      && { ok=0; fail_msg "refs-only: path label stripped"; }
+  grep -qF 'issue comment 655 --repo rjskene/pipeline --body Merged via #4242 (Refs — issue left open)' "$SHIM_LOG" \
+                                                          || { ok=0; fail_msg "refs-only: no Refs comment recorded"; }
+  grep -qxF 'FINISHED: issue=655 pr=4242 labels=refs-only closed=no' "$F/stdout" \
+                                                          || { ok=0; fail_msg "refs-only: FINISHED line wrong: $(cat "$F/stdout")"; }
+  [ "$ok" = "1" ] && pass_msg "refs-only: no close, no merged, pr-open stripped, Refs comment, FINISHED refs-only"
+  [ "$ok" = "1" ] || sed 's/^/    /' "$SHIM_LOG"
+else
+  rc=$?
+  fail_msg "refs-only: helper exited $rc; expected 0"
+  echo "    stderr:"; sed 's/^/      /' "$F/stderr"
+fi
+
+# ---- Case G: Closes hand-merged PR → legacy close (#1705) ----
+echo "Case G: Closes PR → legacy close"
+inc
+G="$TMP/case-g"; reset_case "$G"
+export LABELS="pr-open,manual-merge"
+export STATE="OPEN"
+export PR_JSON='{"closingIssuesReferences":[],"body":"Closes #655"}'
+if bash "$HELPER" 655 4242 >"$G/stdout" 2>"$G/stderr"; then
+  ok=1
+  grep -qE 'issue close 655' "$SHIM_LOG"                  || { ok=0; fail_msg "closes: no issue close 655 recorded"; }
+  grep -qF -- '--add-label merged' "$SHIM_LOG"            || { ok=0; fail_msg "closes: no --add-label merged recorded"; }
+  grep -qF '(Refs' "$SHIM_LOG"                            && { ok=0; fail_msg "closes: Refs comment recorded"; }
+  grep -qxF 'FINISHED: issue=655 pr=4242 labels=merged closed=yes' "$G/stdout" \
+                                                          || { ok=0; fail_msg "closes: FINISHED line wrong: $(cat "$G/stdout")"; }
+  [ "$ok" = "1" ] && pass_msg "closes: legacy close + merged + FINISHED merged"
+  [ "$ok" = "1" ] || sed 's/^/    /' "$SHIM_LOG"
+else
+  rc=$?
+  fail_msg "closes: helper exited $rc; expected 0"
+  echo "    stderr:"; sed 's/^/      /' "$G/stderr"
+fi
+unset PR_JSON
 
 echo ""
 echo "================================"
