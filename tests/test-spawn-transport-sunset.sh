@@ -95,7 +95,7 @@ for pat in 'spawn-claude' 'run-queue' 'queue-status'; do
   if [ -n "$hits" ]; then
     fail_msg "$pat still referenced:"; printf '%s\n' "$hits" | sed 's/^/      /'
   else
-    pass_msg "no $pat reference outside the kept dispatch-routing negations"
+    pass_msg "no $pat reference in status / campaign / execute-issue-plan / fullsend"
   fi
 done
 
