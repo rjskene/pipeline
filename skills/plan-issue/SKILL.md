@@ -151,7 +151,7 @@ When `/pipeline:fullsend` (Step 1b) dispatches this skill, its prompt MUST carry
    Code-task format: every code task is a single `tdd-implementer` dispatch with a `target=<dir>/` sentinel (real subdirectory — `target=.`, `target=./`, `target=/` are invalid) and a prompt detailed enough for autonomous execution. Non-overlapping targets may run in parallel.
 
 #### Task 0 — PATH D (quick-fix)
-   PATH D plans collapse to a **single inline tdd task** — no subagent dispatch, no multi-task list. The implementer IS the `tdd-implementer` (executor applies red→green→commit directly inline). This is the contract `execute-issue-plan` Step 5 expects when it sees the `quick-fix` label.
+   PATH D plans collapse to a **single inline tdd task** — no subagent dispatch, no multi-task list. The implementer IS the `tdd-implementer` (executor applies red→green→commit directly inline).
    `Task 0: you ARE tdd-implementer (single-instance inline). Apply red→green→commit discipline directly in this session: write one failing test → run $PIPELINE_TEST_CMD → watch it fail for the RIGHT reason → write minimum impl → run $PIPELINE_TEST_CMD → watch it pass → commit. No subagent dispatch. No spawn-claude. No tmux. The evaluate-issue-pr stage is the sole review gate.`
    Code-task format: single bullet — same five steps as PATH B but inline without the Task 0 TDD bookend.
    `Task N (PATH D substitute): re-run $PIPELINE_TEST_CMD inline as a final self-check before opening the PR. Do NOT dispatch a review subagent — the PATH D envelope forbids it; evaluate-issue-pr is the sole review gate.`
@@ -184,3 +184,4 @@ When `/pipeline:fullsend` (Step 1b) dispatches this skill, its prompt MUST carry
 - Label edits: the three path labels (`docs-only`, `multi-task`, `quick-fix`) via step 3a's `BEGIN-LABEL-APPLY`, plus `plan-pending` via `post-plan.sh`.
 - Bullet points only, no prose padding. No scope creep.
 - Two issues sharing a branch get a separate comment each.
+- Fixed-name temp files only under the prompt's `SCRATCH=` dir (absent: `.claude/scratch/plan-<N>/`), `mkdir -p` first; never the session scratchpad.
