@@ -103,7 +103,7 @@ A guard that passes is not evidence until you have seen it fail on something.
 
 6. **Browser check.** Gate on the diff's changed paths, never PR-body text. If the diff changes anything a user sees or does in a browser, the executor's browser notes are evidence, not proof: start the app on a free port, drive each `**Frontend changes:**` outcome with the Playwright MCP tools (load them first via `ToolSearch` `select:mcp__playwright__browser_navigate,mcp__playwright__browser_snapshot,mcp__plugin_pipeline_playwright__browser_navigate,mcp__plugin_pipeline_playwright__browser_snapshot`, else `+playwright browser_navigate`), confirm state from `browser_snapshot`, check console and network errors, attach your own screenshots, stop the server. Otherwise skip it, even when the body says `Browser check: skipped`.
 
-7. **Fix** (≤3 files, no new design): `git commit -m "fix: evaluation fixes for #<N> — <summary>"`, `git push`, re-run the checks. Re-runs: Bash `timeout: 600000`; no `| tail`/`| head` on commit-gating commands; wait via `${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh`, never `sleep`/`read -t`.
+7. **Fix** (≤3 files, no new design): `git commit -m "fix: evaluation fixes for #<N> — <summary>"`, `git push`, re-run the checks. Re-runs: Bash `timeout: 600000`; dogfood re-runs use `--changed-only`, `--chunk k/8` on overrun; PR CI is the full-suite backstop; no `| tail`/`| head` on commit-gating commands; wait via `${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh`, never `sleep`/`read -t`.
 
 8. **Rebase only when needed** — read mergeability here, never from `REASON`:
    ```bash
