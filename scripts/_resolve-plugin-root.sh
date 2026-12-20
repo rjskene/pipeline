@@ -35,8 +35,8 @@
 # check), so the default mode's behavior is byte-stable.
 #
 # Resolution order: PIPELINE_USE_LOCAL_PLUGIN > pre-set CLAUDE_PLUGIN_ROOT >
-# PIPELINE_PLUGIN_ROOT_PIN (validated; NOTE on stderr when a newer cached
-# version exists) > dogfood tie-break > active-project > highest cached.
+# PIPELINE_PLUGIN_ROOT_PIN (optional; empty = unpinned; NOTE on stderr, which
+# Boot fences surface via 2>&1) > dogfood tie-break > active-project > highest cached.
 #
 # Idempotent. Silent on success. No-op when already set or when no cache exists.
 #
@@ -109,12 +109,12 @@ _rpr_pick() {
     | cut -f2
 }
 
-# Plugin-root pin: SKILL.md Boot fences set PIPELINE_PLUGIN_ROOT_PIN to the root
-# that holds the skills/ dir of the SKILL.md being followed, so a dispatched
-# agent stays on the orchestrator's version even when a newer copy is cached.
-# Valid only when absolute and carrying this resolver; an unsubstituted
-# placeholder, a relative path or a typo falls through. NOTE on stderr when a
-# newer cached version exists.
+# Plugin-root pin: SKILL.md Boot fences default PIPELINE_PLUGIN_ROOT_PIN to
+# empty (unpinned); set it (env or pipeline.config) to the absolute dir holding
+# skills/ to pin that version even when a newer copy is cached. Valid only when
+# absolute and carrying this resolver; an empty value, a leftover placeholder,
+# a relative path or a typo falls through. NOTE on stderr (kept off stdout so
+# $(…) captures stay clean) when a newer cached version exists.
 _rpr_pin="${PIPELINE_PLUGIN_ROOT_PIN:-}"
 _rpr_pin="${_rpr_pin%/}"
 case "$_rpr_pin" in /*) ;; *) _rpr_pin="" ;; esac

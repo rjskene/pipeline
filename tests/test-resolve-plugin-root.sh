@@ -266,9 +266,9 @@ else
   fail_msg "Case 17: pipeline.config.example must document 'PIPELINE_USE_LOCAL_PLUGIN=false' (live or commented)"
 fi
 
-# ---------------- Cases P1-P5: PIPELINE_PLUGIN_ROOT_PIN ----------------
-# The Boot fence sets PIPELINE_PLUGIN_ROOT_PIN to the plugin root of the
-# SKILL.md being followed; the resolver honors a VALID pin (one carrying
+# ---------------- Cases P1-P7: PIPELINE_PLUGIN_ROOT_PIN ----------------
+# The Boot fence defaults PIPELINE_PLUGIN_ROOT_PIN to empty (optional pin);
+# the resolver honors a VALID pin (absolute, carrying
 # scripts/_resolve-plugin-root.sh) ahead of the cache scan.
 make_pin_home() {  # $1=home; seeds 0.25.6 and 0.26.0, each with a resolver file
   local home="$1" v
@@ -352,6 +352,24 @@ ACTUAL=$(
 )
 assert_eq "Case P6: relative pin is ignored even when it carries the resolver" \
   "$TMP/hp6/$PCACHE_REL/0.26.0" "$ACTUAL"
+
+# Case P7 (#1714): the Boot fence's empty default (${PIPELINE_PLUGIN_ROOT_PIN:-})
+# falls through to the highest cached version, silently. Regression-only guard:
+# no single resolver line flips it ([ -n ] and [ -f ] each reject an empty pin);
+# its contrast is Case P1 (same fixture, valid absolute pin -> 0.25.6).
+P7_ERR="$TMP/hp7.err"
+ACTUAL=$(
+  unset CLAUDE_PLUGIN_ROOT PIPELINE_USE_LOCAL_PLUGIN
+  HOME="$TMP/hp7"; make_pin_home "$HOME"
+  # shellcheck disable=SC2034  # read by the sourced resolver
+  PIPELINE_PLUGIN_ROOT_PIN=""
+  # shellcheck disable=SC1090
+  source "$HELPER" 2>"$P7_ERR"
+  echo "$CLAUDE_PLUGIN_ROOT"
+)
+assert_eq "Case P7: empty pin falls through to the highest cached version" \
+  "$TMP/hp7/$PCACHE_REL/0.26.0" "$ACTUAL"
+assert_eq "Case P7: empty pin emits nothing on stderr" "" "$(cat "$P7_ERR")"
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
