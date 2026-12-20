@@ -69,7 +69,7 @@ Wave 3: plan #15 (serial — blocked by #14)
 
 ## Usage gate
 
-Read [references/usage-gate.md](references/usage-gate.md) at the first wave top. Decision line: `proceed`/`skip` → continue, `pause-5h`/`halt-7d` → obey. It runs before wave 1 and at the top of every plan wave, execute wave and campaign leg — never mid-wave.
+Read [references/usage-gate.md](references/usage-gate.md) at the first wave top. Decision line: `proceed`/`skip` → continue, `pause-5h`/`halt-7d` → obey.
 
 ## Headless contract
 
@@ -163,7 +163,7 @@ PIPELINE_REPO="$PIPELINE_REPO" bash ${CLAUDE_PLUGIN_ROOT}/scripts/plan-waves.sh 
 PIPELINE_REPO="$PIPELINE_REPO" bash ${CLAUDE_PLUGIN_ROOT}/scripts/plan-waves.sh --stage=execute --emit-edges <approved-slate>
 ```
 
-The scoped-halt closure comes from the emitted edges, NOT from the human-readable `Wave N:` lines: multi-issue waves print no per-issue reason strings.
+Multi-issue waves print no per-issue reason strings.
 
 Per wave N: usage gate, then Steps 5 → 6 → 6a → 6b → 7 on ONLY that wave's issues, then the inter-wave base refresh.
 
@@ -201,8 +201,6 @@ Per wave N: usage gate, then Steps 5 → 6 → 6a → 6b → 7 on ONLY that wave
    | `red-retry` | autonomous mode: ONE foreground `Agent(subagent_type='pipeline:stage-executor', model=$MODEL, effort=$EFFORT, description='execute-issue-plan #<N> (CI-fix)', prompt='cd <worktree-absolute-path>; PIPELINE_CI_FIX_CONTEXT=<LOG>; then Read ${CLAUDE_PLUGIN_ROOT}/skills/execute-issue-plan/SKILL.md and follow it for issue #<N>')` (`DISPATCH`-line model/effort). Interactive mode: propose "re-dispatch executor on #N (CI red, retry budget <NEXT>/<BUDGET>)". |
    | `red-budget-exhausted` | issue is already labelled `human` by the helper; mark "Flagged (CI persistent failure)" in the final report; skip its evaluate-issue-pr. |
 
-   `check-ci-fix-loop.sh` owns issue→PR resolution, the retry counter, the failure log and the `human` label.
-
 7. **Evaluate PRs (wave N)** — preflight every wave-N `pr-open` issue, run `/pipeline:evaluate-issue-pr N` for each `PREFLIGHT=ok`, then fire the gate (`## Greenlight matrix`).
 
    **Preflight.** One call per wave; each `PREFLIGHT issue=#N` line wraps `pr-eval-preflight.sh`'s verdict. `block` ⇒ dispatch nothing, report `block-<REASON>`; `PREFLIGHT=ok` ⇒ dispatch with the line VERBATIM in the prompt. Tokens and fallbacks: [references/pr-eval-preflight.md](references/pr-eval-preflight.md).
@@ -239,8 +237,6 @@ Per wave N: usage gate, then Steps 5 → 6 → 6a → 6b → 7 on ONLY that wave
 ```bash
 git -C "$MAIN_REPO" fetch --quiet origin "$PIPELINE_BASE_BRANCH"
 ```
-
-It moves no local ref; Step 5's `--base` then cuts wave N+1 from the refreshed `origin/<base>`, which inherits wave N's merged work.
 
 ### Scoped halt-and-report (closure sourced from `--emit-edges`)
 
