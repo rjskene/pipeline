@@ -94,14 +94,14 @@ Only a **trusted-authored** `## Implementation Plan` counts: OWNER / MEMBER / CO
 
      - **Scope rule:** roots resolve positional args > `$PIPELINE_TEST_ROOTS` > the default `tests/`; `REASON=no-test-root` (exit 3) → `**Spec gaps:**` and **Revise** with a valid root.
      - An `EXACT_MATCH_GUARD=` hit whose pinned keyset/literal/needle the plan alters, with `FILE` undeclared under `**Test changes:**` → **Revise**, quoting `FILE:LINE` and the bullet to add.
-     - Other hits go under `**Missing files:**`; unbroken hits are advisory only.
+     - Other hits → `**Missing files:**`; unbroken hits are advisory only.
    - **Executable verification:** execute each trigger-matching claim plus a negative control; unexecuted is never verified.
    - **Divergence is BLOCKING:** an observation contradicting a prediction (red vs green, or red for another reason) → **Revise**, naming claim, command and output.
 
    **Phase 2 — Implementability:**
    - Concrete structures and modes; no design decision left to the executor; every step implementable from the comment alone.
    - **Case G:** an edit inside `## Executable verification` not mirrored byte-identically in evaluate-issue-pr → **Revise**.
-   - **Skill-edit coverage:** a plan editing `skills/<name>/SKILL.md` must pass every test in `grep -l 'skills/<name>' tests/*.sh`, else **Revise**.
+   - **Skill-edit coverage:** `grep -rnF` each phrase the edit removes/rewrites across `tests/`; undeclared hits → **Revise**; execute runs suites.
 
 4. **Conflicts:** flag files shared with an open PR:
 
