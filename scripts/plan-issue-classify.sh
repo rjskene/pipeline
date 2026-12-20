@@ -140,6 +140,7 @@ if [ "$SUB" = hint ] || [ "$SUB" = decide ]; then
   # Same one-command parse as the reference's PATH-HINT-PARSE fence (D/other => empty).
   _hint_letter=$(printf '%s\n' "$ISSUE_BODY" | _hint_raw)
   HINT_PATH=$(printf '%s\n' "$_hint_letter" | grep -x '[ABC]' || true)
+  [ -n "$_hint_letter" ] && [ -z "$HINT_PATH" ] && echo "HINT_REJECTED=$_hint_letter" >&2
   [ "$SUB" = hint ] && echo "HINT_PATH=$HINT_PATH"
 fi
 
