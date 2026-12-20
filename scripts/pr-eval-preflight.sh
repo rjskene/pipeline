@@ -54,6 +54,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 ISSUE=""
 OPT_PR=""
+OPT_PR_SET=""
 OPT_WORKTREE=""
 
 USAGE=""
@@ -73,7 +74,7 @@ while [ "$#" -gt 0 ]; do
         continue
       fi
       case "$1" in
-        --pr)       OPT_PR="$2" ;;
+        --pr)       OPT_PR="$2"; OPT_PR_SET=1 ;;
         --worktree) OPT_WORKTREE="$2" ;;
       esac
       shift 2 ;;
@@ -145,14 +146,18 @@ emit() {
 }
 
 # ---------------------------------------------------------------------------
-# Resolve issue -> PR. `--pr` wins (fullsend always passes it, sourced from the
-# Step 6b check-ci-fix-loop.sh line). Otherwise the three-stage deterministic
+# Resolve issue -> PR. A GIVEN `--pr` wins, even empty or non-numeric: that is
+# the caller's answer, so an invalid value is fatal no-pr with no cascade
+# fallback (#1713 — fullsend-preflight.sh blocks before calling on an empty or
+# ambiguous resolution; this is defense-in-depth). Otherwise the three-stage deterministic
 # cascade from scripts/check-ci-fix-loop.sh: closing PR -> the issue's own
 # worktree branch ref -> a body reference. Never "latest open PR" (#909).
 # ---------------------------------------------------------------------------
 PR=""
-if [ -n "$OPT_PR" ]; then
+if [ -n "$OPT_PR_SET" ]; then
   PR="$OPT_PR"
+  [[ "$PR" =~ ^[0-9]+$ ]] \
+    || echo "pr-eval-preflight: explicit --pr '$PR' is not a PR number — not falling back to the cascade" >&2
 else
   PR="$(gh issue view "$ISSUE" --repo "$PIPELINE_REPO" \
           --json closedByPullRequestsReferences \

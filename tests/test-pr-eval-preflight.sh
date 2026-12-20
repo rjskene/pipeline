@@ -736,4 +736,23 @@ ERR="$(cat "$TMP/err.txt")"
 expect_line "config-only CI opt-out" "PREFLIGHT=ok REASON=ci-disabled PR=200 FIXED=none"
 expect_shape "case 23"
 
+
+inc_scenario "Case 24: an explicit empty / non-numeric --pr is fatal no-pr, NO cascade (#1713)"
+# fullsend-preflight.sh used to pass `--pr ""` when its resolver refused an
+# ambiguous multi-round issue; the cascade then picked the closing PR. A GIVEN
+# --pr is the caller's answer: invalid => no-pr, never a fallback lookup.
+for _v in "" abc; do
+  reset_with_section
+  export STUB_CLOSING_PR=999
+  run_pf 1445 --pr "$_v" --worktree "$TMP/wt"
+  expect_line "--pr '$_v'" "PREFLIGHT=block REASON=no-pr PR=0 FIXED=none"
+  expect_shape "case 24 (--pr '$_v')"
+  if grep -q 'closedByPullRequestsReferences' "$STUB_GH_CALLS"; then
+    fail_msg "case 24: --pr '$_v' fell back to the cascade: $(cat "$STUB_GH_CALLS")"
+  else
+    pass_msg "case 24: --pr '$_v' made no closing-PR cascade call"
+  fi
+done
+export STUB_CLOSING_PR=""
+
 summary_and_exit
