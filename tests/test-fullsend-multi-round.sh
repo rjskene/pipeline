@@ -214,6 +214,31 @@ grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(h) gh pr merge called" || pass_ms
 grep -q '#44' "$TMP/err" && grep -q '#45' "$TMP/err" \
   && pass_msg "(h) stderr names both candidates" || fail_msg "(h) err: $(cat "$TMP/err")"
 
+scenario "(i) fullsend-preflight: two open round PRs => block no-pr, no preflight call"
+# The caller must not pass `--pr ""` to pr-eval-preflight.sh (#1713): its cascade
+# would fall back to `issue view … closedByPullRequestsReferences` / in:body and
+# could pick an unrelated PR. No `issue view` / `pr view` call proves it.
+P="$TMP/pa"
+preflight() {
+  : > "$GH_LOG"
+  OUT="$(cd "$P" && env PIPELINE_PROJECT_ROOT="$P" "$@" bash "$S/fullsend-preflight.sh" "$ISS" 2>"$TMP/err")"
+}
+ISS=7 preflight GH_OPEN_alpha=44 GH_OPEN_zeta=45
+[ "$OUT" = "PREFLIGHT issue=#7 PREFLIGHT=block REASON=no-pr PR=0 FIXED=none" ] \
+  && pass_msg "(i) block no-pr line" || fail_msg "(i) out: $OUT"
+grep -q '#44' "$TMP/err" && grep -q '#45' "$TMP/err" \
+  && pass_msg "(i) stderr names both candidates" || fail_msg "(i) err: $(cat "$TMP/err")"
+grep -qE '^gh (issue|pr) view' "$GH_LOG" \
+  && fail_msg "(i) pr-eval-preflight.sh invoked: $(cat "$GH_LOG")" || pass_msg "(i) no issue view / pr view call"
+
+scenario "(i2) fullsend-preflight: no worktree => block no-pr, no preflight call"
+P="$TMP/pd"
+ISS=8 preflight
+[ "$OUT" = "PREFLIGHT issue=#8 PREFLIGHT=block REASON=no-pr PR=0 FIXED=none" ] \
+  && pass_msg "(i2) block no-pr line" || fail_msg "(i2) out: $OUT"
+grep -q '^gh pr view' "$GH_LOG" && fail_msg "(i2) gh pr view called" || pass_msg "(i2) no pr view call"
+grep -q '^gh issue view' "$GH_LOG" && fail_msg "(i2) gh issue view called: $(cat "$GH_LOG")" || pass_msg "(i2) no issue view call"
+
 echo ""
 echo "  PASS: $PASS   FAIL: $FAIL"
 [ "$FAIL" -eq 0 ]
