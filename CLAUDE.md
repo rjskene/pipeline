@@ -6,7 +6,7 @@ Claude Pipeline is a **CI workflow for automating code updates** through GitHub 
 
 Full process maps (lifecycle, label flow, dispatch model, paths A/B/C/D, wave plan) in docs/process-maps.md.
 
-Label flow: `(none) → plan-pending → plan-reviewed → plan-approved → in-progress → pr-open → merged` (classify runs inline in `plan-issue` since #1485; `/pipeline:classify-issue` is standalone)
+Label flow: `(none) → plan-pending → plan-reviewed → plan-approved → in-progress → pr-open → merged` (classify runs inline in `plan-issue`; `/pipeline:classify-issue` is standalone)
 
 ## Emergency lane
 
@@ -20,7 +20,7 @@ Consumer-repo contract (branch model, worktree naming, labels, issue templates, 
 - **`main`** — the release branch. release-please tracks `main` and cuts releases from it.
 - **`feature/*`** — feature branches created by `/pipeline:execute-issue-plan` in worktrees, one per issue. Merged back to the base branch via PR.
 - **`next`** — the next-integration branch for breaking-change / next-major work. An issue carrying the `next` label (`PIPELINE_NEXT_LABEL`, default `next`; legacy alias `next-major-release` also honored) has its feature PR base routed onto `PIPELINE_NEXT_BRANCH` (default `next`) instead of `PIPELINE_BASE_BRANCH` (#1131); the auto-merge greenlight base check is next-branch-aware. See [docs/release-cadence.md](docs/release-cadence.md).
-- **Dispatch model:** PATH A/B/D execute as an inline `Agent` in the orchestrator session. PATH C executes as **one inline execute `Agent` by default**, exactly like PATH B (#1486). The per-leaf fan-out sits behind `PIPELINE_PATH_C_FANOUT=true`: the orchestrator dispatches one orchestrator-owned `tdd-implementer` `Agent` per `target=<dir>` leaf, each in its OWN per-leaf worktree (`scripts/path-c-split-worktree.sh`), reassembled onto the feature branch by cherry-pick (#749/#891/#896). The legacy tmux run-queue / `claude -p` spawn transport was removed in #1636. (Per #748 + the Path-2 cost decision — see [docs/cost-architecture.md](docs/cost-architecture.md).)
+- **Dispatch model:** PATH A/B/D execute as an inline `Agent` in the orchestrator session. PATH C executes as **one inline execute `Agent` by default**, exactly like PATH B (#1486). The per-leaf fan-out sits behind `PIPELINE_PATH_C_FANOUT=true`: the orchestrator dispatches one orchestrator-owned `tdd-implementer` `Agent` per `target=<dir>` leaf, each in its OWN per-leaf worktree (`scripts/path-c-split-worktree.sh`), reassembled onto the feature branch by cherry-pick (#749/#891/#896). (Per #748 + the Path-2 cost decision — see [docs/cost-architecture.md](docs/cost-architecture.md).)
 - **Campaign mode:** `/pipeline:fullsend --campaign` — or the equivalent standalone `/pipeline:campaign` (same machinery, neither deprecated) — partitions the approved slate into ordered per-path legs capped by `PIPELINE_CAMPAIGN_MAX_BC` (default 2, expensive B/C) / `PIPELINE_CAMPAIGN_MAX_AD` (default 5, cheap A/D), each leg run as a wave. The canonical leg-loop machinery lives once in `skills/fullsend/SKILL.md` `## Campaign mode`; `skills/campaign/SKILL.md` is a thin entry that defers to it. See [docs/process-maps.md](docs/process-maps.md).
 
 Base-branch enforcement is defense-in-depth across three layers (eval-time gate, skill-level `--base`, PreToolUse hook). For the full release procedure and back-sync workflow, see [docs/release-cadence.md](docs/release-cadence.md).
@@ -41,7 +41,7 @@ Consumers continue to install `pipeline@claude-pipeline` from the GitHub marketp
 
 ## Namespace discipline
 
-The pipeline writes **nothing** to the consumer project's `.claude/{skills,hooks,scripts,agents}/` or `.claude/settings.json`. All plugin assets live under `~/.claude/plugins/claude-pipeline/` (read at runtime via `${CLAUDE_PLUGIN_ROOT}`).
+The pipeline writes **nothing** to the consumer project's `.claude/{skills,hooks,scripts,agents}/` or `.claude/settings.json`. All plugin assets live under the plugin install directory, `~/.claude/plugins/cache/<marketplace>/pipeline/<version>/` (read at runtime via `${CLAUDE_PLUGIN_ROOT}`).
 
 **Runtime allow-list (consumer-owned, pipeline may read/write):**
 - `.claude/logs/` — observability artifacts (tool-use, subagents, runs). Plugin writes here are opt-in via `PIPELINE_LOGS_ENABLED` (default `false`) — including the manifest-registered hook streams (`tool-use.log`, `subagents.log`) and forward cost capture (`agent-costs.jsonl`); the allow-list permission is unchanged, but the plugin's default behavior is now no-write.
@@ -59,7 +59,7 @@ Tracker issues (label: `tracker`) are coordination artifacts that roll up child 
 ## PATH D callout
 
 - When working in a worktree on a PATH D (`quick-fix`) issue, the issue-body marker takes precedence over the heuristic detection.
-- PATH D runs the `tdd-implementer` discipline inline (no subagent dispatch, no spawn-claude) and goes through `evaluate-issue-pr` like any other path.
+- PATH D runs the `tdd-implementer` discipline inline (no further subagent dispatch) and goes through `evaluate-issue-pr` like any other path.
 - Authoritative spec lives in `skills/classify-issue/SKILL.md`, `skills/plan-issue/references/classification.md`, and `skills/execute-issue-plan/SKILL.md`.
 
 ## Design Principles
@@ -71,7 +71,7 @@ Tracker issues (label: `tracker`) are coordination artifacts that roll up child 
 
 ## Observability (dogfood-only)
 
-The tool-use, subagent logging and agent-cost-capture hooks ship in the published `pipeline@claude-pipeline` plugin manifest, opt-in via `PIPELINE_LOGS_ENABLED` (default `false`); this repo's `.claude/settings.json` no longer registers them (#1616). See [docs/observability.md](docs/observability.md) for the log streams and `PIPELINE_LOGS_ENABLED` gating.
+The tool-use, subagent logging and agent-cost-capture hooks ship in the published `pipeline@claude-pipeline` plugin manifest, opt-in via `PIPELINE_LOGS_ENABLED` (default `false`); this repo's `.claude/settings.json` does not register them. See [docs/observability.md](docs/observability.md) for the log streams and `PIPELINE_LOGS_ENABLED` gating.
 
 Agent token cost + latency are captured to the gated `agent-costs.jsonl` log and surfaced by `/pipeline:tokenomics` (dogfood-only, #721) — per-bucket/stage/structure cost with B→D breakeven. See [docs/observability.md](docs/observability.md#agent-cost-capture--pipelinetokenomics) and the cost analysis in [docs/cost-architecture.md](docs/cost-architecture.md).
 
