@@ -361,3 +361,54 @@ matcher covers (`Edit`, `Write`, `Bash`, ...) is refused in those sessions.
   the hook set gives no notice; restart by hand there.
 - **CI:** `tests/test-plugin-manifest-hooks-exist.sh` fails when any manifest
   hook `command` does not resolve to an existing file.
+
+## 18. No pipe into grep -q under pipefail (issue #1701)
+
+`PRODUCER | grep -q NEEDLE` races under `set -o pipefail`. `grep -q` exits on its
+first match; a producer that still has writes pending (more than one write, or
+output larger than the pipe buffer) then dies on SIGPIPE, and the pipeline exits
+141 instead of grep's 0. A positive assertion fails at random; a negated one
+(`! … | grep -q`) passes when it should fail. The race depends on scheduling, so
+it shows up as an intermittent red on a loaded host.
+
+Never pipe into `grep -q` / `grep --quiet` in a file that runs under pipefail.
+Use one pattern per producer shape:
+
+| Producer | Write it as |
+|----------|-------------|
+| `echo "$V" \| grep -q P`, `printf '%s\n' "$V" \| grep -q P` | `grep -q P <<<"$V"` |
+| `printf` with several args | `grep -q P <<<"$(printf '…' "$A" "$B")"` |
+| `cat "$F" \| grep -q P` | `grep -q P "$F"` |
+| `cmd \| grep -q P` (any command, including `grep A f`) | `_gq="$(cmd)" && grep -q P <<<"$_gq"` |
+| `! cmd \| grep -q P` | `! { _gq="$(cmd)" && grep -q P <<<"$_gq"; }` |
+
+- A here-string has no writer process, so there is nothing to SIGPIPE.
+- The capture form keeps pipefail's meaning: `cmd` must succeed AND the
+  output must match. Keep it inside an `if` or an `&&` / `||` list so a `set -e`
+  script does not abort on a failing `cmd`. Wrap it in `{ …; }` after `!` or
+  `||`.
+- Never write `local out="$(cmd)"`: `local` hides the command's exit status.
+  Pick a capture name that does not shadow an existing variable (the sweep
+  uses `_gq`).
+- **Empty-input caveat:** `printf '%s' "$V"` (no newline) feeds grep zero lines
+  when `V` is empty, but `<<<"$V"` feeds one empty line. Where the grep uses
+  `-v` or a pattern that matches an empty line (`^$`, `.*`, `''`), write
+  `[ -n "$V" ] && grep … <<<"$V"`. `echo "$V"` and `printf '%s\n' "$V"` already
+  feed one empty line, so they convert unchanged.
+- In an `eval`'d assertion string, rewrite inside the string:
+  `"grep -qx 'rc=0' <<<\"\$OUT\""`.
+
+**Guard:** `tests/test-no-pipefail-filter-pipe-grep-q.sh` scans `tests/test*.sh`,
+`tests/_lib/*.sh`, `scripts/*.sh` and `scripts/lib/*.sh`. A file is in scope when a
+non-comment line sets pipefail. Sourced libraries (`tests/_lib/*`, `scripts/_*.sh`,
+`scripts/lib/*`) are always in scope, because they run under the caller's
+pipefail. `plugins/lite/` is generated and `dev/calib/` fixtures are frozen, so
+neither is scanned. The guard is line-based: it catches a continuation line
+that starts with the pipe, but not a pipe that ends one line with `grep -q` on
+the next. Fix those by hand.
+
+**Allow file:** `tests/pipefail-pipe-grep-q.allow` takes
+`<repo-relative-path>:<fixed substring of the line>` entries, each block opened
+by a `#` WHY line. Only data lines qualify (a needle or regex that contains the
+pipe text), never a live pipeline. The list only shrinks: an entry that matches
+no hit fails the guard as `STALE:`.
