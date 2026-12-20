@@ -484,6 +484,9 @@ seed_stack() {
   H44=$(git -C "$PROJ/.claude/worktrees/wt-9-c" rev-parse HEAD)
 }
 first_line() { grep -n -- "$1" "$GH_LOG" | head -1 | cut -d: -f1; }
+# stub_sleep_total <watch-slept-file> — sum of the --watch stub's recorded sleeps
+# (deterministic: host load only shrinks each recorded sleep, never grows it).
+stub_sleep_total() { awk '{s+=$2} END{print s+0}' "$1"; }
 no_stack_left() {
   if ls "$PROJ/.claude/scratch/merge-loop/"*.stack >/dev/null 2>&1; then
     fail_msg "$1: .stack record(s) left: $(ls "$PROJ/.claude/scratch/merge-loop/"*.stack)"
@@ -497,9 +500,7 @@ export_shared() { export GH_FILES_42='bin/calibctl' GH_FILES_43='bin/calibctl' G
 scenario "(s1) three PRs share a file, all clean: stacked, one blocking wait, merged in order"
 reset_gate; seed_stack; export_shared
 export FAKE_REBASE_42=done FAKE_REBASE_43=done FAKE_REBASE_44=done GH_WATCH_SLEEP=3
-T0=$SECONDS
 PIPELINE_MERGE_LOOP_CI_WAIT_SECS=5 run 7 8 9
-ELAPSED=$((SECONDS - T0))
 rc0 "(s1)"
 has_line 'ORDER: 42 43 44' && pass_msg "(s1) ORDER: 42 43 44" || fail_msg "(s1) ORDER wrong: $OUT"
 R42=$(first_line "^rebase pr=42 onto=$BASE_SHA from=-$"); R43=$(first_line "^rebase pr=43 onto=$H42 from=-$"); R44=$(first_line "^rebase pr=44 onto=$H43 from=-$")
@@ -513,7 +514,11 @@ LASTRB=$(grep -n '^rebase ' "$GH_LOG" | tail -1 | cut -d: -f1); FW=$(first_line 
 printf '%s\n' "$ERR" | grep -qxF "STACK: pr=#43 onto=$H42" && pass_msg "(s1) stderr STACK: pr=#43 onto=<42-head>" || fail_msg "(s1) STACK line missing: $ERR"
 [ "$(grep -c ' --watch' "$GH_LOG")" = 3 ] && pass_msg "(s1) three watches" || fail_msg "(s1) watch count=$(grep -c ' --watch' "$GH_LOG")"
 [ "$(awk '$2 >= 2' "$TMP/watch-slept" | wc -l | tr -d ' ')" = 1 ] && pass_msg "(s1) exactly one watch blocks for the full sleep" || fail_msg "(s1) blocking watches: $(tr '\n' ';' < "$TMP/watch-slept")"
-[ "$ELAPSED" -lt 6 ] && pass_msg "(s1) elapsed ${ELAPSED}s < two full sleeps" || fail_msg "(s1) elapsed ${ELAPSED}s >= 6 (serial waits)"
+SLEPT=$(stub_sleep_total "$TMP/watch-slept"); [ "$SLEPT" -lt 6 ] && pass_msg "(s1) stub sleeps total ${SLEPT}s < two full sleeps" || fail_msg "(s1) stub sleeps total ${SLEPT}s >= 6 (serial waits): $(tr '\n' ';' < "$TMP/watch-slept")"
+# Negative control: a serial loop (each watch waits its full sleep) must total >= 6.
+printf '%s\n' '42 3' '43 3' '44 3' > "$TMP/serial-slept-1702"
+[ "$(stub_sleep_total "$TMP/serial-slept-1702")" -ge 6 ] 2>/dev/null && pass_msg "(s1) negative control: serial waits total >= 6" || fail_msg "(s1) negative control: serial fixture total=$(stub_sleep_total "$TMP/serial-slept-1702" 2>&1)"
+rm -f "$TMP/serial-slept-1702"
 L7=$(printf '%s\n' "$OUT" | grep -nx 'LOOP: issue=#7 pr=#42 outcome=merged sha=abc42' | cut -d: -f1)
 L8=$(printf '%s\n' "$OUT" | grep -nx 'LOOP: issue=#8 pr=#43 outcome=merged sha=abc43' | cut -d: -f1)
 L9=$(printf '%s\n' "$OUT" | grep -nx 'LOOP: issue=#9 pr=#44 outcome=merged sha=abc44' | cut -d: -f1)
