@@ -13,9 +13,11 @@
 #         mergeStateStatus.
 #       - The verdict source is the LAST PR comment with a line starting
 #         `## Evaluation` or `## PR Evaluation` ($_AMG_EVAL_JQ; never
-#         `## Plan Evaluation`). No such comment, or one without a
-#         `**Verdict:** Approved|Flagged…|Revise|Reject` line => no-verdict
-#         (non-green, fails closed); a non-Approved verdict => block-verdict.
+#         `## Plan Evaluation`). The verdict must be exactly one token
+#         (`Approved`, `Flagged…`, `Revise`, `Reject`). No such comment, one
+#         without such a `**Verdict:**` line, or a `|`-joined / unedited
+#         template value (`Approved|Flagged`) => no-verdict (non-green,
+#         fails closed); a non-Approved verdict => block-verdict.
 #       - block-cage-tests-diff (#1304) fires when the PR touches a
 #         tests/test-cage-invariant-*.sh file with any status other than
 #         `added`: a PR that modifies, removes, or renames a
@@ -127,8 +129,8 @@ auto_merge_should_fire() {
     verdict=$(gh pr view "$pr" --repo "$PIPELINE_REPO" --json comments \
       --jq "$_AMG_EVAL_JQ" \
       2>/dev/null \
-      | grep -oE '\*\*Verdict:\*\* (Approved|Flagged[^[:space:]]*|Revise|Reject)' \
-      | head -1 | awk '{print $2}')
+      | grep -oE '\*\*Verdict:\*\* (Approved|Flagged[^[:space:]|]*|Revise|Reject)([[:space:]]|$)' \
+      | head -1 | awk '{print $2}' | tr -d '\r')
     if [ -z "$verdict" ]; then
       echo no-verdict
       return 1
