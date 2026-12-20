@@ -67,4 +67,14 @@ chk "real auth/race SKIPs (high-uncertainty)" "SKIP issue=#61 reason=high-uncert
 chk "real migration SKIPs (high-uncertainty)" "SKIP issue=#62 reason=high-uncertainty title=\"fix(db): schema migration\"" "$(printf '%s\n' "$OUT" | sed -n 2p)"
 chk "real deadlock SKIPs (high-uncertainty)"  "SKIP issue=#63 reason=high-uncertainty title=\"fix(lock): deadlock under contention\"" "$(printf '%s\n' "$OUT" | sed -n 3p)"
 
+# (6) Escaped quotes / backslashes in title (#1715): the title field is
+#     key="..." with \" and \\ escapes — decoded on input (never truncated at
+#     the first \"), re-escaped on output so FOLD/OVERFLOW round-trip.
+OUT=$(printf '%s\n' \
+  'SIGNAL issue=#71 kind=ci title="fix(tests): echo/printf \"%s\" quoting" detail="x"' \
+  'SIGNAL issue=#72 kind=ci title="fix(a): path C:\\tmp \"x\"" detail="x"' \
+  | bash "$SCRIPT" fold-select --max=1)
+chk "escaped quote title FOLDs in full" 'FOLD issue=#71 title="fix(tests): echo/printf \"%s\" quoting"' "$(printf '%s\n' "$OUT" | sed -n 1p)"
+chk "backslash + quote title round-trips in OVERFLOW" 'OVERFLOW issue=#72 title="fix(a): path C:\\tmp \"x\""' "$(printf '%s\n' "$OUT" | sed -n 2p)"
+
 [ "$fail" -eq 0 ] && echo "PASS: fold-select" || exit 1

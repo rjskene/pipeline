@@ -422,6 +422,27 @@ else
   echo "    stderr:"; sed 's/^/      /' "$TMP/err11"
 fi
 
+# Case 12 (#1715): escaped quotes in the title field are decoded, not truncated
+# at the first \", and re-escaped in the CANDIDATE output.
+echo "Case 12: aggregate-signals keeps titles with escaped quotes intact"
+inc
+IN12=$(printf '%s\n' \
+  'SIGNAL issue=#0 kind=failed title="evaluate-issue-pr Step 6: literal \"skip\" marker" detail="d"' \
+  'SIGNAL issue=#0 kind=failed title="fix(scope1): a \"b\" c" detail="d"')
+if OUT=$(printf '%s' "$IN12" | run_helper aggregate-signals 2>"$TMP/err12"); then
+  if printf '%s\n' "$OUT" | grep -qxF 'CANDIDATE scope=scope1 issues= title="fix(scope1): a \"b\" c" kinds=failed' \
+     && printf '%s\n' "$OUT" | grep -qxF 'CANDIDATE scope=general issues= title="evaluate-issue-pr Step 6: literal \"skip\" marker" kinds=failed'; then
+    pass_msg "Case 12: escaped-quote titles kept whole (scoped + general)"
+  else
+    fail_msg "Case 12: escaped-quote title truncated or mis-scoped"
+    echo "    stdout:"; echo "$OUT" | sed 's/^/      /'
+  fi
+else
+  rc=$?
+  fail_msg "Case 12: helper exited $rc"
+  echo "    stderr:"; sed 's/^/      /' "$TMP/err12"
+fi
+
 echo ""
 echo "================================"
 echo "  $TESTS tests: $PASS passed, $FAIL failed"
