@@ -22,15 +22,7 @@ source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>&1 || true
 
 State (slate, base branch, repo) is inherited from `/pipeline:fullsend`; if these variables fail to resolve, **STOP** — preconditions live in `skills/fullsend/SKILL.md`.
 
-## Lifecycle
-
-```
-worktree spawn → inline Agent (PATH A/B, PATH C default, PATH D tdd) | inline orchestrator-owned Agent(tdd-implementer) fan-out (PATH C, `PIPELINE_PATH_C_FANOUT=true`) → push → PR
-```
-
 ## Invocation mode
-
-Only the CWD setup differs across modes:
 
 | # | Mode | CWD setup | Used by |
 |---|------|-----------|---------|
@@ -156,16 +148,10 @@ Argument: issue number. CWD: the feature worktree (table above).
 
 12. **Terminal state — STOP (Step 12).** This is the agent's terminal state — STOP once the `pr-open` label is applied: no re-check, cleanup, or wait/poll loop.
 
-## Handling evaluation feedback
-
-- If `evaluate-issue-pr` flags the PR while you are still active, verify each claim against the code, fix what is right, push back with evidence on the rest.
-
 ## Constraints
-- Implement ONLY what the approved plan says.
 - Stage ONLY the explicit plan-related paths with `git add <path> [<path>...]`. NEVER `git add -A`, `git add .`, or `git add -u` (they sweep in cruft; `scripts/check-branch-cruft.sh` backstops).
 - **Git-anchoring + branch-assert.** Anchor every git command `git -C <worktree-abs-path>`. Before ANY commit, ASSERT `git -C <worktree-abs-path> symbolic-ref --short HEAD` equals the branch `setup-worktree.sh` printed; prompt branch lacks its `-<suffix>` ⇒ note, continue; else **STOP and report**. Every `git add` is `git -C <worktree-abs-path> add <paths>` — never a bare or main-repo `git add`.
 - **No hypothesised concurrent writer.** If your changes turn up somewhere you did not expect (main checkout, another branch or worktree, or reset), report the OBSERVED facts and STOP: `git -C <dir> status --short`, `git -C <dir> log --oneline -5`, and the exact git commands you ran. Never blame a concurrent writer you have not directly observed; the likely cause is your own unanchored `git` command.
-- All PRs target `PIPELINE_BASE_BRANCH`, never `main`: always `--base "$PIPELINE_BASE_BRANCH"` (quoted).
 - Verification (Step 6b) is a single sequential `$PIPELINE_TEST_CMD` pass with `</dev/null` + `timeout`; never an unbounded `for t in tests/test*.sh` sweep, never concurrent suite runs.
 - Never inline unbounded sentinel-file polls; use `scripts/wait-for-sentinel.sh <file> <token> [--timeout N]`.
 - The executor never merges PRs.
