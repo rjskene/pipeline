@@ -39,8 +39,9 @@ _FS_SKILL="$ROOT/skills/fullsend/SKILL.md"
 # #1444 — fullsend's conditional detail was relocated OUT of the hot path into
 # skills/fullsend/references/*.md. This guard pins CONTRACT prose, not the file
 # a clause happens to live in, so it reads the UNION of SKILL.md and its
-# references; SKILL.md comes first, so every step-skeleton region extractor
-# below still terminates inside the SKILL.md half.
+# references. #1725 moved the Step 2/3 trust-profile and plan-gate arms into
+# references/dispatch-routing.md's **Plan gate** block, whose "At Step N" labels
+# are the position anchors below (each unique in the union).
 _FS_UNION_DIR="$(mktemp -d)"
 trap 'rm -rf "$_FS_UNION_DIR"' EXIT
 FULLSEND="$_FS_UNION_DIR/fullsend-union.md"
@@ -48,12 +49,12 @@ cat "$_FS_SKILL" "$ROOT/skills/fullsend"/references/*.md > "$FULLSEND"
 
 
 SENTINEL='**Trust profile:**'
-STEP2_ANCHOR='2. **Evaluate plans**'
-STEP3_ANCHOR='3. **Re-plan loop**'
+STEP2_ANCHOR='At Step 2 (Evaluate plans)'
+STEP3_ANCHOR='At Step 3 (Re-plan loop)'
 ROUTING_ANCHOR='**Per-path execute MODEL routing'
 # #1429 plan gate — its own sentinel, its own 120-word budget (B-series below).
 PG_SENTINEL='**Plan gate:**'
-STEP4_ANCHOR='4. **Approve**'
+STEP4_ANCHOR='**For PR evaluation (pr-open'
 PG_MAX_WORDS=120
 # #1420 removed the split-role lane, so the logged grammar drops `split_role=`.
 GRAMMAR='TRUST-PROFILE: profile=<p> issue=#N plan_eval=<run|skip> plan_gate=<full|single|none> plan_rounds=<k>'
@@ -89,8 +90,8 @@ fi
 # satisfiable by prose that is nowhere near the contract.
 preval_contract_region() {
   awk '
-    /\*\*Inline PR-eval dispatch prompt contract \(mandatory\)\.\*\*/ { inblock = 1; print; next }
-    inblock && (/^   \*\*/ || /^[0-9]+[a-z]?\. /) { inblock = 0 }
+    /\*\*Inline PR-eval dispatch prompt contract\.\*\*/ { inblock = 1; print; next }
+    inblock && (/^[[:space:]]*\*\*/ || /^[0-9]+[a-z]?\. / || /^#/) { inblock = 0 }
     inblock { print }
   ' "$1"
 }

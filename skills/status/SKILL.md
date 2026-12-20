@@ -57,7 +57,7 @@ When `--table` appears anywhere in the argv to `/pipeline:status`, this skill MU
 
 ## Auto-cleanup mode (--keep-trees)
 
-When a merged PR still has an active worktree, `/pipeline:status` **auto-proceeds** the cleanup during Step 0 housekeeping — **before discovery**, as a **non-blocking** tail pass that never preempts feature work — WITHOUT a confirmation gate. This is safe by construction: `cleanup-worktree.sh` already gates every destructive op on `PR state == MERGED`, and the destructive worktree-remove + branch-delete remain subject to the existing `ALLOW_DELETIONS` gate (read by `sync-worktrees.sh` pruning). No second gate is added. The batch `create-checkpoint-tag.sh` (local-only `checkpoint/YYYY-MM-DD-NN` tag) is the rollback point for the whole auto-cleaned batch.
+When a merged PR still has an active worktree, `/pipeline:status` **auto-proceeds** the cleanup during Step 0 — **before discovery**, as a **non-blocking** tail pass, with no confirmation gate. Deletions stay behind `cleanup-worktree.sh`'s `PR state == MERGED` check and the existing `ALLOW_DELETIONS` gate; rationale and rollback in [references/housekeeping.md](references/housekeeping.md) §7.
 
 When `--keep-trees` appears **anywhere in the argv**, the auto-cleanup is **SUPPRESSED** for that invocation: candidates are still detected and surfaced (status table), they are just NOT acted on. The flag is **per-invocation only — there is NO persistent `pipeline.config` default** (precedent: `--analyze`). Auto-cleanup is non-blocking and never gate-fatal.
 
@@ -110,7 +110,7 @@ gh issue list --repo $PIPELINE_REPO --state open --json number,title,labels --li
 (no label) → [classified: docs-only | multi-task | none] → plan-pending → plan-reviewed → plan-approved → in-progress → pr-open → merged → (cleaned up)
 ```
 
-- `docs-only` / `multi-task` — PATH tag applied by the classification procedure (inline in plan-issue since #1485, or the standalone classify-issue); persists through the rest of the lifecycle. Read by plan-issue (to emit PATH-aware Task 0/N), by the review-audits audit helper.
+- `docs-only` / `multi-task` — PATH tag applied by the classification procedure (inline in plan-issue, or the standalone classify-issue); persists through the rest of the lifecycle. Read by plan-issue (to emit PATH-aware Task 0/N), by the review-audits audit helper.
 - `plan-pending` — plan posted, awaiting evaluation.
 - `plan-reviewed` — evaluation posted, awaiting user approval.
 - `plan-approved` — user approved the plan; ready for execution.
@@ -130,44 +130,28 @@ Rendering is delegated to `scripts/render-status-table.sh`; the renderer is the 
 
 Path column shows `?` for ready issues not yet classified — classification runs on demand in `/pipeline:fullsend` when a slate is committed, not here.
 
-The non-default NOTES footer now surfaces `needs-debug` as a `Dbg` column — a per-issue durable signal alongside Target Base / Path / Blocked by (cell value `yes` when the issue carries the `needs-debug` label, else `--`).
+The non-default NOTES footer surfaces `needs-debug` as a `Dbg` column — a per-issue durable signal alongside Target Base / Path / Blocked by (cell value `yes` when the issue carries the `needs-debug` label, else `--`).
 
 ## Steps
 
-0. **Housekeeping** — concerns covered before any discovery: orchestrator branch check, base-branch hook wiring advisory, next-branch routing (PIPELINE_NEXT_LABEL → PIPELINE_NEXT_BRANCH; legacy `next-major-release` alias), worktree sync, release-PR discovery, auto-close trackers, and auto-cleanup of merged worktrees (unless `--keep-trees`). Full detail in [references/housekeeping.md](references/housekeeping.md). **Auto-cleanup placement:** detect cleanup candidates inline here (reuse the per-worktree merged-PR loop — `gh pr list --head <wt> --state merged` — so detection does not depend on Step 1 ordering), then run cleanup as Step 0's NON-BLOCKING tail pass. When `--keep-trees` is in argv, SKIP the auto-cleanup (candidates are still detected and surfaced downstream in the status table, just not acted on). The branch check must use `git pull --quiet origin "${EXPECTED_BASE}"` (quiet flag is required so the orchestrator does not pull the fast-forward file list into context). Discover release PRs with `list-release-prs.sh` (which lists PRs carrying the label configured by `PIPELINE_RELEASE_PR_LABEL`, default `autorelease: pending`), auto-close finished trackers, and sync worktrees — all wrapped with `PIPELINE_REPO=` per Issue #288:
+0. **Housekeeping** — before any discovery: orchestrator branch check, base-branch hook advisory, next-branch routing, worktree sync, release-PR discovery, auto-close trackers, and auto-cleanup of merged worktrees (unless `--keep-trees`). Full detail, including the advisory read-outs below, in [references/housekeeping.md](references/housekeeping.md). The branch check uses `git pull --quiet origin "${EXPECTED_BASE}"`. Auto-cleanup detects candidates inline here and runs as Step 0's non-blocking tail pass; `--keep-trees` skips it. `list-release-prs.sh` lists PRs carrying `PIPELINE_RELEASE_PR_LABEL` (default `autorelease: pending`). Wrap every helper with `PIPELINE_REPO=`:
 
    ```bash
    RELEASE_PRS=$(PIPELINE_REPO="$PIPELINE_REPO" bash "$CLAUDE_PLUGIN_ROOT/scripts/list-release-prs.sh" 2>/dev/null || true)
-   # Advisory open-PR ledger (#1168): every open PR, issue-linked or not
-   # (dependabot / manual / release / hotfix). Read-only; never enters the
-   # issue lifecycle. Rendered as the UNMERGED PRs section via --open-prs.
    OPEN_PRS=$(PIPELINE_REPO="$PIPELINE_REPO" bash "$CLAUDE_PLUGIN_ROOT/scripts/list-open-prs.sh" 2>/dev/null || true)
    PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/auto-close-trackers.sh" --apply || \
      echo "[status] WARN: auto-close-trackers.sh exited non-zero (continuing)"
    PIPELINE_REPO="$PIPELINE_REPO" bash ${CLAUDE_PLUGIN_ROOT}/scripts/sync-worktrees.sh
-   # Log retention dry-run (#1353). READ-ONLY advisory over .claude/logs/ —
-   # gated on PIPELINE_LOGS_ENABLED (nothing to prune when logs are off).
-   # Relay ONLY the SUMMARY line. Status NEVER passes --apply; deleting is
-   # an operator action (bash scripts/prune-logs.sh --apply, gated behind
-   # ALLOW_DELETIONS). Never gate-fatal.
    if [ "${PIPELINE_LOGS_ENABLED:-false}" = "true" ]; then
      bash "${CLAUDE_PLUGIN_ROOT}/scripts/prune-logs.sh" || true
    fi
-   # Rolling-window usage read-out (dogfood-only, #725). READ-ONLY advisory
-   # over the gated agent-cost capture — relay its single read-out line so the
-   # operator sees window-usage / headroom / throttle-ETA. Never gate-fatal;
-   # emits SKIP_LOGGING_DISABLED when logs are off and a `disabled (... unset)`
-   # line when the cap is unset. No hold/queue/pacing is performed (#725).
    PIPELINE_REPO="$PIPELINE_REPO" PIPELINE_LOGS_ENABLED="$PIPELINE_LOGS_ENABLED" \
      bash "${CLAUDE_PLUGIN_ROOT}/scripts/usage-surface.sh" || true
-   # Usage gate (#969) — ADVISORY-ONLY relay: report the single decision line.
-   # Status is read-only: it NEVER pauses, schedules, or stops on the gate.
+   # Usage gate — ADVISORY-ONLY relay of the single decision line.
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/usage-gate.sh" || true
    ```
 
-   Output schema, one line per PR: `pr=<num> ci=<pass|fail|pending> title=<title>`. Empty when no release PRs are open. Release PRs are surfaced in the status table as a Release-PR block with Stage column rendering as the display-only literal `release-pending` (NOT a real GitHub label) and never enter the issue lifecycle.
-
-   The `list-open-prs.sh` feed (`OPEN_PRS`) is the parallel advisory ledger of **all** open PRs — one line per PR: `pr=<num> base=<base> draft=<true|false> ci=<pass|fail|pending> review=<approved|changes|none> issue=<N|--> title=<title>`. Empty when no PRs are open. It is surfaced as the **UNMERGED PRs** block (columns `PR# | Title | Base | Draft | CI | Issue | Review`), rendered above `PIPELINE STATUS` in the same family as the Release-PR block. Read-only / advisory: it never enters the issue lifecycle and never triggers an action. Intentional overlap with `pr-open` issue rows is fine — the `Issue` column cross-references; issue-less PRs (dependabot / manual / release / hotfix, which resolve to `issue=--`) are the net-new value. Linked-issue resolution prefers a `feature/…-<N>` branch slug, then a body `Closes #N`/`Fixes #N`, else `--`.
+   Release PRs render as a Release-PR block whose Stage is the display-only literal `release-pending`; they never enter the issue lifecycle. Relay only the SUMMARY / read-out / decision line of each advisory helper.
 
 1. **Discover pipeline issues** — fetch all open AND recently closed issues, plus per-worktree merged PRs:
 
@@ -207,22 +191,13 @@ The non-default NOTES footer now surfaces `needs-debug` as a `Dbg` column — a 
 
 3. **Render the status table** — invoke `scripts/render-status-table.sh` with the three input files described in [references/status-table.md](references/status-table.md). The renderer is the single deterministic source of truth for the table (golden-file guaranteed); the status skill is NOT the source of truth for layout. Bash tool stdout alone is hidden inside a folded tool call, so after invoking the renderer the orchestrator MUST paste the renderer's EXACT stdout verbatim into a single fenced code block in its next assistant message — byte-for-byte, nothing added or removed around the rows. **Contract violation:** reformatting the table, restating rows in prose, narrating per-row, or substituting a "here's the gist" summary for the rendered output. Do NOT re-render the table from JSON in the model and do NOT route it through a file — paste the renderer's stdout verbatim. Attachments (`att` column) come from `$PIPELINE_PROJECT_ROOT/.claude/scratch/issue-<N>/`, populated upstream by `/pipeline:fullsend` step 1a or `/pipeline:plan-issue` step 3b — the status skill does NOT re-fetch.
 
-   **trackers.json build contract.** The renderer expects `--trackers` to be a JSON object `{"<num>": "<body>", ...}`, NOT an array of issue objects. As of #416 the renderer fails loud (exit 2) on wrong shape, but the operator must still build the map correctly. Use this block — lifted from [references/status-table.md](references/status-table.md) so SKILL.md can be read linearly:
+   **trackers.json build contract.** The renderer expects `--trackers` to be a JSON object `{"<num>": "<body>", ...}`, NOT an array of issue objects. The renderer fails loud (exit 2) on the wrong shape, so build the map with this block — lifted from [references/status-table.md](references/status-table.md) so SKILL.md can be read linearly:
 
    ```bash
-   # issues.json — re-fetch with body so NOTES blocked-by parsing works.
    ISSUES_JSON=$(mktemp)
    gh issue list --repo "$PIPELINE_REPO" --state open \
      --json number,title,labels,body,updatedAt --limit 100 > "$ISSUES_JSON"
 
-   # --label filter (#1269). Extract any --label values from $ARGV (repeatable;
-   # empty array when --label is absent) and scope the fetched set via
-   # scripts/filter-issues-by-label.sh BEFORE the render input is assembled.
-   # Repeated --label is a UNION (OR) — this differs from `gh issue list
-   # --label a --label b` (AND), which cannot express a union at all; that is
-   # why filtering happens HERE, at assembly, and not as a `gh issue list`
-   # argument. With no --label in $ARGV this is an unconditional identity
-   # passthrough — one code path, no `if` branch in prose.
    LABEL_ARGS=()
    while read -r _l; do
      [ -n "$_l" ] && LABEL_ARGS+=(--label "$_l")
@@ -235,12 +210,6 @@ The non-default NOTES footer now surfaces `needs-debug` as a `Dbg` column — a 
      --issues "$ISSUES_JSON" "${LABEL_ARGS[@]}" --emit trackers)
    ISSUES_JSON="$FILTERED_ISSUES_JSON"
 
-   # trackers.json — JSON OBJECT keyed by tracker number, value = body. Built
-   # from SURVIVING_TRACKERS (identical to TRACKER_ISSUES when --label is
-   # absent, so this is a no-op rewiring in the unfiltered case) — a hidden
-   # tracker's body must NOT be carried forward, because the map only
-   # supplies bodies for child extraction, and a stale entry would still
-   # claim children via IS_CHILD and suppress them from the orphan rows.
    TRACKERS_JSON=$(mktemp); echo '{}' > "$TRACKERS_JSON"
    for tracker in $SURVIVING_TRACKERS; do
      body=$(gh issue view "$tracker" --repo "$PIPELINE_REPO" --json body --jq .body)
@@ -249,7 +218,7 @@ The non-default NOTES footer now surfaces `needs-debug` as a `Dbg` column — a 
    done
    ```
 
-   See `references/status-table.md` for the full contract (release-prs feed, open-prs feed, invocation block, NOTES rendering, example output).
+   See `references/status-table.md` for the full contract (fence rationale, release-prs feed, open-prs feed, invocation block, NOTES rendering, example output).
 
    Path column shows `?` for ready issues not yet classified — classification is a `/pipeline:fullsend` concern, not a status concern.
 

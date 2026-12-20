@@ -12,6 +12,14 @@ Read this from `skills/fullsend/SKILL.md` Step 7, on any gate token.
 
 Base-branch enforcement is layered: the gate's `baseRefName` assertion (`block-base-mismatch`), a TOCTOU re-read before `gh pr merge`, the quoted `--base` in `execute-issue-plan` Step 9b, and the `enforce-base-branch.py` hook; the eval-time gate is load-bearing.
 
+**`block-*` arms.**
+
+**block-capability-refused** — the caller threaded `PIPELINE_CAPABILITY_REFUSAL_SOURCES` and `scripts/check-capability-refusal.sh` resolves `CAPABILITY_REFUSAL=block`. Unset knob is a no-op.
+
+**block-cage-tests-diff** — the PR modifies, removes or renames any `tests/test-cage-invariant-*.sh` (added cage tests never fire; an unreadable file list blocks with a WARN). A **hard block**: only an operator may weaken the cage.
+
+**block-base-mismatch** — `baseRefName` must equal `PIPELINE_BASE_BRANCH`; `${PIPELINE_NEXT_BRANCH:-next}` is ALSO accepted ONLY when the issue carries `${PIPELINE_NEXT_LABEL:-next}` or legacy `next-major-release`; an empty base fails closed. Order of evaluation: env (`MANUAL_MERGE=1`) → label (`manual-merge`) → `block-cage-tests-diff` → verdict → `block-capability-refused` → `block-base-mismatch` → CI rollup → mergeable → mergeStateStatus. Tokens: `green`, `no-verdict`, else one `block-*` per arm.
+
 1. **Flag parsing.** `--manual-merge` may appear anywhere in argv; `MANUAL_MERGE=1` (from the inline PR-eval prompt) is equivalent. Either ⇒ skip the gate, Approved-but-not-merged.
 
 2. **Run the merge loop** — `scripts/fullsend-merge-loop.sh <N>...` (one call per wave, SKILL.md Step 7). Each issue's PR is DERIVED (every `wt-<N>-*` round worktree → branch → `gh pr list --head`), never recalled; the round whose branch has an OPEN PR wins, and more than one open PR is refused (candidates on stderr, empty PR ⇒ `block-no-pr`); the `[ -n ]` guards fail closed, since `git -C ""` and `gh pr list --head ""` exit 0 naming an unrelated branch/PR, so an empty PR yields a visible `block-no-pr`, never a silent skip. It sources the helper, then `check-capability-refusal.sh --resolve-sources` resolves the MAIN checkout's log dir and threads `PIPELINE_CAPABILITY_REFUSAL_SOURCES` before each `auto_merge_should_fire` call: `resolved` exports the knob; `no-log-dir` / `unresolvable-root` leave it unexported (fail-open, stderr NOTE).

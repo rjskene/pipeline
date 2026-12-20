@@ -34,7 +34,9 @@ set -uo pipefail
 # before the edit and must stay green after it. H9 is the markers-moved tripwire.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-FULLSEND="skills/fullsend/SKILL.md"
+# The contract paragraph lives in skills/fullsend/references/dispatch-routing.md
+# (relocated off the fullsend hot path by #1725; SKILL.md points at it).
+FULLSEND="skills/fullsend/references/dispatch-routing.md"
 EXECPLAN="skills/execute-issue-plan/SKILL.md"
 
 PASS=0; FAIL=0; TESTS=0
@@ -58,8 +60,8 @@ done
 # on the region boundary (the paragraph terminates on the next `   **` line).
 contract_paragraph() {
   awk '
-    /\*\*Inline execute dispatch prompt contract \(mandatory\)\.\*\*/ { inblock = 1; print; next }
-    inblock && /^   \*\*/ { inblock = 0 }
+    /\*\*Inline execute dispatch prompt contract\.\*\*/ { inblock = 1; print; next }
+    inblock && /^[[:space:]]*\*\*/ { inblock = 0 }
     inblock { print }
   ' "$ROOT/$FULLSEND"
 }
@@ -145,7 +147,7 @@ check_clause "execute-issue-plan ## Constraints" "$E_FLAT"
 # ---------------------------------------------------------------------------
 echo ""
 inc
-if grep -Eq '^   \*\*No hypothesised' "$ROOT/$FULLSEND"; then
+if grep -Eq '^[[:space:]]*\*\*No hypothesised' "$ROOT/$FULLSEND"; then
   fail_msg "H7: the clause starts its own \`   **No hypothesised\` line — that line terminates the contract paragraph, so the clause falls OUTSIDE the binding region (append it to the END of the existing contract line instead)"
 else
   pass_msg "H7: no stray \`   **No hypothesised\` line (clause rides the existing contract line)"

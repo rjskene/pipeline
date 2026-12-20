@@ -29,8 +29,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # out of the old /pipeline:run skill into fullsend's Step 7 — the read-only
 # /pipeline:status skill no longer dispatches — so fullsend is now the single
 # PR-eval dispatch site.
+# #1725: the contract block relocated into fullsend's pr-eval-preflight reference.
 DISPATCH_SITES=(
-  "skills/fullsend/SKILL.md"
+  "skills/fullsend/references/pr-eval-preflight.md"
 )
 
 # Canonical directive substrings (must appear at each dispatch site).

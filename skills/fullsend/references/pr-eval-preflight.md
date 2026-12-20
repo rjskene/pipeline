@@ -1,6 +1,6 @@
 # PR-eval preflight
 
-Read this when a Step 7 preflight returns anything other than `PREFLIGHT=ok REASON=none`.
+Read this before the first Step 7 PR-eval dispatch (its prompt contract), and when a preflight returns anything other than `PREFLIGHT=ok REASON=none`.
 
 `scripts/pr-eval-preflight.sh <N> --pr <P> --worktree <abs>` runs four mechanical checks before any evaluator token is spent. `scripts/fullsend-preflight.sh` DERIVES `<abs>` (worktree glob on `-<N>-`) and `<P>` (that worktree's branch via `gh pr list --head`), failing closed on the `[ -n ]` guards since `git -C ""` and `gh pr list --head ""` exit 0. The worktree matters: the guards are cwd-relative. Stdout is one line, exit always 0; the ORCHESTRATOR decides what a block means.
 
@@ -21,6 +21,10 @@ PREFLIGHT=ok|block REASON=<token> PR=<n> FIXED=<csv|none>
 The first fatal arm wins; else the first advisory; else `REASON=none`. Arm 0 keeps config/argv problems a LINE (`PIPELINE_REPO` unset ⇒ `block REASON=config`; a value-less flag ⇒ `block REASON=usage`).
 
 Arm 1's auto-fix APPENDS, never replaces: an unreadable or empty body is fatal `body-contract` with NO write. Its fatal claim needs a standing-failure qualifier (`pre-existing`, `known failure`), not a bare `fail`.
+
+## Inline PR-eval dispatch prompt contract (Step 7)
+
+**Inline PR-eval dispatch prompt contract.** Every inline `evaluate-issue-pr` prompt MUST end with: the *only* valid terminal states are **(a)** a `## Evaluation` PR comment with `**Verdict:** Approved|Flagged`; **(b)** a FAILED line. The ORCHESTRATOR, not the evaluator, fires the greenlight gate — the prompt says so and demands no `block-*` token. Narrating an intention to "wait" / "await CI" instead of posting the verdict is a **failure**; block on CI via foreground Bash. **Preflight trust:** carry the preflight line verbatim; the evaluator re-runs none of its checks. **Friction capture:** end with zero or more `HARNESS-FRICTION: <what the doc/hook said> | <what was true>` lines. **Headless:** under `PIPELINE_HEADLESS=true` never end your turn on a question — apply the documented default, log `HEADLESS-DEFAULT: <site> decision=<what> reason=<why>`, continue.
 
 ## Acting on the line (Step 7)
 

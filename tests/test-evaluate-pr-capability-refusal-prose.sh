@@ -122,13 +122,15 @@ fi
 # retired with the --spawn transport (#1636).
 echo "=== (c) fullsend: the token appears in BOTH enumerations ==="
 if require_file "$FULLSEND_SKILL" "(c)"; then
-  C_LINES="$(grep -cF "$TOKEN" "$FULLSEND_SKILL" 2>/dev/null || true)"
+  # #1725: the greenlight `block-*` arms + Tokens: sentence moved to
+  # references/auto-merge-gate.md ($EVAL_SKILL); the Hard block list stays in SKILL.md.
+  C_LINES="$(cat "$FULLSEND_SKILL" "$EVAL_SKILL" 2>/dev/null | grep -cF "$TOKEN" || true)"
   if [ "$C_LINES" -ge 2 ] 2>/dev/null; then
     pass "(c) $TOKEN appears on $C_LINES distinct lines (>= 2)"
   else
     fail "(c) $TOKEN appears on $C_LINES distinct line(s), expected >= 2"
   fi
-  if grep -F "$TOKEN" "$FULLSEND_SKILL" | grep -qF 'Tokens:'; then
+  if grep -F "$TOKEN" "$EVAL_SKILL" | grep -qF 'Tokens:'; then
     pass "(c) greenlight Tokens: enumeration lists the token"
   else
     fail "(c) the greenlight 'Tokens:' enumeration does not list $TOKEN"

@@ -48,3 +48,19 @@ Immediately AFTER the inline foreground `Agent` batch returns (every dispatched 
    - `CLEAN=ok` → continue.
    - `CLEAN=untracked-only` → only untracked (typically operator-owned) paths; WARN with `git -C "$MAIN_REPO" status --short` and continue. **Do NOT stash here** — never add the untracked flag to a stash; it sweeps the operator's files.
    - `CLEAN=dirty` → staged or modified tracked files: a subagent's `git add` leaked into the main index. WARN with `git -C "$MAIN_REPO" status --short`, then recover with a plain `git -C "$MAIN_REPO" stash push` (no untracked flag; the verdict is index/tracked-only) BEFORE the inter-wave / inter-leg base advance; continue. The drift guard checks committed SHAs; this guard catches the uncommitted leak.
+
+## Per-dispatch clean-main attribution (Step 6)
+
+**Per-dispatch clean-main attribution.** A Step 6a boundary `CLEAN=dirty` names no one, so check PER DISPATCH.
+- **BEFORE each execute `Agent` dispatch** (single, collapsed-D, each PATH C leaf; role = `collapsed-D` | `single`) capture a baseline in a temp path (the gated logs tree is absent on default hosts ⇒ `CLEAN=error REASON=missing-baseline`):
+  ```bash
+  bash "${CLAUDE_PLUGIN_ROOT}/scripts/verify-execute-completion.sh" --clean-main-baseline "$MAIN_REPO" "${TMPDIR:-/tmp}/pipeline-clean-main/<N>-<role>.baseline"
+  ```
+- **IMMEDIATELY AFTER that `Agent` returns** — before any other action on the issue or Step 6a:
+  ```bash
+  bash "${CLAUDE_PLUGIN_ROOT}/scripts/verify-execute-completion.sh" --clean-main "$MAIN_REPO" --since "${TMPDIR:-/tmp}/pipeline-clean-main/<N>-<role>.baseline" --issue <N>
+  ```
+- `CLEAN=ok` / `CLEAN=untracked-only` / `CLEAN=pre-existing` → continue (on `untracked-only`, do NOT stash operator paths; `pre-existing` = dirty path set unchanged — the 6a check still sees writes onto it).
+- `CLEAN=leak ISSUE=<N> PATHS=<...>` → WARN naming that agent's `ISSUE=`, role and `PATHS=`. Recovery is **orchestrator-owned**: `git -C "$MAIN_REPO" restore --staged -- <paths>` then `git -C "$MAIN_REPO" stash push -- <paths>` (path-scoped, never untracked-sweeping or whole-tree). MUST NOT resume, re-prompt or `SendMessage` the leaking agent. Re-capture the baseline.
+- `CLEAN=error REASON=missing-baseline` → advisory; re-capture and continue.
+- Step 6a's `--clean-main "$MAIN_REPO"` (no `--since`) stays the backstop.

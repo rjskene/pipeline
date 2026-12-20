@@ -380,8 +380,10 @@ case "$S7" in
     pass_msg "the Step 7 prompt contract no longer orders a Phase-2 aggregator re-run" ;;
 esac
 # Non-vacuity: the aggregator directive must still exist elsewhere in fullsend
-# (the Step 6 execute dispatch contract), so this is a RELOCATION, not a drop.
-if skill_body_has "$FULLSEND" 'check-cross-cutting-guards.sh'; then
+# (the Step 6 execute dispatch contract, which lives in
+# references/dispatch-routing.md since #1725), so this is a RELOCATION, not a drop.
+if skill_body_has "$FULLSEND" 'check-cross-cutting-guards.sh' \
+   || grep -qF 'check-cross-cutting-guards.sh' "$ROOT/skills/fullsend/references/dispatch-routing.md"; then
   pass_msg "fullsend still carries the aggregator directive outside Step 7 (execute dispatch contract)"
 else
   fail_msg "fullsend no longer mentions check-cross-cutting-guards.sh at all — the execute-side directive was dropped"

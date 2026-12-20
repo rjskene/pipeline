@@ -10,6 +10,9 @@ set -uo pipefail
 # each carries a hard mass ceiling. Conditional detail belongs in
 # `skills/<name>/references/*.md`, read only when its trigger fires.
 #
+# `status` joins the table (#1725): it is loaded into the orchestrator session on
+# every `/pipeline:status` run, so its body carries the same kind of ceiling.
+#
 # TWO UNITS, both ceilinged, because they fail differently:
 #   words   -> context cost. Measured against the BODY (frontmatter stripped)
 #              via tests/_lib/skill-body.sh — a whole-file count is inflated by
@@ -56,9 +59,10 @@ bash_fences() { grep -cE '^[[:space:]]*```bash' "$1"; }
 #   <repo-relative path>|<max body words>|<min body words>|<max bash fences>
 # ---------------------------------------------------------------------------
 ROWS=(
-  "skills/fullsend/SKILL.md|4000|2000|20"
+  "skills/fullsend/SKILL.md|2500|2000|20"
   "skills/evaluate-issue-pr/SKILL.md|3000|1200|9"
   "skills/execute-issue-plan/SKILL.md|4000|1500|9"
+  "skills/status/SKILL.md|2500|1500|7"
 )
 
 for row in "${ROWS[@]}"; do

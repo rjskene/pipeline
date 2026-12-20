@@ -140,7 +140,8 @@ fi
 # must name BOTH branches: `code review #<N>` (on) and the `PRE_PR_REVIEW=off`
 # token + `skipped reason=knob` log line (off). An unconditional MUST here
 # overrode the resolver knob in calib 24.
-FULLSEND="$ROOT/skills/fullsend/SKILL.md"
+# The directive rides the inline execute prompt contract in dispatch-routing.md (#1725).
+FULLSEND="$ROOT/skills/fullsend/references/dispatch-routing.md"
 DIRECTIVE="$(grep -oE '\*\*Closing-review dispatch directive\.\*\*.*' "$FULLSEND" \
                | sed 's/\*\*Git-anchoring.*//' || true)"
 for tok in 'code review #<N>' 'PRE_PR_REVIEW=off' 'skipped reason=knob'; do

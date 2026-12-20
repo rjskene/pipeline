@@ -157,7 +157,7 @@ literal.
 **Defaulted `PIPELINE_*` knobs ship a changed default automatically — no config
 migration (#1052).** A knob with a read-site `${VAR:-default}` is COMMENTED in
 `pipeline.config.example` and owned by its read-site default (the defaults-in-code
-model — see the `--fix config` section of `skills/doctor/SKILL.md`). Changing such a
+model — see `## Doctor` in `docs/plugin-architecture.md`). Changing such a
 default ships via plugin upgrade and applies on the next run to any host that has not
 explicitly overridden it — there is nothing to seed and no migration to run. Only
 no-safe-default keys (`PIPELINE_REPO`, per-operator paths) are seeded by `--fix config`. The golden guard `tests/test-doctor-golden-seed-set.sh`
