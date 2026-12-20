@@ -32,7 +32,8 @@ pred=/orig= while stacked. Prints, on stdout:
   LOOP: log=<path>   (stderr log under .claude/scratch/merge-loop/; precedes the trailer)
   LOOP: done | LOOP: pending issues=<csv>      (trailer)
 Outcomes: merged sha=<sha>, already-merged, needs-fix files=<csv> head=<sha>
-[attempt=<k>] [reason=dirty], block-ci, deferred, block-rebase-error, or the
+[attempt=<k>] [reason=dirty], block-ci, deferred, block-rebase-error,
+no-verdict (no ## Evaluation verdict found; comment only, no label), or the
 routed block-* token. pending = needs-fix + block-ci + deferred. Each rebase
 conflict is recorded in .claude/scratch/merge-loop/<P>.conflicts (removed on
 merge); a repeat of a recorded files= on the same head, or the attempt past
@@ -150,10 +151,8 @@ PRS=()
 for N in "$@"; do
   STATE=$(gh issue view "$N" --repo "$PIPELINE_REPO" --json state --jq .state 2>/dev/null)
   if [ "$STATE" = CLOSED ]; then
-    CWT=$(ls -d "${PIPELINE_PROJECT_ROOT:-$(pwd)}/.claude/worktrees/${PIPELINE_WORKTREE_PREFIX:-wt}-$N-"* 2>/dev/null | head -1)
-    CBR=$([ -n "$CWT" ] && git -C "$CWT" branch --show-current)
-    MPR=$([ -n "$CBR" ] && gh pr list --repo "$PIPELINE_REPO" --head "$CBR" --state merged --json number --jq '.[0].number')
-    loop_line "$N" "${MPR:-none}" already-merged
+    fullsend_resolve_merged_pr "$N"
+    loop_line "$N" "${PR_NUM:-none}" already-merged
     continue
   fi
   fullsend_resolve_pr "$N"

@@ -473,6 +473,8 @@ assert_eq "14e exit 0" "0" "$CODE"
 echo "Case 15: evaluate-issue-plan/SKILL.md invokes the sweep + threads PIPELINE_TEST_ROOTS"
 assert_file_contains "15a eval-plan invokes sweep" "$EVAL_SKILL" "exact-match-guard-sweep.sh"
 assert_file_contains "15b eval-plan threads test roots" "$EVAL_SKILL" "PIPELINE_TEST_ROOTS="
+# #1660: the evaluator scopes needle pins to the files the plan edits.
+assert_file_contains "15c eval-plan passes --against" "$EVAL_SKILL" "--against"
 
 # ---------------------------------------------------------------------------
 # Case 16 — fail-loud wiring: the vacuous-scope token is named AND tied to Revise.
@@ -504,6 +506,8 @@ fi
 # ---------------------------------------------------------------------------
 echo "Case 17: plan-issue/SKILL.md references the sweep"
 assert_file_contains "17a plan-issue references sweep" "$PLAN_SKILL" "exact-match-guard-sweep.sh"
+# #1660: 17c (not the retired 17b) — the planner passes its planned files.
+assert_file_contains "17c plan-issue passes --against" "$PLAN_SKILL" "--against"
 
 # ---------------------------------------------------------------------------
 # Case 18 — packaging: executable, bash shebang.
@@ -704,6 +708,151 @@ else
   echo "           expected:"; printf '%s\n' "$DECOY_EXPECTED" | sed 's/^/             /'
   echo "           got:";      printf '%s\n' "$DECOY_HITS"     | sed 's/^/             /'
 fi
+
+# ---------------------------------------------------------------------------
+# Case 22 (#1660) — needle kind: bash literal pins (`grep -F` / `grep -c` /
+# `== *"…"*` / a call to a helper defined in the same file) whose quoted needle
+# occurs in an `--against` subject file. Only `zqx-` needles, so the fixture can
+# never collide with a real skill phrase.
+# ---------------------------------------------------------------------------
+NEEDLE="$WORKDIR/needle"
+mkdir -p "$NEEDLE/tests" "$NEEDLE/skill"
+cat > "$NEEDLE/skill/SKILL.md" <<'MD'
+# Fixture skill
+
+Step one pins zqx-alpha-needle and zqx-gamma-needle. The next phrase wraps: zqx beta
+needle sits across a line break. Helpers pin zqx-delta-needle and globs pin
+zqx-epsilon-needle; a case-folded pin matches zqx-zeta-needle.
+MD
+cat > "$NEEDLE/tests/test-fixture-pins.sh" <<'PINS'
+#!/usr/bin/env bash
+F=skill/SKILL.md
+OUT=$(cat "$F")
+X=$OUT
+VAR=zqx
+out_has() { grep -qF -- "$1" <<< "$OUT"; }
+check_pins() {
+  grep -qF 'zqx-alpha-needle' "$F"  # P01
+  grep -F "zqx beta needle" "$F"  # P02
+  grep -c 'zqx-gamma-needle' "$F"  # P03
+}
+out_has 'zqx-delta-needle'  # P04
+[[ "$X" == *"zqx-epsilon-needle"* ]]  # P05
+grep -qiF 'ZQX-ZETA-NEEDLE' "$F"  # P06
+grep -qF 'zqx-absent-needle' "$F"  # N11
+echo 'zqx-alpha-needle'  # N12
+# grep -qF 'zqx-alpha-needle' "$F"  # N13
+grep -qF "$VAR" "$F"  # N14
+PINS
+PINF="$NEEDLE/tests/test-fixture-pins.sh"
+
+# assert_needle_guard <label> <marker> <expected-needle>
+assert_needle_guard() {
+  local label="$1" ln lines n
+  ln=$(lineno "$PINF" "# $2")
+  inc
+  lines=$(guard_for "test-fixture-pins.sh" "$ln" | { grep '^EXACT_MATCH_GUARD=needle ' || true; })
+  n=$(count_nonempty "$lines")
+  if [ "$n" -ne 1 ]; then
+    fail_msg "$label: expected exactly 1 needle line at test-fixture-pins.sh:$ln, got $n"
+    printf '%s\n' "$lines" | sed 's/^/           /'
+    return
+  fi
+  case "$(tok "$lines" IN)" in
+    *SKILL.md) ;;
+    *) fail_msg "$label: IN= does not end in SKILL.md: $lines"; return ;;
+  esac
+  if [ "$(tok "$lines" SUBJECT)" = "$3" ]; then
+    pass_msg "$label: needle $3 reported at line $ln"
+  else
+    fail_msg "$label: expected SUBJECT=$3: $lines"
+  fi
+}
+
+echo "Case 22 (#1660): needle kind — bash literal pins found in an --against subject"
+run_sweep "$NEEDLE" "__UNSET__" --against skill/SKILL.md
+assert_eq "22a exit 0" "0" "$CODE"
+assert_needle_guard "22b grep -qF" P01 "zqx-alpha-needle"
+assert_needle_guard "22c grep -F, wrapped subject" P02 "zqx_beta_needle"
+assert_needle_guard "22d grep -c" P03 "zqx-gamma-needle"
+assert_needle_guard "22e same-file helper call" P04 "zqx-delta-needle"
+assert_needle_guard "22f == *\"…\"* glob" P05 "zqx-epsilon-needle"
+assert_needle_guard "22g case-folded pin" P06 "ZQX-ZETA-NEEDLE"
+for m in N11 N12 N13 N14; do
+  assert_no_guard "22h negative $m" "test-fixture-pins.sh" "$(lineno "$PINF" "# $m")"
+done
+S22=$(summary_line)
+assert_eq "22i GUARDS == guard-line count" "$(count_nonempty "$(guard_lines)")" "$(tok "$S22" GUARDS)"
+assert_eq "22j six needle lines in total" "6" \
+  "$(printf '%s\n' "$OUT" | { grep -c '^EXACT_MATCH_GUARD=needle ' || true; })"
+
+run_sweep "$NEEDLE" "__UNSET__"
+assert_eq "22k no --against ⇒ exit 0" "0" "$CODE"
+assert_eq "22l no --against ⇒ zero needle lines" "0" \
+  "$(printf '%s\n' "$OUT" | { grep -c '^EXACT_MATCH_GUARD=needle' || true; })"
+
+run_sweep "$NEEDLE" "__UNSET__" --against tests/test-fixture-pins.sh
+assert_eq "22m a test that is itself a subject is not needle-scanned" "0" \
+  "$(printf '%s\n' "$OUT" | { grep -c '^EXACT_MATCH_GUARD=needle' || true; })"
+
+run_sweep "$NEEDLE" "__UNSET__" --against
+assert_eq "22n --against with no value ⇒ exit 2" "2" "$CODE"
+run_sweep "$NEEDLE" "__UNSET__" --against skill/MISSING.md
+assert_eq "22o --against a missing file ⇒ exit 2" "2" "$CODE"
+
+# ---------------------------------------------------------------------------
+# Cases 23-24 (#1660) — Python bare `assert … ==` and JS deep-equal literal pins.
+# ---------------------------------------------------------------------------
+PYJS="$WORKDIR/pyjs"
+mkdir -p "$PYJS/tests"
+cat > "$PYJS/tests/test_assert_pins.py" <<'PY'
+def test_pins():
+    assert set(SHARED_RANK) == {"a", "b"}  # A01
+    assert names == ["x", "y"]  # A02
+    assert routes == [  # A03
+        "/one",
+        "/two",
+        "/three",
+        "/four",
+        "/five",
+        "/six",
+    ]
+    assert count == 3  # A11
+    assert x != [1]  # A12
+PY
+cat > "$PYJS/tests/live-test.js" <<'JS'
+const assert = require("assert");
+assert.deepStrictEqual(Object.keys(o), ["a", "b"]);  // J01
+expect(r).toEqual({a: 1});  // J02
+assert.strictEqual(n, 3);  // J11
+JS
+cat > "$PYJS/tests/test-bash-assert.sh" <<'SH'
+#!/usr/bin/env bash
+assert "manifest d==[] is not a pin" "python3 -c 'print(1)'"  # A13
+SH
+PYF="$PYJS/tests/test_assert_pins.py"
+JSF="$PYJS/tests/live-test.js"
+
+run_sweep "$PYJS" "__UNSET__"
+PYJS_SUMMARY=$(summary_line)
+
+echo "Case 23 (#1660): Python bare assert == pins"
+assert_guard "23a assert set(...) == {...} ⇒ keyset" "test_assert_pins.py" "$(lineno "$PYF" '# A01')" "keyset"
+assert_guard "23b assert x == [...] ⇒ literal" "test_assert_pins.py" "$(lineno "$PYF" '# A02')" "literal"
+assert_guard "23c multi-line assert x == [ ⇒ literal" "test_assert_pins.py" "$(lineno "$PYF" '# A03')" "literal"
+assert_no_guard "23d scalar == 3" "test_assert_pins.py" "$(lineno "$PYF" '# A11')"
+assert_no_guard "23e != [...]" "test_assert_pins.py" "$(lineno "$PYF" '# A12')"
+assert_no_guard "23g bash assert \"<label>\" helper" "test-bash-assert.sh" \
+  "$(lineno "$PYJS/tests/test-bash-assert.sh" '# A13')"
+assert_eq "23f keyset SUBJECT" "set(SHARED_RANK)" \
+  "$(tok "$(guard_for test_assert_pins.py "$(lineno "$PYF" '# A01')")" SUBJECT)"
+
+echo "Case 24 (#1660): JS deep-equal literal pins"
+assert_guard "24a deepStrictEqual(_, [...]) ⇒ literal" "live-test.js" "$(lineno "$JSF" '// J01')" "literal"
+assert_guard "24b .toEqual({...}) ⇒ literal" "live-test.js" "$(lineno "$JSF" '// J02')" "literal"
+assert_no_guard "24c strictEqual(_, 3)" "live-test.js" "$(lineno "$JSF" '// J11')"
+assert_eq "24d GUARDS == guard-line count" "$(count_nonempty "$(guard_lines)")" "$(tok "$PYJS_SUMMARY" GUARDS)"
+assert_eq "24e exactly five pins" "5" "$(tok "$PYJS_SUMMARY" GUARDS)"
 
 echo ""
 echo "================================"

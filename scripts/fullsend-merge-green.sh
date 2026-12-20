@@ -11,7 +11,10 @@
 #   by PIPELINE_MERGE_RETRY_MAX) -> merge
 #   SHA capture -> screenshot-URL rewrite (after the SHA it pins to, before the
 #   footer) -> `Auto-merged:` footer -> green MERGE: line (before the label flip,
-#   so the fail-loud exit below can never hide a completed merge) ->
+#   so the fail-loud exit below can never hide a completed merge) -> closing
+#   check (#1680: closingIssuesReferences OR a closing keyword for #N in the PR
+#   body; an explicit `false` => `finalize-issue-labels.sh --refs-only` + a
+#   `Merged via #<P> (Refs — issue left open)` comment, NO close) ->
 #   finalize-issue-labels.sh -> issue close (an "already closed" stderr is
 #   benign: gh pr merge auto-closes via closingIssuesReferences).
 # A genuine close failure exits 1 and ABORTS the remaining merges; Step 8's
@@ -23,8 +26,8 @@ usage() {
 Usage: fullsend-merge-green.sh <N>...
 
 Merges each greenlit issue's PR and prints ONE line per issue:
-  MERGE: issue=#<N> pr=#<P> reason=<green|block-base-mismatch|block-no-pr|block-merge-failed|<any fullsend-gate.sh block-* token>> [sha=<sha>] [detail="<first stderr line, <=120 chars>"]
-Every block-* line still needs fullsend-block-merge.sh. Exit 1 only on a
+  MERGE: issue=#<N> pr=#<P> reason=<green|block-base-mismatch|block-no-pr|block-merge-failed|<any fullsend-gate.sh block-* token or no-verdict>> [sha=<sha>] [detail="<first stderr line, <=120 chars>"]
+Every block-* / no-verdict line still needs fullsend-block-merge.sh. Exit 1 only on a
 genuine `gh issue close` failure (fail-loud).
 Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH, PIPELINE_PROJECT_ROOT,
 PIPELINE_WORKTREE_PREFIX, PIPELINE_SCREENSHOT_REWRITE_ENABLED (default true),
@@ -89,6 +92,24 @@ for N in "$@"; do
   FOOTER="Auto-merged: eval Approved + CI SUCCESS + MERGEABLE/CLEAN at ${TS}"
   gh pr comment "$PR_NUM" --repo "$PIPELINE_REPO" --body "$FOOTER"
   echo "MERGE: issue=#$ISSUE pr=#$PR_NUM reason=green sha=${SHA:-none}"
+  # Closing check (#1680): does the merged PR close #ISSUE? closingIssuesReferences
+  # OR a closing keyword for #ISSUE in the body (the list-open-prs.sh regex; on a
+  # non-default base closingIssuesReferences is empty, so the body arm decides).
+  # Only an explicit `false` takes the Refs path; an empty/failed read falls
+  # through to the legacy close path.
+  CLOSES=""
+  if [[ "$ISSUE" =~ ^[0-9]+$ ]]; then
+    CLOSES=$(gh pr view "$PR_NUM" --repo "$PIPELINE_REPO" --json closingIssuesReferences,body \
+      --jq 'any(.closingIssuesReferences[]?; .number == '"$ISSUE"') or ((.body // "") | test("\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?[ \t]+#'"$ISSUE"'\\b"; "i"))' 2>/dev/null)
+  fi
+  if [ "$CLOSES" = false ]; then
+    bash "$SELF_DIR/finalize-issue-labels.sh" "$ISSUE" --repo "$PIPELINE_REPO" --refs-only \
+      || echo "WARN: finalize-issue-labels --refs-only exited non-zero for issue #${ISSUE}; labels may be stale (merge already completed)."
+    gh issue comment "$ISSUE" --repo "$PIPELINE_REPO" --body "Merged via #${PR_NUM} (Refs — issue left open)" >/dev/null \
+      || echo "WARN: Refs comment failed for issue #${ISSUE} (merge already completed)." >&2
+    echo "Issue #${ISSUE} left open: PR #${PR_NUM} only references it."
+    continue
+  fi
   bash "$SELF_DIR/finalize-issue-labels.sh" "$ISSUE" --repo "$PIPELINE_REPO" \
     || echo "WARN: finalize-issue-labels exited non-zero for issue #${ISSUE}; labels may be stale (merge already completed)."
   CLOSE_SUFFIX=$([ -n "$SHA" ] && echo " (${SHA})" || echo "")

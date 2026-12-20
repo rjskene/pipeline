@@ -11,10 +11,9 @@ Source `pipeline.config` first so `PIPELINE_*` variables are available:
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
-# Self-resolve CLAUDE_PLUGIN_ROOT in case the env var is unset in the Bash subshell.
-# Anchor via the plugin cache glob (var-independent — no chicken-and-egg dependence on
-# CLAUDE_PLUGIN_ROOT to FIND the resolver). _cpr_dir is the dir prefix; literal source line.
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
+PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
+# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
@@ -24,19 +23,9 @@ source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
 ARGV="<the raw flags this skill was invoked with, e.g. --debug-first; empty if none>"
 ```
 
-## Lifecycle
-
-```
-issue → classify (inline) → plan → PATH-aware Task shape → comment → label plan-pending
-```
-
 ## Caller contract
 
 When `/pipeline:fullsend` (Step 1b) dispatches this skill, its prompt MUST carry the terminal contract — the only valid terminal states are `post-plan.sh` exit 0 (success line) or non-zero (FAILED line). Returning the plan body in chat is a skill failure: the plan exists only once the `## Implementation Plan` comment is posted and `plan-pending` applied.
-
-# Planning Agent
-
-Receive an issue number as argument (or from context).
 
 ## Flags
 
@@ -92,10 +81,12 @@ Receive an issue number as argument (or from context).
    **Exact-match guard sweep.** Declare the exact-match tests the plan breaks:
 
    ```bash
-   PIPELINE_TEST_ROOTS="${PIPELINE_TEST_ROOTS:-}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/exact-match-guard-sweep.sh"
+   PIPELINE_TEST_ROOTS="${PIPELINE_TEST_ROOTS:-}" bash "${CLAUDE_PLUGIN_ROOT}/scripts/exact-match-guard-sweep.sh" --against <each-planned-file>
    ```
 
-   For every `EXACT_MATCH_GUARD=` hit the change breaks (a key/element it adds, renames or removes, reachable by `SUBJECT` or `SYMBOL`), list that `FILE` under `**Test changes:**`. Roots: positional args > `$PIPELINE_TEST_ROOTS` > the default `tests/`.
+   For every `EXACT_MATCH_GUARD=` hit the change breaks (a key/element/needle it adds, renames or removes, reachable by `SUBJECT` or `SYMBOL`), list that `FILE` under `**Test changes:**`. Roots: positional args > `$PIPELINE_TEST_ROOTS` > the default `tests/`.
+
+   **Skill/reference edits.** When `**Files to change:**` lists a `skills/*/SKILL.md` or `references/*.md`, `**Risks/unknowns:**` names its `tests/test-*-mass-budget.sh` ceiling and current headroom (bodies carry no `#NNN` citations; trim before adding), and every phrase a trim deletes is `grep -rnF`'d across `tests/` — the sweep's needles cover bash pins only. Edits inside `## Executable verification` must land byte-identically in both evaluator skills (Case G).
 
 4a. **Root-cause diagnosis gate.** Runs ONLY when the issue carries `needs-debug` OR `--debug-first` was passed (`DEBUG_FIRST=true`); else skip. No human gate. `DIAGNOSIS=fresh` ⇒ read the trusted `## Root-Cause Diagnosis` from `$TRUSTED` as `$DIAGNOSIS`, do not re-diagnose.
 

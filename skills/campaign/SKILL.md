@@ -11,10 +11,9 @@ At session start, before running any of the steps below, source the project's `p
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
-# Self-resolve CLAUDE_PLUGIN_ROOT in case the env var is unset in the Bash subshell.
-# Anchor via the plugin cache glob (var-independent — no chicken-and-egg dependence on
-# CLAUDE_PLUGIN_ROOT to FIND the resolver). _cpr_dir is the dir prefix; literal source line.
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
+PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
+# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
@@ -23,6 +22,12 @@ source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
 # in this skill. Mirrors scripts/setup-worktree.sh so skill and script resolve
 # identically. Empty PIPELINE_PROJECT_ROOT falls back to the Bash tool's cwd (#1215).
 MAIN_REPO="${PIPELINE_PROJECT_ROOT:-$(pwd)}"
+```
+
+Paste the routing table verbatim before any dispatch:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/render-routing-table.sh" || true
 ```
 
 The bash code blocks referenced below resolve `PIPELINE_REPO`, `PIPELINE_BASE_BRANCH`, `PIPELINE_CAMPAIGN_MAX_BC`, `PIPELINE_CAMPAIGN_MAX_AD`, etc. from the sourced config — not from envsubst at install time.

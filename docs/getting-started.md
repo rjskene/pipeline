@@ -40,10 +40,11 @@ Install it from the same marketplace:
 /plugin install pipeline-lite@claude-pipeline
 ```
 
-It ships two skills:
+It ships three skills:
 
 - `/pipeline-lite:init` — sets up the repo contract: base branch, `.gitignore` entries, the canonical labels, a `CLAUDE.md` conventions block, and a minimal `pipeline.config` (`PIPELINE_REPO`, `PIPELINE_BASE_BRANCH`, `PIPELINE_WORKTREE_PREFIX`) under a `/pipeline-lite:init` header. `--check` reports drift instead.
 - `/pipeline-lite:create-issues` — authors GitHub issues (and trackers) to the [consumer-repo contract](consumer-contract.md), so they are ready for the full pipeline later.
+- `/pipeline-lite:status` — read-only status table: trackers with their open children, orphan issues, open PRs and trackers ready to close. `--table` renders the table only; `--label <l>` (repeatable, OR) scopes it. It never closes, pulls or writes.
 
 **Upgrading to the full pipeline.** The two plugins are mutually exclusive by intent; install one or the other, never both long-term. To upgrade:
 

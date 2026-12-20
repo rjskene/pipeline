@@ -28,6 +28,12 @@ set -uo pipefail
 #  (E) #1292 static: every Boot block carries the local-plugin anchor line,
 #      ORDERED after the ${CLAUDE_PLUGIN_ROOT:+…} seed and before the
 #      claude-pipeline-local cache glob (ordering, not mere presence).
+#  (F) #1679 static: every Boot block carries the plugin-root pin line directly
+#      after the ${CLAUDE_PLUGIN_ROOT:+…} seed, and every Boot block is
+#      byte-identical to the canonical one (skills/evaluate-issue-plan/SKILL.md),
+#      which run_snippet executes.
+#  (G) #1724 static: the line directly after the pin line is a `#` comment
+#      naming `skills/` and `CLAUDE_PLUGIN_ROOT wins` (what to substitute).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$SCRIPT_DIR/.."
@@ -35,6 +41,17 @@ REPO_ROOT="$SCRIPT_DIR/.."
 # #1292: byte-identical anchor line every Boot fence must carry. Single-quoted
 # literal (the line is full of regex metacharacters) matched with `grep -F`.
 ANCHOR='_cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed '"'"'s|$|/|'"'"')}"'
+
+# #1679: the Boot pin line. The agent substitutes the placeholder with the
+# absolute dir that contains the skills/ dir holding the SKILL.md it Read.
+PIN_PLACEHOLDER='<plugin-root-of-this-SKILL.md>'
+PIN_LINE="PIPELINE_PLUGIN_ROOT_PIN=\"$PIN_PLACEHOLDER\""
+
+# Canonical Boot block: CLAUDE_PLUGIN_ROOT seed through the resolver source line.
+boot_block() {
+  awk '/_cpr_dir="\$\{CLAUDE_PLUGIN_ROOT:\+/{p=1} p{print} /^source "\$\{_cpr_dir\}scripts\/_resolve-plugin-root\.sh"/{exit}' "$1"
+}
+CANON_BLOCK="$(boot_block "$REPO_ROOT/skills/evaluate-issue-plan/SKILL.md")"
 
 PASS=0
 FAIL=0
@@ -85,6 +102,33 @@ for skill_md in $SKILLS; do
   else
     fail_msg "$rel does NOT carry the local-plugin anchor ahead of the cache globs (#1292)"
   fi
+  # (F) #1679: the pin line sits directly after the seed.
+  pin_ln="$(printf '%s\n' "$head30" | grep -nxF -- "$PIN_LINE" | head -1 | cut -d: -f1)"
+  if [ -n "$pin_ln" ] && [ -n "$seed_ln" ] && [ "$pin_ln" -eq $((seed_ln + 1)) ]; then
+    pass_msg "$rel carries the plugin-root pin line directly after the seed (#1679)"
+  else
+    fail_msg "$rel does NOT carry the plugin-root pin line directly after the seed (#1679)"
+  fi
+  # (G) #1724: the line after the pin is a comment telling the agent what to
+  # substitute for the placeholder (absolute dir holding skills/).
+  if [ -n "$pin_ln" ]; then
+    after_pin="$(printf '%s\n' "$head30" | sed -n "$((pin_ln + 1))p")"
+  else
+    after_pin=""
+  fi
+  if [ "${after_pin#\#}" != "$after_pin" ] &&
+     printf '%s' "$after_pin" | grep -qF 'skills/' &&
+     printf '%s' "$after_pin" | grep -qF 'CLAUDE_PLUGIN_ROOT wins'; then
+    pass_msg "$rel carries the pin-substitution comment after the pin line (#1724)"
+  else
+    fail_msg "$rel does NOT carry the pin-substitution comment after the pin line (#1724)"
+  fi
+  # (F) #1679: Boot block byte-identical to the canonical block run_snippet executes.
+  if [ -n "$CANON_BLOCK" ] && [ "$(boot_block "$skill_md")" = "$CANON_BLOCK" ]; then
+    pass_msg "$rel Boot block is byte-identical to the canonical block"
+  else
+    fail_msg "$rel Boot block differs from skills/evaluate-issue-plan/SKILL.md"
+  fi
 done
 
 # (B) hermetic exec of the canonical snippet.
@@ -99,20 +143,20 @@ RESOLVER
 CWD="$TMP/consumer"   # consumer cwd with NO ./scripts
 mkdir -p "$CWD"
 
-run_snippet() {  # args: 1=extra env assignments evaluated before the snippet, 2=cwd (default $CWD)
+run_snippet() {  # args: 1=extra env assignments evaluated before the snippet, 2=cwd (default $CWD),
+                 #       3=pin value substituted for the placeholder (default: left literal)
+  local block="$CANON_BLOCK"
+  if [ -n "${3:-}" ]; then
+    block="$(printf '%s\n' "$block" | sed "s|$PIN_PLACEHOLDER|$3|")"
+  fi
   (
     cd "${2:-$CWD}"
     export HOME="$FAKE_HOME"
-    unset CLAUDE_PLUGIN_ROOT
+    unset CLAUDE_PLUGIN_ROOT PIPELINE_PLUGIN_ROOT_PIN
     unset PIPELINE_USE_LOCAL_PLUGIN   # keep B1/B2/B3 hermetic if the knob leaks in
     eval "$1"
-    # --- canonical Boot snippet under test (keep byte-identical to SKILL.md) ---
-    _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
-    _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
-    _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
-    _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
-    source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
-    # --- end snippet ---
+    # canonical Boot block extracted from skills/evaluate-issue-plan/SKILL.md
+    eval "$block"
     printf '%s' "${CLAUDE_PLUGIN_ROOT:-UNRESOLVED}"
   )
 }
@@ -172,6 +216,30 @@ if [ "$(run_snippet ':' "$GITREPO")" = "LOCAL_WINS" ]; then
   pass_msg "anchor is knob-gated: knob unset in a git cwd still resolves via the cache glob (#1292)"
 else
   fail_msg "anchor fired without the knob (got '$(run_snippet ':' "$GITREPO")')"
+fi
+
+# B5 (#1679): a substituted pin makes the cache-located resolver pick the
+# pinned (lower) version. Fresh fake HOME; both versions carry the REAL resolver.
+PIN_HOME="$TMP/pinhome"
+PIN_CACHE="$PIN_HOME/.claude/plugins/cache/claude-pipeline/pipeline"
+for v in 0.25.6 0.26.0; do
+  mkdir -p "$PIN_CACHE/$v/scripts"
+  cp "$REPO_ROOT/scripts/_resolve-plugin-root.sh" "$PIN_CACHE/$v/scripts/"
+done
+B5="$(run_snippet "export HOME=$PIN_HOME" "$CWD" "$PIN_CACHE/0.25.6" 2>/dev/null)"
+if [ "${B5##*/}" = "0.25.6" ]; then
+  pass_msg "B5: substituted pin resolves to the pinned lower version (#1679)"
+else
+  fail_msg "B5: substituted pin did not win (got '$B5')"
+fi
+
+# B5 negative twin: placeholder left literal — the pin is ignored and the
+# highest cached version resolves (not UNRESOLVED).
+B5N="$(run_snippet "export HOME=$PIN_HOME" "$CWD" 2>/dev/null)"
+if [ "${B5N##*/}" = "0.26.0" ]; then
+  pass_msg "B5 twin: literal placeholder falls through to the highest cached version (#1679)"
+else
+  fail_msg "B5 twin: literal placeholder did not fall through (got '$B5N')"
 fi
 
 echo "RESULT: $PASS passed, $FAIL failed"

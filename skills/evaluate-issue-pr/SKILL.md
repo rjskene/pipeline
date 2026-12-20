@@ -2,7 +2,7 @@
 name: evaluate-issue-pr
 description: Independently evaluate a PR's implementation against its approved plan. Run from inside the feature worktree. Can make fixes. Posts the verdict and stops — the orchestrator fires the auto-merge gate; --manual-merge records the opt-out for it. Direct invocation never merges: finish by hand with scripts/finish-manual-merge.sh. Usage: /pipeline:evaluate-issue-pr <issue_number> [--manual-merge]
 disable-model-invocation: false
-allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Skill, mcp__playwright__*
+allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Skill, mcp__playwright__*, mcp__plugin_pipeline_playwright__*
 ---
 
 ## Boot
@@ -11,10 +11,9 @@ Source `pipeline.config` so `PIPELINE_*` variables are available:
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
-# Self-resolve CLAUDE_PLUGIN_ROOT in case the env var is unset in the Bash subshell.
-# Anchor via the plugin cache glob (var-independent — no chicken-and-egg dependence on
-# CLAUDE_PLUGIN_ROOT to FIND the resolver). _cpr_dir is the dir prefix; literal source line.
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
+PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
+# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
@@ -42,7 +41,7 @@ This section fires **per claim**, not per evaluation.
 - **Execute, do not read.** Run the artifact. Record the exact command and the exact observed token / exit code.
 - **Run a negative control.** Also run a variant that MUST be rejected. The positive and negative inputs differ in exactly ONE property — the property under test. Report both results. Prefix direct hook probes (synthetic payload piped to `python3 hooks/<name>.py`) with `PIPELINE_LOGS_ENABLED=false`, positive and negative alike, so no `hook-denials.jsonl` row lands; exit code and stderr are the evidence.
 - **Same result on both means UNVERIFIED.** If the positive and negative inputs produce the same outcome, the guard is not looking — Verdict: Revise (plan-eval) / Flagged (pr-eval). A green result alone cannot distinguish "correct" from "checked nothing".
-- **Build a fixture when needed.** If the artifact cannot run in place, build a throwaway fixture (`mktemp -d -p "$PWD/.claude/scratch"` — absolute, usable as a git remote or `-C` target; `git init`; a synthetic plan/issue) and run the REAL artifact against it, never a simulation of its logic. Clean up literally: `rm -rf .claude/scratch/<name>`, never a variable; to rebuild, make a fresh `mktemp -d -p "$PWD/.claude/scratch"` subdir. Doctor/consumer-drift fixtures use plain `mktemp -d`, outside the worktree.
+- **Build a fixture when needed.** If the artifact cannot run in place, build a throwaway fixture (`mktemp -d -p "$PWD/.claude/scratch"` — absolute, usable as a git remote or `-C` target; `git init`; a synthetic plan/issue) and run the REAL artifact against it, never a simulation of its logic. Clean up literally: `rm -rf .claude/scratch/<name>`, never a variable; to rebuild, make a fresh `mktemp -d -p "$PWD/.claude/scratch"` subdir. Config-reading/doctor/drift fixtures use plain `mktemp -d`, outside the worktree.
 - **Vacuity check on REDs.** A RED that fails for an incidental reason (arg-parse error, missing file, import error, wrong path) is vacuous. Remove the incidental cause and confirm it still fails for the STATED reason.
 - **No silent fallback to reading.** When a claim genuinely cannot be executed, report `not-executed: <reason>`. An unexecuted guard claim is NEVER reported as verified.
 
@@ -102,7 +101,7 @@ A guard that passes is not evidence until you have seen it fail on something.
    **Hook-enforced.** `hooks/enforce-ci-wait.py`, once a session reads the rollup, blocks Stop until a later `--watch` row and rollup row follow, and blocks Approved on red: emit all three or none.
 <!-- END CI_CHECK -->
 
-6. **Browser check.** If the diff changes anything a user sees or does in a browser, the executor's browser notes are evidence, not proof: start the app on a free port, drive each `**Frontend changes:**` outcome yourself with the Playwright MCP tools (load them first via `ToolSearch` `select:mcp__playwright__browser_navigate,mcp__playwright__browser_snapshot`), confirm the expected state from `browser_snapshot`, check console and network for errors, attach your own screenshots to the comment, and stop the server. A PR body carrying `Browser check: skipped` makes this step mandatory.
+6. **Browser check.** If the diff changes anything a user sees or does in a browser, the executor's browser notes are evidence, not proof: start the app on a free port, drive each `**Frontend changes:**` outcome yourself with the Playwright MCP tools (load them first via `ToolSearch` `select:mcp__playwright__browser_navigate,mcp__playwright__browser_snapshot,mcp__plugin_pipeline_playwright__browser_navigate,mcp__plugin_pipeline_playwright__browser_snapshot`, else `+playwright browser_navigate`), confirm the expected state from `browser_snapshot`, check console and network for errors, attach your own screenshots to the comment, and stop the server. A PR body carrying `Browser check: skipped` makes this step mandatory.
 
 7. **Fix** (≤3 files, no new design): `git commit -m "fix: evaluation fixes for #<N> — <summary>"`, `git push`, re-run the checks. Re-runs: Bash `timeout: 600000`; no `| tail`/`| head` on commit-gating commands; wait via `${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh`, never `sleep`/`read -t`.
 
@@ -112,14 +111,14 @@ A guard that passes is not evidence until you have seen it fail on something.
    ```
    Only on `REBASE=needed`: `git rebase origin/$PIPELINE_BASE_BRANCH`, push, re-arm Step 5. Textual conflict ⇒ `git rebase --abort`, evaluate the un-rebased branch, record `REBASE=conflict`. Flag semantic conflicts.
 
-9. **Post** on the PR only — the gate reads PR comments; no issue mirror: `gh pr comment <PR> --repo $PIPELINE_REPO --body "<evaluation>"`:
+9. **Post** on the PR only — the gate reads only `## Evaluation` comments (else `no-verdict`); no issue mirror: `gh pr comment <PR> --repo $PIPELINE_REPO --body "<evaluation>"`:
 
    > **TERSENESS:** decisions, not narration. Reference `#N` / `#PR`; never paste the plan or diff. ≤3 one-line bullets per prose row; drop "None" rows.
 
    ```markdown
    ## Evaluation
 
-   **Verdict:** Approved / Flagged for user review
+   **Verdict:** Approved|Flagged
 
    **Plan compliance:**
    - [x] <plan item> — implemented correctly

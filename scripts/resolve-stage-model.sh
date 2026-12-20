@@ -32,10 +32,22 @@
 #                                     # Callers may ignore it.
 #   SKIP=true                         # OPTIONAL (#1291) — emitted ONLY when the
 #                                     # stage may be elided. Absent otherwise.
+#   MODEL_SOURCE=<explicit|default>   # CONFIG-ONLY (#1721) — see below.
+#   EFFORT_SOURCE=<explicit|default>  # CONFIG-ONLY (#1721) — see below.
 #
 # Token order is ISSUE/STAGE/PATH/MODEL/REASON/EFFORT, then the optional GATE=, then
-# the conditional SKIP=true LAST — so the pre-#1429 tail shape is preserved for
-# any caller that matches by name and ignores GATE=.
+# the conditional SKIP=true — so the pre-#1429 tail shape is preserved for
+# any caller that matches by name and ignores GATE=. The per-issue form ends
+# there; the *_SOURCE= pair is emitted ONLY by the config-only form.
+#
+# === Config-only mode (#1721): `$0 --path <A|B|C|D> <stage>` ===
+# Resolves the stage for a PATH letter from config alone: ISSUE=-, NO
+# `gh issue view` fetch, so no labels and no W2 carve-out (W2 is per-issue and
+# is listed as a rule by scripts/render-routing-table.sh, the advisory reader of
+# this mode). Appends MODEL_SOURCE= (`explicit` iff REASON=explicit-knob;
+# follows-producer inherits the plan's source) and EFFORT_SOURCE= (`explicit`
+# iff the stage effort knob is a valid value). pr-eval's execute-tier
+# comparison calls `resolve-execute-dispatch.sh --path <L>` in this mode.
 #
 # === Encoded routing rules (the single place the stage knobs + carve-outs apply) ===
 #
@@ -45,24 +57,37 @@
 #               an operator override is allowed, silence is not. The execute tier
 #               for that comparison comes from resolve-execute-dispatch.sh — the
 #               SAME single source the execute dispatch consumes.
-#   plan      -> PATH C ⇒ ${PIPELINE_PATH_C_MODEL_PLAN:-opus}; PATH A/B ⇒ opus
-#               (#1513: Fable list price is 2.5× Opus with no measured quality
-#               return on the calibration slate; set the knob to `fable` to opt
-#               back in). PATH D is
-#               never dispatched through this resolver (its collapsed inline
-#               dispatch carries the resolved EXECUTE model) but resolves
-#               defensively rather than erroring.
+#   plan      -> PATH A/B/C ⇒ ${PIPELINE_PATH_<X>_MODEL_PLAN:-opus} (#1720;
+#               #1513: Fable list price is 2.5× Opus with no measured quality
+#               return on the calibration slate; set a knob to `fable` to opt
+#               back in). Unset ⇒ opus/default-pin; set ⇒ verbatim/explicit-knob.
+#               Unlabelled issues resolve PATH=B, so the B knob governs every
+#               unclassified issue's first plan. PATH D ⇒
+#               ${PIPELINE_PATH_D_MODEL_EXECUTE:-opus}: there is no separate D
+#               plan dispatch (the collapsed inline agent classifies, plans and
+#               executes on the EXECUTE model); resolved here defensively to
+#               match it rather than erroring. No PIPELINE_PATH_D_MODEL_PLAN.
 #               W2 high-uncertainty ⇒ opus, REASON=high-uncertainty — overriding
-#               an explicit knob (incl. `fable`). For a `fable` PATH C plan
-#               that is a deliberate DOWNGRADE: security-vocab issues on Fable
-#               risk `stop_reason: refusal` mid-pipeline and Fable's documented
-#               review gains explicitly exclude security analysis. The carve-out
-#               wins, same precedence as the execute resolver's W2 branch.
+#               every knob (incl. `fable`, incl. D's execute knob). For a
+#               `fable` plan that is a deliberate DOWNGRADE: security-vocab
+#               issues on Fable risk `stop_reason: refusal` mid-pipeline and
+#               Fable's documented review gains explicitly exclude security
+#               analysis. The carve-out wins, same precedence as the execute
+#               resolver's W2 branch.
 #   plan-eval -> tier-max(this issue's resolved plan model,
 #               ${PIPELINE_STAGE_MODEL_PLAN_EVAL:-opus}) so the GATE NEVER lands
 #               below its PRODUCER (plan approval is an auto-gate with no human
 #               behind it in fullsend; equal tier is fine — the evaluator's value
 #               is independent context — below is not).
+#               A `fable` plan therefore pulls plan-eval to `fable` too (cost
+#               ×2.5 on BOTH stages).
+#               B-knob floor (#1720): on PATH A/C/D with no W2 match, a set
+#               PIPELINE_PATH_B_MODEL_PLAN of a higher tier than the resolved
+#               plan model lifts it — an unlabelled issue is planned on the B
+#               knob BEFORE plan-issue Step 5a labels it A/C/D, so this arm can
+#               re-derive a path whose knob never produced the plan. Cost:
+#               PIPELINE_PATH_B_MODEL_PLAN=fable makes every non-W2 plan-eval
+#               Fable (×2.5). The `plan` stage is NOT floored.
 #               REASON=follows-producer when the producer tier decided it,
 #               explicit-knob when a set knob did, else default-pin.
 #               #1291 trust profile — PIPELINE_TRUST_PROFILE is normalized ONCE
@@ -121,6 +146,7 @@ set -uo pipefail
 
 usage() {
   echo "Usage: $0 <issue-number> <plan|plan-eval|pr-eval>" >&2
+  echo "       $0 --path <A|B|C|D> <plan|plan-eval|pr-eval>   (config-only: no issue read)" >&2
   echo "  Resolves the explicit model pin for a dispatched plan / plan-eval / pr-eval stage." >&2
   echo "  MODEL= is ALWAYS a named model (fable|opus|sonnet|haiku); 'inherit' is never emitted." >&2
   echo "  The execute stage is resolved by scripts/resolve-execute-dispatch.sh <N> <A|B|C|D>." >&2
@@ -131,8 +157,28 @@ if [ $# -lt 2 ]; then
   exit 2
 fi
 
-N="$1"
-STAGE="$2"
+CONFIG_ONLY=0
+if [ "$1" = "--path" ]; then
+  # #1721 config-only: `--path <L> <stage>`; no issue is read.
+  if [ $# -lt 3 ]; then
+    usage
+    exit 2
+  fi
+  case "$2" in
+    A|B|C|D) ;;
+    *)
+      usage
+      exit 2
+      ;;
+  esac
+  CONFIG_ONLY=1
+  N="-"
+  CFG_PATH_LETTER="$2"
+  STAGE="$3"
+else
+  N="$1"
+  STAGE="$2"
+fi
 
 case "$STAGE" in
   plan|plan-eval|pr-eval) ;;
@@ -145,8 +191,9 @@ esac
 # --- Self-resolve config (export-on-source) ---------------------------------
 # Same pattern as resolve-execute-dispatch.sh: source the co-located
 # _resolve-config.sh so PIPELINE_STAGE_MODEL_PR_EVAL /
-# PIPELINE_STAGE_MODEL_PLAN_EVAL / PIPELINE_PATH_C_MODEL_PLAN are available even
-# when callers source-but-don't-export them.
+# PIPELINE_STAGE_MODEL_PLAN_EVAL / PIPELINE_PATH_{A,B,C}_MODEL_PLAN /
+# PIPELINE_PATH_D_MODEL_EXECUTE are available even when callers
+# source-but-don't-export them.
 _rsm_dir="$(dirname "${BASH_SOURCE[0]:-$0}")"
 if [ -f "${_rsm_dir}/_resolve-config.sh" ]; then
   # shellcheck disable=SC1090,SC1091
@@ -162,7 +209,11 @@ fi
 REPO="${PIPELINE_REPO:-}"
 
 # --- ONE issue fetch: feeds BOTH the path detection and the W2 match ---------
-RAW="$(gh issue view "$N" --repo "$REPO" --json title,body,labels 2>/dev/null || true)"
+# Config-only (#1721): no fetch; empty title/body/labels.
+RAW=""
+if [ "$CONFIG_ONLY" = "0" ]; then
+  RAW="$(gh issue view "$N" --repo "$REPO" --json title,body,labels 2>/dev/null || true)"
+fi
 TITLE="$(printf '%s' "$RAW" | jq -r '.title // ""' 2>/dev/null || true)"
 BODY="$(printf '%s' "$RAW" | jq -r '.body // ""' 2>/dev/null || true)"
 LABELS="$(printf '%s' "$RAW" | jq -r '[.labels[].name] | join(" ")' 2>/dev/null || true)"
@@ -176,13 +227,15 @@ elif printf '%s\n' "$LABELS" | grep -iqwE 'quick-fix'; then
 elif printf '%s\n' "$LABELS" | grep -iqwE 'multi-task'; then
   PATH_LETTER="C"
 fi
+[ "$CONFIG_ONLY" = "1" ] && PATH_LETTER="$CFG_PATH_LETTER"
 
 # W2 high-uncertainty carve-out — DIRECT match of the shared regex against
 # title+body+labels. REUSE the helper; do NOT redefine the regex (bug #1039).
 # shellcheck source=scripts/_high-uncertainty-match.sh
 . "${_rsm_dir}/_high-uncertainty-match.sh"
 W2=0
-if printf '%s\n%s\n%s\n' "$TITLE" "$BODY" "$LABELS" | grep -iEq "$HIGH_UNCERTAINTY_RE"; then
+if [ "$CONFIG_ONLY" = "0" ] \
+   && printf '%s\n%s\n%s\n' "$TITLE" "$BODY" "$LABELS" | grep -iEq "$HIGH_UNCERTAINTY_RE"; then
   W2=1
 fi
 
@@ -207,20 +260,26 @@ GATE_OUT=""   # #1429: non-empty ⇒ emit the optional GATE=<v> token
 # gate can follow its producer (the rule is encoded ONCE).
 PLAN_MODEL=""
 PLAN_REASON=""
+PLAN_SOURCE="default"   # #1721: explicit iff a set knob produced PLAN_MODEL
 resolve_plan() {
   local knob=""
-  if [ "$PATH_LETTER" = "C" ]; then
-    knob="${PIPELINE_PATH_C_MODEL_PLAN:-}"
-  fi
+  # #1720 per-path plan knobs. PATH D has no plan knob: its collapsed inline
+  # agent plans on its EXECUTE model, so the defensive D arm reads that.
+  case "$PATH_LETTER" in
+    A) knob="${PIPELINE_PATH_A_MODEL_PLAN:-}" ;;
+    B) knob="${PIPELINE_PATH_B_MODEL_PLAN:-}" ;;
+    C) knob="${PIPELINE_PATH_C_MODEL_PLAN:-}" ;;
+    D) knob="${PIPELINE_PATH_D_MODEL_EXECUTE:-}" ;;
+  esac
   if [ -n "$knob" ]; then
-    PLAN_MODEL="$knob"; PLAN_REASON="explicit-knob"
+    PLAN_MODEL="$knob"; PLAN_REASON="explicit-knob"; PLAN_SOURCE="explicit"
   else
-    # Every path (incl. PATH C since #1513, and the defensive PATH D case): opus.
+    # Unset knob on every path: opus (#1513).
     PLAN_MODEL="opus"; PLAN_REASON="default-pin"
   fi
   # W2 refusal-risk carve-out wins over the default AND over an explicit knob.
   if [ "$W2" = "1" ]; then
-    PLAN_MODEL="opus"; PLAN_REASON="high-uncertainty"
+    PLAN_MODEL="opus"; PLAN_REASON="high-uncertainty"; PLAN_SOURCE="default"
   fi
 }
 
@@ -233,6 +292,14 @@ case "$STAGE" in
   plan-eval)
     # Gate never below producer: tier-max(plan model, plan-eval knob).
     resolve_plan
+    # #1720 B-knob floor: an unlabelled issue is planned on the B knob, then
+    # plan-issue Step 5a may label it A/C/D, so this arm re-derives a different
+    # PATH than its producer saw. Lift to a higher-tier B knob unless W2 fired.
+    B_PLAN_KNOB="${PIPELINE_PATH_B_MODEL_PLAN:-}"
+    if [ "$PATH_LETTER" != "B" ] && [ "$W2" != "1" ] && [ -n "$B_PLAN_KNOB" ] \
+       && [ "$(tier "$B_PLAN_KNOB")" -gt "$(tier "$PLAN_MODEL")" ]; then
+      PLAN_MODEL="$B_PLAN_KNOB"; PLAN_SOURCE="explicit"
+    fi
     GATE_KNOB="${PIPELINE_STAGE_MODEL_PLAN_EVAL:-}"
     if [ -n "$GATE_KNOB" ]; then
       GATE_MODEL="$GATE_KNOB"; GATE_REASON="explicit-knob"
@@ -275,7 +342,11 @@ case "$STAGE" in
       # Compare against the EXECUTE tier resolved by the same single source the
       # execute dispatch consumes. A gate below its producer is exactly the
       # failure this design exists to prevent — honored, but never silent.
-      EXEC_SPEC="$(PIPELINE_REPO="$REPO" bash "${_rsm_dir}/resolve-execute-dispatch.sh" "$N" "$PATH_LETTER" 2>/dev/null || true)"
+      if [ "$CONFIG_ONLY" = "1" ]; then
+        EXEC_SPEC="$(PIPELINE_REPO="$REPO" bash "${_rsm_dir}/resolve-execute-dispatch.sh" --path "$PATH_LETTER" 2>/dev/null || true)"
+      else
+        EXEC_SPEC="$(PIPELINE_REPO="$REPO" bash "${_rsm_dir}/resolve-execute-dispatch.sh" "$N" "$PATH_LETTER" 2>/dev/null || true)"
+      fi
       EXEC_MODEL="$(printf '%s\n' "$EXEC_SPEC" | sed -n 's/^MODEL=\(.*\)$/\1/p' | head -1)"
       if [ -n "$EXEC_MODEL" ] && [ "$(tier "$MODEL")" -lt "$(tier "$EXEC_MODEL")" ]; then
         echo "WARN: PIPELINE_STAGE_MODEL_PR_EVAL=$MODEL is BELOW the resolved PATH $PATH_LETTER execute tier ($EXEC_MODEL) for issue $N — the pr-eval gate is running under its producer. Override honored; fix the knob or accept a weaker auto-merge gate." >&2
@@ -288,10 +359,21 @@ esac
 
 # --- #1634 effort: per-stage default + knob, W2 floor (shared helper) ---------
 case "$STAGE" in
-  plan)      EFFORT="$(resolve_effort PIPELINE_STAGE_EFFORT_PLAN "${PIPELINE_STAGE_EFFORT_PLAN:-}" medium "$W2")" ;;
-  plan-eval) EFFORT="$(resolve_effort PIPELINE_STAGE_EFFORT_PLAN_EVAL "${PIPELINE_STAGE_EFFORT_PLAN_EVAL:-}" high "$W2")" ;;
-  pr-eval)   EFFORT="$(resolve_effort PIPELINE_STAGE_EFFORT_PR_EVAL "${PIPELINE_STAGE_EFFORT_PR_EVAL:-}" high "$W2")" ;;
+  plan)      EFFORT_RAW="${PIPELINE_STAGE_EFFORT_PLAN:-}"
+             EFFORT="$(resolve_effort PIPELINE_STAGE_EFFORT_PLAN "$EFFORT_RAW" medium "$W2")" ;;
+  plan-eval) EFFORT_RAW="${PIPELINE_STAGE_EFFORT_PLAN_EVAL:-}"
+             EFFORT="$(resolve_effort PIPELINE_STAGE_EFFORT_PLAN_EVAL "$EFFORT_RAW" high "$W2")" ;;
+  pr-eval)   EFFORT_RAW="${PIPELINE_STAGE_EFFORT_PR_EVAL:-}"
+             EFFORT="$(resolve_effort PIPELINE_STAGE_EFFORT_PR_EVAL "$EFFORT_RAW" high "$W2")" ;;
 esac
+
+# --- #1721 config-only provenance -------------------------------------------
+MODEL_SOURCE="default"
+if [ "$REASON" = "explicit-knob" ]; then
+  MODEL_SOURCE="explicit"
+elif [ "$REASON" = "follows-producer" ]; then
+  MODEL_SOURCE="$PLAN_SOURCE"
+fi
 
 echo "ISSUE=$N"
 echo "STAGE=$STAGE"
@@ -304,5 +386,9 @@ if [ -n "$GATE_OUT" ]; then
 fi
 if [ -n "$SKIP_OUT" ]; then
   echo "SKIP=true"
+fi
+if [ "$CONFIG_ONLY" = "1" ]; then
+  echo "MODEL_SOURCE=$MODEL_SOURCE"
+  echo "EFFORT_SOURCE=$(effort_source "$EFFORT_RAW")"
 fi
 exit 0

@@ -15,7 +15,8 @@ Usage: plan-issue-classify.sh <subcommand> [args]
   decide <N> [--table A|B|C|D]     freshness + marker + hint, then
                                    PATH_LETTER=<A-D>, PATH_SOURCE=<marker|cached|label|table|hint|default>
   label-apply <N> <A|B|C|D>        reconcile the docs-only/multi-task/quick-fix label
-                                   (remove first, add second; any other label is REFUSED)
+                                   (remove first, add second; any other label is REFUSED);
+                                   prints LABEL-APPLY … result=ok|noop|error; exit 1 on a gh failure
   verify-post <N>                  CLASS_COUNT=<n>; exit 1 when 0
 
 Env (each fetched when unset; a set value wins): TRUSTED (filter-trusted-comments.sh <N>),
@@ -64,8 +65,13 @@ case "$SUB" in
 esac
 case "$SUB" in
   decide|label-apply)
-    [ -n "${CURRENT_LABELS+x}" ] || CURRENT_LABELS=$(gh issue view "$N" --repo "$PIPELINE_REPO" --json labels --jq '.labels[].name') ;;
+    [ -n "${CURRENT_LABELS+x}" ] || CURRENT_LABELS=$(gh issue view "$N" --repo "$PIPELINE_REPO" --json labels --jq '.labels[].name') || _la_fetch_rc=$? ;;
 esac
+# A failed label fetch is a gh failure, not a no-op: report it and edit nothing.
+if [ "$SUB" = label-apply ] && [ "${_la_fetch_rc:-0}" -ne 0 ]; then
+  echo "LABEL-APPLY issue=#${N} path=${RECOMMENDED_PATH} added=- removed=- result=error"
+  exit 1
+fi
 [ -n "$TABLE_ARG" ] && TABLE_PATH="$TABLE_ARG"
 
 if [ "$SUB" = freshness ] || { [ "$SUB" = decide ] && [ -z "${CLASS_FRESH:-}" ]; }; then
@@ -157,26 +163,31 @@ _has_label multi-task && current_c=1
 _has_label quick-fix  && current_d=1
 desired_a=0; desired_c=0; desired_d=0
 case "$RECOMMENDED_PATH" in A) desired_a=1 ;; C) desired_c=1 ;; D) desired_d=1 ;; esac
+_la_added=""; _la_removed=""; _la_fail=0; _la_tried=0
+# _la_edit <remove|add> <label>: guard, run the edit, record the outcome.
+_la_edit() {
+  _la_tried=1
+  if _safe_label "$2" && gh issue edit "$ISSUE_N" --repo "$REPO" --"$1"-label "$2"; then
+    if [ "$1" = remove ]; then _la_removed="${_la_removed:+$_la_removed,}$2"; else _la_added="${_la_added:+$_la_added,}$2"; fi
+  else
+    _la_fail=1
+  fi
+}
 # Remove first, add second — avoids any momentary both-labels-present state
 # that could trip a hook checking label invariants.
-if [ "$current_a" -eq 1 ] && [ "$desired_a" -eq 0 ]; then
-  _safe_label docs-only  && gh issue edit "$ISSUE_N" --repo "$REPO" --remove-label docs-only
-fi
-if [ "$current_c" -eq 1 ] && [ "$desired_c" -eq 0 ]; then
-  _safe_label multi-task && gh issue edit "$ISSUE_N" --repo "$REPO" --remove-label multi-task
-fi
-if [ "$current_d" -eq 1 ] && [ "$desired_d" -eq 0 ]; then
-  _safe_label quick-fix  && gh issue edit "$ISSUE_N" --repo "$REPO" --remove-label quick-fix
-fi
-if [ "$desired_a" -eq 1 ] && [ "$current_a" -eq 0 ]; then
-  _safe_label docs-only  && gh issue edit "$ISSUE_N" --repo "$REPO" --add-label    docs-only
-fi
-if [ "$desired_c" -eq 1 ] && [ "$current_c" -eq 0 ]; then
-  _safe_label multi-task && gh issue edit "$ISSUE_N" --repo "$REPO" --add-label    multi-task
-fi
-if [ "$desired_d" -eq 1 ] && [ "$current_d" -eq 0 ]; then
-  _safe_label quick-fix  && gh issue edit "$ISSUE_N" --repo "$REPO" --add-label    quick-fix
-fi
+if [ "$current_a" -eq 1 ] && [ "$desired_a" -eq 0 ]; then _la_edit remove docs-only;  fi
+if [ "$current_c" -eq 1 ] && [ "$desired_c" -eq 0 ]; then _la_edit remove multi-task; fi
+if [ "$current_d" -eq 1 ] && [ "$desired_d" -eq 0 ]; then _la_edit remove quick-fix;  fi
+if [ "$desired_a" -eq 1 ] && [ "$current_a" -eq 0 ]; then _la_edit add    docs-only;  fi
+if [ "$desired_c" -eq 1 ] && [ "$current_c" -eq 0 ]; then _la_edit add    multi-task; fi
+if [ "$desired_d" -eq 1 ] && [ "$current_d" -eq 0 ]; then _la_edit add    quick-fix;  fi
+# One result line in every case: noop (no edit attempted), ok (all edits succeeded),
+# error (any edit failed or was REFUSED).
+_la_result=noop
+[ "$_la_tried" -eq 1 ] && _la_result=ok
+[ "$_la_fail" -eq 1 ] && _la_result=error
+echo "LABEL-APPLY issue=#${ISSUE_N} path=${RECOMMENDED_PATH} added=${_la_added:--} removed=${_la_removed:--} result=${_la_result}"
+[ "$_la_fail" -eq 0 ] || exit 1
 # END-LABEL-APPLY
 fi
 

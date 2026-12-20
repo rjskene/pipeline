@@ -38,8 +38,10 @@ fi
 
 # Reject the bare unquoted form. Match `--base $PIPELINE_BASE_BRANCH` NOT followed by `"` or `}`,
 # and only on lines that don't already contain the quoted form.
-if printf '%s\n' "$section" | grep -E '\-\-base[[:space:]]+\$PIPELINE_BASE_BRANCH([[:space:]]|$)' \
-     | grep -v '"\$PIPELINE_BASE_BRANCH"' | grep -q .; then
+# Capture (no early-exit consumer, so no SIGPIPE under pipefail; #1657).
+unquoted="$(printf '%s\n' "$section" | grep -E '\-\-base[[:space:]]+\$PIPELINE_BASE_BRANCH([[:space:]]|$)' \
+     | grep -v '"\$PIPELINE_BASE_BRANCH"' || true)"
+if [ -n "$unquoted" ]; then
   echo "FAIL: Step 9b still contains unquoted --base \$PIPELINE_BASE_BRANCH"
   printf '%s\n' "$section" | grep -nE '\-\-base[[:space:]]+\$PIPELINE_BASE_BRANCH' >&2 || true
   exit 1

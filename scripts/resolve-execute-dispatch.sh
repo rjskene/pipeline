@@ -45,9 +45,21 @@
 #                                       # inline execute agent, exactly as PATH B;
 #                                       # on (true|on) => the per-leaf tdd-implementer
 #                                       # fan-out. garbage -> off + WARN.
+#   MODEL_SOURCE=<explicit|default>     # CONFIG-ONLY (#1721), directly before REASON=
+#   EFFORT_SOURCE=<explicit|default>    # CONFIG-ONLY (#1721), directly before REASON=
 #
 # REASON tokens: default-opus | explicit-knob | high-uncertainty
 #                | scope-low-blast-gated
+#
+# === Config-only mode (#1721): `$0 --path <A|B|C|D>` ===
+# Resolves the execute spec for a PATH letter from config alone: ISSUE=-, NO
+# `gh issue view` fetch (PATH D) and NO path-b-execute-eligible.sh call (PATH B,
+# so no ELIGIBLE= line), W2 treated as 0, MODEL = the resolved knob. W2 and B
+# low-blast scope gating are per-issue; scripts/render-routing-table.sh (the
+# advisory reader of this mode) lists them as rules instead. Emits
+# MODEL_SOURCE= (`explicit` iff REASON=explicit-knob) and EFFORT_SOURCE=
+# (`explicit` iff the B/D effort knob is a valid value; A/C always `default`)
+# just before REASON=, ONLY in this mode. Stage words stay refused (W3).
 #
 # #1420 — the #881 two-agent PATH B execute lane is GONE, and with it the SHAPE
 # half of this resolver's contract. PATH B used to dispatch TWO sequential agents
@@ -123,6 +135,7 @@ set -uo pipefail
 
 usage() {
   echo "Usage: $0 <issue-number> <A|B|C|D>" >&2
+  echo "       $0 --path <A|B|C|D>   (config-only: no issue read)" >&2
   echo "  Resolves the inline execute dispatch spec for a PATH A/B/C/D issue." >&2
   echo "  pr-eval (and every other stage word) is NEVER routed here (W3) — use" >&2
   echo "  scripts/resolve-stage-model.sh <N> <plan|plan-eval|pr-eval> instead." >&2
@@ -133,7 +146,14 @@ if [ $# -lt 2 ]; then
   exit 2
 fi
 
-N="$1"
+CONFIG_ONLY=0
+if [ "$1" = "--path" ]; then
+  # #1721 config-only: `--path <L>`; no issue is read.
+  CONFIG_ONLY=1
+  N="-"
+else
+  N="$1"
+fi
 PATH_LETTER="$2"
 
 # W3 structural guard: accept ONLY a path letter. Stage words (pr-eval/plan/
@@ -230,6 +250,7 @@ MODEL=""
 EFFORT="high"      # A/C: fixed high (no knob); B/D resolved in their branches
 REASON=""
 ELIGIBLE=""        # B-only advisory; left empty for D
+EFFORT_RAW=""      # #1721: the effort knob value that fed EFFORT= (B/D only)
 
 emit() {
   echo "ISSUE=$N"
@@ -241,6 +262,14 @@ emit() {
   if [ "$PATH_LETTER" = "B" ]; then
     echo "SCOPE=$SCOPE"
     [ -n "$ELIGIBLE" ] && echo "ELIGIBLE=$ELIGIBLE"
+  fi
+  if [ "$CONFIG_ONLY" = "1" ]; then
+    if [ "$REASON" = "explicit-knob" ]; then
+      echo "MODEL_SOURCE=explicit"
+    else
+      echo "MODEL_SOURCE=default"
+    fi
+    echo "EFFORT_SOURCE=$(effort_source "$EFFORT_RAW")"
   fi
   echo "REASON=$REASON"
   exit 0
@@ -254,6 +283,17 @@ if [ "$PATH_LETTER" = "A" ] || [ "$PATH_LETTER" = "C" ]; then
   # as B/D `explicit-knob`). For PATH C the resolved model applies to EVERY
   # `target=<dir>` leaf dispatch.
   MODEL="$RESOLVED_KNOB"; REASON="$KNOB_REASON"
+elif [ "$CONFIG_ONLY" = "1" ]; then
+  # === Config-only PATH B / PATH D (#1721) ===================================
+  # No issue: no eligibility call, no gh fetch, W2=0 — the resolved knob.
+  MODEL="$RESOLVED_KNOB"; REASON="$KNOB_REASON"
+  if [ "$PATH_LETTER" = "B" ]; then
+    EFFORT_RAW="${PIPELINE_PATH_B_EFFORT_EXECUTE:-}"
+    EFFORT="$(resolve_effort PIPELINE_PATH_B_EFFORT_EXECUTE "$EFFORT_RAW" high 0)"
+  else
+    EFFORT_RAW="${PIPELINE_PATH_D_EFFORT_EXECUTE:-}"
+    EFFORT="$(resolve_effort PIPELINE_PATH_D_EFFORT_EXECUTE "$EFFORT_RAW" high 0)"
+  fi
 elif [ "$PATH_LETTER" = "B" ]; then
   # === PATH B ================================================================
   # Run the eligibility predicate (the SAME machinery the read-site uses). It

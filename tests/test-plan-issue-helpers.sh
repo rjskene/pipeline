@@ -27,7 +27,8 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 # Stub gh. Knobs: GH_ASSOC, GH_LABELS (space-separated), GH_UPDATED,
-# GH_COMMENTS_JSON (a JSON array of comment objects), GH_BODY.
+# GH_COMMENTS_JSON (a JSON array of comment objects), GH_BODY,
+# GH_VIEW_RC / GH_EDIT_RC (exit code of `issue view` / `issue edit`, default 0).
 mkdir -p "$TMP/bin"
 cat > "$TMP/bin/gh" <<'STUB'
 #!/bin/bash
@@ -36,6 +37,7 @@ args=" $* "
 case "$1 $2" in
   "api "*) echo "${GH_ASSOC:-}" ;;
   "issue view")
+    [ "${GH_VIEW_RC:-0}" -eq 0 ] || exit "$GH_VIEW_RC"
     case "$args" in
       *"--json labels "*) printf '%s\n' ${GH_LABELS:-} ;;
       *"--json updatedAt"*) echo "${GH_UPDATED:-}" ;;
@@ -44,6 +46,7 @@ case "$1 $2" in
       *"--json comments,labels"*) printf '{"comments":[],"labels":[]}\n' ;;
       *) echo "" ;;
     esac ;;
+  "issue edit") exit "${GH_EDIT_RC:-0}" ;;
 esac
 exit 0
 STUB
@@ -145,6 +148,20 @@ if grep -q 'remove-label quick-fix' "$GH_LOG" && ! grep -q 'add-label' "$GH_LOG"
 if grep -qF "REFUSED: label '\${*}' not in allow-set {docs-only|multi-task|quick-fix}" "$S/plan-issue-classify.sh"; then
   pass_msg "REFUSED: allow-set guard present"; else fail_msg "REFUSED: allow-set guard missing"; fi
 if (cd "$TMP" && bash "$S/plan-issue-classify.sh" label-apply 7 X >/dev/null 2>&1); then fail_msg "label-apply accepted path X"; else pass_msg "label-apply rejects a non-A..D path"; fi
+
+# #1699: one LABEL-APPLY result line in every case; a gh failure is non-zero + result=error.
+CURRENT_LABELS="" run bash "$S/plan-issue-classify.sh" label-apply 7 B
+if [ "$RC" -eq 0 ] && [ "$OUT" = "LABEL-APPLY issue=#7 path=B added=- removed=- result=noop" ]; then
+  pass_msg "B no-op => rc 0, result=noop line"; else fail_msg "B no-op: rc=$RC out=$OUT"; fi
+GH_EDIT_RC=1 CURRENT_LABELS="" run bash "$S/plan-issue-classify.sh" label-apply 7 A
+if [ "$RC" -ne 0 ] && [ "$OUT" = "LABEL-APPLY issue=#7 path=A added=- removed=- result=error" ]; then
+  pass_msg "gh issue edit failure => rc non-zero, result=error line"; else fail_msg "gh edit failure: rc=$RC out=$OUT"; fi
+GH_VIEW_RC=1 run bash "$S/plan-issue-classify.sh" label-apply 7 B
+if [ "$RC" -ne 0 ] && has "LABEL-APPLY issue=#7 path=B added=- removed=- result=error" && ! grep -q 'issue edit' "$GH_LOG"; then
+  pass_msg "label fetch failure => rc non-zero, result=error, no edit attempted"
+else fail_msg "label fetch failure: rc=$RC out=$OUT log=$(tr '\n' ';' < "$GH_LOG")"; fi
+if grep -qF 'result=ok|noop|error' "$REF"; then pass_msg "reference step 5a names the LABEL-APPLY result line"; else fail_msg "reference step 5a lacks result=ok|noop|error"; fi
+if grep -qF 'result=ok|noop|error' "$S/plan-issue-classify.sh"; then pass_msg "label-apply usage names the LABEL-APPLY result line"; else fail_msg "label-apply usage lacks result=ok|noop|error"; fi
 
 # ---------------------------------------------------------------------------
 scenario "plan-issue-classify.sh hint == reference BEGIN-PATH-HINT-PARSE fence"

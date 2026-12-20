@@ -29,7 +29,9 @@ set -uo pipefail
 # copied from it verbatim.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-FULLSEND="skills/fullsend/SKILL.md"
+# The contract paragraph lives in skills/fullsend/references/dispatch-routing.md
+# (relocated off the fullsend hot path by #1725; SKILL.md points at it).
+FULLSEND="skills/fullsend/references/dispatch-routing.md"
 EXECPLAN="skills/execute-issue-plan/SKILL.md"
 
 PASS=0
@@ -49,10 +51,10 @@ done
 
 contract_paragraph() {
   awk '
-    /\*\*Inline execute dispatch prompt contract \(mandatory\)\.\*\*/ { inblock = 1; print; next }
-    inblock && /^   \*\*/ { inblock = 0 }
+    /\*\*Inline execute dispatch prompt contract\.\*\*/ { inblock = 1; print; next }
+    inblock && /^[[:space:]]*\*\*/ { inblock = 0 }
     inblock { print }
-  ' "$ROOT/skills/fullsend/SKILL.md"
+  ' "$ROOT/$FULLSEND"
 }
 
 step6b_region() {

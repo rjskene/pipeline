@@ -32,7 +32,7 @@
     {
       "name": "pipeline-lite",
       "source": "./plugins/lite",
-      "description": "Pipeline Lite — repo setup + contract-driven issue authoring, no hooks/agents/config. Mutually exclusive with `pipeline` by intent; install one or the other.",
+      "description": "Pipeline Lite — repo setup + contract-driven issue authoring + read-only status table, no hooks/agents/config. Mutually exclusive with `pipeline` by intent; install one or the other.",
       "version": "0.26.0",
       "homepage": "https://github.com/rjskene/pipeline",
       "license": "MIT",

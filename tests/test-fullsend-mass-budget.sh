@@ -9,8 +9,14 @@ set -uo pipefail
 # rationale live in docs/fullsend-design-notes.md, and multi-command shell lives
 # in scripts/fullsend-*.sh behind one call.
 #
-#   B1  BODY (frontmatter stripped) <= 4000 words
-#   B2  references/*.md total       <= 5000 words
+#   B1  BODY (frontmatter stripped) <= 2500 words
+#   B2  references/*.md total       <= 6400 words
+#   B1+B2 combined                  <= 8900 words
+#       The B1/B2 split is a REBALANCE, not growth: the body is loaded every
+#       run while references load on trigger, so dispatch contracts and gate
+#       detail moved body -> references (B1 4000 -> 2500, B2 5000 -> 6400).
+#       The combined ceiling (was 9000 = 4000 + 5000) drops to 8900, so the
+#       total is net tighter; the combined check asserts it.
 #   B3  zero `#NNN`/`#NNNN` issue citations in the body outside `## Boot`'s fence
 #   B4  zero `#NNN`/`#NNNN` issue citations in references/
 #   B5  every bash fence (body + references, Boot excepted) is ONE command
@@ -70,7 +76,7 @@ multi_cmd_fences() {
 scenario "B1/B2: word ceilings"
 
 BW="$(printf '%s\n' "$BODY" | wc -w | tr -d ' ')"
-if [ "$BW" -le 4000 ]; then pass_msg "SKILL.md body $BW <= 4000 words"; else fail_msg "SKILL.md body $BW > 4000 words"; fi
+if [ "$BW" -le 2500 ]; then pass_msg "SKILL.md body $BW <= 2500 words"; else fail_msg "SKILL.md body $BW > 2500 words"; fi
 if [ "$BW" -ge 2000 ]; then pass_msg "SKILL.md body $BW >= 2000 words (non-vacuous)"; else fail_msg "SKILL.md body $BW < 2000 words — gutted"; fi
 
 RW=0
@@ -78,7 +84,8 @@ for f in "$REF_DIR"/*.md; do
   [ -f "$f" ] || continue
   RW=$((RW + $(wc -w < "$f")))
 done
-if [ "$RW" -le 5000 ]; then pass_msg "references total $RW <= 5000 words"; else fail_msg "references total $RW > 5000 words"; fi
+if [ "$RW" -le 6400 ]; then pass_msg "references total $RW <= 6400 words"; else fail_msg "references total $RW > 6400 words"; fi
+if [ $((BW + RW)) -le 8900 ]; then pass_msg "body + references $((BW + RW)) <= 8900 words (rebalance is net tighter)"; else fail_msg "body + references $((BW + RW)) > 8900 words — relocation grew the total"; fi
 if [ "$RW" -ge 1500 ]; then pass_msg "references total $RW >= 1500 words (non-vacuous)"; else fail_msg "references total $RW < 1500 words — gutted"; fi
 
 # ---------------------------------------------------------------------------

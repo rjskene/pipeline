@@ -121,6 +121,8 @@ Pass the step-4 row that fired as `--table` (omit when only `Otherwise` matched)
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/plan-issue-classify.sh" label-apply <N> <RECOMMENDED_PATH>
    ```
 
+   Prints one `LABEL-APPLY issue=#<N> path=<X> added=… removed=… result=ok|noop|error` line — relay it verbatim; non-zero or `result=error` ⇒ report FAILED.
+
    When reconciling a cached classification (classify-issue step 2 prints `Reconciling labels for cached classification #<N>`), run step 5a only and stop. When classifying fresh, proceed to step 6.
 
 6. **Post the classification comment:**

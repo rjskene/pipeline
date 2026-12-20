@@ -7,7 +7,7 @@ set -euo pipefail
 # sentence) so the #63 patch stays small and does not conflict with #31 / #122.
 #
 # Issue #396 hoisted the old "Step 0a" paragraph into a dedicated
-# `## Wave plan (pre-think)` section between the H1 header and Step 1 — the
+# `## Wave plan` section between the H1 header and Step 1 — the
 # marker check below accepts either the legacy `Step 0a` literal or the new
 # section heading.
 

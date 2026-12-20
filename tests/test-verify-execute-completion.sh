@@ -69,13 +69,22 @@ if [ "$1" = "worktree" ] && [ "$2" = "list" ]; then
     echo "branch refs/heads/feature/${STUB_WT_SLUG}"
     echo ""
   fi
+  # Optional second round worktree for the same issue (#1680), AFTER the first.
+  if [ -n "${STUB_WT_SLUG2:-}" ]; then
+    echo "worktree ${STUB_WT_BASE:-/tmp}/wt-${STUB_WT_ISSUE}-${STUB_WT_SLUG2}"
+    echo "HEAD abc123"
+    echo "branch refs/heads/feature/${STUB_WT_SLUG2}"
+    echo ""
+  fi
   exit 0
 fi
 if [ "$1" = "ls-remote" ]; then
   # `git ls-remote --heads origin <branch>` — non-empty iff configured. SHA is
   # $STUB_REMOTE_SHA (default abc123) so it can be made to differ from the local
   # tip (#1258 — stale-but-present remote ref).
-  if [ "${STUB_REMOTE_HAS:-0}" = "1" ]; then
+  # $STUB_REMOTE_BRANCH (optional, #1680) keys the ref to ONE branch.
+  if [ "${STUB_REMOTE_HAS:-0}" = "1" ] \
+     && { [ -z "${STUB_REMOTE_BRANCH:-}" ] || [ "${!#}" = "$STUB_REMOTE_BRANCH" ]; }; then
     echo "${STUB_REMOTE_SHA:-abc123}	refs/heads/${!#}"
   fi
   exit 0
@@ -108,7 +117,15 @@ case "$1 $2" in
     fi
     ;;
   "pr list")
-    printf '%s' "${STUB_PR_LIST_HEAD:-}"
+    if [[ "$ARGS" == *"--head feature/"* ]]; then
+      # Per-branch PR read (#1680): STUB_OPEN_PR_<slug>, or STUB_MERGED_PR_<slug>
+      # when `--state merged` is in argv.
+      slug=${ARGS#*--head feature/}; slug=${slug%% *}
+      if [[ "$ARGS" == *"--state merged"* ]]; then v="STUB_MERGED_PR_$slug"; else v="STUB_OPEN_PR_$slug"; fi
+      printf '%s' "${!v:-}"
+    else
+      printf '%s' "${STUB_PR_LIST_HEAD:-}"
+    fi
     ;;
   "pr view")
     # Check 2's state+headRefName lookup for the referenced PR (#1260).
@@ -224,6 +241,40 @@ OUT=$(STUB_WT_ISSUE=912 STUB_WT_SLUG=foo STUB_REMOTE_HAS=1 \
       STUB_ISSUE_LABELS="pr-open" \
       run_helper "$C4" 912)
 assert_action "c4" "$OUT" "ACTION=complete"
+
+# ============== Case 4b (#1680): two round worktrees, current round complete ==
+echo ""
+echo "Case 4b: two worktree blocks (alpha merged, unpushed; zeta open PR, pushed) + pr-open -> complete"
+C4B="$ROOT/c4b"; mkdir -p "$C4B"; make_stubs "$C4B" >/dev/null
+OUT=$(STUB_WT_ISSUE=912 STUB_WT_SLUG=alpha STUB_WT_SLUG2=zeta \
+      STUB_REMOTE_HAS=1 STUB_REMOTE_BRANCH=feature/zeta \
+      STUB_MERGED_PR_alpha=41 STUB_OPEN_PR_zeta=45 \
+      STUB_LINKED_PR_NUM="45" STUB_PR_VIEW_STATE="OPEN" STUB_PR_VIEW_HEAD="feature/zeta" \
+      STUB_ISSUE_LABELS="pr-open" \
+      run_helper "$C4B" 912)
+assert_action "c4b" "$OUT" "ACTION=complete"
+
+echo ""
+echo "Case 4c: two worktree blocks, neither has an open PR; alpha merged -> zeta checked (unpushed)"
+C4C="$ROOT/c4c"; mkdir -p "$C4C"; make_stubs "$C4C" >/dev/null
+OUT=$(STUB_WT_ISSUE=912 STUB_WT_SLUG=alpha STUB_WT_SLUG2=zeta \
+      STUB_REMOTE_HAS=1 STUB_REMOTE_BRANCH=feature/alpha \
+      STUB_MERGED_PR_alpha=41 \
+      STUB_ISSUE_LABELS="in-progress" \
+      run_helper "$C4C" 912)
+assert_action "c4c" "$OUT" "ACTION=recover-push"
+
+echo ""
+echo "Case 4d: two worktree blocks both with open PRs -> warning names both, first open taken"
+C4D="$ROOT/c4d"; mkdir -p "$C4D"; make_stubs "$C4D" >/dev/null
+OUT=$(STUB_WT_ISSUE=912 STUB_WT_SLUG=alpha STUB_WT_SLUG2=zeta \
+      STUB_REMOTE_HAS=1 STUB_REMOTE_BRANCH=feature/alpha \
+      STUB_OPEN_PR_alpha=44 STUB_OPEN_PR_zeta=45 \
+      STUB_LINKED_PR_NUM="44" STUB_PR_VIEW_STATE="OPEN" STUB_PR_VIEW_HEAD="feature/alpha" \
+      STUB_ISSUE_LABELS="pr-open" \
+      run_helper "$C4D" 912)
+assert_action "c4d" "$OUT" "ACTION=complete"
+assert_action "c4d-warn" "$OUT" "feature/zeta"
 
 # ============== Case 5: no worktree + no linked PR -> recover-redispatch ======
 echo ""

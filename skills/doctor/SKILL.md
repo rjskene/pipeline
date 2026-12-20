@@ -11,10 +11,9 @@ At session start, before running any of the steps below, source the project's `p
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
-# Self-resolve CLAUDE_PLUGIN_ROOT in case the env var is unset in the Bash subshell.
-# Anchor via the plugin cache glob (var-independent — no chicken-and-egg dependence on
-# CLAUDE_PLUGIN_ROOT to FIND the resolver). _cpr_dir is the dir prefix; literal source line.
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
+PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
+# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
@@ -125,9 +124,17 @@ Answers "why is each duplicate still here, and should the consumer delete it?" P
 
 ### `--fix config`
 
-`/pipeline:doctor --fix config` reconciles the host `pipeline.config` against `pipeline.config.example` (#1038). It is a KEY-LEVEL MERGE, append-missing: every `PIPELINE_*` key present (uncommented) in `pipeline.config.example` but ABSENT from the host `pipeline.config` is appended at the example default value. It NEVER overwrites an existing host value (`PIPELINE_REPO` and per-operator paths are sacred), preserves host comments/ordering/non-`PIPELINE_` lines (it only appends, except commenting out stale keys in place), and skips commented `#PIPELINE_*` example lines (those are documentation defaults single-sourced at the read site via `${VAR:-default}`, not required live keys). Keys with no safe default (empty, `owner/repo`, `/path/...`) are surfaced as "added — needs your value" so you can fill them in rather than silently running empty. It accepts optional `vOLD vNEW` positional args (`--fix config vOLD vNEW`) so the change report can name the version delta — the doctor-on-update detector passes the diffed plugin versions through this way, ALWAYS in `(older, newer)` order: `vOLD` is the previous (older) marker version and `vNEW` is the current (newer) resolved version, never reversed. The detector's `sort -V` monotonicity gate (#1152) invokes `--fix config` only on a genuine upgrade (`cur` strictly newer than the cached marker) — a downgrade or cache flip-flop (`cur` older than the marker, e.g. two coexisting plugin installs where the loader resolves the older one) is a silent no-op that invokes nothing, so the args can never arrive reversed. The report lists the version delta, a labels line (pointing at the companion `--fix labels` seed), the envvars added (`key=default`), and the envvars still needing a value. Stale host keys (uncommented, with no example entry and no read site in the plugin tree) are commented out in place with a `# doctor: removed in <vNEW> — no reader` annotation, never deleted, and reported under `envvars stale (commented out):`.
+`/pipeline:doctor --fix config` reconciles the host `pipeline.config` against `pipeline.config.example` (#1038). Rules:
 
-**Defaults-in-code / config = overrides-only (#1052).** The reconcile follows a defaults-in-code model, mirroring Claude Code itself: Claude Code writes nothing to `settings.json` on install or upgrade — defaults live in the binary and apply whenever a key is absent. The same here: a `PIPELINE_*` knob with a read-site `${VAR:-default}` (or colon-less `${VAR-default}`) is COMMENTED in `pipeline.config.example` — it is a documentation default that the read site owns, NOT a required live key — so the reconcile SKIPS it and the host stays clean. Seeding such a knob at its current default would PIN that value: when a future plugin version flips the default, a host carrying the explicit seeded line silently keeps the OLD value, while a non-overriding host follows the new read-site default. Seeding therefore defeats central default evolution — the exact property the defaults-in-code model preserves. Only no-safe-default required keys (`PIPELINE_REPO`, per-operator paths) stay uncommented = seeded. The golden guard `tests/test-doctor-golden-seed-set.sh` is the forcing function: it pins the seeded key set against the real example, so any newly-added uncommented-defaulted knob turns the test red and forces the author to comment it (or consciously extend the golden list).
+- Key-level, append-missing merge: every uncommented `PIPELINE_*` key in the example that is absent from the host is appended at the example default value.
+- Never overwrites a host value (`PIPELINE_REPO` and per-operator paths stay as set); host comments, ordering and non-`PIPELINE_` lines are preserved.
+- Skips commented `#PIPELINE_*` example lines.
+- Keys with no safe default (empty, `owner/repo`, `/path/...`) are reported "added — needs your value".
+- Optional `vOLD vNEW` positionals (`--fix config vOLD vNEW`) name the version delta; they are always `(older, newer)`, and the doctor-on-update detector passes them only on a genuine upgrade.
+- Stale host keys (uncommented, no example entry, no read site in the plugin tree) are commented out in place with a `# doctor: removed in <vNEW> — no reader` annotation, never deleted, and reported under `envvars stale (commented out):`.
+- The report lists the version delta, a labels line (pointing at the companion `--fix labels` seed), the envvars added (`key=default`), and the envvars still needing a value.
+
+Defaulted knobs stay commented in the example — seeding one would pin it against future default changes; `tests/test-doctor-golden-seed-set.sh` pins the seeded set. Rationale: `docs/plugin-architecture.md`.
 
 ### `--fix residual`
 

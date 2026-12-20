@@ -105,10 +105,11 @@ Beyond argv, commands read and write these shared surfaces.
 - `PIPELINE_PATH_C_FANOUT` — `false` (default, #1486): PATH C executes as one inline agent like B; `true` restores the per-leaf `tdd-implementer` fan-out with per-leaf worktrees and cherry-pick reassembly. Resolved into the `PATH_C_FANOUT=` dispatch token.
 - `PIPELINE_PRE_PR_REVIEW` — `false` (default, #1482): execute's Step 8 pre-PR review loop is skipped on every path; `true` re-enables it on A/B/C (D never runs it). Resolved into the `PRE_PR_REVIEW=` dispatch token.
 - `PIPELINE_PATH_{A,B,C,D}_MODEL_EXECUTE` — execute-stage model per path; unset resolves to `opus` (#1186 / #1420 / #1428). `=sonnet` opts a path into the cheaper lane; on B and D the high-uncertainty carve-out still pins `opus`, and `PIPELINE_PATH_B_ELIGIBLE_SCOPE` (`all` | `low-blast`) narrows which PATH B issues the knob applies to.
-- `PIPELINE_PATH_C_MODEL_PLAN` (default `opus`), `PIPELINE_STAGE_MODEL_PLAN_EVAL` and `PIPELINE_STAGE_MODEL_PR_EVAL` (default `opus`) — stage model pins resolved by `scripts/resolve-stage-model.sh`; the high-uncertainty carve-out forces `opus` over any plan knob, plan-eval never resolves below its producer, and an explicit pr-eval knob below the execute tier is honored with a stderr warning.
+- `PIPELINE_PATH_{A,B,C}_MODEL_PLAN` (default `opus`), `PIPELINE_STAGE_MODEL_PLAN_EVAL` and `PIPELINE_STAGE_MODEL_PR_EVAL` (default `opus`) — stage model pins resolved by `scripts/resolve-stage-model.sh`; PATH D has no plan knob (it plans on `PIPELINE_PATH_D_MODEL_EXECUTE`), unlabelled issues plan on the B knob, the high-uncertainty carve-out forces `opus` over any plan knob, plan-eval never resolves below its producer (a higher-tier B knob also floors A/C/D plan-eval), and an explicit pr-eval knob below the execute tier is honored with a stderr warning.
 - `PIPELINE_TRUST_PROFILE` — `strict` (default) | `lean` (lean may skip plan-eval on non-high-uncertainty PATH A/D).
 - `PIPELINE_USAGE_GATE_ENABLED` / `PIPELINE_USAGE_GATE_THRESHOLD_PCT` — the pause-5h / halt-7d gate (default on, 85%).
 - `PIPELINE_HEADLESS` / `PIPELINE_HEADLESS_PERMISSIONS` / `PIPELINE_PERMISSION_BRIDGE_DIR` / `PIPELINE_PERMISSION_BRIDGE_TIMEOUT` — unattended-run contract and the permission bridge (defaults `false` / `auto` / empty / 840 s).
+- `PIPELINE_TEST_SLICES` — overrides-only template (e.g. `python3 -m pytest {files}`) the pr-eval checks helper runs when every touched test is non-shell; unset (default) runs the full `PIPELINE_TEST_CMD`.
 - `PIPELINE_CI_CHECK_ENABLED` / `PIPELINE_CI_FIX_LOOP_ENABLED` / `PIPELINE_CI_FIX_RETRY_BUDGET` — the pr-eval CI check and the red-CI re-dispatch loop (default on / on / 2).
 - `PIPELINE_LOGS_ENABLED` / `PIPELINE_LOGS_RETENTION_DAYS` — gates tokenomics/observability logs (default `false`) and the `prune-logs.sh` window (default 30).
 - `PIPELINE_RELEASE_PR_LABEL` — label identifying release-bot PRs to discover.
@@ -123,7 +124,7 @@ Beyond argv, commands read and write these shared surfaces.
 The commands above delegate every decision that a permission classifier might misread to one opaque script with a one-line stdout contract:
 
 - `scripts/transition-issue.sh` — the non-terminal lifecycle label flip (`plan-pending` → `plan-approved`, …); `scripts/finalize-issue-labels.sh` owns the terminal `merged` strip-set.
-- `scripts/resolve-stage-model.sh` / `scripts/resolve-execute-dispatch.sh` — the single source for every stage's model, the plan gate value, and the execute carve-outs.
+- `scripts/resolve-stage-model.sh` / `scripts/resolve-execute-dispatch.sh` — the single source for every stage's model, the plan gate value, and the execute carve-outs. Each also has a config-only form (`--path <A|B|C|D> [<stage>]`, #1721): `ISSUE=-`, no issue fetch, no W2, plus `MODEL_SOURCE=` / `EFFORT_SOURCE=` (`explicit|default`). `scripts/render-routing-table.sh` builds the advisory stage × path routing table from that form only (`*` = knob-set cell); `/pipeline:status` Step 0, `/pipeline:fullsend` and `/pipeline:campaign` show it at start.
 - `scripts/pr-eval-preflight.sh` — `PREFLIGHT=ok|block REASON=<token> PR=<n> FIXED=<csv|none>`; a `block` skips the model review.
 - `scripts/auto-merge-gate.sh` — the greenlight decision after an approved pr-eval; `scripts/usage-gate.sh` — the `decision=proceed|skip|pause-5h|halt-7d` line read before every wave.
 

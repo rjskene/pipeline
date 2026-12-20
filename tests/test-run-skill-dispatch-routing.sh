@@ -33,7 +33,6 @@ path_block() {
 STEP6_B=$(path_block "$STEP6" "PATH B")
 [ -n "$STEP6_B" ] || { echo "FAIL: Step 6 missing standalone PATH B branch"; exit 1; }
 echo "$STEP6_B" | grep -q "Agent(subagent_type=" || { echo "FAIL: Step 6 PATH B branch missing inline Agent(subagent_type=...)"; exit 1; }
-echo "$STEP6_B" | grep -qF "No spawn-claude.sh" || { echo "FAIL: Step 6 PATH B branch missing 'No spawn-claude.sh' negation"; exit 1; }
 # Issue #749: Step 6 (execution) PATH C is INLINE — the orchestrator fans out
 # Agent(subagent_type='pipeline:tdd-implementer') per target=<dir> (#1238 — the
 # bare `tdd-implementer` string does not resolve). #1636 retired the --spawn
@@ -48,7 +47,6 @@ echo "$STEP6_C" | grep -qE "spawn-claude.sh|run-queue.sh" && { echo "FAIL: Step 
 STEP7_B=$(path_block "$STEP7" "PATH B")
 [ -n "$STEP7_B" ] || { echo "FAIL: Step 7 missing standalone PATH B branch"; exit 1; }
 echo "$STEP7_B" | grep -q "Agent(subagent_type=" || { echo "FAIL: Step 7 PATH B branch missing inline Agent(subagent_type=...)"; exit 1; }
-echo "$STEP7_B" | grep -qF "No spawn-claude.sh" || { echo "FAIL: Step 7 PATH B branch missing 'No spawn-claude.sh' negation"; exit 1; }
 STEP7_C=$(path_block "$STEP7" "PATH C")
 [ -n "$STEP7_C" ] || { echo "FAIL: Step 7 missing standalone PATH C branch"; exit 1; }
 echo "$STEP7_C" | grep -q "Agent(subagent_type=" || { echo "FAIL: Step 7 PATH C branch missing inline Agent(subagent_type=...)"; exit 1; }
@@ -70,10 +68,6 @@ echo "$STEP6" | grep -qF "pipeline:tdd-implementer" \
 echo "$STEP6" | grep -qF "Agent(subagent_type='tdd-implementer'" \
   && { echo "FAIL: Step 6 still carries the BARE Agent(subagent_type='tdd-implementer' literal (#1238)"; exit 1; } \
   || true
-# PATH D explicitly does NOT use spawn-claude.sh — verify the negation
-# phrasing is present.
-echo "$STEP6" | grep -qF "No spawn-claude.sh" \
-  || { echo "FAIL: Step 6 PATH D branch missing 'No spawn-claude.sh' negation"; exit 1; }
 
 # Issue #748 drift guard: PATH B is inline now, so no part of the run skill may
 # call a PATH B run a "spawned" one (the D escalation backstop used to). This is

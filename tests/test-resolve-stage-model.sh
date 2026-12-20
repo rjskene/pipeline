@@ -28,16 +28,20 @@ set -uo pipefail
 #               An explicitly-set knob BELOW the resolved execute tier is
 #               HONORED (REASON=explicit-knob) but emits a stderr WARN —
 #               operator override is allowed, silence is not.
-#   plan      -> PATH C ⇒ ${PIPELINE_PATH_C_MODEL_PLAN:-opus} (#1513);
-#               PATH A/B ⇒ opus. A W2 high-uncertainty match
+#   plan      -> PATH A/B/C ⇒ ${PIPELINE_PATH_<X>_MODEL_PLAN:-opus} (#1513,
+#               #1720); PATH D ⇒ ${PIPELINE_PATH_D_MODEL_EXECUTE:-opus} (D has
+#               no plan knob: it plans on its execute model). Unlabelled issues
+#               resolve PATH=B ⇒ B knob. A W2 high-uncertainty match
 #               (scripts/_high-uncertainty-match.sh — the regex is NEVER
-#               redefined, #1039) ⇒ opus, overriding an explicit knob (the
+#               redefined, #1039) ⇒ opus, overriding every knob (the
 #               refusal-risk carve-out wins, same
 #               precedence as the execute resolver).
 #   plan-eval -> tier-max(this issue's resolved plan model,
 #               ${PIPELINE_STAGE_MODEL_PLAN_EVAL:-opus}) so the gate NEVER lands
 #               below its producer. REASON=follows-producer when the producer
-#               tier decided it.
+#               tier decided it. On PATH A/C/D without W2, a higher-tier
+#               PIPELINE_PATH_B_MODEL_PLAN floors the producer (the first plan
+#               of an unlabelled issue ran on the B knob before classification).
 #   Tier order for max/WARN comparisons: haiku(1) < sonnet(2) < opus(3) < fable(4).
 #
 # PATH detection mirrors plan-issue Step 3a label precedence: `docs-only`⇒A,
@@ -153,6 +157,8 @@ run_stage_raw() {
       env -u PIPELINE_BASE_BRANCH \
           -u PIPELINE_STAGE_MODEL_PLAN_EVAL \
           -u PIPELINE_STAGE_MODEL_PR_EVAL \
+          -u PIPELINE_PATH_A_MODEL_PLAN \
+          -u PIPELINE_PATH_B_MODEL_PLAN \
           -u PIPELINE_PATH_C_MODEL_PLAN \
           -u PIPELINE_PATH_A_MODEL_EXECUTE \
           -u PIPELINE_PATH_B_MODEL_EXECUTE \
@@ -173,6 +179,8 @@ run_stage_raw() {
       env -u PIPELINE_BASE_BRANCH \
           -u PIPELINE_STAGE_MODEL_PLAN_EVAL \
           -u PIPELINE_STAGE_MODEL_PR_EVAL \
+          -u PIPELINE_PATH_A_MODEL_PLAN \
+          -u PIPELINE_PATH_B_MODEL_PLAN \
           -u PIPELINE_PATH_C_MODEL_PLAN \
           -u PIPELINE_PATH_A_MODEL_EXECUTE \
           -u PIPELINE_PATH_B_MODEL_EXECUTE \
@@ -332,6 +340,67 @@ OUT6=$(run_stage "$FIX6" "$CFG6" plan)
 assert_tok "(6) plan PATH C explicit knob" "MODEL=opus" "$OUT6"
 assert_tok "(6) plan PATH C explicit knob" "REASON=explicit-knob" "$OUT6"
 
+# ---- plan: per-path knobs (#1720) -------------------------------------------
+
+# (6a) plan, PATH A + PIPELINE_PATH_A_MODEL_PLAN=fable -> honored verbatim.
+CFG6A=$(make_config_root 'PIPELINE_PATH_A_MODEL_PLAN=fable')
+FIX6A=$(make_fixture "docs: update readme" "$BODY_LOW" "$LBL_A")
+OUT6A=$(run_stage "$FIX6A" "$CFG6A" plan)
+assert_tok "(6a) plan PATH A explicit fable knob" "MODEL=fable" "$OUT6A"
+assert_tok "(6a) plan PATH A explicit fable knob" "REASON=explicit-knob" "$OUT6A"
+assert_tok "(6a) plan PATH A explicit fable knob" "PATH=A" "$OUT6A"
+
+# (6b) plan, PATH B (unlabelled) + PIPELINE_PATH_B_MODEL_PLAN=fable -> honored.
+#      Unlabelled issues resolve PATH=B before classification (fullsend Step
+#      1b), so the B knob governs the first plan of every unclassified issue.
+CFG6B=$(make_config_root 'PIPELINE_PATH_B_MODEL_PLAN=fable')
+FIX6B=$(make_fixture "fix(foo): tweak" "$BODY_LOW" "$LBL_NONE")
+OUT6B=$(run_stage "$FIX6B" "$CFG6B" plan)
+assert_tok "(6b) plan PATH B explicit fable knob" "MODEL=fable" "$OUT6B"
+assert_tok "(6b) plan PATH B explicit fable knob" "REASON=explicit-knob" "$OUT6B"
+assert_tok "(6b) plan PATH B explicit fable knob" "PATH=B" "$OUT6B"
+
+# (6c) plan, PATH A + W2 + A knob fable -> W2 wins (opus, high-uncertainty).
+CFG6C=$(make_config_root 'PIPELINE_PATH_A_MODEL_PLAN=fable')
+FIX6C=$(make_fixture "docs: auth notes" "$BODY_W2" "$LBL_A")
+OUT6C=$(run_stage "$FIX6C" "$CFG6C" plan)
+assert_tok "(6c) plan PATH A + W2 overrides fable knob" "MODEL=opus" "$OUT6C"
+assert_tok "(6c) plan PATH A + W2 overrides fable knob" "REASON=high-uncertainty" "$OUT6C"
+
+# (6d) plan, PATH B + W2 + B knob fable -> W2 wins (opus, high-uncertainty).
+CFG6D=$(make_config_root 'PIPELINE_PATH_B_MODEL_PLAN=fable')
+FIX6D=$(make_fixture "fix(auth): harden" "$BODY_W2" "$LBL_NONE")
+OUT6D=$(run_stage "$FIX6D" "$CFG6D" plan)
+assert_tok "(6d) plan PATH B + W2 overrides fable knob" "MODEL=opus" "$OUT6D"
+assert_tok "(6d) plan PATH B + W2 overrides fable knob" "REASON=high-uncertainty" "$OUT6D"
+
+# (6e) cross-path isolation: a knob only governs its own path's plan stage.
+CFG6E1=$(make_config_root 'PIPELINE_PATH_A_MODEL_PLAN=fable')
+FIX6E1=$(make_fixture "fix(foo): tweak" "$BODY_LOW" "$LBL_NONE")
+OUT6E1=$(run_stage "$FIX6E1" "$CFG6E1" plan)
+assert_tok "(6e) A knob does not reach PATH B plan" "MODEL=opus" "$OUT6E1"
+assert_tok "(6e) A knob does not reach PATH B plan" "REASON=default-pin" "$OUT6E1"
+CFG6E2=$(make_config_root 'PIPELINE_PATH_B_MODEL_PLAN=fable')
+FIX6E2=$(make_fixture "feat(x): multi-leaf rollout" "$BODY_C" "$LBL_C")
+OUT6E2=$(run_stage "$FIX6E2" "$CFG6E2" plan)
+assert_tok "(6e) B knob does not reach PATH C plan" "MODEL=opus" "$OUT6E2"
+assert_tok "(6e) B knob does not reach PATH C plan" "REASON=default-pin" "$OUT6E2"
+
+# (6f) PATH D has no plan knob: its plan model IS PIPELINE_PATH_D_MODEL_EXECUTE
+#      (the collapsed inline agent classifies/plans/executes on it). Unset ->
+#      opus default pin (case 3c); set -> honored; W2 still wins.
+CFG6F1=$(make_config_root 'PIPELINE_PATH_D_MODEL_EXECUTE=sonnet')
+FIX6F1=$(make_fixture "fix(foo): quick" "$BODY_LOW" "$LBL_D")
+OUT6F1=$(run_stage "$FIX6F1" "$CFG6F1" plan)
+assert_tok "(6f) plan PATH D follows execute knob" "MODEL=sonnet" "$OUT6F1"
+assert_tok "(6f) plan PATH D follows execute knob" "REASON=explicit-knob" "$OUT6F1"
+assert_tok "(6f) plan PATH D follows execute knob" "PATH=D" "$OUT6F1"
+CFG6F2=$(make_config_root 'PIPELINE_PATH_D_MODEL_EXECUTE=sonnet')
+FIX6F2=$(make_fixture "fix(auth): quick harden" "$BODY_W2" "$LBL_D")
+OUT6F2=$(run_stage "$FIX6F2" "$CFG6F2" plan)
+assert_tok "(6f) plan PATH D + W2 overrides execute knob" "MODEL=opus" "$OUT6F2"
+assert_tok "(6f) plan PATH D + W2 overrides execute knob" "REASON=high-uncertainty" "$OUT6F2"
+
 # ---- plan-eval: gate never below producer -----------------------------------
 
 # (7) plan-eval, PATH C -> follows an explicitly-Fable producer, so the gate is not
@@ -365,6 +434,37 @@ CFG10=$(make_config_root)
 FIX10=$(make_fixture "feat(auth): security migration rollout" "$BODY_C_W2" "$LBL_C")
 OUT10=$(run_stage "$FIX10" "$CFG10" plan-eval)
 assert_tok "(10) plan-eval PATH C + W2" "MODEL=opus" "$OUT10"
+
+# (9a) plan-eval follows a per-path fable producer on A and on B (unlabelled).
+CFG9A1=$(make_config_root 'PIPELINE_PATH_A_MODEL_PLAN=fable')
+FIX9A1=$(make_fixture "docs: update readme" "$BODY_LOW" "$LBL_A")
+OUT9A1=$(run_stage "$FIX9A1" "$CFG9A1" plan-eval)
+assert_tok "(9a) plan-eval PATH A follows fable producer" "MODEL=fable" "$OUT9A1"
+assert_tok "(9a) plan-eval PATH A follows fable producer" "REASON=follows-producer" "$OUT9A1"
+assert_tok "(9a) plan-eval PATH A follows fable producer" "STAGE=plan-eval" "$OUT9A1"
+CFG9A2=$(make_config_root 'PIPELINE_PATH_B_MODEL_PLAN=fable')
+FIX9A2=$(make_fixture "fix(foo): tweak" "$BODY_LOW" "$LBL_NONE")
+OUT9A2=$(run_stage "$FIX9A2" "$CFG9A2" plan-eval)
+assert_tok "(9a) plan-eval PATH B follows fable producer" "MODEL=fable" "$OUT9A2"
+assert_tok "(9a) plan-eval PATH B follows fable producer" "REASON=follows-producer" "$OUT9A2"
+assert_tok "(9a) plan-eval PATH B follows fable producer" "STAGE=plan-eval" "$OUT9A2"
+
+# (9b) B-knob floor on plan-eval. The planner applies docs-only/multi-task/
+#      quick-fix in plan-issue Step 5a AFTER planning an unlabelled issue on the
+#      B knob, so at plan-eval the issue may already read PATH C while its plan
+#      came from the B knob. The gate must never land below that producer.
+CFG9B=$(make_config_root 'PIPELINE_PATH_B_MODEL_PLAN=fable')
+FIX9B=$(make_fixture "feat(x): multi-leaf rollout" "$BODY_C" "$LBL_C")
+OUT9B=$(run_stage "$FIX9B" "$CFG9B" plan-eval)
+assert_tok "(9b) plan-eval PATH C floored by B knob" "MODEL=fable" "$OUT9B"
+assert_tok "(9b) plan-eval PATH C floored by B knob" "REASON=follows-producer" "$OUT9B"
+assert_tok "(9b) plan-eval PATH C floored by B knob" "PATH=C" "$OUT9B"
+
+# (9c) The B-knob floor yields to W2: security-vocab work stays on opus.
+CFG9C=$(make_config_root 'PIPELINE_PATH_B_MODEL_PLAN=fable')
+FIX9C=$(make_fixture "feat(auth): security migration rollout" "$BODY_C_W2" "$LBL_C")
+OUT9C=$(run_stage "$FIX9C" "$CFG9C" plan-eval)
+assert_tok "(9c) plan-eval PATH C + W2, B-knob floor does not fire" "MODEL=opus" "$OUT9C"
 
 # ---- (11) never-emits-inherit sweep -----------------------------------------
 # `inherit` is NOT a valid emission of this resolver in ANY configuration — that
@@ -694,6 +794,122 @@ else
   fail_msg "(31) expected GATE= on the line after EFFORT= (plan-eval), got:
 $OUT27E"
 fi
+
+# ===========================================================================
+# (32)-(37) #1721 config-only mode: `--path <A|B|C|D> <stage>`. No issue is
+# read (ISSUE=-, no W2, no labels); MODEL_SOURCE=/EFFORT_SOURCE= are appended
+# ONLY in this mode. A LOGGING gh stub proves no `gh` call is made.
+# ===========================================================================
+LOG_STUB_DIR="$WORKDIR/logstub"
+mkdir -p "$LOG_STUB_DIR"
+cat > "$LOG_STUB_DIR/gh" <<'EOF'
+#!/bin/bash
+echo "gh $*" >> "$GH_CALL_LOG"
+cat "$GH_FIXTURE"
+exit 0
+EOF
+chmod +x "$LOG_STUB_DIR/gh"
+GH_CALL_LOG="$WORKDIR/gh-calls.log"
+
+# run_cfg <fixture> <cfgroot> <args...> — stdout only; rc in $WORKDIR/cfg-rc.
+run_cfg() {
+  local fixture="$1" cfgroot="$2"; shift 2
+  PATH="$LOG_STUB_DIR:$PATH" GH_FIXTURE="$fixture" GH_CALL_LOG="$GH_CALL_LOG" \
+    PIPELINE_REPO="owner/repo" PIPELINE_PROJECT_ROOT="$cfgroot" \
+    env -u PIPELINE_BASE_BRANCH \
+        -u PIPELINE_STAGE_MODEL_PLAN_EVAL \
+        -u PIPELINE_STAGE_MODEL_PR_EVAL \
+        -u PIPELINE_PATH_A_MODEL_PLAN \
+        -u PIPELINE_PATH_B_MODEL_PLAN \
+        -u PIPELINE_PATH_C_MODEL_PLAN \
+        -u PIPELINE_PATH_A_MODEL_EXECUTE \
+        -u PIPELINE_PATH_B_MODEL_EXECUTE \
+        -u PIPELINE_PATH_C_MODEL_EXECUTE \
+        -u PIPELINE_PATH_D_MODEL_EXECUTE \
+        -u PIPELINE_PATH_B_ELIGIBLE_SCOPE \
+        -u PIPELINE_TRUST_PROFILE \
+        -u PIPELINE_PLAN_GATE \
+        -u PIPELINE_STAGE_EFFORT_PLAN \
+        -u PIPELINE_STAGE_EFFORT_PLAN_EVAL \
+        -u PIPELINE_STAGE_EFFORT_PR_EVAL \
+        -u PIPELINE_PATH_B_EFFORT_EXECUTE \
+        -u PIPELINE_PATH_D_EFFORT_EXECUTE \
+        -u PIPELINE_PRE_PR_REVIEW \
+        -u PIPELINE_PATH_C_FANOUT \
+    bash "$HELPER" "$@" 2>/dev/null
+  echo "$?" > "$WORKDIR/cfg-rc"
+}
+
+FIXSEC=$(make_fixture "security: harden auth" "security vulnerability in auth" '[{"name":"security"}]')
+CFGDEF=$(make_config_root)
+
+# (32) --path B plan defaults; no gh call.
+: > "$GH_CALL_LOG"
+OUT32=$(run_cfg "$FIXSEC" "$CFGDEF" --path B plan)
+for _t in "ISSUE=-" "STAGE=plan" "PATH=B" "MODEL=opus" "REASON=default-pin" \
+          "EFFORT=medium" "MODEL_SOURCE=default" "EFFORT_SOURCE=default"; do
+  assert_tok "(32) --path B plan" "$_t" "$OUT32"
+done
+inc
+if [ ! -s "$GH_CALL_LOG" ]; then
+  pass_msg "(32) --path B plan makes no gh call"
+else
+  fail_msg "(32) expected empty gh call log, got: $(cat "$GH_CALL_LOG")"
+fi
+
+# (33) --path C plan with an explicit C plan knob; no W2 even with a security fixture.
+CFG33=$(make_config_root 'PIPELINE_PATH_C_MODEL_PLAN=fable')
+: > "$GH_CALL_LOG"
+OUT33=$(run_cfg "$FIXSEC" "$CFG33" --path C plan)
+assert_tok "(33) --path C plan + C knob fable" "MODEL=fable" "$OUT33"
+assert_tok "(33) --path C plan + C knob fable" "MODEL_SOURCE=explicit" "$OUT33"
+assert_tok "(33) --path C plan (no issue => no W2)" "REASON=explicit-knob" "$OUT33"
+OUT33E=$(run_cfg "$FIXSEC" "$CFG33" --path C plan-eval)
+assert_tok "(33) --path C plan-eval follows producer" "MODEL=fable" "$OUT33E"
+assert_tok "(33) --path C plan-eval follows producer" "REASON=follows-producer" "$OUT33E"
+assert_tok "(33) follows-producer inherits the plan's explicit source" "MODEL_SOURCE=explicit" "$OUT33E"
+inc
+if [ ! -s "$GH_CALL_LOG" ]; then
+  pass_msg "(33) --path C plan/plan-eval make no gh call"
+else
+  fail_msg "(33) expected empty gh call log, got: $(cat "$GH_CALL_LOG")"
+fi
+
+# (34) lean trust profile: A plan-eval SKIP + GATE=annotate; B plan-eval no SKIP.
+CFG34=$(make_config_root 'PIPELINE_TRUST_PROFILE=lean')
+OUT34A=$(run_cfg "$FIXSEC" "$CFG34" --path A plan-eval)
+assert_tok "(34) --path A plan-eval lean" "SKIP=true" "$OUT34A"
+assert_tok "(34) --path A plan-eval lean" "GATE=annotate" "$OUT34A"
+OUT34B=$(run_cfg "$FIXSEC" "$CFG34" --path B plan-eval)
+assert_no_key "(34) --path B plan-eval lean" "SKIP" "$OUT34B"
+
+# (35) effort source: valid knob explicit; garbage knob default.
+CFG35=$(make_config_root 'PIPELINE_STAGE_EFFORT_PLAN=high')
+OUT35=$(run_cfg "$FIXSEC" "$CFG35" --path B plan)
+assert_tok "(35) effort knob high" "EFFORT=high" "$OUT35"
+assert_tok "(35) effort knob high" "EFFORT_SOURCE=explicit" "$OUT35"
+CFG35G=$(make_config_root 'PIPELINE_STAGE_EFFORT_PLAN=bogus')
+OUT35G=$(run_cfg "$FIXSEC" "$CFG35G" --path B plan)
+assert_tok "(35) effort knob bogus" "EFFORT=medium" "$OUT35G"
+assert_tok "(35) effort knob bogus" "EFFORT_SOURCE=default" "$OUT35G"
+
+# (36) usage errors: bad letter, execute stage, bare --path.
+for _args in "--path X plan" "--path B execute" "--path"; do
+  # shellcheck disable=SC2086
+  run_cfg "$FIXSEC" "$CFGDEF" $_args >/dev/null
+  inc
+  if [ "$(cat "$WORKDIR/cfg-rc")" = "2" ]; then
+    pass_msg "(36) '$_args' -> exit 2"
+  else
+    fail_msg "(36) '$_args' expected exit 2, got $(cat "$WORKDIR/cfg-rc")"
+  fi
+done
+
+# (37) per-issue form keeps its token shape: no *_SOURCE= lines.
+OUT37=$(run_cfg "$FIXSEC" "$CFGDEF" 999 plan)
+assert_tok "(37) per-issue 999 plan" "ISSUE=999" "$OUT37"
+assert_no_key "(37) per-issue 999 plan" "MODEL_SOURCE" "$OUT37"
+assert_no_key "(37) per-issue 999 plan" "EFFORT_SOURCE" "$OUT37"
 
 echo ""
 echo "== summary: $PASS passed, $FAIL failed (of $TESTS) =="

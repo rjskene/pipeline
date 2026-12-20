@@ -54,7 +54,9 @@ bash scripts/calibration-run.sh --bootstrap|--retag|--reset|--dry-run|--run \
     [--executor-model opus|sonnet] \
     [--plan-gate full|single|none|annotate] \
     [--pre-pr-review on|off | --no-pre-pr-review] \
-    [--path-c-fanout on|off]
+    [--path-c-fanout on|off] \
+    [--effort-plan low|medium|high|xhigh] [--effort-b-execute low|medium|high|xhigh] \
+    [--effort-d-execute low|medium|high|xhigh]
 ```
 
 | Mode | What it does | Costs money |
@@ -159,6 +161,17 @@ artifact from a baseline one.
 the harness default (`false`, off). A set run is tagged `path_c_fanout=<v>` on
 the total line and carries a `-path-c-fanout-<v>` artifact suffix after
 `-plan-gate-<v>`, composable with the other suffixes.
+
+`--effort-plan`, `--effort-b-execute` and `--effort-d-execute`
+(`low|medium|high|xhigh`, each default unset, #1656) set the plan-stage, PATH B
+execute and PATH D execute effort knobs (see `pipeline.config.example`, `#1634`
+EFFORT block) in the sandbox session. Unset means the harness default (plan
+`medium`, B/D execute `high`). The W2 high-uncertainty floor still lifts
+`low|medium` to `high` on a flagged issue, so a `low` arm is not uniform across
+the slate. A bad value is a usage error (exit 2), never a silent fallback to
+the default arm. A set run is tagged `effort_plan=<v>` / `effort_b_exec=<v>` /
+`effort_d_exec=<v>` on the total line; like `pre_pr_review` it carries NO
+artifact suffix, so read the atoms to tell an arm artifact from a baseline one.
 
 ## Harness staging
 
@@ -343,6 +356,10 @@ the first line of the block.
 - `path_c_fanout` — an OPTIONAL per-RUN atom like `bexec`: `on` or `off`, the
   arm `--path-c-fanout` launched under (#1486). Absent when the flag was not
   passed.
+- `effort_plan` / `effort_b_exec` / `effort_d_exec` — OPTIONAL per-RUN atoms
+  like `bexec`: `low|medium|high|xhigh`, the arms `--effort-plan`,
+  `--effort-b-execute` and `--effort-d-execute` launched under (#1656). Each is
+  absent when its flag was not passed; no artifact suffix.
 - `output_complete` — a per-RUN atom on the `CALIB-TOTAL` line only: `<n>/<N>`
   priced rows whose output tokens are complete (`n/a` when the pricing JSON lacks
   the keys); appended rather than a grammar field (#1470).

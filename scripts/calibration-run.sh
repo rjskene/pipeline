@@ -69,6 +69,7 @@ set -uo pipefail
 #   bash scripts/calibration-run.sh --bootstrap
 #   bash scripts/calibration-run.sh --reset
 #   bash scripts/calibration-run.sh --dry-run [--profile strict|lean] [--model sonnet|opus]
+#   bash scripts/calibration-run.sh --dry-run [--effort-plan E] [--effort-b-execute E] [--effort-d-execute E]
 #   bash scripts/calibration-run.sh --run --profile strict --model sonnet
 #   bash scripts/calibration-run.sh --help
 #
@@ -122,6 +123,16 @@ Options:
                    PIPELINE_PATH_C_FANOUT (true|false) in the sandbox session,
                    toggling the PATH C per-leaf tdd-implementer fan-out vs one
                    inline execute agent (#1486).
+  --effort-plan E  low|medium|high|xhigh  (default unset = the harness
+                   default, medium) — sets PIPELINE_STAGE_EFFORT_PLAN in the
+                   sandbox session, the plan stage's reasoning effort (#1656).
+  --effort-b-execute E  low|medium|high|xhigh  (default unset = the harness
+                   default, high) — sets PIPELINE_PATH_B_EFFORT_EXECUTE, the
+                   PATH B execute agent's reasoning effort (#1656).
+  --effort-d-execute E  low|medium|high|xhigh  (default unset = the harness
+                   default, high) — sets PIPELINE_PATH_D_EFFORT_EXECUTE, the
+                   PATH D execute agent's reasoning effort (#1656). The W2
+                   high-uncertainty floor still lifts low|medium to high.
   --help           Print this banner and exit 0.
 
 The headless session is launched with ALLOW_ORCHESTRATOR_EDIT unset (a harmless
@@ -155,6 +166,11 @@ PRE_PR_REVIEW=""
 # Same contract for the PATH C fan-out arm (#1486): empty = "leave
 # PIPELINE_PATH_C_FANOUT unset" (harness default off; `on` is the opt-in arm).
 PATH_C_FANOUT=""
+# Same contract for the effort arms (#1656): empty = "leave the #1634 EFFORT
+# knob unset" (harness default plan=medium, B/D execute=high).
+EFFORT_PLAN=""
+EFFORT_B_EXEC=""
+EFFORT_D_EXEC=""
 
 die_usage() { echo "calibration-run: ERROR: $1" >&2; exit 2; }
 die_run()   { echo "calibration-run: ERROR: $1" >&2; exit 1; }
@@ -202,6 +218,12 @@ while [ $# -gt 0 ]; do
     --no-pre-pr-review) PRE_PR_REVIEW="off"; shift ;;
     --path-c-fanout)    require_value "$@"; PATH_C_FANOUT="$2"; shift 2 ;;
     --path-c-fanout=*)  PATH_C_FANOUT="${1#--path-c-fanout=}"; shift ;;
+    --effort-plan)        require_value "$@"; EFFORT_PLAN="$2"; shift 2 ;;
+    --effort-plan=*)      EFFORT_PLAN="${1#--effort-plan=}"; shift ;;
+    --effort-b-execute)   require_value "$@"; EFFORT_B_EXEC="$2"; shift 2 ;;
+    --effort-b-execute=*) EFFORT_B_EXEC="${1#--effort-b-execute=}"; shift ;;
+    --effort-d-execute)   require_value "$@"; EFFORT_D_EXEC="$2"; shift 2 ;;
+    --effort-d-execute=*) EFFORT_D_EXEC="${1#--effort-d-execute=}"; shift ;;
     *)            die_usage "unknown arg: $1" ;;
   esac
 done
@@ -235,6 +257,20 @@ esac
 case "$PATH_C_FANOUT" in
   ''|on|off) ;;
   *) die_usage "--path-c-fanout must be one of on|off (got: $PATH_C_FANOUT)" ;;
+esac
+# #1656: validated HERE (rc 2) rather than left to resolve_effort's
+# WARN-and-fallback, so a typo never silently runs the default arm.
+case "$EFFORT_PLAN" in
+  ''|low|medium|high|xhigh) ;;
+  *) die_usage "--effort-plan must be one of low|medium|high|xhigh (got: $EFFORT_PLAN)" ;;
+esac
+case "$EFFORT_B_EXEC" in
+  ''|low|medium|high|xhigh) ;;
+  *) die_usage "--effort-b-execute must be one of low|medium|high|xhigh (got: $EFFORT_B_EXEC)" ;;
+esac
+case "$EFFORT_D_EXEC" in
+  ''|low|medium|high|xhigh) ;;
+  *) die_usage "--effort-d-execute must be one of low|medium|high|xhigh (got: $EFFORT_D_EXEC)" ;;
 esac
 if [ -z "$MODE" ]; then
   die_usage "one of --bootstrap|--retag|--reset|--dry-run|--run is required"
@@ -375,6 +411,13 @@ build_launch() {
     on)  path_c_fanout_env=("PIPELINE_PATH_C_FANOUT=true") ;;
     off) path_c_fanout_env=("PIPELINE_PATH_C_FANOUT=false") ;;
   esac
+  # #1656: the effort arms — each set arm pins its #1634 EFFORT knob, which
+  # resolve-stage-model.sh / resolve-execute-dispatch.sh read inside the
+  # sandbox session; empty sets nothing (same splice semantics).
+  local -a effort_env=()
+  [ -n "$EFFORT_PLAN" ] && effort_env+=("PIPELINE_STAGE_EFFORT_PLAN=$EFFORT_PLAN")
+  [ -n "$EFFORT_B_EXEC" ] && effort_env+=("PIPELINE_PATH_B_EFFORT_EXECUTE=$EFFORT_B_EXEC")
+  [ -n "$EFFORT_D_EXEC" ] && effort_env+=("PIPELINE_PATH_D_EFFORT_EXECUTE=$EFFORT_D_EXEC")
   # `-u ALLOW_ORCHESTRATOR_EDIT`: the loop session that drives this script
   # exports it; a harmless legacy scrub since no shipped hook reads it after
   # #1635 (removal is #1636). PIPELINE_HEADLESS marks the session as unattended.
@@ -402,7 +445,7 @@ build_launch() {
   LAUNCH=(env "${scrub[@]}" -u ALLOW_ORCHESTRATOR_EDIT "CLAUDE_PLUGIN_ROOT=$LAUNCH_HARNESS"
           "PIPELINE_TRUST_PROFILE=$PROFILE" "${bexec_env[@]}" "${plan_gate_env[@]}"
           "${branch_suffix_env[@]}"
-          "${pre_pr_env[@]}" "${path_c_fanout_env[@]}"
+          "${pre_pr_env[@]}" "${path_c_fanout_env[@]}" "${effort_env[@]}"
           PIPELINE_HEADLESS=true
           "${bridge_env[@]}"
           CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
@@ -1421,6 +1464,13 @@ emit_calib_block() {
   # path_c_fanout=<on|off> (#1486): OPTIONAL and pre-built for the same reason.
   local path_c_fanout_atom=""
   [ -n "$PATH_C_FANOUT" ] && path_c_fanout_atom=" path_c_fanout=$PATH_C_FANOUT"
+  # effort_plan= / effort_b_exec= / effort_d_exec= (#1656): OPTIONAL, one
+  # pre-built atom for the same reason — a literal in the format string would
+  # read to the (d) grammar extractor as bogus fields.
+  local effort_atom=""
+  [ -n "$EFFORT_PLAN" ] && effort_atom="${effort_atom} effort_plan=$EFFORT_PLAN"
+  [ -n "$EFFORT_B_EXEC" ] && effort_atom="${effort_atom} effort_b_exec=$EFFORT_B_EXEC"
+  [ -n "$EFFORT_D_EXEC" ] && effort_atom="${effort_atom} effort_d_exec=$EFFORT_D_EXEC"
   # bridge_prompts=<n> (#1421) — how many permission escalations THIS run raised
   # through the PermissionRequest bridge. It is the measurement that says whether
   # replacing --dangerously-skip-permissions with `--permission-mode auto` turned
@@ -1454,16 +1504,16 @@ emit_calib_block() {
     oc_atom=" output_complete=n/a"
   fi
   if [ -z "$ABORT_REASON" ]; then
-    printf 'CALIB-TOTAL cost=$%s wall=%s issues=%s reftest-pass=%s/%s planted=%s hooks=%s%s%s%s%s%s%s\n' \
+    printf 'CALIB-TOTAL cost=$%s wall=%s issues=%s reftest-pass=%s/%s planted=%s hooks=%s%s%s%s%s%s%s%s\n' \
       "$cost_display" "$wall_total" "$count" "$pass" "$graded" "$planted" "$HOOKS" \
-      "$bexec_atom" "$plan_gate_atom" "$pre_pr_atom" "$path_c_fanout_atom" "$bridge_atom" "$oc_atom"
+      "$bexec_atom" "$plan_gate_atom" "$pre_pr_atom" "$path_c_fanout_atom" "$effort_atom" "$bridge_atom" "$oc_atom"
   else
     # No k/n for an aborted run, in either direction: `0/5` reads as a total
     # regression and `3/5` as a partial one, when the denominator was never
     # attempted. run-retro.sh renders this as the abort reason.
-    printf 'CALIB-TOTAL cost=$%s wall=%s issues=%s reftest-pass=%s planted=%s hooks=%s%s%s%s%s%s%s\n' \
+    printf 'CALIB-TOTAL cost=$%s wall=%s issues=%s reftest-pass=%s planted=%s hooks=%s%s%s%s%s%s%s%s\n' \
       "$cost_display" "$wall_total" "$count" "n/a" "$planted" "$HOOKS" \
-      "$bexec_atom" "$plan_gate_atom" "$pre_pr_atom" "$path_c_fanout_atom" "$bridge_atom" "$oc_atom"
+      "$bexec_atom" "$plan_gate_atom" "$pre_pr_atom" "$path_c_fanout_atom" "$effort_atom" "$bridge_atom" "$oc_atom"
   fi
 }
 
@@ -1537,6 +1587,9 @@ case "$MODE" in
     [ -n "$PLAN_GATE" ] && ARM_TOKENS+=("plan_gate=$PLAN_GATE")
     [ -n "$PRE_PR_REVIEW" ] && ARM_TOKENS+=("pre_pr_review=$PRE_PR_REVIEW")
     [ -n "$PATH_C_FANOUT" ] && ARM_TOKENS+=("path_c_fanout=$PATH_C_FANOUT")
+    [ -n "$EFFORT_PLAN" ] && ARM_TOKENS+=("effort_plan=$EFFORT_PLAN")
+    [ -n "$EFFORT_B_EXEC" ] && ARM_TOKENS+=("effort_b_exec=$EFFORT_B_EXEC")
+    [ -n "$EFFORT_D_EXEC" ] && ARM_TOKENS+=("effort_d_exec=$EFFORT_D_EXEC")
     printf 'CALIB-RUN-TAG %s\n' "$CALIB_RUN_TAG"
     dispatch "${LAUNCH[@]}" "${ARM_TOKENS[@]}"
     exit 0

@@ -126,8 +126,8 @@ section_body() {
 # emptying three existing guards.
 exec_contract_region() {
   awk '
-    /\*\*Inline execute dispatch prompt contract \(mandatory\)\.\*\*/ { inblock = 1; print; next }
-    inblock && /^   \*\*/ { inblock = 0 }
+    /\*\*Inline execute dispatch prompt contract\.\*\*/ { inblock = 1; print; next }
+    inblock && (/^[[:space:]]*\*\*/ || /^#/) { inblock = 0 }
     inblock { print }
   ' "$1"
 }
@@ -140,8 +140,8 @@ exec_contract_region() {
 # satisfiable by prose that is nowhere near the contract.
 preval_contract_region() {
   awk '
-    /\*\*Inline PR-eval dispatch prompt contract \(mandatory\)\.\*\*/ { inblock = 1; print; next }
-    inblock && (/^   \*\*/ || /^[0-9]+[a-z]?\. /) { inblock = 0 }
+    /\*\*Inline PR-eval dispatch prompt contract\.\*\*/ { inblock = 1; print; next }
+    inblock && (/^[[:space:]]*\*\*/ || /^[0-9]+[a-z]?\. / || /^#/) { inblock = 0 }
     inblock { print }
   ' "$1"
 }
@@ -169,8 +169,10 @@ docs_headless_section() {
 }
 
 SECTION="$(section_body "$FULLSEND")"
-EXEC_REGION="$(exec_contract_region "$FULLSEND")"
-PREVAL_REGION="$(preval_contract_region "$FULLSEND")"
+# #1725 — both contract blocks relocated off the hot path: execute into
+# references/dispatch-routing.md, PR-eval into references/pr-eval-preflight.md.
+EXEC_REGION="$(exec_contract_region "$ROOT/skills/fullsend/references/dispatch-routing.md")"
+PREVAL_REGION="$(preval_contract_region "$ROOT/skills/fullsend/references/pr-eval-preflight.md")"
 
 # ---------------------------------------------------------------------------
 # A1 — the section exists.

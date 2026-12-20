@@ -116,9 +116,13 @@ for N in "${ISSUES[@]}"; do
 
   BODY=$(echo "$JSON" | jq -r '.body // ""')
 
-  # Blockers: "blocked by #N" or "depends on #N", case-insensitive.
+  # Blockers (case-insensitive, #1678): "blocked by" / "depends on", optionally
+  # emphasised and/or colon-terminated (`Depends on:`, `**Depends on:**`,
+  # `**Depends on**:`, `_Blocked by_:`), followed by one `#N` or a list joined
+  # by `,` / `;` / `and` / `, and` on the same line. A `.`, prose word or
+  # newline ends the list, so later stray `#N` mentions never become edges.
   BLIST=$( { echo "$BODY" \
-    | grep -iEo '(blocked by|depends on)[[:space:]]+#[0-9]+' \
+    | grep -iEo '(blocked by|depends on)[*_]*:?[*_]*[[:space:]]*#[0-9]+([[:space:]]*(,|;|and|,[[:space:]]*and)[[:space:]]*#[0-9]+)*' \
     | grep -oE '#[0-9]+' \
     | tr -d '#' \
     | sort -u \

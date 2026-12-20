@@ -320,7 +320,9 @@ fi
 # whole-repo grep, never a version-literal compare, per CLAUDE.md
 # release-hygiene.
 echo "Case (e): both skill files carry the git -C + symbolic-ref --short HEAD dispatch directive"
-FULLSEND="$REPO_ROOT/skills/fullsend/SKILL.md"
+# The git-anchoring directive rides the inline execute dispatch prompt contract,
+# which lives in fullsend's dispatch-routing reference (#1725).
+FULLSEND="$REPO_ROOT/skills/fullsend/references/dispatch-routing.md"
 EXECUTE="$REPO_ROOT/skills/execute-issue-plan/SKILL.md"
 
 # (e1) fullsend/SKILL.md
@@ -328,11 +330,11 @@ inc
 if [ ! -f "$FULLSEND" ]; then
   fail_msg "e1: $FULLSEND not found"
 elif ! grep -qF 'git -C' "$FULLSEND"; then
-  fail_msg "e1: skills/fullsend/SKILL.md lacks the literal 'git -C' dispatch directive"
+  fail_msg "e1: skills/fullsend/references/dispatch-routing.md lacks the literal 'git -C' dispatch directive"
 elif ! grep -qF 'symbolic-ref --short HEAD' "$FULLSEND"; then
-  fail_msg "e1: skills/fullsend/SKILL.md lacks the 'symbolic-ref --short HEAD' branch-assert directive"
+  fail_msg "e1: skills/fullsend/references/dispatch-routing.md lacks the 'symbolic-ref --short HEAD' branch-assert directive"
 else
-  pass_msg "e1: skills/fullsend/SKILL.md carries git -C + symbolic-ref --short HEAD"
+  pass_msg "e1: skills/fullsend/references/dispatch-routing.md carries git -C + symbolic-ref --short HEAD"
 fi
 
 # (e2) execute-issue-plan/SKILL.md

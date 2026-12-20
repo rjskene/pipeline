@@ -2,7 +2,7 @@
 name: execute-issue-plan
 description: Implement the approved plan for a GitHub issue. Run from inside the feature worktree. Usage: /pipeline:execute-issue-plan <issue_number>
 disable-model-invocation: false
-allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Skill, mcp__playwright__*
+allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Skill, mcp__playwright__*, mcp__plugin_pipeline_playwright__*
 ---
 
 ## Boot
@@ -11,10 +11,9 @@ Subagent invocations run in fresh shells, so source `pipeline.config` first:
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
-# Self-resolve CLAUDE_PLUGIN_ROOT in case the env var is unset in the Bash subshell.
-# Anchor via the plugin cache glob (var-independent — no chicken-and-egg dependence on
-# CLAUDE_PLUGIN_ROOT to FIND the resolver). _cpr_dir is the dir prefix; literal source line.
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
+PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
+# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
@@ -45,7 +44,7 @@ Read [references/collapsed-inline-d.md](references/collapsed-inline-d.md) when t
 
 # Execution Agent
 
-Argument: the issue number. CWD: the feature worktree (table above).
+Argument: issue number. CWD: the feature worktree (table above).
 
 ## Steps
 
@@ -104,9 +103,9 @@ Argument: the issue number. CWD: the feature worktree (table above).
    $PIPELINE_TYPECHECK_CMD \
      && timeout 600 bash -c "$PIPELINE_TEST_CMD" </dev/null
    ```
-   The issue's targeted test must already be green; never commit past a red targeted test.
+   The issue's targeted test must already be green; never commit past a red targeted test. Write every test log under the prompt's `OUTDIR=` (absent: `mktemp -d`).
    **Run the suite in the foreground and read its exit code directly**; never `Read` a backgrounded `/tmp/...` output or narrate "I'll wait" and stop. **Monitor-yield ban:** never yield on a background `Monitor`; if async is unavoidable, poll `BashOutput` to a sentinel under `.claude/logs/` or `.claude/scratch/`. **Never `run_in_background` a test run.** Run `$PIPELINE_TEST_CMD` in the FOREGROUND; split slices into sequential foreground calls, each green before `gh pr create`. **Dogfood split (this repo only):** `$PIPELINE_TEST_CMD` is `bash scripts/run-test-suite.sh`. When base CI is green, run ONE foreground call, exporting no `PIPELINE_*` — `bash scripts/run-test-suite.sh --changed-only --base origin/<base>` — and read `RESULT=` from its `CHANGED-ONLY:` summary line; it must report `RESULT=pass`. ONLY when base CI is red, or that call prints `CHANGED-ONLY: base … unresolved`, run `--chunk 1/4` … `--chunk 4/4`, one foreground call each; every chunk must report `RESULT=pass` (or fail only on `PRE-EXISTING:` files). Chunk it instead of backgrounding it. **CI is the oracle for untouched failures:** a failing file the diff leaves untouched (`git diff --name-only origin/<base>...HEAD` names neither it nor its subject script) while base CI is green is skipped with ONE line `PRE-EXISTING: <file> (untouched; base CI green)`. **Subject:** a test that reads, greps, sources or execs a touched path by path, basename, or containing glob/directory (`hooks/*.py`); check: `grep -rlF -e <basename> -e <dir>/ tests/` per touched path. A failing subject test is never `PRE-EXISTING:`; make it green locally. The PR body carries every `PRE-EXISTING:` line under `## Pre-existing failures`, or `PRE-EXISTING: none`.
-   **6c. Browser check.** If the diff changes anything a user sees or does in a browser, prove the behaviour, not the rendering: start the app on a free port, drive each `**Frontend changes:**` outcome with the Playwright MCP tools (navigate, click, fill, submit), confirm the expected state from `browser_snapshot`, check console and network for errors, fix what you find, add a case to the project's browser test suite when it has one, record each outcome's observed state in the PR body (screenshots stay local; never commit them, `gh` cannot attach images), and stop the server. Load the deferred Playwright tools first via `ToolSearch` (`select:mcp__playwright__browser_navigate,mcp__playwright__browser_snapshot`); none found: write `Browser check: skipped (no Playwright MCP)` in the PR body; the evaluator runs it.
+   **6c. Browser check.** If the diff changes anything a user sees or does in a browser, prove the behaviour, not the rendering: start the app on a free port, drive each `**Frontend changes:**` outcome with the Playwright MCP tools (navigate, click, fill, submit), confirm the expected state from `browser_snapshot`, check console and network for errors, fix what you find, add a case to the project's browser test suite when it has one, record each outcome's observed state in the PR body (screenshots stay local; never commit them, `gh` cannot attach images), and stop the server. Load deferred Playwright tools via `ToolSearch` (`select:mcp__playwright__browser_navigate,mcp__playwright__browser_snapshot,mcp__plugin_pipeline_playwright__browser_navigate,mcp__plugin_pipeline_playwright__browser_snapshot`, else `+playwright browser_navigate`); none found: write `Browser check: skipped (no Playwright MCP)` in the PR body; the evaluator runs it.
 
    **Cross-cutting guards always run:** even when 6b verified only a subset, `scripts/check-cross-cutting-guards.sh` runs pre-PR (Step 9a).
 

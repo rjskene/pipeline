@@ -2,9 +2,11 @@
 # fullsend-block-merge.sh — auto-merge-gate step 4: route every block-* GATE /
 # MERGE line. Posts ONE `Auto-merge skipped:` comment on the PR (a
 # block-base-mismatch comment adds the retarget suggestion), then applies the
-# `manual-merge` label to the issue to record the opt-out. Never flips lifecycle
-# labels or closes the issue. The label is fail-open: a gh error only loses the
-# label.
+# `manual-merge` label to the issue to record the opt-out. A no-verdict line
+# (no `## Evaluation` verdict found) is not a blocking finding: its comment names
+# the required heading and NO label is applied, so a re-run after the verdict is
+# posted proceeds. Never flips lifecycle labels or closes the issue. The label
+# is fail-open: a gh error only loses the label.
 set -uo pipefail
 
 usage() {
@@ -13,8 +15,9 @@ Usage: fullsend-block-merge.sh <N>:<reason>...
 
 One arg per blocked issue, e.g. `fullsend-block-merge.sh 12:block-ci 14:block-base-mismatch`.
 The PR is re-derived from the issue's worktree (fail-closed); with no PR the
-comment is skipped and the label still applied. Prints ONE line per issue:
-  BLOCK: issue=#<N> pr=#<P> reason=<token> comment=<posted|skipped|failed> label=<applied|failed>
+comment is skipped and the label still applied. no-verdict applies no label
+(label=skipped). Prints ONE line per issue:
+  BLOCK: issue=#<N> pr=#<P> reason=<token> comment=<posted|skipped|failed> label=<applied|failed|skipped>
 Exit 0 always.
 Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH, PIPELINE_PROJECT_ROOT, PIPELINE_WORKTREE_PREFIX.
 USAGE
@@ -43,6 +46,13 @@ Run \`\$CLAUDE_PLUGIN_ROOT/scripts/retarget-pr.sh $PR_NUM $PIPELINE_BASE_BRANCH\
     else
       COMMENT=failed
     fi
+  elif [ "$REASON" = "no-verdict" ]; then
+    if gh pr comment "$PR_NUM" --repo "$PIPELINE_REPO" \
+      --body "Auto-merge skipped: no-verdict — no PR comment headed \`## Evaluation\` (or \`## PR Evaluation\`) with a \`**Verdict:** Approved|Flagged…\` line was found. Post the verdict under that heading and re-run the merge loop; nothing is blocking." >/dev/null; then
+      COMMENT=posted
+    else
+      COMMENT=failed
+    fi
   else
     if gh pr comment "$PR_NUM" --repo "$PIPELINE_REPO" \
       --body "Auto-merge skipped: ${REASON}. Run \`gh pr merge\` manually." >/dev/null; then
@@ -51,7 +61,9 @@ Run \`\$CLAUDE_PLUGIN_ROOT/scripts/retarget-pr.sh $PR_NUM $PIPELINE_BASE_BRANCH\
       COMMENT=failed
     fi
   fi
-  if gh issue edit "$ISSUE" --repo "$PIPELINE_REPO" --add-label "manual-merge" >/dev/null 2>&1; then
+  if [ "$REASON" = "no-verdict" ]; then
+    LABEL=skipped
+  elif gh issue edit "$ISSUE" --repo "$PIPELINE_REPO" --add-label "manual-merge" >/dev/null 2>&1; then
     LABEL=applied
   else
     LABEL=failed

@@ -139,6 +139,7 @@ PY_HOOKS=(
   "enforce-base-branch.py|"
   "enforce-comment-trust.py|"
   "check-ci-skip-markers.py|"
+  "enforce-test-timeout.py|"
   "permission-bridge.py|PIPELINE_PERMISSION_BRIDGE_DIR=$BRIDGE_Q PIPELINE_PERMISSION_BRIDGE_TIMEOUT=1"
 )
 

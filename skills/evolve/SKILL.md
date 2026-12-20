@@ -7,12 +7,14 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Skill, Agent
 
 ## Boot
 
-Capture `HARNESS_ROOT` on the FIRST line — the harness rewrites that braced token when it loads this skill, so it must be read before the resolver overwrites the Bash variable. Then source the clone's `pipeline.config` and self-resolve the plugin root:
+Capture `HARNESS_ROOT` on the FIRST line — the harness rewrites that braced token when it loads this skill, so read it before the resolver overwrites it. Then source the clone's `pipeline.config` and self-resolve the plugin root:
 
 ```bash
 HARNESS_ROOT="${CLAUDE_PLUGIN_ROOT}"
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
+PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
+# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"

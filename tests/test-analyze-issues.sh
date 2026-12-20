@@ -647,6 +647,42 @@ else
   fail_msg "CRLF-seam: Sc20 fake-jq seam setup failed (non-vacuity guard)"
 fi
 
+# --- Scenario 21: PIPELINE_LABELS_EXCLUDED issues are skipped entirely (#1681) ---
+inc_scenario "Scenario 21: excluded|evolve issues absent from every output list"
+FIX21="$TMP/fix21"; mkdir -p "$FIX21"
+cat > "$FIX21/issues.json" <<'J'
+[
+  {"number":60,"title":"epic(spawn): rollout","body":"## Rollout sequence\n- [ ] **#34 — child A**\n","labels":[{"name":"tracker"}],"createdAt":"2026-01-01T00:00:00Z"},
+  {"number":20,"title":"feat(spawn): refactor argv parsing","body":"Related to #60.","labels":[{"name":"excluded"}],"createdAt":"2026-01-01T00:00:00Z"},
+  {"number":21,"title":"fix(spawn): refactor argv parsing flakiness","body":"x","labels":[],"createdAt":"2026-01-01T00:00:00Z"},
+  {"number":22,"title":"feat(redline): rework render table output","body":"y","labels":[{"name":"evolve"}],"createdAt":"2026-01-01T00:00:00Z"},
+  {"number":23,"title":"fix(redline): rework render table output","body":"z","labels":[],"createdAt":"2026-01-01T00:00:00Z"}
+]
+J
+cat > "$FIX21/issue-60.json" <<'J'
+{"body":"## Rollout sequence\n- [ ] **#34 — child A**\n"}
+J
+out21=$( export PIPELINE_LABELS_EXCLUDED='excluded|evolve'; run_helper "$FIX21" 2>&1 )
+shortlist21=$(echo "$out21" | tail -n 1)
+if [ -f "$shortlist21" ]; then
+  leaked=$(jq -c '[(.duplicate_pairs[] | .a, .b), (.tracker_fits[] | .issue, .tracker),
+                   (.missing_label_candidates[] | .issue)] | map(select(. == 20 or . == 22)) | unique' "$shortlist21")
+  if [ "$leaked" = "[]" ]; then
+    pass_msg "scenario 21: excluded #20/#22 absent from duplicate_pairs, tracker_fits, missing_label_candidates"
+  else
+    fail_msg "scenario 21: excluded issues leaked into shortlist (got $leaked)"
+    jq '{duplicate_pairs, tracker_fits, missing_label_candidates}' "$shortlist21" | sed 's/^/      /'
+  fi
+  kept=$(jq -c '[.missing_label_candidates[] | .issue] | map(select(. == 21 or . == 23)) | unique' "$shortlist21")
+  if [ "$kept" = "[21,23]" ]; then
+    pass_msg "scenario 21: non-excluded #21/#23 still analysed"
+  else
+    fail_msg "scenario 21: non-excluded #21/#23 still analysed (got $kept)"
+  fi
+else
+  fail_msg "scenario 21: shortlist missing (out=$out21)"
+fi
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

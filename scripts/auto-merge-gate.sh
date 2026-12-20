@@ -5,11 +5,17 @@
 #   auto_merge_should_fire <issue> <pr>
 #       - prints exactly one reason token, returns 0 only when token == green.
 #       - Tokens: green, block-flag, block-label, block-cage-tests-diff,
-#         block-verdict, block-capability-refused, block-base-mismatch,
-#         block-ci, block-mergeable, block-mergestate.
+#         block-verdict, no-verdict, block-capability-refused,
+#         block-base-mismatch, block-ci, block-mergeable, block-mergestate.
 #       - Order: env (MANUAL_MERGE=1) > label (manual-merge on issue) >
-#         cage-tests-diff > verdict > block-capability-refused >
-#         base-mismatch > CI rollup > mergeable > mergeStateStatus.
+#         cage-tests-diff > verdict (block-verdict | no-verdict) >
+#         block-capability-refused > base-mismatch > CI rollup > mergeable >
+#         mergeStateStatus.
+#       - The verdict source is the LAST PR comment with a line starting
+#         `## Evaluation` or `## PR Evaluation` ($_AMG_EVAL_JQ; never
+#         `## Plan Evaluation`). No such comment, or one without a
+#         `**Verdict:** Approved|Flagged…|Revise|Reject` line => no-verdict
+#         (non-green, fails closed); a non-Approved verdict => block-verdict.
 #       - block-cage-tests-diff (#1304) fires when the PR touches a
 #         tests/test-cage-invariant-*.sh file with any status other than
 #         `added`: a PR that modifies, removes, or renames a
@@ -66,6 +72,10 @@
 #           is STILL empty after that, the gate `return 2`s with a diagnostic
 #           rather than emitting a spurious block-base-mismatch (issue #801).
 
+# Verdict-source filter (file scope so tests can run it with real jq). jq `^`
+# anchors to string start only, hence `(^|\n)` for a line-anchored heading.
+_AMG_EVAL_JQ='[.comments[] | select(.body | test("(^|\\n)## (PR )?Evaluation\\b"))] | last | .body'
+
 auto_merge_should_fire() {
   local issue="$1" pr="$2"
 
@@ -115,10 +125,14 @@ auto_merge_should_fire() {
   if [ "${NO_VERDICT:-0}" != "1" ]; then
     local verdict
     verdict=$(gh pr view "$pr" --repo "$PIPELINE_REPO" --json comments \
-      --jq '[.comments[] | select(.body | contains("## Evaluation"))] | last | .body' \
+      --jq "$_AMG_EVAL_JQ" \
       2>/dev/null \
       | grep -oE '\*\*Verdict:\*\* (Approved|Flagged[^[:space:]]*|Revise|Reject)' \
       | head -1 | awk '{print $2}')
+    if [ -z "$verdict" ]; then
+      echo no-verdict
+      return 1
+    fi
     if [ "$verdict" != "Approved" ]; then
       echo block-verdict
       return 1

@@ -20,11 +20,20 @@ if [ ! -f "$ROOT/$SKILL" ]; then
   exit 1
 fi
 
+# #1725 — the Step 6 per-dispatch clean-main block and the Step 6a clean-main
+# guard both live in skills/fullsend/references/post-dispatch-verification.md
+# (SKILL.md keeps one-line pointers), so the region is the SKILL.md Step 6
+# window PLUS that reference — the same union tests/test-per-dispatch-clean-main.sh reads.
+STEP6A_REF="$ROOT/skills/fullsend/references/post-dispatch-verification.md"
+if [ ! -f "$STEP6A_REF" ]; then
+  echo "FAIL: $STEP6A_REF not found" >&2
+  exit 1
+fi
 REGION="$(awk '
   /^[[:space:]]*6\. \*\*Execute \(wave N\)\*\*/ {capturing=1}
   /^[[:space:]]*(\*\*)?6b\./ {capturing=0}
   capturing {print}
-' "$ROOT/$SKILL")"
+' "$ROOT/$SKILL"; cat "$STEP6A_REF")"
 
 if [ -z "$REGION" ]; then
   echo "FAIL: could not extract Step 6 region from $SKILL (markers moved?)" >&2

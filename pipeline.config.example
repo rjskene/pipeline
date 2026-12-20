@@ -91,7 +91,18 @@ PIPELINE_TEST_CMD="npm test"                       # Test command
 # locked-test gate — was removed with the lane, along with the companion #1201
 # basename-glob knob that narrowed that gate's lock to discoverable test files.
 # The sweep is the sole reader now.
+# A root may also be a single FILE. The sweep never auto-discovers extra test
+# trees, so list a second package's tests (client/tests/) and JS test files
+# (Python assert / JS deep-equal pins are swept too) explicitly, e.g.
+#   PIPELINE_TEST_ROOTS="tests/ client/tests/ docs/e2e/live-test.js"
 #PIPELINE_TEST_ROOTS="subagents/*/testing/ testing/"
+# PIPELINE_TEST_SLICES (issue #1700): template the evaluate-issue-pr checks
+# helper runs instead of the full PIPELINE_TEST_CMD when every touched test in
+# the PR is non-shell (e.g. tests/test_x.py). {files} expands to the
+# shell-quoted touched test paths (appended when absent). Unset (default): full
+# PIPELINE_TEST_CMD. Read-site default ${PIPELINE_TEST_SLICES:-}; overrides-only,
+# never seeded.
+# PIPELINE_TEST_SLICES='python3 -m pytest {files}'
 PIPELINE_TYPECHECK_CMD="npx tsc --noEmit"          # Type check command
 PIPELINE_CONTEXT_FILES="CLAUDE.md"                 # Space-separated list of CLAUDE.md files to read
 PIPELINE_SYNC_ENVS=""                              # Space-separated .env files to sync to worktrees
@@ -398,7 +409,10 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 # PIN the current default and defeat central default evolution on plugin upgrade.
 #PIPELINE_STAGE_MODEL_PLAN_EVAL=opus     # evaluator floor; PATH C follows its plan model
 #PIPELINE_STAGE_MODEL_PR_EVAL=opus       # W3 as an explicit pin — NEVER below execute tier
+#PIPELINE_PATH_A_MODEL_PLAN=opus         # fable opts in (×2.5, plan-eval follows); W2 forces opus
+#PIPELINE_PATH_B_MODEL_PLAN=opus         # also governs unlabelled issues' first plan, so it floors A/C/D plan-eval; fable ⇒ every non-W2 plan-eval on Fable (×2.5)
 #PIPELINE_PATH_C_MODEL_PLAN=opus         # fable opts back in; W2 carve-out forces opus
+# PATH D has no plan knob: its collapsed agent plans on PIPELINE_PATH_D_MODEL_EXECUTE.
 #PIPELINE_PATH_A_MODEL_EXECUTE=opus      # docs-only execute; was a silent inherit
 #PIPELINE_PATH_C_MODEL_EXECUTE=opus      # tdd-implementer leaves; was a silent inherit
 

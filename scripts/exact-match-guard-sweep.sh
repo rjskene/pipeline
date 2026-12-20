@@ -28,7 +28,7 @@
 #
 # CONTRACT
 # --------
-#   Usage: exact-match-guard-sweep.sh [<test-path>...]
+#   Usage: exact-match-guard-sweep.sh [--against <file>]... [<test-path>...]
 #   NEVER sources pipeline.config — the caller exports env.
 #
 #   Scope resolution, three tiers:
@@ -42,6 +42,8 @@
 #   Per-guard stdout line (one per hit, in scan order):
 #     EXACT_MATCH_GUARD=<keyset|literal> FILE=<path> LINE=<n> \
 #       SYMBOL=<Class.method|method|-> SUBJECT=<expr>
+#     EXACT_MATCH_GUARD=needle FILE=<path> LINE=<n> SYMBOL=<fn|-> \
+#       SUBJECT=<needle> IN=<against-file>          (only with --against)
 #   Terminal stdout line (always emitted, always LAST, exactly one):
 #     EXACT_MATCH_SWEEP=<ok|error> ROOTS=<n> FILES=<n> GUARDS=<n> \
 #       REASON=<swept|no-test-root|no-test-files>
@@ -52,6 +54,27 @@
 #     literal <=> NOT keyset AND assertEqual\(.+,[[:space:]]*(\[|\{)
 #     `assertNotEqual(` does not contain the substring `assertEqual(` and is
 #     therefore never matched.
+#   Python bare assert and JS deep-equal (#1660), tried only when the line has
+#   no `assertEqual(` (so no FILE+LINE is ever reported twice):
+#     keyset  <=> ^\s*assert\s+set\(  AND  ==\s*\{
+#     literal <=> ^\s*assert\s+<unquoted>  AND  ==\s*(\[|\{)   (assembled over `(`/`[`/`{`
+#                 balance, up to 20 lines — route lists run long)
+#     literal <=> deepStrictEqual( / deepEqual( whose 2nd arg opens `[`/`{`, or
+#                 .toEqual( / .toStrictEqual( whose arg opens `[`/`{`
+#
+#   Needle kind (#1660) — ONLY when one or more `--against <file>` subjects are
+#   given (the files a plan edits). Without `--against` it is off, so the no-arg
+#   output is unchanged. Bash test files (`*.sh` or a bash/sh shebang) are
+#   scanned; on a non-comment line that
+#     (a) runs `grep` with an `F` flag or `-c`, or
+#     (b) carries `== *"…"*` / `== *'…'*`, or
+#     (c) begins with a call to a function defined in the same file,
+#   every quoted literal (single-quoted verbatim; double-quoted only when free
+#   of `$` and backticks; length >= 5) is a needle. A needle is reported once per
+#   subject it occurs in: both sides flattened (whitespace runs collapsed, so a
+#   needle matches across a line wrap) and case-folded (`grep -i` pins).
+#   Deduped on FILE+LINE+needle+IN; a test file that is itself a subject is
+#   skipped. `--against` with no value or a non-file argument exits 2.
 #
 #   Exit codes (fail loud — the #1182 lesson):
 #     0  swept (GUARDS=0 is a real clean result)
@@ -74,6 +97,11 @@
 #     reported as `literal`, not `keyset` — still surfaced, just less precisely.
 #   - `assertDictEqual` / `assertListEqual` / `assertCountEqual` are OUT OF SCOPE
 #     (#1200 names `assertEqual` only). Widening is a one-line follow-up.
+#   - Needle literals are split on quotes naively: an escaped quote inside a
+#     literal (`'\''`) mis-splits, and a pin continued onto the next physical
+#     line with `\` is not joined. Bash helpers sourced without a `.sh` name or
+#     a shebang are not scanned. Over-reporting is accepted: a quoted label
+#     passed to a helper only hits if the label text also occurs in a subject.
 #   - SELF-REFERENTIAL OUTPUT: run from this repo with the default root, the
 #     sweep reports hits from the plugin's own fixtures (e.g.
 #     `tests/test_command_mask.py` and the heredoc fixtures inside
@@ -84,10 +112,12 @@ set -uo pipefail
 
 usage() {
   cat >&2 <<'EOF'
-Usage: exact-match-guard-sweep.sh [<test-path>...]
+Usage: exact-match-guard-sweep.sh [--against <file>]... [<test-path>...]
 
 Scans the resolved test roots for exact-match assertEqual guards and emits one
 EXACT_MATCH_GUARD= line per hit plus a trailing EXACT_MATCH_SWEEP= summary.
+--against <file> (repeatable) also reports bash literal pins (needles) whose
+text occurs in <file>.
 
 Scope: positional <test-path>... > $PIPELINE_TEST_ROOTS (glob-expanded) > tests/
 Exit:  0 swept | 2 usage | 3 vacuous scope (no-test-root / no-test-files)
@@ -95,11 +125,26 @@ EOF
 }
 
 ARGS=()
+AGAINST=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help)
       usage
       exit 2
+      ;;
+    --against)
+      if [ $# -lt 2 ] || [ -z "$2" ]; then
+        echo "ERROR: --against needs a file argument" >&2
+        usage
+        exit 2
+      fi
+      if [ ! -f "$2" ]; then
+        echo "ERROR: --against file not found: $2" >&2
+        usage
+        exit 2
+      fi
+      AGAINST+=("$2")
+      shift 2
       ;;
     --)
       shift
@@ -186,6 +231,43 @@ fi
 # markers on them are still recorded for symbol tracking. LINE= is always the
 # physical line number of the `assertEqual(`.
 AWK_PROG='
+function bal3(s,   i, n, c, b) {
+  b = 0; n = length(s)
+  for (i = 1; i <= n; i++) {
+    c = substr(s, i, 1)
+    if (c == "(" || c == "[" || c == "{") b++
+    else if (c == ")" || c == "]" || c == "}") b--
+  }
+  return b
+}
+function topcomma(rest,   i, n, ch, d) {
+  # index of the first top-level comma in an arg list, or -1 at its close.
+  d = 0; n = length(rest)
+  for (i = 1; i <= n; i++) {
+    ch = substr(rest, i, 1)
+    if (ch == "(" || ch == "[" || ch == "{") d++
+    else if (ch == ")" || ch == "]" || ch == "}") { if (d == 0) return -1; d-- }
+    else if (ch == "," && d == 0) return i
+  }
+  return -1
+}
+function emit(kind, startline, subj) {
+  printf "EXACT_MATCH_GUARD=%s FILE=%s LINE=%d SYMBOL=%s SUBJECT=%s\n", \
+    kind, curfile, startline, symbol_now(), subj
+}
+function assemble(first, cap,   nxt, extra, b) {
+  # Pull continuation lines while (/[/{ stay open; consumed lines are tracked
+  # for symbols but never rescanned.
+  b = first; extra = 0
+  while (bal3(b) > 0 && extra < cap) {
+    if ((getline nxt) <= 0) break
+    if (FILENAME != curfile) break
+    extra++
+    track(nxt, FNR)
+    b = b " " nxt
+  }
+  return b
+}
 function bal_of(s,   i, n, c, b) {
   b = 0; n = length(s)
   for (i = 1; i <= n; i++) {
@@ -235,6 +317,36 @@ function symbol_now() {
   if (cls != "") return cls
   return "-"
 }
+function other_pins(   startline, buf, subj, q, rest, c, tok, k) {
+  startline = FNR
+  # A quoted first operand is a bash `assert "<label>" …` helper, not Python.
+  if ($0 ~ /^[ \t]*assert[ \t]+[^ \t"\047]/) {
+    buf = assemble($0, 20)
+    if (buf !~ /==[[:space:]]*(\[|\{)/) return
+    subj = buf; sub(/^[ \t]*assert[ \t]+/, "", subj)
+    q = index(subj, "=="); subj = norm(substr(subj, 1, q - 1))
+    if (buf ~ /^[ \t]*assert[ \t]+set\(/ && buf ~ /==[[:space:]]*\{/) emit("keyset", startline, subj)
+    else emit("literal", startline, subj)
+    return
+  }
+  tok = ""
+  if (index($0, "deepStrictEqual(")) tok = "deepStrictEqual("
+  else if (index($0, "deepEqual(")) tok = "deepEqual("
+  if (tok != "") {
+    buf = assemble(substr($0, index($0, tok)), 4)
+    rest = substr(buf, length(tok) + 1)
+    c = topcomma(rest)
+    if (c < 0) return
+    if (substr(rest, c + 1) ~ /^[[:space:]]*(\[|\{)/) emit("literal", startline, norm(substr(rest, 1, c - 1)))
+    return
+  }
+  if (match($0, /\.to(Strict)?Equal\([[:space:]]*(\[|\{)/)) {
+    subj = substr($0, 1, RSTART - 1)
+    k = index(subj, "expect(")
+    if (k > 0) { subj = substr(subj, k + 7); sub(/\)[[:space:]]*$/, "", subj) }
+    emit("literal", startline, norm(subj))
+  }
+}
 BEGIN { curfile = ""; cls = ""; clsline = 0; fn = ""; fnline = 0 }
 {
   if (FILENAME != curfile) {
@@ -242,7 +354,7 @@ BEGIN { curfile = ""; cls = ""; clsline = 0; fn = ""; fnline = 0 }
   }
   track($0, FNR)
   p = index($0, "assertEqual(")
-  if (p == 0) next
+  if (p == 0) { other_pins(); next }
   startline = FNR
   buf = substr($0, p)
   bal = bal_of(buf)
@@ -265,6 +377,132 @@ BEGIN { curfile = ""; cls = ""; clsline = 0; fn = ""; fnline = 0 }
 '
 
 GUARD_OUT=$(printf '%s\0' "${TEXT_FILES[@]}" | xargs -0 awk "$AWK_PROG" 2>/dev/null)
+
+# --- Needle pass (#1660, only with --against) --------------------------------
+# Second awk program over the bash test files. Subjects are passed newline-
+# separated through the environment and loaded (flattened + case-folded) in
+# BEGIN; the same-file function table is built per file with a getline pre-read.
+NEEDLE_PROG='
+function flat(t) {
+  gsub(/[ \t\r\n]+/, " ", t)
+  gsub(/^ /, "", t); gsub(/ $/, "", t)
+  return tolower(t)
+}
+function norm(t) {
+  gsub(/^[ \t\r]+/, "", t)
+  gsub(/[ \t\r]+$/, "", t)
+  gsub(/[ \t\r]+/, "_", t)
+  if (t == "") return "-"
+  if (length(t) > 60) t = substr(t, 1, 60)
+  return t
+}
+function defname(line,   s) {
+  if (match(line, /^[ \t]*function[ \t]+[A-Za-z_][A-Za-z0-9_:.-]*/)) {
+    s = substr(line, RSTART, RLENGTH); sub(/^[ \t]*function[ \t]+/, "", s); return s
+  }
+  if (match(line, /^[ \t]*[A-Za-z_][A-Za-z0-9_:.-]*[ \t]*\(\)/)) {
+    s = substr(line, RSTART, RLENGTH); sub(/^[ \t]+/, "", s); sub(/[ \t]*\(\)$/, "", s); return s
+  }
+  return ""
+}
+function load_funcs(path,   l, d) {
+  split("", funcs)
+  while ((getline l < path) > 0) { d = defname(l); if (d != "") funcs[d] = 1 }
+  close(path)
+}
+function triggered(line,   t, g, rest, w) {
+  # (b) == *"..."* / == *'"'"'...'"'"'*
+  if (line ~ /==[ \t]*\*["'"'"']/) return 1
+  # (a) grep with an F flag or -c
+  t = line
+  while (match(t, /(^|[^A-Za-z0-9_.-])grep[ \t]/)) {
+    rest = substr(t, RSTART + RLENGTH)
+    if (rest ~ /^([^|;&]*[ \t])?(-[A-Za-z]*[Fc][A-Za-z]*|--fixed-strings|--count)([ \t]|$)/) return 1
+    t = rest
+  }
+  # (c) a leading call to a function defined in this file
+  w = line
+  sub(/^[ \t]*(if[ \t]+|![ \t]+)*/, "", w)
+  if (match(w, /^[A-Za-z_][A-Za-z0-9_:.-]*/)) {
+    g = substr(w, 1, RLENGTH)
+    if ((g in funcs) && substr(w, RLENGTH + 1, 2) != "()") return 1
+  }
+  return 0
+}
+BEGIN {
+  ns = split(ENVIRON["EMG_SUBJECTS"], sname, "\n")
+  for (i = 1; i <= ns; i++) {
+    txt = ""
+    while ((getline l < sname[i]) > 0) txt = txt " " l
+    close(sname[i])
+    stext[i] = flat(txt)
+  }
+  curfile = ""
+}
+{
+  if (FILENAME != curfile) { curfile = FILENAME; fn = ""; load_funcs(FILENAME) }
+  d = defname($0)
+  if (d != "") fn = d
+  if ($0 ~ /^}/) { fnclose = 1 } else { fnclose = 0 }
+  if ($0 ~ /^[ \t]*#/) { if (fnclose) fn = ""; next }
+  if (!triggered($0)) { if (fnclose) fn = ""; next }
+  s = $0; n = length(s); i = 1
+  while (i <= n) {
+    c = substr(s, i, 1)
+    if (c == "\047") {
+      j = index(substr(s, i + 1), "\047")
+      if (j == 0) break
+      lit = substr(s, i + 1, j - 1); ok = 1; i = i + j + 1
+    } else if (c == "\"") {
+      lit = ""; ok = 1; k = i + 1; closed = 0
+      while (k <= n) {
+        ch = substr(s, k, 1)
+        if (ch == "\\") { lit = lit substr(s, k, 2); k += 2; continue }
+        if (ch == "\"") { closed = 1; break }
+        lit = lit ch; k++
+      }
+      if (!closed) break
+      if (lit ~ /[$`]/) ok = 0
+      i = k + 1
+    } else { i++; continue }
+    if (!ok || length(lit) < 5) continue
+    fl = flat(lit)
+    if (length(fl) < 5) continue
+    for (q = 1; q <= ns; q++) {
+      if (index(stext[q], fl) == 0) continue
+      key = FILENAME SUBSEP FNR SUBSEP lit SUBSEP sname[q]
+      if (key in seen) continue
+      seen[key] = 1
+      printf "EXACT_MATCH_GUARD=needle FILE=%s LINE=%d SYMBOL=%s SUBJECT=%s IN=%s\n", \
+        FILENAME, FNR, (fn == "" ? "-" : fn), norm(lit), sname[q]
+    }
+  }
+  if (fnclose) fn = ""
+}
+'
+
+if [ "${#AGAINST[@]}" -gt 0 ]; then
+  declare -A SUBJ_REAL=()
+  for a in "${AGAINST[@]}"; do
+    SUBJ_REAL[$(realpath -- "$a")]=1
+  done
+  NEEDLE_FILES=()
+  for f in "${TEXT_FILES[@]}"; do
+    [ -z "${SUBJ_REAL[$(realpath -- "$f")]:-}" ] || continue
+    case "$f" in
+      *.sh) NEEDLE_FILES+=("$f") ;;
+      *) head -1 -- "$f" 2>/dev/null | grep -qE '^#!.*[/ ](ba)?sh([[:space:]]|$)' && NEEDLE_FILES+=("$f") ;;
+    esac
+  done
+  if [ "${#NEEDLE_FILES[@]}" -gt 0 ]; then
+    NEEDLE_OUT=$(printf '%s\0' "${NEEDLE_FILES[@]}" \
+      | EMG_SUBJECTS="$(printf '%s\n' "${AGAINST[@]}")" xargs -0 awk "$NEEDLE_PROG" 2>/dev/null)
+    if [ -n "$NEEDLE_OUT" ]; then
+      GUARD_OUT="${GUARD_OUT:+$GUARD_OUT
+}$NEEDLE_OUT"
+    fi
+  fi
+fi
 
 GUARDS=0
 if [ -n "$GUARD_OUT" ]; then

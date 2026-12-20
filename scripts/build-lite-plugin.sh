@@ -30,7 +30,15 @@ ASSEMBLY=(
   "shared/consumer-contract/issue-body.md|shared/consumer-contract/issue-body.md|copy"
   "shared/consumer-contract/tracker-body.md|shared/consumer-contract/tracker-body.md|copy"
   "scripts/lib/repo-contract-setup.sh|scripts/lib/repo-contract-setup.sh|copy"
+  "scripts/render-status-table.sh|scripts/render-status-table.sh|copy"
+  "scripts/parse-tracker-children.sh|scripts/parse-tracker-children.sh|copy"
+  "scripts/strip-code-spans.sh|scripts/strip-code-spans.sh|copy"
+  "scripts/filter-issues-by-label.sh|scripts/filter-issues-by-label.sh|copy"
+  "scripts/list-open-prs.sh|scripts/list-open-prs.sh|copy"
+  "scripts/list-release-prs.sh|scripts/list-release-prs.sh|copy"
+  "scripts/auto-close-trackers.sh|scripts/auto-close-trackers.sh|copy"
   "lite-src/create-issues/SKILL.md.tmpl|skills/create-issues/SKILL.md|include"
+  "lite-src/status/SKILL.md.tmpl|skills/status/SKILL.md|include"
 )
 
 # Fence-aware section extractor (byte-identical in the lite create-issues contract

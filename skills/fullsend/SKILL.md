@@ -11,10 +11,9 @@ At session start, before running any of the steps below, source the project's `p
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
-# Self-resolve CLAUDE_PLUGIN_ROOT in case the env var is unset in the Bash subshell.
-# Anchor via the plugin cache glob (var-independent — no chicken-and-egg dependence on
-# CLAUDE_PLUGIN_ROOT to FIND the resolver). _cpr_dir is the dir prefix; literal source line.
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
+PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
+# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
@@ -27,9 +26,15 @@ MAIN_REPO="${PIPELINE_PROJECT_ROOT:-$(pwd)}"
 
 Each `scripts/fullsend-*.sh` helper takes issue numbers, self-resolves config, and answers `--help`.
 
+Paste the routing table verbatim before any dispatch:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/render-routing-table.sh" || true
+```
+
 # Full Send — the autonomous entry point
 
-`/pipeline:fullsend` is the **sole** autonomous entry point: plan (classify inline) → eval-plan → execute → eval-pr → greenlight-merge across a slate. `/pipeline:run` is a deprecated alias for read-only `/pipeline:status` and does NOT intercept `full send`.
+`/pipeline:fullsend` is the **sole** autonomous entry point: plan (classify inline) → eval-plan → execute → eval-pr → greenlight-merge across a slate. `/pipeline:run` is a deprecated alias for read-only `/pipeline:status`.
 
 ```
 slate → wave plan → plan (waves) → eval-plan → approve → execute → eval-pr → greenlight → merge
@@ -50,7 +55,7 @@ Pre-hygiene belongs to `/pipeline:status`. Slate rules:
 - Blocked issues (blocked-by dependency unmerged) are skipped and reported "Blocked".
 - On any unexpected failure (script error, API failure) stop and report enough detail to diagnose.
 
-## Wave plan (pre-think)
+## Wave plan
 
 Before any dispatch run `PIPELINE_REPO="$PIPELINE_REPO" bash ${CLAUDE_PLUGIN_ROOT}/scripts/plan-waves.sh --stage=plan <ready-issue-numbers>` and keep stdout as the wave plan. Waves run serially, issues within a wave in parallel; ordering is priority, then `blocked by #N` / `depends on #N`, then shared paths. `--stage=plan` skips file-conflict detection.
 
@@ -93,11 +98,7 @@ On an Approved `/pipeline:evaluate-issue-pr` verdict fullsend auto-merges (merge
 | 4 | `mergeStateStatus == CLEAN` (not BLOCKED/BEHIND/DIRTY/UNSTABLE) | gh pr view --json mergeStateStatus |
 ```
 
-**block-capability-refused** — the caller threaded `PIPELINE_CAPABILITY_REFUSAL_SOURCES` and `scripts/check-capability-refusal.sh` resolves `CAPABILITY_REFUSAL=block`. Unset knob is a no-op.
-
-**block-cage-tests-diff** — the PR modifies, removes or renames any `tests/test-cage-invariant-*.sh` (added cage tests never fire; an unreadable file list blocks with a WARN). A **hard block**: only an operator may weaken the cage.
-
-**block-base-mismatch** — `baseRefName` must equal `PIPELINE_BASE_BRANCH`; `${PIPELINE_NEXT_BRANCH:-next}` is ALSO accepted ONLY when the issue carries `${PIPELINE_NEXT_LABEL:-next}` or legacy `next-major-release`; an empty base fails closed. Order of evaluation: env (`MANUAL_MERGE=1`) → label (`manual-merge`) → `block-cage-tests-diff` → verdict → `block-capability-refused` → `block-base-mismatch` → CI rollup → mergeable → mergeStateStatus. Tokens: `green`, else one `block-*` per arm.
+Each `block-*` arm (e.g. **block-base-mismatch**) and the evaluation order: `references/auto-merge-gate.md`, read before acting on one.
 
 **Three opt-outs:** (1) `FULL SEND --manual-merge` — flag may appear anywhere in argv; (2) `/pipeline:evaluate-issue-pr <N> --manual-merge` — records the opt-out for the orchestrator's gate; a direct evaluator invocation never merges (finish via `scripts/finish-manual-merge.sh`); (3) a `manual-merge` issue label.
 
@@ -113,14 +114,14 @@ On an Approved `/pipeline:evaluate-issue-pr` verdict fullsend auto-merges (merge
    PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/fullsend-fetch-attachments.sh" <slate-issue-numbers>
    ```
 
-   **1b. Dispatch plan (classify inline).** Wave by wave per `## Wave plan (pre-think)`, run `/pipeline:plan-issue N` for every ready issue with no pipeline label (one parallel `pipeline:stage-reader` Agent per issue, prompt `Read ${CLAUDE_PLUGIN_ROOT}/skills/plan-issue/SKILL.md and follow it for issue #<N>`, `description='plan-issue #<N> (PATH <X>)'`, or `plan-issue #<N>` pre-classification); wait for all. The planner consumes a fresh trusted `## Classification` (`createdAt >= issue.updatedAt`) or posts one and applies the path label — NO `/pipeline:classify-issue N` Agent. **PATH D exclusion.** Issues already carrying `quick-fix` or a `<!-- pipeline:path=D -->` marker are EXCLUDED here: their collapsed Step 6 Agent PRODUCES `## Classification`+`quick-fix` and `## Implementation Plan`+`plan-pending`. A planner-classified D lands `quick-fix`+`plan-pending`, takes the D auto-flip, and Step 6 CONSUMES those comments. The wave plan still includes D.
-   - **Stage-model pin (mandatory):** before EACH plan dispatch resolve the model:
+   **1b. Dispatch plan (classify inline).** Wave by wave per `## Wave plan`, run `/pipeline:plan-issue N` for every ready issue with no pipeline label (one parallel `pipeline:stage-reader` Agent per issue, prompt `Read ${CLAUDE_PLUGIN_ROOT}/skills/plan-issue/SKILL.md and follow it for issue #<N>`, `description='plan-issue #<N> (PATH <X>)'`, or `plan-issue #<N>` pre-classification); wait for all. The planner consumes a fresh trusted `## Classification` (`createdAt >= issue.updatedAt`) or posts one and applies the path label — NO `/pipeline:classify-issue N` Agent. **PATH D exclusion.** Issues already carrying `quick-fix` or a `<!-- pipeline:path=D -->` marker are EXCLUDED here: their collapsed Step 6 Agent PRODUCES `## Classification`+`quick-fix` and `## Implementation Plan`+`plan-pending`. A planner-classified D lands `quick-fix`+`plan-pending`, takes the D auto-flip, and Step 6 CONSUMES those comments. The wave plan still includes D.
+   - **Stage-model pin:** before EACH plan dispatch resolve the model:
      ```bash
      PLAN_SPEC=$(PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/resolve-stage-model.sh" <N> plan)
      ```
-     It emits `ISSUE=`/`STAGE=`/`PATH=`/`MODEL=`/`REASON=`/`EFFORT=`. **ALWAYS pass `model=$MODEL` `effort=$EFFORT`**; unpinned inherits the session's; relay `REASON=`. PATH A/B ⇒ `opus`; PATH C ⇒ `PIPELINE_PATH_C_MODEL_PLAN` (unset ⇒ `opus`); W2 high-uncertainty forces `opus`. Effort: plan `medium`, evals `high`, W2 ⇒ `high`. Unlabelled ⇒ PATH=B; pre-labelled D skips this (its collapsed dispatch carries the EXECUTE model).
+     It emits `ISSUE=`/`STAGE=`/`PATH=`/`MODEL=`/`REASON=`/`EFFORT=`. Always pass `model=$MODEL` `effort=$EFFORT`; unpinned inherits the session's; relay `REASON=`. plan ⇒ `PIPELINE_PATH_<X>_MODEL_PLAN` (A/B/C, unset ⇒ `opus`); W2 high-uncertainty forces `opus`. Effort: plan `medium`, evals `high`, W2 ⇒ `high`. Unlabelled ⇒ PATH=B; pre-labelled D skips this (its collapsed dispatch carries the EXECUTE model).
    - **Usage gate** at the top of every plan wave per `## Usage gate`.
-   - **Dispatch prompt contract (mandatory):** each plan-issue prompt MUST end with a directive that the *only* valid terminal states are (a) `bash "${CLAUDE_PLUGIN_ROOT}/scripts/post-plan.sh" N <draft-file>` exited 0 → success line, or (b) it exited non-zero → FAILED line. Returning the plan body in chat is a failure — the plan exists only once `post-plan.sh` posted `## Implementation Plan` and applied `plan-pending`. **Friction capture:** the prompt MUST also direct the subagent to end its report with zero or more `HARNESS-FRICTION: <what the doc/hook said> | <what was true>` lines.
+   - **Plan prompt contract:** before the first plan dispatch, Read `references/dispatch-routing.md` **Dispatch prompt contract**; every plan-issue prompt carries it.
    - **`--debug-first` propagation:** under `--debug-first` each prompt appends ` --debug-first` after `for issue #<N>` (plan-issue Step 4a via `$ARGV`).
    - **Verify plan comments** after all plan agents complete:
      ```bash
@@ -130,21 +131,17 @@ On an Approved `/pipeline:evaluate-issue-pr` verdict fullsend auto-merges (merge
      `PLAN_COUNT == 0` (regardless of `plan-pending`) ⇒ re-run `/pipeline:plan-issue N` once; still missing ⇒ "Skipped (plan not posted)".
 2. **Evaluate plans** — run `/pipeline:evaluate-issue-plan N` for every `plan-pending` issue (parallel `pipeline:stage-reader`, prompt per the dispatch-routing.md plan-eval terminal contract, with `Read ${CLAUDE_PLUGIN_ROOT}/skills/evaluate-issue-plan/SKILL.md`, `description='evaluate-issue-plan #<N>'`); wait for all.
 
-   **Stage-model pin** — **ALWAYS pass `model=$MODEL` `effort=$EFFORT`**:
+   **Stage-model pin** — always pass `model=$MODEL` `effort=$EFFORT`:
    ```bash
    PLAN_EVAL_SPEC=$(PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/resolve-stage-model.sh" <N> plan-eval)
    ```
    It emits `tier-max(plan model, PIPELINE_STAGE_MODEL_PLAN_EVAL)` (unset ⇒ `opus`): the **gate never lands below its producer** (`REASON=follows-producer`).
-   **Trust profile:** `PLAN_EVAL_SPEC` carries `SKIP=true` (`PIPELINE_TRUST_PROFILE=lean`, non-W2 PATH A/D) ⇒ do NOT dispatch: run `transition-issue.sh <N> --to plan-approved --from plan-pending --comment "plan-eval skipped: lean profile"` (Step 4's helper) and record `plan_eval=skip`.
-   **Plan gate:** read `GATE=<full|single|none|annotate>` (absent ⇒ `annotate`). `GATE=none` → the `SKIP=true` path via `transition-issue.sh`, comment `plan-eval skipped: plan-gate=none`, record `plan_eval=skip`. `GATE=single` → evaluate ONCE, then Step 3's capped arm. `GATE=full` → the full loop. `SKIP=true` wins.
-   **Plan gate — annotate:** `GATE=annotate` → evaluate exactly once, then Step 3's annotate arm (approve via `transition-issue.sh`). `SKIP=true` still wins.
+   **Gate arms:** before the first plan-eval dispatch, Read `references/dispatch-routing.md` **Plan gate**; apply its Step 2 arm per `PLAN_EVAL_SPEC`'s `SKIP=`/`GATE=`.
 3. **Re-plan loop** — on "Revise": re-run `/pipeline:plan-issue N` then `/pipeline:evaluate-issue-plan N` (same descriptions), **each re-dispatch re-resolving its stage pin** (`resolve-stage-model.sh <N> plan` / `<N> plan-eval`, `model=$MODEL` `effort=$EFFORT`). Max 3 iterations; still failing ⇒ skip and flag.
 
    **Binding rule:** from round 2, the re-plan prompt quotes the `Revise` prescription verbatim with "apply exactly this; add no new scenarios, tests or sections"; the re-evaluate prompt says "verify only that the prescribed change landed; a new finding is a new round only if BLOCKING".
 
-   **Plan gate:** `GATE=single` ⇒ ONE evaluate + ONE binding re-plan, then approve HERE via `transition-issue.sh` (`plan-pending`→`plan-approved`), no second evaluate; record `plan_rounds=1`. `GATE=full` keeps the 3-iteration cap.
-
-   **Plan gate — annotate:** under `GATE=annotate` a `Revise` triggers NO re-plan: approve HERE via `transition-issue.sh` (`plan-pending`→`plan-approved`) `--comment "plan-eval: Revise carried into execute (plan-gate=annotate)"`, record `plan_gate=annotate`, `plan_rounds=1`; execute applies `**Recommendations:**` as binding amendments. Exception: `**Scope:** structural` runs ONE binding re-plan, then approves without re-evaluating.
+   `GATE=single` and `GATE=annotate` replace this loop with their Step 3 arm in `references/dispatch-routing.md` **Plan gate**.
 
 4. **Approve** — ONE wave call for every `plan-reviewed` issue; it runs `transition-issue.sh --batch <N>... --to plan-approved --from plan-reviewed` (one `TRANSITION=` line each). Steps 2/3 call it with `--from plan-pending --comment "<text>"`:
    ```bash
@@ -182,32 +179,18 @@ Per wave N: usage gate, then Steps 5 → 6 → 6a → 6b → 7 on ONLY that wave
    bash ${CLAUDE_PLUGIN_ROOT}/scripts/setup-worktree.sh --base "$PIPELINE_BASE_BRANCH" feature/gmail-ci-filter 81
    ```
 
-   **ALWAYS pass `--base`**: it cuts from the fetched `origin/<base>` tip. **Next-branch routing:** `${PIPELINE_NEXT_LABEL:-next}` or legacy `next-major-release` ⇒ `--base "${PIPELINE_NEXT_BRANCH:-next}"`; else `--base "$PIPELINE_BASE_BRANCH"`. **Do NOT invoke with only the issue number** — `setup-worktree.sh 81` fails the branch-prefix guard. Later prompts name the printed `Branch:` line (may carry `PIPELINE_BRANCH_SUFFIX`), never `<branch-name>`.
+   Always pass `--base`: it cuts from the fetched `origin/<base>` tip. **Next-branch routing:** `${PIPELINE_NEXT_LABEL:-next}` or legacy `next-major-release` ⇒ `--base "${PIPELINE_NEXT_BRANCH:-next}"`; else `--base "$PIPELINE_BASE_BRANCH"`. **Do NOT invoke with only the issue number** — `setup-worktree.sh 81` fails the branch-prefix guard. Later prompts name the printed `Branch:` line (may carry `PIPELINE_BRANCH_SUFFIX`), never `<branch-name>`.
 6. **Execute (wave N)** — dispatch ONLY wave N's issues (no cross-wave concurrency); conflict-free same-wave issues run concurrently.
 
-   **Split dispatch for PATH D + PATH B + PATH C.** The wave's conflict-free PATH A/B/D issues — and PATH C — fan out as a **concurrent inline `Agent` batch in the FOREGROUND**, in **ONE message** up to the resolver's `INLINE_MAX_CONCURRENT=` header (`all` ⇒ every conflict-free issue in the wave); under a cap, one dispatch per hand-back. Resolve specs in ONE call, then dispatch per `## Dispatch routing by path tier (reference)` with `model=$MODEL` `effort=$EFFORT` from the `DISPATCH` line: PATH A/B — ONE `Agent(subagent_type='pipeline:stage-executor', model=$MODEL, effort=$EFFORT, description='execute-issue-plan #<N> (PATH B inline)', ...)` (`(PATH A inline)` on A) applying the `tdd-implementer` discipline and the FULL suite before `gh pr create`. PATH C, `PATH_C_FANOUT=off` (default) — ONE `Agent(subagent_type='pipeline:stage-executor', model=$MODEL, effort=$EFFORT, description='execute-issue-plan #<N> (PATH C inline)', ...)` as B; `PATH_C_FANOUT=on` — one `Agent(subagent_type='pipeline:tdd-implementer', model=$MODEL, effort=$EFFORT, ...)` per `target=<dir>` in its OWN per-leaf worktree (`scripts/path-c-split-worktree.sh`), same header bound. PATH D — `Agent(subagent_type='pipeline:tdd-implementer', model=$MODEL, effort=$EFFORT, ...)`. It is **one collapsed inline Agent** carrying classify+plan+execute forward in one context — not three separate dispatches; it CONSUMES carried-forward `## Classification`/`## Implementation Plan` comments, producing them only when absent. pr-eval stays a separate inline agent on every path (evaluator independence).
+   **Split dispatch.** Resolve specs in ONE call, then dispatch the wave as ONE foreground message of inline `Agent`s (up to `INLINE_MAX_CONCURRENT=`) per `references/dispatch-routing.md` **Split dispatch**.
 
    ```bash
    PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/fullsend-dispatch-specs.sh" <wave-N issues>
    ```
 
-   **Inline execute dispatch prompt contract (mandatory).** Each inline PATH A/B/D (and PATH C under PATH_C_FANOUT=off) execute-issue-plan prompt MUST end with: the *only* valid terminal states are **(a)** PR opened and issue flipped to `pr-open`, reporting PR number + test status; **(b)** a FAILED line. Narrating an intention to "wait" — or returning prose instead of commit → push → `gh pr create` → label flip — is a **failure**: the turn ends when tool calls stop, so run to completion or block via foreground Bash. It MUST carry: stage ONLY plan paths via `git add <paths>`, never `git add -A|.|-u`; run `bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/check-cross-cutting-guards.sh"` pre-PR, abort on failure; the `tdd-implementer` discipline (failing test, `$PIPELINE_TEST_CMD` red, minimum impl, green, commit; ALL plan deliverables; FULL suite green before `gh pr create`). **Closing-review dispatch directive.** The resolver's `PRE_PR_REVIEW=` is truth: `on` ⇒ the execute agent runs Step 8's review before `gh pr create`, description `code review #<N>`; `off` ⇒ carry `PRE_PR_REVIEW=off`, log `PRE-PR-REVIEW: skipped reason=knob`. PATH D excluded. It may edit tests the plan names under `**Test changes:**`; one it finds WRONG is reported, never contorted around. **Git-anchoring + branch-assert.** Anchor every git command `git -C <worktree-abs-path>`; before ANY commit assert `git -C <worktree-abs-path> symbolic-ref --short HEAD` is the feature branch, else **STOP and report**. **Worktree-index staging.** `git -C <worktree-abs-path> add <paths>` into its OWN worktree index — never a bare `git add`, never `git -C <main-repo> add`. **Never `run_in_background` a test run.** Run `$PIPELINE_TEST_CMD` in the FOREGROUND with Bash `timeout: 600000` — the project command, never a plugin script; if it splits, run slices as sequential foreground calls, all green, exporting no `PIPELINE_*`. Split it instead of backgrounding it. No `| tail`/`| head` on commit-gating commands; wait via `${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh`, never `sleep`/`read -t`. **No hypothesised concurrent writer.** If changes turn up somewhere you did not expect, report the observed facts (`git -C <dir> status --short`, `log --oneline -5`, the commands you ran) and STOP; never blame a hypothesised concurrent writer you have not directly observed — the likely cause is your own unanchored `git`. **Boot-fence `CLAUDE_PLUGIN_ROOT`.** `${CLAUDE_PLUGIN_ROOT}` is valid only in a Bash call that ran the Boot fence first. **Friction capture:** end the report with zero or more `HARNESS-FRICTION: <what the doc/hook said> | <what was true>` lines. **One test file per `bash` invocation.** **Headless:** under `PIPELINE_HEADLESS=true` never end your turn on a question — apply the documented default, log `HEADLESS-DEFAULT: <site> decision=<what> reason=<why>`, continue.
+   Before the first execute dispatch, Read `references/dispatch-routing.md` **Inline execute dispatch prompt contract** (every execute prompt carries it) and `references/post-dispatch-verification.md` **Per-dispatch clean-main attribution** (baseline before, `--since` check after, each execute `Agent`).
 
-   **Per-dispatch clean-main attribution (mandatory).** A Step 6a boundary `CLEAN=dirty` names no one, so check PER DISPATCH.
-   - **BEFORE each execute `Agent` dispatch** (single, collapsed-D, each PATH C leaf; role = `collapsed-D` | `single`) capture a baseline in a temp path (the gated logs tree is absent on default hosts ⇒ `CLEAN=error REASON=missing-baseline`):
-     ```bash
-     bash "${CLAUDE_PLUGIN_ROOT}/scripts/verify-execute-completion.sh" --clean-main-baseline "$MAIN_REPO" "${TMPDIR:-/tmp}/pipeline-clean-main/<N>-<role>.baseline"
-     ```
-   - **IMMEDIATELY AFTER that `Agent` returns** — before any other action on the issue or Step 6a:
-     ```bash
-     bash "${CLAUDE_PLUGIN_ROOT}/scripts/verify-execute-completion.sh" --clean-main "$MAIN_REPO" --since "${TMPDIR:-/tmp}/pipeline-clean-main/<N>-<role>.baseline" --issue <N>
-     ```
-   - `CLEAN=ok` / `CLEAN=untracked-only` / `CLEAN=pre-existing` → continue (on `untracked-only`, do NOT stash operator paths; `pre-existing` = dirty path set unchanged — the 6a check still sees writes onto it).
-   - `CLEAN=leak ISSUE=<N> PATHS=<...>` → WARN naming that agent's `ISSUE=`, role and `PATHS=`. Recovery is **orchestrator-owned**: `git -C "$MAIN_REPO" restore --staged -- <paths>` then `git -C "$MAIN_REPO" stash push -- <paths>` (path-scoped, never untracked-sweeping or whole-tree). MUST NOT resume, re-prompt or `SendMessage` the leaking agent. Re-capture the baseline.
-   - `CLEAN=error REASON=missing-baseline` → advisory; re-capture and continue.
-   - Step 6a's `--clean-main "$MAIN_REPO"` (no `--since`) stays the backstop.
-
-6a. **Post-dispatch completion verification (mandatory).** Read [references/post-dispatch-verification.md](references/post-dispatch-verification.md) once the inline batch returns, before Step 6b.
+6a. **Post-dispatch completion verification.** Read [references/post-dispatch-verification.md](references/post-dispatch-verification.md) once the inline batch returns, before Step 6b.
 
 6b. CI-fix loop (wave N) — gated on `[ "${PIPELINE_CI_FIX_LOOP_ENABLED-true}" = "true" ] && [ "${PIPELINE_CI_CHECK_ENABLED-true}" = "true" ]` (colon-LESS: unset ⇒ ON, `=""` ⇒ OFF). Per wave-N `pr-open` issue run `PIPELINE_REPO="$PIPELINE_REPO" bash ${CLAUDE_PLUGIN_ROOT}/scripts/check-ci-fix-loop.sh <N>` and act on `ACTION=`:
 
@@ -227,7 +210,7 @@ Per wave N: usage gate, then Steps 5 → 6 → 6a → 6b → 7 on ONLY that wave
    PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/fullsend-preflight.sh" <wave-N pr-open issues>
    ```
 
-   **Stage-model pin (mandatory)** — **ALWAYS pass `model=$MODEL` `effort=$EFFORT`**:
+   **Stage-model pin** — always pass `model=$MODEL` `effort=$EFFORT`:
    ```bash
    PR_EVAL_SPEC=$(PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/resolve-stage-model.sh" <N> pr-eval)
    ```
@@ -236,9 +219,9 @@ Per wave N: usage gate, then Steps 5 → 6 → 6a → 6b → 7 on ONLY that wave
    **PR-eval invocation mode.** Every path dispatches inline:
    1. **Inline `pipeline:stage-reader` `Agent(...)` (PATH A, PATH B, PATH C, PATH D).** Prompt: `cd <worktree-absolute-path>; then Read ${CLAUDE_PLUGIN_ROOT}/skills/evaluate-issue-pr/SKILL.md and follow it for issue #<N>`, plus `MANUAL_MERGE=1` for the opt-out.
 
-   **Inline PR-eval dispatch prompt contract (mandatory).** Every inline `evaluate-issue-pr` prompt MUST end with: the *only* valid terminal states are **(a)** a `## Evaluation` PR comment with a `**Verdict:**` line; **(b)** a FAILED line. The ORCHESTRATOR, not the evaluator, fires the greenlight gate — the prompt says so and demands no `block-*` token. Narrating an intention to "wait" / "await CI" instead of posting the verdict is a **failure**; block on CI via foreground Bash. **Preflight trust:** carry the preflight line verbatim; the evaluator re-runs none of its checks. **Friction capture:** end with zero or more `HARNESS-FRICTION: <what the doc/hook said> | <what was true>` lines. **Headless:** under `PIPELINE_HEADLESS=true` never end your turn on a question — apply the documented default, log `HEADLESS-DEFAULT: <site> decision=<what> reason=<why>`, continue.
+   Before the first PR-eval dispatch, Read `references/pr-eval-preflight.md` **Inline PR-eval dispatch prompt contract**; every PR-eval prompt carries it.
 
-   **Fire the merge loop per WAVE (mandatory).** Once the wave's evaluators return, ONE foreground call (Bash `timeout: 600000`). It sources `scripts/auto-merge-gate.sh`, threads `PIPELINE_CAPABILITY_REFUSAL_SOURCES` via `check-capability-refusal.sh --resolve-sources`, then orders, rebases, waits for CI and gates each PR:
+   **Fire the merge loop per WAVE.** Once the wave's evaluators return, ONE foreground call (Bash `timeout: 600000`). It sources `scripts/auto-merge-gate.sh`, threads `PIPELINE_CAPABILITY_REFUSAL_SOURCES` via `check-capability-refusal.sh --resolve-sources`, then orders, rebases, waits for CI and gates each PR:
    ```bash
    PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/fullsend-merge-loop.sh" <wave-N issues whose evaluator returned>
    ```
@@ -264,7 +247,7 @@ It moves no local ref; Step 5's `--base` then cuts wave N+1 from the refreshed `
 A wave-N PR that fails to merge does **not** halt every later wave:
 
 - **Transient (defer, do NOT halt):** `block-ci` or `pending` — let Step 6b run to terminal; green ⇒ proceed, `red-budget-exhausted` ⇒ hard block.
-- **Hard block (scoped halt):** `block-mergestate`, `block-mergeable`, `block-verdict`, `block-capability-refused`, `block-base-mismatch`, `block-cage-tests-diff`, or an exhausted CI retry budget.
+- **Hard block (scoped halt):** `block-mergestate`, `block-mergeable`, `block-verdict`, `no-verdict`, `block-capability-refused`, `block-base-mismatch`, `block-cage-tests-diff`, or an exhausted CI retry budget.
 
 **Dependency closure.** Seed `{blocked issue}`; walk the `EDGE` map to a fixpoint, adding any issue whose `blockers=` names a member or whose `files=` shares a path with one, **transitively** — computed from the emitted edges, NOT from the human-readable `Wave N:` lines. In-closure issues are reported `Skipped (depends on blocked #<N>)`; **independent later-wave issues outside the closure may still proceed**; merged work is never rolled back.
 

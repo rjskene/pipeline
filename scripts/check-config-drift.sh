@@ -12,7 +12,9 @@ set -euo pipefail
 #
 # Referenced set: PIPELINE_* tokens grepped across SCAN_DIR(s).
 #   Pattern: `\bPIPELINE_[A-Z0-9_]+\b`. Word-boundary anchors avoid catching
-#   prose substrings.
+#   prose substrings. A token ending in `_` (e.g. `PIPELINE_TEST_` in prose or
+#   a `${PIPELINE_X_}${suffix}` concat) is a bare concat prefix, never a full
+#   knob name (`PIPELINE_[A-Z0-9_]+[A-Z0-9]`), so it is dropped from the set.
 #
 # Findings groups:
 #   ORPHAN       — declared, never referenced (suspected dead config knob).
@@ -66,6 +68,10 @@ DECLARED=$(ckscan_declared "$CONFIG_EXAMPLE")
 
 # --- Referenced set -------------------------------------------------------
 REFERENCED=$(ckscan_referenced ${SCAN_EXCLUDES[@]+"${SCAN_EXCLUDES[@]}"} "${EXISTING_SCAN_DIRS[@]}")
+# A token ending in `_` is a concat prefix, never a full knob name: drop it
+# here, not in ckscan_referenced (doctor's stale-key scan reads trailing-`_`
+# tokens as concat-prefix reader evidence).
+REFERENCED=$(printf '%s\n' "$REFERENCED" | grep -vE '_$' || true)
 
 # --- Allowlist parser -----------------------------------------------------
 ALLOW_EXACT=()

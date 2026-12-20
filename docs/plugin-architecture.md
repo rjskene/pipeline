@@ -25,9 +25,9 @@ All slash commands are namespaced under `pipeline:` (`/pipeline:plan-issue`, `/p
 The `claude-pipeline` marketplace (`.claude-plugin/marketplace.json`) publishes two plugins:
 
 - `pipeline` — `source: ./`, the full plugin described in this doc (skills, hooks, agents, `pipeline.config`).
-- `pipeline-lite` — `source: ./plugins/lite`, skills only: no `hooks`, no `agents`, and no full `pipeline.config` (`/pipeline-lite:init` writes only `PIPELINE_REPO`, `PIPELINE_BASE_BRANCH` and `PIPELINE_WORKTREE_PREFIX`). It carries `/pipeline-lite:init` and `/pipeline-lite:create-issues` for repos that want the conventions without the automation.
+- `pipeline-lite` — `source: ./plugins/lite`, skills only: no `hooks`, no `agents`, and no full `pipeline.config` (`/pipeline-lite:init` writes only `PIPELINE_REPO`, `PIPELINE_BASE_BRANCH` and `PIPELINE_WORKTREE_PREFIX`). It carries `/pipeline-lite:init`, `/pipeline-lite:create-issues` and the read-only `/pipeline-lite:status` table for repos that want the conventions without the automation.
 
-**Assembled, not symlinked.** Lite reuses canonical sources (the consumer contract under `shared/consumer-contract*`, `scripts/lib/repo-contract-setup.sh`, the create-issues procedure). Symlinks do not survive the plugin cache copy, so `scripts/build-lite-plugin.sh` copies or renders those sources into `plugins/lite/` from its `ASSEMBLY` list and records every generated path in the `plugins/lite/.assembled` ledger; hand-written files (the lite `plugin.json`, hand-authored skills) are never touched. CI runs `scripts/build-lite-plugin.sh --check` as a freshness guard: edit the canonical source, re-run the build, commit both.
+**Assembled, not symlinked.** Lite reuses canonical sources (the consumer contract under `shared/consumer-contract*`, `scripts/lib/repo-contract-setup.sh`, the create-issues procedure, and the status scripts: `render-status-table.sh` with its tracker parser, the label filter, the PR feeds and `auto-close-trackers.sh` in report mode). Symlinks do not survive the plugin cache copy, so `scripts/build-lite-plugin.sh` copies or renders those sources into `plugins/lite/` from its `ASSEMBLY` list and records every generated path in the `plugins/lite/.assembled` ledger; hand-written files (the lite `plugin.json`, hand-authored skills) are never touched. CI runs `scripts/build-lite-plugin.sh --check` as a freshness guard: edit the canonical source, re-run the build, commit both.
 
 **Mutually exclusive by intent.** Install one plugin or the other. The upgrade path is install `pipeline`, run `/pipeline:init` (which upgrades a lite-headed config in place), then uninstall `pipeline-lite`; see [getting-started.md](getting-started.md).
 
@@ -40,6 +40,17 @@ Legacy install (`install.sh`, the `.claude-pipeline/` subtree, and the subtree-d
 ## Observability hooks are opt-in
 
 `log-tool-use.sh`, `log_subagent.py` and `capture_agent_cost.py` are registered in the published manifest (#1616) and gated by `PIPELINE_LOGS_ENABLED` (default `false`): each hook exits before writing anything unless the flag resolves to exactly `true` (process env, else `pipeline.config`). This repo's `.claude/settings.json` no longer registers them. See [observability.md](observability.md).
+
+## Test-run timeout guard
+
+`hooks/enforce-test-timeout.py` (PreToolUse, matcher `Bash`, #1661) denies (exit 2) a Bash call that runs tests without the Bash tool parameter `timeout: 600000`. Below that the harness auto-backgrounds the call at 120s, and the agent narrates a wait instead of reading the exit code.
+
+- **Trigger shapes** (matched on argument structure via `hooks/command_mask.py`, never raw text): a segment headed by `run-test-suite.sh` or a `tests/test*.sh` path; a `bash`/`sh` segment whose first non-flag operand is one of those; a segment headed by `$PIPELINE_TEST_CMD`; a segment starting with the configured `PIPELINE_TEST_CMD` words (env var, else `pipeline.config`). `bash -c` / `eval` operands are recursed; `cat`/`grep`/`git add` on a test file, quoted strings and heredoc bodies never match.
+- **Floor:** `timeout >= 600000` (the documented contract value and the harness max). A shell `timeout 600` wrapper does not count; the tool parameter is still required.
+- **Exempt:** `run_in_background: true`. The failure mode is the silent 120s auto-background, not deliberate backgrounding.
+- **Fail-open:** an unreadable or malformed event, an unparseable command, a non-numeric `timeout`, or any exception exits 0.
+- **Not load-bearing:** it is an advisory nudge, so it is not in `LOAD_BEARING_HOOKS`.
+- Live sessions pick it up only after a restart: hook registrations are session-cached (see [operational-notes.md §17](operational-notes.md#17-retiring-a-manifest-registered-hook-session-cached-hook-registrations)).
 
 ## Bash subshells & CLAUDE_PLUGIN_ROOT resolution
 
@@ -58,10 +69,9 @@ Every consumer-facing `SKILL.md` opens with a `## Boot` block that pairs a `pipe
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
-# Self-resolve CLAUDE_PLUGIN_ROOT in case the env var is unset in the Bash subshell.
-# Anchor via the plugin cache glob (var-independent — no chicken-and-egg dependence on
-# CLAUDE_PLUGIN_ROOT to FIND the resolver). _cpr_dir is the dir prefix; literal source line.
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
+PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
+# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
@@ -69,6 +79,8 @@ source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
 ```
 
 The snippet locates the resolver via a var-independent cache-glob anchor rather than the old chicken-and-egg `${CLAUDE_PLUGIN_ROOT:-.}/scripts/...` form — which silently no-op'd when `CLAUDE_PLUGIN_ROOT` was unset because it collapsed to a non-existent `./scripts/...` in the consumer cwd (#810). It globs the dogfood `claude-pipeline-local` cache FIRST and falls back to the published `claude-pipeline` cache (#878), so on a dogfood host the very first resolver sourced is the live one, not a stale published copy; consumer hosts have no local cache and the published glob fires. The glob only LOCATES the resolver; sourcing it then re-derives the authoritative root (dogfood `claude-pipeline-local` tiebreak, active-project mode, highest-semver scan), so consumers and dogfood operators converge on the same root as before. When `PIPELINE_USE_LOCAL_PLUGIN=true`, the snippet anchors on the current checkout's `git rev-parse --show-toplevel` first, so a `--plugin-dir` session with no plugin cache still finds the resolver; the knob defaults false, so consumer installs are unchanged.
+
+`PIPELINE_PLUGIN_ROOT_PIN` keeps an agent on the plugin version whose `SKILL.md` it is following (#1679). The agent substitutes the placeholder with the absolute dir that contains the `skills/` dir holding this `SKILL.md`; dispatch prompts already name an absolute `SKILL.md` path built from the orchestrator's root, so a dispatched agent pins to the orchestrator's version even when a newer copy is cached. The resolver honors the pin only when `<pin>/scripts/_resolve-plugin-root.sh` exists, so an unsubstituted placeholder or a typo falls through to today's behavior; when the pin sits in the published cache below its highest version, it prints `NOTE: plugin root pinned to <v>; newer cached version <v'> present` to stderr. Resolution order: `PIPELINE_USE_LOCAL_PLUGIN` > pre-set `CLAUDE_PLUGIN_ROOT` > pin > dogfood local-marketplace tie-break > active-project > highest cached.
 
 Why every skill needs it: `CLAUDE_PLUGIN_ROOT` only lives for the Bash tool's subshell. Each subsequent Bash tool call spawns a fresh subshell with no inherited env — so the orchestrator's session-start export does not propagate. Without the in-skill resolver, `bash "${CLAUDE_PLUGIN_ROOT}/scripts/foo.sh"` collapses to `bash "/scripts/foo.sh"` or `bash "./scripts/foo.sh"`, 404'ing the plugin helper. The resolver is idempotent: a no-op when `CLAUDE_PLUGIN_ROOT` is already a valid path.
 
@@ -122,6 +134,10 @@ A `CLAUDE_PLUGIN_ROOT` pointing at a stale/orphaned cache version (e.g. an old
 ## Doctor
 
 `/pipeline:doctor` is a non-mutating validator consumers run after install. It audits `pipeline.config`, `gh` auth, plugin registration, the pipeline-stage labels on the GitHub repo, residual subtree artifacts, and the base branch's local presence + remote tracking — emitting structured `CHECK: <name> status=<pass|fail|warn> detail=<msg>` lines and a final summary table. Non-zero exit signals any `fail`. The `--fix labels` flag seeds the canonical pipeline labels via `gh label create --force` (idempotent upsert) and honors `PIPELINE_LABELS_*` overrides. The `--fix config` flag (#1038) is the envvar-reconcile write path: it appends every `PIPELINE_*` key present in `pipeline.config.example` but absent from the host `pipeline.config`, at the example default value — a key-level, append-missing merge that NEVER overwrites an existing host value (`PIPELINE_REPO` and per-operator paths are sacred) and preserves host comments/ordering. Keys with no safe default (empty, `owner/repo`, `/path/...`) are surfaced as "added — needs your value" rather than silently running empty. Command keys (names ending in `_CMD`, e.g. `PIPELINE_TYPECHECK_CMD`) are appended commented and reported as "added (commented) — enable if applicable", and a commented host line counts as present, so neither is re-added on the next run. Stale host keys (uncommented, with no example entry and no read site in the plugin tree) are commented out in place with a `# doctor: removed in <vNEW> — no reader` annotation and reported under `envvars stale (commented out):`; the read-only audit flags them as the `stale_config_knobs` warn. It accepts optional `vOLD vNEW` positional args so the change report can name the version delta. Entrypoint: `scripts/doctor.sh`. Skill: `skills/doctor/SKILL.md`.
+
+**`--fix config` argument order.** The doctor-on-update detector passes the diffed plugin versions as `vOLD vNEW` in `(older, newer)` order: `vOLD` is the previous (older) marker version and `vNEW` the current (newer) resolved version. Its `sort -V` monotonicity gate (#1152) invokes `--fix config` only on a genuine upgrade (`cur` strictly newer than the cached marker); a downgrade or cache flip-flop (`cur` older than the marker, e.g. two coexisting plugin installs where the loader resolves the older one) is a silent no-op that invokes nothing, so the args can never arrive reversed.
+
+**Defaults-in-code / config = overrides-only (#1052).** The reconcile follows a defaults-in-code model, mirroring Claude Code itself: Claude Code writes nothing to `settings.json` on install or upgrade — defaults live in the binary and apply whenever a key is absent. The same here: a `PIPELINE_*` knob with a read-site `${VAR:-default}` (or colon-less `${VAR-default}`) is COMMENTED in `pipeline.config.example` — a documentation default the read site owns, not a required live key — so the reconcile skips it and the host stays clean. Seeding such a knob at its current default would PIN that value: when a future plugin version flips the default, a host carrying the explicit seeded line silently keeps the old value, while a non-overriding host follows the new read-site default. Seeding therefore defeats central default evolution — the exact property the defaults-in-code model preserves. Only no-safe-default required keys (`PIPELINE_REPO`, per-operator paths) stay uncommented and are seeded. The golden guard `tests/test-doctor-golden-seed-set.sh` is the forcing function: it pins the seeded key set against the real example, so any newly-added uncommented-defaulted knob turns the test red and forces the author to comment it (or consciously extend the golden list).
 
 ## Doctor-on-update detector (#1038)
 
