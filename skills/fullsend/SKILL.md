@@ -113,7 +113,7 @@ Each `block-*` arm (e.g. **block-base-mismatch**) and the evaluation order: `ref
      ```bash
      PLAN_SPEC=$(PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/resolve-stage-model.sh" <N> plan)
      ```
-     It emits `ISSUE=`/`STAGE=`/`PATH=`/`MODEL=`/`REASON=`/`EFFORT=`. Always pass `model=$MODEL` `effort=$EFFORT`; unpinned inherits the session's; relay `REASON=`. PATH A/B ⇒ `opus`; PATH C ⇒ `PIPELINE_PATH_C_MODEL_PLAN` (unset ⇒ `opus`); W2 high-uncertainty forces `opus`. Effort: plan `medium`, evals `high`, W2 ⇒ `high`. Unlabelled ⇒ PATH=B; pre-labelled D skips this (its collapsed dispatch carries the EXECUTE model).
+     It emits `ISSUE=`/`STAGE=`/`PATH=`/`MODEL=`/`REASON=`/`EFFORT=`. Always pass `model=$MODEL` `effort=$EFFORT`; unpinned inherits the session's; relay `REASON=`. plan ⇒ `PIPELINE_PATH_<X>_MODEL_PLAN` (A/B/C, unset ⇒ `opus`); W2 high-uncertainty forces `opus`. Effort: plan `medium`, evals `high`, W2 ⇒ `high`. Unlabelled ⇒ PATH=B; pre-labelled D skips this (its collapsed dispatch carries the EXECUTE model).
    - **Usage gate** at the top of every plan wave per `## Usage gate`.
    - **Plan prompt contract:** before the first plan dispatch, Read `references/dispatch-routing.md` **Dispatch prompt contract**; every plan-issue prompt carries it.
    - **`--debug-first` propagation:** under `--debug-first` each prompt appends ` --debug-first` after `for issue #<N>` (plan-issue Step 4a via `$ARGV`).
