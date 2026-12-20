@@ -63,7 +63,7 @@ It honors `PIPELINE_CAMPAIGN_MAX_BC` (B/C-pool per-leg cap) and `PIPELINE_CAMPAI
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/find-grouping-candidates.sh" --title "<candidate-title-1>" --title "<candidate-title-2>"
    ```
-4. **File each surviving issue.** Write the body to a temp file using the standard template, adding the advisory `<!-- pipeline:path-hint=A|B|C -->` marker when a clear signal exists:
+4. **File each surviving issue.** Write the body to a temp file using the standard template, adding the advisory `<!-- pipeline:path-hint=A|B|C -->` marker when a clear signal exists (D ⇒ `<!-- pipeline:path=D -->`, never the hint):
    ```
    ## Context
    <1-3 sentences: which leg/stage surfaced this and the failure shape>
@@ -78,6 +78,10 @@ It honors `PIPELINE_CAMPAIGN_MAX_BC` (B/C-pool per-leg cap) and `PIPELINE_CAMPAI
    - <constraints / dependencies surfaced during the campaign>
    <!-- pipeline:path-hint=B -->
    ```
+   ```bash
+   bash "${CLAUDE_PLUGIN_ROOT}/scripts/plan-issue-classify.sh" hint-lint "<body-file>"
+   ```
+   Non-zero ⇒ fix the marker; never file.
    ```bash
    gh issue create --repo "$PIPELINE_REPO" --title "<title>" --body-file "<body-file>"
    ```
