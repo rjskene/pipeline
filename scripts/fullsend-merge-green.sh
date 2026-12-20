@@ -70,7 +70,7 @@ for N in "$@"; do
     { MERR=$(gh pr merge "$PR_NUM" --repo "$PIPELINE_REPO" --merge --delete-branch 2>&1 1>&3 3>&-); MRC=$?; } 3>&1
     [ -n "$MERR" ] && printf '%s\n' "$MERR" >&2
     [ "$MRC" -eq 0 ] && break
-    if printf '%s' "$MERR" | grep -qi 'head branch is out of date' && [ "$k" -lt "$MAX" ]; then
+    if grep -qi 'head branch is out of date' <<<"$MERR" && [ "$k" -lt "$MAX" ]; then
       k=$((k + 1))
       echo "fullsend-merge-green: pr=#$PR_NUM merge refused (head out of date), retry $k/$MAX in ${SECS}s" >&2
       sleep "$SECS"
@@ -110,7 +110,7 @@ for N in "$@"; do
   CLOSE_SUFFIX=$([ -n "$SHA" ] && echo " (${SHA})" || echo "")
   CLOSE_ERR=$(gh issue close "$ISSUE" --repo "$PIPELINE_REPO" --comment "Merged via #${PR_NUM}${CLOSE_SUFFIX}. ${FOOTER}" 2>&1)
   if [ $? -ne 0 ]; then
-    if printf '%s' "$CLOSE_ERR" | grep -qi 'already closed'; then
+    if grep -qi 'already closed' <<<"$CLOSE_ERR"; then
       echo "Issue #${ISSUE} already closed by gh pr merge (closingIssuesReferences) — benign."
     else
       echo "$CLOSE_ERR" >&2

@@ -88,7 +88,7 @@ done
 # Threshold precedence: --threshold > PIPELINE_USAGE_GATE_THRESHOLD_PCT > 85.
 # Non-numeric values degrade to the default (fail-open, never fatal).
 THRESHOLD="${THRESHOLD_FLAG:-${PIPELINE_USAGE_GATE_THRESHOLD_PCT:-85}}"
-if ! printf '%s' "$THRESHOLD" | grep -qE '^[0-9]+(\.[0-9]+)?$'; then
+if ! grep -qE '^[0-9]+(\.[0-9]+)?$' <<<"$THRESHOLD"; then
   echo "usage-gate: WARN: non-numeric threshold '$THRESHOLD'; using 85" >&2
   THRESHOLD="85"
 fi
@@ -204,8 +204,8 @@ if [ "$FIVE_HOUR_UTIL" = "idle" ]; then
 fi
 
 num_re='^[0-9]+(\.[0-9]+)?$'
-if ! printf '%s' "$FIVE_HOUR_UTIL" | grep -qE "$num_re" \
-  || ! printf '%s' "$SEVEN_DAY_UTIL" | grep -qE "$num_re"; then
+if ! grep -qE "$num_re" <<<"$FIVE_HOUR_UTIL" \
+  || ! grep -qE "$num_re" <<<"$SEVEN_DAY_UTIL"; then
   emit "skip" "parse-error"
 fi
 if [ "$FIVE_HOUR_IDLE" = "false" ] \

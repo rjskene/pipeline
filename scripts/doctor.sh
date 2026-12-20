@@ -196,7 +196,7 @@ if [ "${1:-}" = "--fix" ] && [ "${2:-}" = "config" ]; then
     ex_key="$(printf '%s' "$ex_line" | sed -E 's/^[[:space:]]*(PIPELINE_[A-Z0-9_]+)=.*/\1/')"
     [ -n "$ex_key" ] || continue
     # Already present in host (commented or not)? Skip — never overwrite.
-    if printf '%s\n' "$cfg_host_keys" | grep -Fxq "$ex_key"; then
+    if grep -Fxq "$ex_key" <<<"$cfg_host_keys"; then
       continue
     fi
     # Value = text after first `=`, trimmed of a trailing `  # comment`.
@@ -715,7 +715,7 @@ fi
 # --------------------------------------------------------------------------
 if ! command -v claude >/dev/null 2>&1; then
   record plugin_loaded warn "claude CLI not on PATH"
-elif claude plugin list 2>/dev/null | grep -q claude-pipeline; then
+elif _gq="$(claude plugin list 2>/dev/null)" && grep -q claude-pipeline <<<"$_gq"; then
   record plugin_loaded pass "claude-pipeline is registered"
 else
   record plugin_loaded fail "claude-pipeline not in 'claude plugin list'"
@@ -1294,9 +1294,9 @@ fi
 _bbe_plugin_registered=0
 _bbe_plugin_manifest="${_bbe_plugin_root}/.claude-plugin/plugin.json"
 if [ -n "$_bbe_plugin_root" ] && [ -f "$_bbe_plugin_manifest" ] && command -v jq >/dev/null 2>&1; then
-  if jq -r '.hooks.PreToolUse[]? | select(.matcher=="Bash") | .hooks[]?.command' \
-       "$_bbe_plugin_manifest" 2>/dev/null \
-       | grep -qF 'enforce-base-branch.py'; then
+  if _gq="$(jq -r '.hooks.PreToolUse[]? | select(.matcher=="Bash") | .hooks[]?.command' \
+       "$_bbe_plugin_manifest" 2>/dev/null)" \
+       && grep -qF 'enforce-base-branch.py' <<<"$_gq"; then
     _bbe_plugin_registered=1
   fi
 fi
@@ -1304,9 +1304,9 @@ fi
 _bbe_consumer_registered=0
 _bbe_consumer_settings=".claude/settings.json"
 if [ -f "$_bbe_consumer_settings" ] && command -v jq >/dev/null 2>&1; then
-  if jq -r '.hooks.PreToolUse[]? | select(.matcher=="Bash") | .hooks[]?.command' \
-       "$_bbe_consumer_settings" 2>/dev/null \
-       | grep -qF 'enforce-base-branch.py'; then
+  if _gq="$(jq -r '.hooks.PreToolUse[]? | select(.matcher=="Bash") | .hooks[]?.command' \
+       "$_bbe_consumer_settings" 2>/dev/null)" \
+       && grep -qF 'enforce-base-branch.py' <<<"$_gq"; then
     _bbe_consumer_registered=1
   fi
 fi

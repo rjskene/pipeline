@@ -64,8 +64,8 @@ TEST_PATH_RE='(test|spec|^tests/|^spec/)'
 
 _is_source_file() {
   local f="$1"
-  if printf '%s' "$f" | grep -Eq "$SRC_EXT_RE"; then
-    if printf '%s' "$f" | grep -Eq "$TEST_PATH_RE"; then
+  if grep -Eq "$SRC_EXT_RE" <<<"$f"; then
+    if grep -Eq "$TEST_PATH_RE" <<<"$f"; then
       return 1
     fi
     return 0
@@ -75,8 +75,8 @@ _is_source_file() {
 
 _is_test_file() {
   local f="$1"
-  if printf '%s' "$f" | grep -Eq "$SRC_EXT_RE"; then
-    if printf '%s' "$f" | grep -Eq "$TEST_PATH_RE"; then
+  if grep -Eq "$SRC_EXT_RE" <<<"$f"; then
+    if grep -Eq "$TEST_PATH_RE" <<<"$f"; then
       return 0
     fi
   fi

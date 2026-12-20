@@ -227,7 +227,7 @@ process_file() {
   esac
   if [ -n "$text" ]; then
     WITH_OUTPUT=$((WITH_OUTPUT + 1))
-    if printf '%s\n' "$text" | grep -qE "^[[:space:]]*${SENT}"; then
+    if grep -qE "^[[:space:]]*${SENT}" <<<"$text"; then
       HIT=$((HIT + 1))
     fi
   else

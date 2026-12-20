@@ -46,8 +46,8 @@ retry_once "gh issue edit --add-label" \
 
 # 4) verify label present
 verify_label() {
-  gh issue view "$ISSUE" --repo "$REPO" --json labels \
-    --jq '.labels[].name' | grep -qx plan-pending
+  _gq="$(gh issue view "$ISSUE" --repo "$REPO" --json labels \
+    --jq '.labels[].name')" && grep -qx plan-pending <<<"$_gq"
 }
 retry_once "verify plan-pending label" verify_label || {
   echo "post-plan: plan-pending label not present on issue #$ISSUE after edit; draft preserved at $DRAFT" >&2

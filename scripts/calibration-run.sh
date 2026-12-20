@@ -719,7 +719,7 @@ reap_stale_issues() {
     # #1573: strip a trailing " [r<digits>]" run tag, so tagged and legacy
     # untagged slate issues both match; the match itself stays exact.
     [[ "$t" =~ ^(.*)\ \[r[0-9]+\]$ ]] && t="${BASH_REMATCH[1]}"
-    printf '%s\n' "$titles" | grep -qxF -- "$t" || continue
+    grep -qxF -- "$t" <<<"$titles" || continue
     dispatch gh issue close "$n" --repo "$CALIB_REPO" >/dev/null 2>&1
     dispatch gh issue delete "$n" --repo "$CALIB_REPO" --yes >/dev/null 2>&1
   done < <(dispatch gh issue list --repo "$CALIB_REPO" --state all --limit 200 \
@@ -1158,8 +1158,8 @@ detect_abort() {
   # The LAST FIVE non-blank lines, not the last one: the log is tee'd 2>&1, so
   # a single stderr line emitted after the question (a limit notice, a stray
   # warning) would otherwise defeat the test and regrade a held run.
-  if sed -e 's/[[:space:]]*$//' "$RUN_LOG" 2>/dev/null | grep -v '^$' | tail -5 \
-     | grep -q '?$'; then
+  if _gq="$(sed -e 's/[[:space:]]*$//' "$RUN_LOG" 2>/dev/null | grep -v '^$' | tail -5)" \
+     && grep -q '?$' <<<"$_gq"; then
     ABORT_REASON="held"; return 0
   fi
   # SCOPED TO THIS RUN'S SLATE, not `length` of the whole PR set: cmd_reset

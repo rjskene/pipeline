@@ -54,7 +54,7 @@ while IFS= read -r path; do
   [ -z "$path" ] && continue
   N=$((N + 1))
   for rx in "${DENYLIST[@]}"; do
-    if printf '%s' "$path" | grep -Eq "$rx"; then
+    if grep -Eq "$rx" <<<"$path"; then
       VIOLATIONS+=("$path")
       break
     fi

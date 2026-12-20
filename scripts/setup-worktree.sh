@@ -112,7 +112,7 @@ if [ -n "$BASE_BRANCH" ]; then
 fi
 
 # Step 1: Create worktree (skip if exists)
-if git -C "$MAIN_REPO" worktree list | grep -q "$WORKTREE_PATH"; then
+if _gq="$(git -C "$MAIN_REPO" worktree list)" && grep -q "$WORKTREE_PATH" <<<"$_gq"; then
   echo "[1/6] Worktree already exists — skipping creation"
 elif git -C "$MAIN_REPO" show-ref --verify --quiet "refs/heads/$BRANCH"; then
   # The feature branch already exists locally — reattach it as-is (resumption).
@@ -238,7 +238,7 @@ if [ -z "$BASE_BRANCH" ]; then
   fi
 fi
 # Verify base branch exists on remote; push if needed
-if ! git -C "$MAIN_REPO" ls-remote --heads origin "$BASE_BRANCH" | grep -q "$BASE_BRANCH"; then
+if ! { _gq="$(git -C "$MAIN_REPO" ls-remote --heads origin "$BASE_BRANCH")" && grep -q "$BASE_BRANCH" <<<"$_gq"; }; then
   echo "[6/6] Base branch '$BASE_BRANCH' not on remote — pushing..."
   git -C "$MAIN_REPO" push -u origin "$BASE_BRANCH"
 fi

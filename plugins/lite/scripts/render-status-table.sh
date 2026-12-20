@@ -283,13 +283,13 @@ if [ -n "$TRACKERS_FILE" ]; then
     [ -n "$tracker_num" ] || continue
     # A tracker absent from the open rows (e.g. excluded) contributes no
     # children; they fall back to orphans.
-    printf '%s\n' "$OPEN_NUMBERS" | grep -qx "$tracker_num" || continue
+    grep -qx "$tracker_num" <<<"$OPEN_NUMBERS" || continue
     body=$(jqr -r --arg k "$tracker_num" '.[$k] // ""' "$TRACKERS_FILE")
     [ -n "$body" ] || continue
     raw_children=$(printf '%s\n' "$body" | bash "$PARSE_CHILDREN" -)
     open_children=""
     for c in $raw_children; do
-      if printf '%s\n' "$OPEN_NUMBERS" | grep -qx "$c"; then
+      if grep -qx "$c" <<<"$OPEN_NUMBERS"; then
         open_children="$open_children $c"
         # Track multi-tracker membership.
         TRACKER_COUNT_FOR_CHILD["$c"]=$(( ${TRACKER_COUNT_FOR_CHILD["$c"]:-0} + 1 ))

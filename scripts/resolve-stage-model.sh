@@ -220,11 +220,11 @@ LABELS="$(printf '%s' "$RAW" | jq -r '[.labels[].name] | join(" ")' 2>/dev/null 
 
 # PATH detection — label precedence mirrors plan-issue Step 3a.
 PATH_LETTER="B"
-if printf '%s\n' "$LABELS" | grep -iqwE 'docs-only'; then
+if grep -iqwE 'docs-only' <<<"$LABELS"; then
   PATH_LETTER="A"
-elif printf '%s\n' "$LABELS" | grep -iqwE 'quick-fix'; then
+elif grep -iqwE 'quick-fix' <<<"$LABELS"; then
   PATH_LETTER="D"
-elif printf '%s\n' "$LABELS" | grep -iqwE 'multi-task'; then
+elif grep -iqwE 'multi-task' <<<"$LABELS"; then
   PATH_LETTER="C"
 fi
 [ "$CONFIG_ONLY" = "1" ] && PATH_LETTER="$CFG_PATH_LETTER"
@@ -235,7 +235,7 @@ fi
 . "${_rsm_dir}/_high-uncertainty-match.sh"
 W2=0
 if [ "$CONFIG_ONLY" = "0" ] \
-   && printf '%s\n%s\n%s\n' "$TITLE" "$BODY" "$LABELS" | grep -iEq "$HIGH_UNCERTAINTY_RE"; then
+   && grep -iEq "$HIGH_UNCERTAINTY_RE" <<<"$(printf '%s\n%s\n%s\n' "$TITLE" "$BODY" "$LABELS")"; then
   W2=1
 fi
 

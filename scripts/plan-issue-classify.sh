@@ -149,8 +149,8 @@ if [ "$SUB" = decide ]; then
 # Required env: MARKER_PATH, HINT_PATH (3c/3d), CLASS_FRESH, CACHED_PATH (freshness check),
 #   CURRENT_LABELS (newline-separated), TABLE_PATH (step-4 row that fired, or empty).
 # Prints PATH_LETTER=<A|B|C|D> and PATH_SOURCE=<marker|cached|label|table|hint|default>.
-_lbl()  { printf '%s\n' "${CURRENT_LABELS:-}" | grep -qx "${*}"; }
-_abcd() { printf '%s\n' "${*}" | grep -qx '[ABCD]'; }
+_lbl()  { grep -qx "${*}" <<<"${CURRENT_LABELS:-}"; }
+_abcd() { grep -qx '[ABCD]' <<<"${*}"; }
 PATH_LETTER=B; PATH_SOURCE=default
 if _abcd "${MARKER_PATH:-}"; then PATH_LETTER="$MARKER_PATH"; PATH_SOURCE=marker
 elif [ "${CLASS_FRESH:-}" = true ] && _abcd "${CACHED_PATH:-}"; then PATH_LETTER="$CACHED_PATH"; PATH_SOURCE=cached
@@ -158,7 +158,7 @@ elif _lbl docs-only;  then PATH_LETTER=A; PATH_SOURCE=label
 elif _lbl multi-task; then PATH_LETTER=C; PATH_SOURCE=label
 elif _lbl quick-fix;  then PATH_LETTER=D; PATH_SOURCE=label
 elif _abcd "${TABLE_PATH:-}"; then PATH_LETTER="$TABLE_PATH"; PATH_SOURCE=table
-elif printf '%s\n' "${HINT_PATH:-}" | grep -qx '[ABC]'; then PATH_LETTER="$HINT_PATH"; PATH_SOURCE=hint
+elif grep -qx '[ABC]' <<<"${HINT_PATH:-}"; then PATH_LETTER="$HINT_PATH"; PATH_SOURCE=hint
 fi
 echo "PATH_LETTER=$PATH_LETTER"
 echo "PATH_SOURCE=$PATH_SOURCE"
@@ -170,7 +170,7 @@ if [ "$SUB" = label-apply ]; then
 # Required env: ISSUE_N (issue number), RECOMMENDED_PATH (A|B|C|D),
 #   CURRENT_LABELS (newline-separated label names), REPO (owner/name).
 REPO="${REPO:-$PIPELINE_REPO}"
-_has_label() { printf '%s\n' "$CURRENT_LABELS" | grep -qx "${*}"; }
+_has_label() { grep -qx "${*}" <<<"$CURRENT_LABELS"; }
 _safe_label() {
   # Guardrail: this skill may only edit the three path labels.
   case "${*}" in

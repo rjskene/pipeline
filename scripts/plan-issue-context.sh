@@ -26,7 +26,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ -f "$SELF_DIR/_resolve-config.sh" ] && source "$SELF_DIR/_resolve-config.sh"
 
 LABELS=$(gh issue view "$N" --repo "${PIPELINE_REPO:-}" --json labels --jq '.labels[].name')
-if printf '%s\n' "$LABELS" | grep -qx "needs-debug"; then DEBUG_FIRST=true; fi
+if grep -qx "needs-debug" <<<"$LABELS"; then DEBUG_FIRST=true; fi
 
 DIAGNOSIS=absent
 DIAG_CREATED=$(bash "$SELF_DIR/filter-trusted-comments.sh" --json "$N" 2>/dev/null \

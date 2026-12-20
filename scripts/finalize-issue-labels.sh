@@ -117,7 +117,7 @@ PRESENT="$(gh issue view "$ISSUE" --repo "$REPO" --json labels --jq '.labels[].n
 REMOVE_ARGS=()
 STRIPPED=0
 for l in "${STRIP_LABELS[@]}"; do
-  if printf '%s\n' "$PRESENT" | grep -qxF "$l"; then
+  if grep -qxF "$l" <<<"$PRESENT"; then
     REMOVE_ARGS+=(--remove-label "$l")
     STRIPPED=$((STRIPPED + 1))
   fi

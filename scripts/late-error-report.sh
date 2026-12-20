@@ -198,7 +198,7 @@ detect_stage() {
   lower="$(printf '%s' "$line" | tr '[:upper:]' '[:lower:]')"
   local tag
   for tag in $STAGE_VOCAB; do
-    if printf '%s' "$lower" | grep -qF "[stage: $tag]"; then
+    if grep -qF "[stage: $tag]" <<<"$lower"; then
       echo "$tag"
       return 0
     fi

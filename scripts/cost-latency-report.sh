@@ -806,7 +806,7 @@ priced_day_cost_tsv() {
     fi
     # YYYY-MM-DD prefix of ts_start; skip empty/absent.
     day="$(printf '%s' "$line" | jqr -r '(.ts_start // "")' 2>/dev/null | cut -c1-10)"
-    if [ -z "$day" ] || ! printf '%s' "$day" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+    if [ -z "$day" ] || ! grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' <<<"$day"; then
       continue
     fi
     norm="$(price_model_normalize "$model")"

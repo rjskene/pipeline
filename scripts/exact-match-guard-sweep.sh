@@ -584,7 +584,7 @@ if [ "${#AGAINST[@]}" -gt 0 ]; then
     [ -z "${SUBJ_REAL[$(realpath -- "$f")]:-}" ] || continue
     case "$f" in
       *.sh) NEEDLE_FILES+=("$f") ;;
-      *) head -1 -- "$f" 2>/dev/null | grep -qE '^#!.*[/ ](ba)?sh([[:space:]]|$)' && NEEDLE_FILES+=("$f") ;;
+      *) _gq="$(head -1 -- "$f" 2>/dev/null)" && grep -qE '^#!.*[/ ](ba)?sh([[:space:]]|$)' <<<"$_gq" && NEEDLE_FILES+=("$f") ;;
     esac
   done
   if [ "${#NEEDLE_FILES[@]}" -gt 0 ]; then

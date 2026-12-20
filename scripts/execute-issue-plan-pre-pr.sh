@@ -49,7 +49,7 @@ GUARD_OUT=$(bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/check-cross-cutting-guards.sh
 printf '%s\n' "$GUARD_OUT"
 [ "$GUARD_RC" -eq 0 ] \
   || { echo "ABORT: cross-cutting guard failure — cruft path on the branch, undocumented PIPELINE_* drift, or a namespace/golden-seed/README-anchor invariant; see above and fix before opening the PR." >&2; exit 1; }
-if printf '%s\n' "$GUARD_OUT" | grep -q 'INERT: check-branch-cruft.sh'; then
+if grep -q 'INERT: check-branch-cruft.sh' <<<"$GUARD_OUT"; then
   echo "ABORT: the cruft guard went INERT — it did NOT run. Resolve PIPELINE_BASE_BRANCH and re-run from inside the worktree." >&2; exit 1
 fi
 

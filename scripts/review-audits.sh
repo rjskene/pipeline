@@ -263,7 +263,7 @@ pr_stage() {
   labels=$(gh issue view "$issue" --repo "${PIPELINE_REPO:-fake/repo}" --json labels --jq '.labels[].name' 2>/dev/null || echo "")
   local stage="(unknown)"
   for s in plan-pending plan-reviewed plan-approved in-progress pr-open merged; do
-    if printf '%s\n' "$labels" | grep -qx "$s"; then stage="$s"; fi
+    if grep -qx "$s" <<<"$labels"; then stage="$s"; fi
   done
   echo "$stage"
 }

@@ -136,7 +136,7 @@ WINDOW_SUM="${WINDOW_DATA%% *}"
 EARLIEST_EPOCH="${WINDOW_DATA##* }"
 
 # Defensive: if jq failed (malformed log / bad clock) degrade gracefully.
-if [ -z "$WINDOW_SUM" ] || ! printf '%s' "$WINDOW_SUM" | grep -qE '^[0-9]+$'; then
+if [ -z "$WINDOW_SUM" ] || ! grep -qE '^[0-9]+$' <<<"$WINDOW_SUM"; then
   echo "Usage read-out (${WINDOW_HOURS}h window): window=--tok / cap=${CAP_TOKENS}tok — headroom=--tok — throttle-ETA --"
   exit 0
 fi

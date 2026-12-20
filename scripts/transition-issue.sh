@@ -144,7 +144,7 @@ fi
 REMOVE_ARGS=()
 if [ "$FROM_SET" = "1" ] && [ -n "$FROM" ]; then
   PRESENT="$(gh issue view "$ISSUE" --repo "$REPO" --json labels --jq '.labels[].name' 2>/dev/null || true)"
-  if printf '%s\n' "$PRESENT" | grep -qxF "$FROM"; then
+  if grep -qxF "$FROM" <<<"$PRESENT"; then
     REMOVE_ARGS+=(--remove-label "$FROM")
   fi
 fi
