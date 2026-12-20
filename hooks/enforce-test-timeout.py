@@ -15,7 +15,12 @@ heredoc bodies never trip it):
   (`bash -c "..."` / `eval ...` operands are recursed by segments()).
 
 Exempt: `run_in_background: true` (deliberate backgrounding is governed by
-other rules). Fail-open: unreadable/malformed event, unparseable command,
+other rules).
+Exempt (#1708): every top-level test list ends in a bare `&` with stdout
+sent to a file, sits outside `(`/`{` grouping, and is followed only by
+instant commands (`echo`, `printf`, `true`, `:`) - the call returns at once.
+Anything else after it (`wait`, `sleep`, `fg`, `tail`, a loop, ...) keeps
+the timeout required. Fail-open: unreadable/malformed event, unparseable command,
 non-numeric timeout, or any exception -> exit 0. Deny -> exit 2.
 """
 import os
@@ -26,7 +31,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from subagent_log_utils import read_event_stdin  # noqa: E402
-from command_mask import segments, head_index, _basename  # noqa: E402
+from command_mask import (  # noqa: E402
+    segments, head_index, _basename, mask_command, mask_heredoc_bodies,
+)
 try:
     import _pipeline_config  # noqa: E402
 except ImportError:  # partial install: the configured-command matcher is off
@@ -43,6 +50,10 @@ TEST_PATH_RE = re.compile(r"(^|/)tests/test[^/]*\.sh$")
 TEST_CMD_VARS = {"$PIPELINE_TEST_CMD", "${PIPELINE_TEST_CMD}"}
 SHELLS = {"bash", "sh"}
 _NO_SCRIPT_FLAG_RE = re.compile(r"^-[a-zA-Z]*[cn][a-zA-Z]*$")
+_STDOUT_FILE_RE = re.compile(r"(?:^|[\s;])(?:1?>{1,2}(?!&)|&>{1,2})\s*[^\s&|;]")
+_GROUP_CHARS = set("(){}")
+_PARAM_EXP_RE = re.compile(r"\$\{[^{}()]*\}")  # `${VAR}` is not a group
+INSTANT = {"echo", "printf", "true", ":"}
 DENY_MSG = (
     "BLOCKED: test run without Bash timeout >= 600000 — re-issue this exact "
     "call with the Bash tool parameter timeout: 600000 (the harness "
@@ -92,6 +103,109 @@ def _is_test_segment(words: list, configured: list) -> bool:
     return False
 
 
+def _top_level_lists(command: str):
+    """(lo, hi, terminator) per top-level list of the quote-blanked text,
+    plus that text. Splits on `&&`, `||`, `;`, newline and a bare `&` (not
+    in `&&`, `>&`, `<&`, `|&`, `&>`); a lone `|` keeps a pipeline whole.
+    Quoted interiors become `x` (word-shaped). None on an unterminated
+    quote."""
+    text = mask_command(command)
+    bare = []
+    quote = ""
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if quote:
+            if ch == "\\" and quote != "'" and i + 1 < n:
+                bare.append("xx")
+                i += 2
+                continue
+            if ch == "'" if quote == "$'" else ch == quote:
+                quote = ""
+            bare.append("x")
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            bare.append("x" if text[i + 1] == "\n" else "xx")
+            if text[i + 1] == "\n":
+                bare.append(" ")
+            i += 2
+            continue
+        if ch == "$" and text[i + 1:i + 2] == "'":
+            quote = "$'"
+            bare.append("xx")
+            i += 2
+            continue
+        if ch in "\"'":
+            quote = ch
+            bare.append("x")
+            i += 1
+            continue
+        bare.append(ch)
+        i += 1
+    if quote:
+        return None
+    bare = "".join(bare)
+    lists, lo, i = [], 0, 0
+    while i < n:
+        two = bare[i:i + 2]
+        ch = bare[i]
+        if two in ("&&", "||"):
+            lists.append((lo, i, two))
+            i += 2
+            lo = i
+            continue
+        if ch in ";\n":
+            lists.append((lo, i, ch))
+        elif (ch == "&" and (i == 0 or bare[i - 1] not in "><|")
+              and bare[i + 1:i + 2] != ">"):
+            lists.append((lo, i, "&"))
+        else:
+            i += 1
+            continue
+        i += 1
+        lo = i
+    lists.append((lo, n, ""))
+    return lists, bare
+
+
+def _is_instant(words: list) -> bool:
+    """True only for a segment headed by echo/printf/true/: (allowlist)."""
+    idx = head_index(words)
+    return idx != -1 and words[idx] in INSTANT
+
+
+def _backgrounded_exempt(command: str, configured: list) -> bool:
+    """True when every top-level test list is backgrounded with a bare `&`
+    and stdout to a file, with no `(){}` grouping, and every list after it
+    is instant (echo/printf/true/:, no `$(`/backtick substitution). Any
+    doubt -> False (the timeout stays required)."""
+    try:
+        scanned = _top_level_lists(command)
+        if scanned is None:
+            return False
+        lists, bare = scanned
+        source = mask_heredoc_bodies(command)
+        seen_bg_test = False
+        for lo, hi, term in lists:
+            segs = segments(source[lo:hi])
+            if segs is None:
+                return False
+            if seen_bg_test and (
+                    "$(" in source[lo:hi] or "`" in source[lo:hi]
+                    or not all(_is_instant(w) for _, w in segs)):
+                return False
+            if any(_is_test_segment(w, configured) for _, w in segs):
+                piece = _PARAM_EXP_RE.sub("", bare[lo:hi])
+                if (term != "&" or not _STDOUT_FILE_RE.search(piece)
+                        or _GROUP_CHARS & set(piece)):
+                    return False
+                seen_bg_test = True
+        return seen_bg_test
+    except Exception:  # noqa: BLE001 - doubt keeps the timeout required
+        return False
+
+
 def _run(data: dict) -> int:
     tool_input = data.get("tool_input")
     if not isinstance(tool_input, dict):
@@ -106,6 +220,8 @@ def _run(data: dict) -> int:
         return 0
     configured = _configured_test_words()
     if not any(_is_test_segment(words, configured) for _, words in segs):
+        return 0
+    if _backgrounded_exempt(command, configured):
         return 0
     timeout = tool_input.get("timeout")
     if timeout is not None:
