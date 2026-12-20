@@ -86,11 +86,11 @@ done
 RERUN_RULE='Rerun this fence in every Bash call using `${CLAUDE_PLUGIN_ROOT}`'
 
 boot_has_rerun_rule() {
-  awk '/^## Boot/{f=1;next} f&&/^## /{f=0} f' "$1" | grep -qF -- "$RERUN_RULE"
+  _gq="$(awk '/^## Boot/{f=1;next} f&&/^## /{f=0} f' "$1")" && grep -qF -- "$RERUN_RULE" <<<"$_gq"
 }
 
 uses_root_outside_boot() {
-  awk '/^## Boot/{f=1;next} f&&/^## /{f=0} !f' "$1" | grep -qE '\$\{CLAUDE_PLUGIN_ROOT'
+  _gq="$(awk '/^## Boot/{f=1;next} f&&/^## /{f=0} !f' "$1")" && grep -qE '\$\{CLAUDE_PLUGIN_ROOT' <<<"$_gq"
 }
 
 # Prints the failure line (if any) for one file; caller decides pass/fail.
