@@ -9,8 +9,6 @@ set -euo pipefail
 #      `Agent(subagent_type='pipeline:tdd-implementer'` form within 300 chars
 #      of the first PATH D mention (#1238 — the bare `tdd-implementer` string
 #      is not a registered agent type and hard-fails the dispatch).
-#  (c) The same window contains `No spawn-claude.sh` within 300 chars of
-#      PATH D, confirming the inline-only routing for quick-fix.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # #763: the run→status rename moved PATH-D auto-flip + inline tdd-implementer
@@ -84,29 +82,6 @@ if [ "$PYOUT" = "OK" ]; then
   pass_msg "namespaced Agent(subagent_type='pipeline:tdd-implementer' within 300 chars of PATH D"
 else
   fail_msg "namespaced Agent(subagent_type='pipeline:tdd-implementer' NOT within 300 chars of any PATH D mention (#1238)"
-fi
-
-# --- Test (c): `No spawn-claude.sh` near PATH D ---
-echo "Test (c): 'No spawn-claude.sh' within 300 chars of PATH D"
-inc
-PYOUT2=$(python3 - "$SKILL_FILE" <<'PY'
-import re, sys, pathlib
-text = pathlib.Path(sys.argv[1]).read_text()
-needle = "No spawn-claude.sh"
-hits = [m.start() for m in re.finditer(r"PATH D", text)]
-ok = False
-for h in hits:
-    window = text[h:h+300]
-    if needle in window:
-        ok = True
-        break
-print("OK" if ok else "MISS")
-PY
-)
-if [ "$PYOUT2" = "OK" ]; then
-  pass_msg "'No spawn-claude.sh' within 300 chars of PATH D"
-else
-  fail_msg "'No spawn-claude.sh' NOT within 300 chars of any PATH D mention"
 fi
 
 echo ""

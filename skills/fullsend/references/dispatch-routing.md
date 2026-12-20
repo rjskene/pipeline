@@ -31,7 +31,7 @@ The per-path dispatch contract for the autonomous flow. `/pipeline:status` is re
 **Plan-eval terminal contract (mandatory).** Each `evaluate-issue-plan` prompt MUST end with: the *only* valid terminal states are **(a)** a `## Plan Evaluation` comment with an explicit `**Verdict:** Approve|Revise` line — on Approve the evaluator also runs `transition-issue.sh <N> --to plan-reviewed --from plan-pending`; Revise leaves `plan-pending` untouched (by design — the orchestrator's gate arm approves or re-plans); **(b)** a FAILED line. Returning the evaluation in chat is a failure. **Friction capture:** end with zero or more `HARNESS-FRICTION: <what the doc/hook said> | <what was true>` lines.
 
 **For PR evaluation (pr-open → evaluated).** The worktree already exists; route by tier. **Every** shape carries `model=$MODEL` `effort=$EFFORT` from `bash "${CLAUDE_PLUGIN_ROOT}/scripts/resolve-stage-model.sh" <N> pr-eval` (`PIPELINE_STAGE_MODEL_PR_EVAL`, unset ⇒ `opus`):
-   - **PATH A** (`docs-only`): dispatch inline — no `spawn-claude.sh`, no `claude -p`, no tmux:
+   - **PATH A** (`docs-only`): dispatch inline:
      ```
      Agent(subagent_type='pipeline:stage-reader',
            model='<resolved-pr-eval-model>',
@@ -39,7 +39,7 @@ The per-path dispatch contract for the autonomous flow. `/pipeline:status` is re
            description='evaluate-issue-pr #<N> (PATH A inline)',
            prompt: 'cd <worktree-absolute-path>; then Read ${CLAUDE_PLUGIN_ROOT}/skills/evaluate-issue-pr/SKILL.md and follow it for issue #<N>. <worktree-path>=<abs path>, slug=<slug>. MANUAL_MERGE=<0|1>')
      ```
-   - **PATH B** (standard): dispatch inline — No spawn-claude.sh, no run-queue.sh, no tmux:
+   - **PATH B** (standard): dispatch inline:
      ```
      Agent(subagent_type='pipeline:stage-reader',
            model='<resolved-pr-eval-model>',
@@ -52,7 +52,7 @@ The per-path dispatch contract for the autonomous flow. `/pipeline:status` is re
    - **PATH D**: PR evaluation stays `pipeline:stage-reader` (NOT `tdd-implementer`) — `Agent(subagent_type='pipeline:stage-reader', model=$MODEL, effort=$EFFORT, ...)`, shape identical to PATH A.
 
 **For execution (plan-approved → worktree setup).** After the worktree is set up, route by tier:
-   - **PATH A** (`docs-only`): dispatch inline — no `spawn-claude.sh`, no `claude -p`, no tmux; `model=$MODEL` from `scripts/resolve-execute-dispatch.sh <N> A` (`PIPELINE_PATH_A_MODEL_EXECUTE`, unset ⇒ `opus`):
+   - **PATH A** (`docs-only`): dispatch inline; `model=$MODEL` from `scripts/resolve-execute-dispatch.sh <N> A` (`PIPELINE_PATH_A_MODEL_EXECUTE`, unset ⇒ `opus`):
      ```
      Agent(subagent_type='pipeline:stage-executor',
            model='<resolved-model>',
@@ -60,7 +60,7 @@ The per-path dispatch contract for the autonomous flow. `/pipeline:status` is re
            description='execute-issue-plan #<N> (PATH A inline)',
            prompt: 'cd <worktree-absolute-path>; then Read ${CLAUDE_PLUGIN_ROOT}/skills/execute-issue-plan/SKILL.md and follow it for issue #<N>. <worktree-path>=<abs path>, slug=<slug>. PRE_PR_REVIEW=<on|off> OUTDIR=<dir>')
      ```
-   - **PATH B** (standard): dispatch inline — resolver-driven via `scripts/resolve-execute-dispatch.sh`. No spawn-claude.sh, no run-queue.sh, no tmux. ONE execute agent (see **Per-path execute MODEL routing** below):
+   - **PATH B** (standard): dispatch inline — resolver-driven via `scripts/resolve-execute-dispatch.sh`. ONE execute agent (see **Per-path execute MODEL routing** below):
      ```
      Agent(subagent_type='pipeline:stage-executor',
            model='<resolved-model>',
@@ -70,7 +70,7 @@ The per-path dispatch contract for the autonomous flow. `/pipeline:status` is re
      ```
      It applies the `tdd-implementer` discipline per plan task, completes ALL plan deliverables, and runs the FULL local suite green before `gh pr create`. `model=` defaults to `opus` when `PIPELINE_PATH_B_MODEL_EXECUTE` is unset. `PIPELINE_PATH_B_ELIGIBLE_SCOPE` defaults to `all`; a W2 carve-out always pins opus (`model=opus`).
    - **PATH C** (`multi-task`): dispatch inline by DEFAULT — resolve ONCE via `scripts/resolve-execute-dispatch.sh <N> C` and branch on the `DISPATCH` line's `PATH_C_FANOUT=` token. **`PATH_C_FANOUT=off` (default):** ONE `Agent(subagent_type='pipeline:stage-executor', model=$MODEL, effort=$EFFORT, description='execute-issue-plan #<N> (PATH C inline)', prompt: 'cd <worktree-absolute-path>; then Read ${CLAUDE_PLUGIN_ROOT}/skills/execute-issue-plan/SKILL.md and follow it for issue #<N>. <worktree-path>=<abs path>, slug=<slug>. PRE_PR_REVIEW=<on|off> PATH_C_FANOUT=off OUTDIR=<dir>')` exactly as PATH B (`PIPELINE_PATH_C_MODEL_EXECUTE`, unset ⇒ `opus`); it runs the `target=<dir>` tasks sequentially and owns Step 8, push, `gh pr create` and labels; no `path-c-split-worktree.sh`. **`PATH_C_FANOUT=on`:** every leaf gets the same `model=$MODEL` `effort=$EFFORT`; the orchestrator fans out one `Agent(subagent_type='pipeline:tdd-implementer', model='<resolved-model>', effort='<resolved-effort>', description='execute-issue-plan #<N> target=<dir>/ ...', prompt: 'cd <leaf-worktree>; target=<dir>/ ...')` per `target=<dir>`, **each in its OWN per-leaf worktree** (`scripts/path-c-split-worktree.sh setup`) so leaves never share a git index, up to the `INLINE_MAX_CONCURRENT=` bound. Then `path-c-split-worktree.sh reassemble <feature-worktree> <target>...` (cherry-pick; a conflict signals non-disjoint targets), `teardown`, push, `gh pr create`, labels. The orchestrator runs Step 8 itself per `PRE_PR_REVIEW=` (`off` ⇒ log `PRE-PR-REVIEW: skipped reason=knob`) — never as a leaf, since `tdd-implementer` has no `Skill` tool. **Cost attribution — dispatch descriptions are the attribution key:** every leaf is described `execute-issue-plan #<N> target=<dir>/ …`. The orchestrator MUST NOT `Edit`/`Write` impl files (a contract; no hook enforces it).
-   - **PATH D** (`quick-fix`): dispatch inline via `Agent(subagent_type='pipeline:tdd-implementer', model=$MODEL, effort=$EFFORT, description='execute-issue-plan #<N> (PATH D collapsed inline tdd)', prompt: 'cd <worktree-absolute-path>; then follow ${CLAUDE_PLUGIN_ROOT}/skills/execute-issue-plan/SKILL.md for issue #<N>. <worktree-path>=<abs path>, slug=<slug>. OUTDIR=<dir>')` `model=$MODEL` from `scripts/resolve-execute-dispatch.sh <N> D`. No spawn-claude.sh, no tmux, no run-queue.sh. The bare `tdd-implementer` does NOT resolve.
+   - **PATH D** (`quick-fix`): dispatch inline via `Agent(subagent_type='pipeline:tdd-implementer', model=$MODEL, effort=$EFFORT, description='execute-issue-plan #<N> (PATH D collapsed inline tdd)', prompt: 'cd <worktree-absolute-path>; then follow ${CLAUDE_PLUGIN_ROOT}/skills/execute-issue-plan/SKILL.md for issue #<N>. <worktree-path>=<abs path>, slug=<slug>. OUTDIR=<dir>')` `model=$MODEL` from `scripts/resolve-execute-dispatch.sh <N> D`. The bare `tdd-implementer` does NOT resolve.
 
      **Collapsed-D ceremony.** **One collapsed inline `Agent`** doing **classify+plan+execute** in one carried-forward context — NOT three separate dispatches. pr-eval stays a SEPARATE inline agent (evaluator independence). Width per the `INLINE_MAX_CONCURRENT=` header (Step 6): ONE message, `all` ⇒ the whole wave. Consume-or-produce: upstream `## Classification` / `## Implementation Plan` comments are read when present, produced only when absent.
 

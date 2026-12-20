@@ -5,8 +5,8 @@ set -uo pipefail
 # Section A — the transport scripts and their transport-only tests are gone.
 # Section B — the fullsend Step 6b CI-fix re-dispatch is an inline Agent.
 # Section C — fullsend / campaign / execute-issue-plan / status carry no --spawn.
-#   The kept negations (`No spawn-claude.sh`, `no run-queue`, `no tmux`) in
-#   dispatch-routing.md are pinned elsewhere and deliberately NOT banned here.
+#   fullsend SKILL.md + references also carry no negation of the removed
+#   transport (`spawn-claude`, `run-queue`, `tmux`, `claude -p`) — banned (#1724).
 # Section D — the tmux knob and the run-queue-only config knobs are gone;
 #   PIPELINE_HEADLESS_PERMISSIONS / hooks/permission-bridge.py are KEPT.
 # Section E — the docs describe the transport as removed.
@@ -59,6 +59,13 @@ if [ -n "$SPAWN_HITS" ]; then
   fail_msg "--spawn still named in skills:"; printf '%s\n' "$SPAWN_HITS" | sed 's/^/      /'
 else
   pass_msg "no --spawn token in fullsend / campaign / execute-issue-plan / status"
+fi
+NEG_HITS=$(grep -rniE -- 'spawn-claude|run-queue|tmux|claude -p' skills/fullsend/SKILL.md \
+  skills/fullsend/references/*.md 2>/dev/null || true)
+if [ -n "$NEG_HITS" ]; then
+  fail_msg "fullsend still names the removed transport:"; printf '%s\n' "$NEG_HITS" | sed 's/^/      /'
+else
+  pass_msg "fullsend SKILL.md + references name no spawn-claude / run-queue / tmux / claude -p (#1724)"
 fi
 ARGV='[issue_numbers...] [--manual-merge] [--campaign] [--debug-first]'
 if grep -qF "Argv: \`$ARGV\` —" skills/fullsend/SKILL.md; then
