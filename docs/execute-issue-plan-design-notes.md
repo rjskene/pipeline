@@ -10,6 +10,7 @@
 - 9b keeps `gh pr create` in the body, not a helper, so the PreToolUse `enforce-base-branch.py` and `check-ci-skip-markers` layers still see `--base` and `--title`. It keeps the heredoc `--body`, not `--body-file`: `hooks/check-ci-skip-markers.py` scans heredoc and inline bodies but never a body file written by the Write tool. The `if [ -z "$PIPELINE_BASE_BRANCH" ]` guard sits directly above the `gh pr create \` continuation with its `exit 1` (pinned by `tests/test-execute-issue-plan-base-discipline.sh`), and the one-command fence check treats a heredoc body plus its `)"` closer as part of the enclosing command.
 - The derive-pr-title rule table was dropped from the body; `scripts/derive-pr-title.sh` is its source of truth.
 - Step 4 / Step 10 label flips stay raw `gh issue edit` (outside the `transition-issue.sh` tripwire scope). Step 3's `#5` check is behaviour, not a citation.
+- Stage agents ran later `${CLAUDE_PLUGIN_ROOT}/scripts/…` calls in fresh shells with the var unset, so the path collapsed to `/scripts/…` (#1736). The four stage-skill Boot intros now say to rerun the fence per call, pinned by `tests/test-skill-bash-blocks-self-resolve.sh` alongside the `dispatch-routing.md` Boot-fence rule.
 
 ## Plan fetch
 

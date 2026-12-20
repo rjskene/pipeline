@@ -143,5 +143,13 @@ else
   fail_msg "negative fixture without the rerun rule was NOT reported (vacuous check)"
 fi
 
+# S4: regression lock on the execute dispatch contract's Boot-fence rule.
+DISPATCH_ROUTING="$REPO_ROOT/skills/fullsend/references/dispatch-routing.md"
+if grep -qF -- 'is valid only in a Bash call that ran the Boot fence first' "$DISPATCH_ROUTING"; then
+  pass_msg "dispatch-routing.md carries the Boot-fence CLAUDE_PLUGIN_ROOT rule"
+else
+  fail_msg "dispatch-routing.md lost the Boot-fence CLAUDE_PLUGIN_ROOT rule"
+fi
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
