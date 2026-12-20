@@ -1,22 +1,22 @@
 # Step 6a — post-dispatch completion verification
 
-Immediately AFTER the inline foreground `Agent` batch returns (every dispatched PATH A/B/D issue, and PATH C under PATH_C_FANOUT=off, in this wave) and BEFORE Step 6b, verify each issue reached its terminal state — branch pushed **AND** PR open **AND** issue at `pr-open`. The orchestrator **MUST NOT trust the agent's narrated self-report**: the narrate-and-yield drop-out leaves committed work unpushed with the issue stuck at `in-progress`. Per issue:
+Immediately AFTER the inline foreground `Agent` batch returns (every dispatched PATH A/B/D issue, and PATH C under PATH_C_FANOUT=off, in this wave) and BEFORE Step 6b, verify each issue reached its terminal state — branch pushed **AND** PR open **AND** issue at `pr-open`. The orchestrator **MUST NOT trust the agent's narrated self-report**. Per issue:
 
    ```bash
    PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/verify-execute-completion.sh" <N>
    ```
 
-   Parse the `ACTION=` line (the token carries the verdict; exit is always 0; fail-closed — an unconfirmed state never reads `complete`). The helper resolves the branch from the issue's worktree (`git worktree list --porcelain`), else the linked PR head, and pins the remote to `origin`.
+   Parse the `ACTION=` line (the token carries the verdict; exit is always 0; fail-closed — an unconfirmed state never reads `complete`).
 
    | ACTION | Behavior |
    |--------|----------|
    | `complete` | issue verified pushed + PR-open + labelled; proceed to 6b. |
-   | `recover-push` | committed-but-unpushed: **orchestrator-owned** — the orchestrator runs `git push -u origin <branch>` itself, then re-runs the helper. The dropped-out agent is never resumed for it. |
+   | `recover-push` | committed-but-unpushed: **orchestrator-owned** — the orchestrator runs `git push -u origin <branch>` itself, then re-runs the helper. |
    | `recover-pr` | branch pushed, no PR: orchestrator runs `gh pr create --base "$PIPELINE_BASE_BRANCH"`, then re-run the helper. |
    | `recover-label` | PR open, issue still `in-progress`: orchestrator applies `pr-open` / removes `in-progress`, then re-run the helper. |
    | `recover-redispatch` | no committed work / no resolvable branch: re-dispatch a **FRESH** execute `Agent` for `<N>` (never resume the stranded agent; at most once per issue per wave). |
 
-   **No-re-ask rule (mandatory).** On ANY `recover-*` token the recovery is **orchestrator-owned**. It MUST NOT resume, re-prompt, or `SendMessage` the dropped-out agent — an agent that narrate-and-yielded once reproduces it on resume.
+   **No-re-ask rule (mandatory).** On ANY `recover-*` token the recovery is **orchestrator-owned**. It MUST NOT resume, re-prompt, or `SendMessage` the dropped-out agent.
 
    **Bounded escalation ladder.** Act on the token, then re-run the helper ONCE. A different token ⇒ act on it (push → pr → label). If the same token repeats, escalate to `recover-redispatch` with a FRESH `Agent`, at most once per issue per wave. Still `recover-*` after that ⇒ STOP work on this issue, leave labels as-is, record `ACTION=recover-exhausted ISSUE=<N>`, and CONTINUE the wave — a scoped halt for that issue only.
 
@@ -47,7 +47,7 @@ Immediately AFTER the inline foreground `Agent` batch returns (every dispatched 
 
    - `CLEAN=ok` → continue.
    - `CLEAN=untracked-only` → only untracked (typically operator-owned) paths; WARN with `git -C "$MAIN_REPO" status --short` and continue. **Do NOT stash here** — never add the untracked flag to a stash; it sweeps the operator's files.
-   - `CLEAN=dirty` → staged or modified tracked files: a subagent's `git add` leaked into the main index. WARN with `git -C "$MAIN_REPO" status --short`, then recover with a plain `git -C "$MAIN_REPO" stash push` (no untracked flag; the verdict is index/tracked-only) BEFORE the inter-wave / inter-leg base advance; continue. The drift guard checks committed SHAs; this guard catches the uncommitted leak.
+   - `CLEAN=dirty` → staged or modified tracked files: a subagent's `git add` leaked into the main index. WARN with `git -C "$MAIN_REPO" status --short`, then recover with a plain `git -C "$MAIN_REPO" stash push` (no untracked flag; the verdict is index/tracked-only) BEFORE the inter-wave / inter-leg base advance; continue.
 
 ## Per-dispatch clean-main attribution (Step 6)
 
