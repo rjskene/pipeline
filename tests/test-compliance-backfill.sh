@@ -41,7 +41,7 @@ else
   fail_msg "script is not executable"
 fi
 
-if [ -f "$HELPER" ] && head -1 "$HELPER" | grep -q '^#!/bin/bash'; then
+if [ -f "$HELPER" ] && _gq="$(head -1 "$HELPER")" && grep -q '^#!/bin/bash' <<<"$_gq"; then
   pass_msg "script has #!/bin/bash shebang"
 else
   fail_msg "script missing #!/bin/bash shebang"
@@ -49,7 +49,7 @@ fi
 
 if [ -f "$HELPER" ]; then
   HELP_OUT="$(bash "$HELPER" --help 2>&1 || true)"
-  if printf '%s' "$HELP_OUT" | grep -qi 'usage'; then
+  if grep -qi 'usage' <<<"$HELP_OUT"; then
     pass_msg "--help prints usage banner"
   else
     fail_msg "--help did not print a usage banner (got: $(printf '%s' "$HELP_OUT" | head -1))"
@@ -72,28 +72,28 @@ inc_scenario "Scenario 3: per-PATH aggregation row counts"
 
 # PATH A: 1 PR (101), TDD row omitted by audit-compliance.sh, classified as
 # `omitted` and excluded from PASS/SKIP/N-A — SKIP-rate is undefined ("--").
-if printf '%s' "$TABLE_OUT" | grep -qF 'N=1, PASS=0, WEAK=0, SKIP=0, N/A=0, SKIP-rate=--'; then
+if grep -qF 'N=1, PASS=0, WEAK=0, SKIP=0, N/A=0, SKIP-rate=--' <<<"$TABLE_OUT"; then
   pass_msg "PATH A row: N=1, PASS=0, WEAK=0, SKIP=0, N/A=0, SKIP-rate=--"
 else
   fail_msg "PATH A row mismatch (got:\n$TABLE_OUT\n)"
 fi
 
 # PATH B: 4 PRs — PASS=1 (102), WEAK=1 (109), SKIP=1 (103), N/A=1 (104), SKIP-rate=33.3%
-if printf '%s' "$TABLE_OUT" | grep -qF 'N=4, PASS=1, WEAK=1, SKIP=1, N/A=1, SKIP-rate=33.3%'; then
+if grep -qF 'N=4, PASS=1, WEAK=1, SKIP=1, N/A=1, SKIP-rate=33.3%' <<<"$TABLE_OUT"; then
   pass_msg "PATH B row: N=4, PASS=1, WEAK=1, SKIP=1, N/A=1, SKIP-rate=33.3%"
 else
   fail_msg "PATH B row mismatch (got:\n$TABLE_OUT\n)"
 fi
 
 # PATH C: 1 PR (105) — PASS=1, SKIP-rate=0.0%
-if printf '%s' "$TABLE_OUT" | grep -qF 'N=1, PASS=1, WEAK=0, SKIP=0, N/A=0, SKIP-rate=0.0%'; then
+if grep -qF 'N=1, PASS=1, WEAK=0, SKIP=0, N/A=0, SKIP-rate=0.0%' <<<"$TABLE_OUT"; then
   pass_msg "PATH C row: N=1, PASS=1, WEAK=0, SKIP=0, N/A=0, SKIP-rate=0.0%"
 else
   fail_msg "PATH C row mismatch (got:\n$TABLE_OUT\n)"
 fi
 
 # PATH D: 2 PRs — PASS=1 (106), SKIP=1 (107), SKIP-rate=50.0%
-if printf '%s' "$TABLE_OUT" | grep -qF 'N=2, PASS=1, WEAK=0, SKIP=1, N/A=0, SKIP-rate=50.0%'; then
+if grep -qF 'N=2, PASS=1, WEAK=0, SKIP=1, N/A=0, SKIP-rate=50.0%' <<<"$TABLE_OUT"; then
   pass_msg "PATH D row: N=2, PASS=1, WEAK=0, SKIP=1, N/A=0, SKIP-rate=50.0%"
 else
   fail_msg "PATH D row mismatch (got:\n$TABLE_OUT\n)"
@@ -101,7 +101,7 @@ fi
 
 # Each PATH row is line-anchored on the PATH letter.
 for letter in A B C D; do
-  if printf '%s\n' "$TABLE_OUT" | grep -Eq "^PATH ${letter}[[:space:]]"; then
+  if grep -Eq "^PATH ${letter}[[:space:]]" <<<"$TABLE_OUT"; then
     pass_msg "row for PATH $letter present (line-anchored)"
   else
     fail_msg "row for PATH $letter missing (line-anchored)"
@@ -113,7 +113,7 @@ inc_scenario "Scenario 4: overall SKIP-rate footer"
 
 # Overall denominator excludes N/A and PATH-A-omitted rows; numerator = SKIP.
 # PASS = 3 (102, 105, 106); WEAK = 1 (109); SKIP = 2 (103, 107); SKIP-rate = 2/(3+1+2) = 33.3%.
-if printf '%s' "$TABLE_OUT" | grep -qF 'Overall SKIP-rate=33.3%'; then
+if grep -qF 'Overall SKIP-rate=33.3%' <<<"$TABLE_OUT"; then
   pass_msg "overall footer: SKIP-rate=33.3%"
 else
   fail_msg "overall footer SKIP-rate missing or wrong (got:\n$TABLE_OUT\n)"
@@ -177,7 +177,7 @@ else
 fi
 
 # Release PR must not appear in the rendered table (no row line carrying 901).
-if printf '%s' "$TABLE_OUT" | grep -qE '\b901\b'; then
+if grep -qE '\b901\b' <<<"$TABLE_OUT"; then
   fail_msg "release PR #901 leaked into rendered table"
 else
   pass_msg "release PR #901 not in rendered table"
@@ -185,7 +185,7 @@ fi
 
 # Stderr should mention the excluded release PR count (matches over-eval-report shape).
 ERR_OUT="$(bash "$HELPER" --fixture "$FIXTURE_DIR" 2>&1 >/dev/null)"
-if printf '%s' "$ERR_OUT" | grep -qE 'compliance-backfill: 1 release PRs excluded'; then
+if grep -qE 'compliance-backfill: 1 release PRs excluded' <<<"$ERR_OUT"; then
   pass_msg "stderr reports 1 release PR excluded"
 else
   fail_msg "stderr missing release-PR-excluded count (got: $ERR_OUT)"
@@ -200,7 +200,7 @@ else
   fail_msg "PR #108 (no Closes marker) leaked into --emit-rows-json"
 fi
 
-if printf '%s' "$ERR_OUT" | grep -qE 'compliance-backfill: 1 non-release PRs skipped for missing Closes/Fixes/Resolves marker'; then
+if grep -qE 'compliance-backfill: 1 non-release PRs skipped for missing Closes/Fixes/Resolves marker' <<<"$ERR_OUT"; then
   pass_msg "stderr reports 1 non-release PR skipped for missing Closes/Fixes/Resolves marker"
 else
   fail_msg "stderr missing skipped-no-link summary (got: $ERR_OUT)"
@@ -223,7 +223,7 @@ if [ -f "$HELPER" ]; then
   for ln in $INVOCATION_LINES; do
     INVOCATIONS=$((INVOCATIONS + 1))
     block=$(sed -n "${ln},$((ln + 6))p" "$HELPER")
-    if printf '%s' "$block" | grep -q -- '--dry-run'; then
+    if grep -q -- '--dry-run' <<<"$block"; then
       INVOCATIONS_OK=$((INVOCATIONS_OK + 1))
     fi
   done

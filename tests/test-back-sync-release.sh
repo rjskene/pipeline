@@ -20,7 +20,7 @@ assert() { if eval "$2"; then pass_msg "$1"; else fail_msg "$1"; fi; }
 # ---------------------------------------------------------------------------
 assert "script exists" "[ -f '$SCRIPT' ]"
 assert "script is executable" "[ -x '$SCRIPT' ]"
-assert "script has bash shebang" "head -1 '$SCRIPT' | grep -q '^#!/bin/bash'"
+assert "script has bash shebang" "_gq=\"\$(head -1 '$SCRIPT')\" && grep -q '^#!/bin/bash' <<<\"\$_gq\""
 
 # ---------------------------------------------------------------------------
 # Fixture helpers — build a throwaway git repo with main + staging branches

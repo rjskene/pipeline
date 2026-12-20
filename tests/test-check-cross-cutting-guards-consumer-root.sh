@@ -112,15 +112,15 @@ RC_A=$?
 set -e
 
 inc
-if printf '%s\n' "$OUT_A" | grep -qF 'SKIP: check-branch-cruft.sh'; then
+if grep -qF 'SKIP: check-branch-cruft.sh' <<<"$OUT_A"; then
   fail_msg "sub-guard 6 was SKIPped from consumer geometry (bug #1217 reproduced): $OUT_A"
 else
   pass_msg "sub-guard 6 was not skipped from consumer geometry"
 fi
 
 inc
-if printf '%s\n' "$OUT_A" | grep -qF '.claude/logs/evidence.txt' \
-   && printf '%s\n' "$OUT_A" | grep -qF 'FAIL: check-branch-cruft.sh'; then
+if grep -qF '.claude/logs/evidence.txt' <<<"$OUT_A" \
+   && grep -qF 'FAIL: check-branch-cruft.sh' <<<"$OUT_A"; then
   pass_msg "sub-guard 6 ran for real and caught the committed cruft path"
 else
   fail_msg "sub-guard 6 did not report catching the cruft path; output: $OUT_A"
@@ -150,14 +150,14 @@ OUT_B=$(run_agg_in "$CLEAN")
 set -e
 
 inc
-if printf '%s\n' "$OUT_B" | grep -qF 'SKIP: check-branch-cruft.sh'; then
+if grep -qF 'SKIP: check-branch-cruft.sh' <<<"$OUT_B"; then
   fail_msg "sub-guard 6 was SKIPped on the clean-branch scenario too: $OUT_B"
 else
   pass_msg "sub-guard 6 was not skipped on the clean-branch scenario"
 fi
 
 inc
-if printf '%s\n' "$OUT_B" | grep -qF 'OK: check-branch-cruft.sh'; then
+if grep -qF 'OK: check-branch-cruft.sh' <<<"$OUT_B"; then
   pass_msg "sub-guard 6 reports a real OK on a clean branch (ran for real, not an always-fail stub)"
 else
   fail_msg "sub-guard 6 did not report OK on a clean branch; output: $OUT_B"

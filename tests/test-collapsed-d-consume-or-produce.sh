@@ -69,7 +69,7 @@ fi
 
 # (3) Step 1 fetch skipped ONLY when the plan was produced in-context.
 inc
-if printf '%s' "$SKILL_BODY" | grep -qiE 'skip .{0,80}only when .{0,60}produced'; then
+if grep -qiE 'skip .{0,80}only when .{0,60}produced' <<<"$SKILL_BODY"; then
   pass_msg "(3) SKILL.md Step 1 skips the fetch only when the plan was produced in-context"
 else
   fail_msg "(3) SKILL.md missing conditional 'skip ... ONLY when ... produced'"
@@ -77,7 +77,7 @@ fi
 
 # (3b) the old unconditional skip is gone.
 inc
-if printf '%s' "$SKILL_BODY" | grep -qF 'skip this fetch on PATH D and use the in-context plan'; then
+if grep -qF 'skip this fetch on PATH D and use the in-context plan' <<<"$SKILL_BODY"; then
   fail_msg "(3b) SKILL.md still carries the unconditional 'skip this fetch on PATH D'"
 else
   pass_msg "(3b) unconditional PATH D fetch skip removed"
@@ -85,7 +85,7 @@ fi
 
 # (4) produce-branch literal preserved.
 inc
-if printf '%s' "$BODY" | grep -qF 'does NOT re-read the plan comment'; then
+if grep -qF 'does NOT re-read the plan comment' <<<"$BODY"; then
   pass_msg "(4) produce branch keeps 'does NOT re-read the plan comment'"
 else
   fail_msg "(4) missing 'does NOT re-read the plan comment'"
@@ -93,7 +93,7 @@ fi
 
 # (5) SKILL.md contract pointer names consume-or-produce.
 inc
-if printf '%s' "$SKILL_BODY" | grep -qiE 'consume-or-produce'; then
+if grep -qiE 'consume-or-produce' <<<"$SKILL_BODY"; then
   pass_msg "(5) SKILL.md Collapsed inline D pointer mentions consume-or-produce"
 else
   fail_msg "(5) SKILL.md Collapsed inline D pointer missing 'consume-or-produce'"

@@ -295,13 +295,13 @@ run_helper() {
 }
 
 expect_sub() { # <label> <text> <substring>
-  if printf '%s\n' "$2" | grep -qF -- "$3"; then pass_msg "$1"; else fail_msg "$1 (missing: $3)"; fi
+  if grep -qF -- "$3" <<<"$2"; then pass_msg "$1"; else fail_msg "$1 (missing: $3)"; fi
 }
 expect_rc() { # <label> <want>
   if [ "$RC" -eq "$2" ]; then pass_msg "$1"; else fail_msg "$1 (want rc=$2, got rc=$RC)"; fi
 }
 refute_sub() { # <label> <text> <substring>
-  if printf '%s\n' "$2" | grep -qF -- "$3"; then
+  if grep -qF -- "$3" <<<"$2"; then
     fail_msg "$1 (unexpectedly present: $3)"
   else
     pass_msg "$1"
@@ -398,7 +398,7 @@ else
 fi
 LAUNCH="$(printf '%s\n' "$OUT" | grep '^CALIB-LAUNCH ' | head -1)"
 # #1573: the preview names the run tag the slate titles would carry.
-if printf '%s\n' "$OUT" | grep -qE '^CALIB-RUN-TAG r[0-9]{6}$'; then
+if grep -qE '^CALIB-RUN-TAG r[0-9]{6}$' <<<"$OUT"; then
   pass_msg "--dry-run previews the CALIB-RUN-TAG"
 else
   fail_msg "--dry-run must print 'CALIB-RUN-TAG r<ddHHMM>'"
@@ -679,22 +679,22 @@ expect_sub "--bootstrap seeds labels through doctor --fix labels" "$OUT1" "docto
 # pipeline.config sitting in its CWD — so an unscoped seed step silently seeds
 # the harness repo and leaves the sandbox with only GitHub's default labels.
 SEED_ENV="$(cat "$DOCTOR_ENV" 2>/dev/null)"
-if printf '%s\n' "$SEED_ENV" | grep -qxF "PIPELINE_REPO=owner/pipeline-calib"; then
+if grep -qxF "PIPELINE_REPO=owner/pipeline-calib" <<<"$SEED_ENV"; then
   pass_msg "label seed runs with PIPELINE_REPO pinned to the sandbox repo"
 else
   fail_msg "label seed must run with PIPELINE_REPO=owner/pipeline-calib (got: $(printf '%s' "$SEED_ENV" | grep '^PIPELINE_REPO=' || echo none))"
 fi
-if printf '%s\n' "$SEED_ENV" | grep -qxF "PIPELINE_REPO=rjskene/pipeline"; then
+if grep -qxF "PIPELINE_REPO=rjskene/pipeline" <<<"$SEED_ENV"; then
   fail_msg "label seed leaked the harness repo slug into PIPELINE_REPO"
 else
   pass_msg "label seed never inherits the harness repo slug"
 fi
-if printf '%s\n' "$SEED_ENV" | grep -qxF "cwd=$SANDBOX"; then
+if grep -qxF "cwd=$SANDBOX" <<<"$SEED_ENV"; then
   pass_msg "label seed runs with the sandbox as cwd (doctor reads ./pipeline.config)"
 else
   fail_msg "label seed must run with cwd=$SANDBOX (got: $(printf '%s' "$SEED_ENV" | grep '^cwd=' || echo none))"
 fi
-if printf '%s\n' "$SEED_ENV" | grep -qxF "PIPELINE_PROJECT_ROOT=$SANDBOX"; then
+if grep -qxF "PIPELINE_PROJECT_ROOT=$SANDBOX" <<<"$SEED_ENV"; then
   pass_msg "label seed runs with PIPELINE_PROJECT_ROOT=<sandbox>"
 else
   fail_msg "label seed must run with PIPELINE_PROJECT_ROOT=$SANDBOX"
@@ -845,7 +845,7 @@ if [ "$N_CREATE" -eq 5 ] && [ "$N_TAGGED" -eq 5 ]; then
 else
   fail_msg "--reset must tag all five slate titles (create=$N_CREATE tagged=$N_TAGGED)"
 fi
-if printf '%s\n' "$OUT" | grep -qE '^CALIB-RUN-TAG r[0-9]{6}$'; then
+if grep -qE '^CALIB-RUN-TAG r[0-9]{6}$' <<<"$OUT"; then
   pass_msg "--reset prints the CALIB-RUN-TAG line"
 else
   fail_msg "--reset must print 'CALIB-RUN-TAG r<ddHHMM>'"
@@ -877,7 +877,7 @@ if [ "$N_CREATE" -eq 5 ] && [ "$N_TAGGED" -eq 5 ]; then
 else
   fail_msg "the override tag must land on all five titles (create=$N_CREATE tagged=$N_TAGGED)"
 fi
-if printf '%s\n' "$OUT" | grep -qxF 'CALIB-RUN-TAG r424242'; then
+if grep -qxF 'CALIB-RUN-TAG r424242' <<<"$OUT"; then
   pass_msg "--reset prints the override CALIB-RUN-TAG"
 else
   fail_msg "--reset must print 'CALIB-RUN-TAG r424242'"
@@ -902,7 +902,7 @@ printf '[{"number":9001,"headRefName":"feature/stale"}]\n' > "$PRS_JSON"
 # Control: a dry-run reset must print CALIB-LAUNCH previews and touch nothing.
 CALIB_TEST_PRS_JSON="$PRS_JSON" run_helper --dry-run --reset --harness "$HARNESS"
 DRY_BRANCHES="$(git -C "$REMOTE" for-each-ref --format='%(refname:short)' refs/heads)"
-if printf '%s\n' "$DRY_BRANCHES" | grep -qxF "feature/stale"; then
+if grep -qxF "feature/stale" <<<"$DRY_BRANCHES"; then
   pass_msg "--dry-run --reset leaves feature/stale on the remote"
 else
   fail_msg "--dry-run --reset must not delete remote branches (remote heads: $DRY_BRANCHES)"
@@ -1212,7 +1212,7 @@ refute_sub "the sandbox settings file carries no literal \${CLAUDE_PLUGIN_ROOT}"
   "$SUBST_SETTINGS" '${CLAUDE_PLUGIN_ROOT}'
 
 hook_cmds="$(grep -o '"command": "[^"]*"' "$SANDBOX_SETTINGS")"
-if [ -n "$hook_cmds" ] && ! printf '%s\n' "$hook_cmds" | grep -qvE "\"command\": \"(bash|python3) $STAGE/hooks/"; then
+if [ -n "$hook_cmds" ] && ! grep -qvE "\"command\": \"(bash|python3) $STAGE/hooks/" <<<"$hook_cmds"; then
   pass_msg "every hook command starts with the staged harness path"
 else
   fail_msg "some hook command was not rewritten to the staged harness path: $hook_cmds"
@@ -1386,7 +1386,7 @@ refute_sub "the pr-eval's ## Evaluation on the issue never becomes the plan half
   "$ROW_5001" "verdicts=Flagged/"
 refute_sub "a run that produced merged PRs emits no CALIB-ABORT line" \
   "$OUT" "CALIB-ABORT"
-if printf '%s\n' "$OUT" | grep -q '^CALIB issue=5001 .*cost=\$n/a'; then
+if grep -q '^CALIB issue=5001 .*cost=\$n/a' <<<"$OUT"; then
   fail_msg "--run reported no cost for 5001 despite a priced rows substrate"
 else
   pass_msg "--run apportions the priced total onto the slate issues"
@@ -1499,7 +1499,7 @@ fi
 # the --run above: what the launch line PREVIEWS must be what the launch DOES.
 LAUNCH_ENV_TXT="$(cat "$LAUNCH_ENV" 2>/dev/null)"
 for want in "ALLOW_ORCHESTRATOR_EDIT=unset" "PIPELINE_HEADLESS=true" "CLAUDE_PLUGIN_ROOT=$STAGE"; do
-  if printf '%s\n' "$LAUNCH_ENV_TXT" | grep -qxF -- "$want"; then
+  if grep -qxF -- "$want" <<<"$LAUNCH_ENV_TXT"; then
     pass_msg "the launched session's environment carries $want"
   else
     fail_msg "the launched session's environment must carry $want (got: $(printf '%s' "$LAUNCH_ENV_TXT" | tr '\n' ' '))"
@@ -1856,14 +1856,14 @@ expect_rc "a poisoned-env --run still exits 0" 0
 
 LAUNCH_ENV_POISON="$(cat "$LAUNCH_ENV" 2>/dev/null)"
 for poison in "PIPELINE_REPO=poison/harness" "PIPELINE_PROJECT_ROOT=/poison" "PIPELINE_USE_LOCAL_PLUGIN=true"; do
-  if printf '%s\n' "$LAUNCH_ENV_POISON" | grep -qxF -- "$poison"; then
+  if grep -qxF -- "$poison" <<<"$LAUNCH_ENV_POISON"; then
     fail_msg "the launched session's environment must NOT carry $poison"
   else
     pass_msg "the launched session's environment does not carry $poison"
   fi
 done
 for want in "CLAUDE_PLUGIN_ROOT=" "PIPELINE_TRUST_PROFILE=strict" "PIPELINE_HEADLESS=true"; do
-  if printf '%s\n' "$LAUNCH_ENV_POISON" | grep -qF -- "$want"; then
+  if grep -qF -- "$want" <<<"$LAUNCH_ENV_POISON"; then
     pass_msg "the launched session's environment still carries $want"
   else
     fail_msg "the launched session's environment must still carry $want (got: $(printf '%s' "$LAUNCH_ENV_POISON" | tr '\n' ' '))"
@@ -1997,7 +1997,7 @@ else
   fail_msg "expected the deduped row's tokens.total to be the max (8000), got $DEDUPED_TOTAL"
 fi
 
-if printf '%s\n' "$OUT" | grep -q '^CALIB issue=9001 .*cost=\$n/a'; then
+if grep -q '^CALIB issue=9001 .*cost=\$n/a' <<<"$OUT"; then
   fail_msg "issue=9001 still reports cost=\$n/a despite the backfilled + priced substrate"
 else
   pass_msg "issue=9001 reports a real cost=\$ once the backfill substrate is wired in"
@@ -2329,7 +2329,7 @@ run_helper --run --harness "$HARNESS" --executor-model opus
 expect_rc "--run --executor-model opus exits 0" 0
 
 LAUNCH_ENV_BEXEC="$(cat "$LAUNCH_ENV" 2>/dev/null)"
-if printf '%s\n' "$LAUNCH_ENV_BEXEC" | grep -qxF -- "PIPELINE_PATH_B_MODEL_EXECUTE=opus"; then
+if grep -qxF -- "PIPELINE_PATH_B_MODEL_EXECUTE=opus" <<<"$LAUNCH_ENV_BEXEC"; then
   pass_msg "--executor-model opus hands the session PIPELINE_PATH_B_MODEL_EXECUTE=opus"
 else
   fail_msg "the launched session's environment must carry PIPELINE_PATH_B_MODEL_EXECUTE=opus (got: $(printf '%s' "$LAUNCH_ENV_BEXEC" | tr '\n' ' '))"
@@ -2354,7 +2354,7 @@ run_helper --run --harness "$HARNESS"
 expect_rc "--run with no --executor-model exits 0" 0
 
 LAUNCH_ENV_NO_BEXEC="$(cat "$LAUNCH_ENV" 2>/dev/null)"
-if printf '%s\n' "$LAUNCH_ENV_NO_BEXEC" | grep -qxF -- "PIPELINE_PATH_B_MODEL_EXECUTE=unset"; then
+if grep -qxF -- "PIPELINE_PATH_B_MODEL_EXECUTE=unset" <<<"$LAUNCH_ENV_NO_BEXEC"; then
   pass_msg "an inherited PIPELINE_PATH_B_MODEL_EXECUTE is scrubbed when the flag is absent"
 else
   fail_msg "the launched session must NOT inherit PIPELINE_PATH_B_MODEL_EXECUTE (got: $(printf '%s' "$LAUNCH_ENV_NO_BEXEC" | tr '\n' ' '))"
@@ -2446,7 +2446,7 @@ run_helper --run --harness "$HARNESS" --plan-gate single
 expect_rc "--run --plan-gate single exits 0" 0
 
 LAUNCH_ENV_PG="$(cat "$LAUNCH_ENV" 2>/dev/null)"
-if printf '%s\n' "$LAUNCH_ENV_PG" | grep -qxF -- "PIPELINE_PLAN_GATE=single"; then
+if grep -qxF -- "PIPELINE_PLAN_GATE=single" <<<"$LAUNCH_ENV_PG"; then
   pass_msg "--plan-gate single hands the session PIPELINE_PLAN_GATE=single"
 else
   fail_msg "the launched session's environment must carry PIPELINE_PLAN_GATE=single (got: $(printf '%s' "$LAUNCH_ENV_PG" | tr '\n' ' '))"
@@ -2503,7 +2503,7 @@ run_helper --run --harness "$HARNESS"
 expect_rc "--run with no --plan-gate exits 0" 0
 
 LAUNCH_ENV_NO_PG="$(cat "$LAUNCH_ENV" 2>/dev/null)"
-if printf '%s\n' "$LAUNCH_ENV_NO_PG" | grep -qxF -- "PIPELINE_PLAN_GATE=unset"; then
+if grep -qxF -- "PIPELINE_PLAN_GATE=unset" <<<"$LAUNCH_ENV_NO_PG"; then
   pass_msg "an inherited PIPELINE_PLAN_GATE is scrubbed when the flag is absent"
 else
   fail_msg "the launched session must NOT inherit PIPELINE_PLAN_GATE (got: $(printf '%s' "$LAUNCH_ENV_NO_PG" | tr '\n' ' '))"
@@ -2717,7 +2717,7 @@ run_helper --run --harness "$HARNESS" --pre-pr-review off
 expect_rc "--run --pre-pr-review off exits 0" 0
 
 LAUNCH_ENV_PPR="$(cat "$LAUNCH_ENV" 2>/dev/null)"
-if printf '%s\n' "$LAUNCH_ENV_PPR" | grep -qxF -- "PIPELINE_PRE_PR_REVIEW=false"; then
+if grep -qxF -- "PIPELINE_PRE_PR_REVIEW=false" <<<"$LAUNCH_ENV_PPR"; then
   pass_msg "--pre-pr-review off hands the session PIPELINE_PRE_PR_REVIEW=false"
 else
   fail_msg "the launched session's environment must carry PIPELINE_PRE_PR_REVIEW=false (got: $(printf '%s' "$LAUNCH_ENV_PPR" | tr '\n' ' '))"
@@ -2733,7 +2733,7 @@ run_helper --run --harness "$HARNESS"
 expect_rc "--run with no --pre-pr-review exits 0" 0
 
 LAUNCH_ENV_NO_PPR="$(cat "$LAUNCH_ENV" 2>/dev/null)"
-if printf '%s\n' "$LAUNCH_ENV_NO_PPR" | grep -qxF -- "PIPELINE_PRE_PR_REVIEW=unset"; then
+if grep -qxF -- "PIPELINE_PRE_PR_REVIEW=unset" <<<"$LAUNCH_ENV_NO_PPR"; then
   pass_msg "an inherited PIPELINE_PRE_PR_REVIEW is scrubbed when the flag is absent"
 else
   fail_msg "the launched session must NOT inherit PIPELINE_PRE_PR_REVIEW (got: $(printf '%s' "$LAUNCH_ENV_NO_PPR" | tr '\n' ' '))"
@@ -2791,7 +2791,7 @@ PIPELINE_CALIB_RUN_TAG=r515151 run_helper --run --harness "$HARNESS"
 expect_rc "--run with PIPELINE_CALIB_RUN_TAG=r515151 exits 0" 0
 
 LAUNCH_ENV_BSFX="$(cat "$LAUNCH_ENV" 2>/dev/null)"
-if printf '%s\n' "$LAUNCH_ENV_BSFX" | grep -qxF -- "PIPELINE_BRANCH_SUFFIX=r515151"; then
+if grep -qxF -- "PIPELINE_BRANCH_SUFFIX=r515151" <<<"$LAUNCH_ENV_BSFX"; then
   pass_msg "the launch hands the session PIPELINE_BRANCH_SUFFIX=r515151"
 else
   fail_msg "the launched session's environment must carry PIPELINE_BRANCH_SUFFIX=r515151 (got: $(printf '%s' "$LAUNCH_ENV_BSFX" | tr '\n' ' '))"
@@ -2816,7 +2816,7 @@ run_helper --run --harness "$HARNESS" --effort-plan medium
 expect_rc "--run --effort-plan medium exits 0" 0
 
 LAUNCH_ENV_EFP="$(cat "$LAUNCH_ENV" 2>/dev/null)"
-if printf '%s\n' "$LAUNCH_ENV_EFP" | grep -qxF -- "PIPELINE_STAGE_EFFORT_PLAN=medium"; then
+if grep -qxF -- "PIPELINE_STAGE_EFFORT_PLAN=medium" <<<"$LAUNCH_ENV_EFP"; then
   pass_msg "--effort-plan medium hands the session PIPELINE_STAGE_EFFORT_PLAN=medium"
 else
   fail_msg "the launched session's environment must carry PIPELINE_STAGE_EFFORT_PLAN=medium (got: $(printf '%s' "$LAUNCH_ENV_EFP" | tr '\n' ' '))"
@@ -2832,7 +2832,7 @@ run_helper --run --harness "$HARNESS"
 expect_rc "--run with no --effort-plan exits 0" 0
 
 LAUNCH_ENV_NO_EFP="$(cat "$LAUNCH_ENV" 2>/dev/null)"
-if printf '%s\n' "$LAUNCH_ENV_NO_EFP" | grep -qxF -- "PIPELINE_STAGE_EFFORT_PLAN=unset"; then
+if grep -qxF -- "PIPELINE_STAGE_EFFORT_PLAN=unset" <<<"$LAUNCH_ENV_NO_EFP"; then
   pass_msg "an inherited PIPELINE_STAGE_EFFORT_PLAN is scrubbed when the flag is absent"
 else
   fail_msg "the launched session must NOT inherit PIPELINE_STAGE_EFFORT_PLAN (got: $(printf '%s' "$LAUNCH_ENV_NO_EFP" | tr '\n' ' '))"

@@ -170,7 +170,7 @@ repo="$(new_repo)"
   git commit -q -m "sweep report"
 )
 run_guard "$repo"
-if [ "$RC" -eq 1 ] && printf '%s' "$STDERR" | grep -q "migration-cleanup-report-claudemd.txt"; then
+if [ "$RC" -eq 1 ] && grep -q "migration-cleanup-report-claudemd.txt" <<<"$STDERR"; then
   pass_msg "(c) committed migration-cleanup report → exit 1, stderr names path"
 else
   fail_msg "(c) expected exit 1 + path in stderr, got rc=$RC; stderr: $STDERR"
@@ -268,7 +268,7 @@ simulate_remote_base_advance "$repo" ".claude/logs/wave1.txt"
   git commit -q -m "add wave2 (this branch's own change)"
 )
 run_guard_capture_stdout "$repo"
-if [ "$RC" -eq 0 ] && printf '%s' "$STDOUT" | grep -q "1 changed paths"; then
+if [ "$RC" -eq 0 ] && grep -q "1 changed paths" <<<"$STDOUT"; then
   pass_msg "(g) already-merged origin/base path not reported as cruft; only this branch's own path counted"
 else
   fail_msg "(g) expected exit 0 with '1 changed paths', got rc=$RC; stdout: $STDOUT; stderr: $STDERR"

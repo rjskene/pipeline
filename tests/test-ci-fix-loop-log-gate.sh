@@ -100,7 +100,7 @@ inc
 w1=$(run_case "false")
 out1=$(cat "$w1/out")
 
-if echo "$out1" | grep -q "^ACTION=red-retry "; then
+if grep -q "^ACTION=red-retry " <<<"$out1"; then
   pass_msg "1a ACTION=red-retry on stdout"
 else
   fail_msg "1a missing ACTION=red-retry: $out1"
@@ -127,7 +127,7 @@ inc
 w2=$(run_case "true")
 out2=$(cat "$w2/out")
 
-if echo "$out2" | grep -q "^ACTION=red-retry "; then
+if grep -q "^ACTION=red-retry " <<<"$out2"; then
   pass_msg "2a ACTION=red-retry on stdout"
 else
   fail_msg "2a missing ACTION=red-retry: $out2"

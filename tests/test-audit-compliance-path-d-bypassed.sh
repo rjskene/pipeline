@@ -43,13 +43,13 @@ OUT="$(bash "$SCRIPT" 999 999 --dry-run \
   --commits-json "$COMMITS_JSON" \
   --labels-json "$LABELS_JSON" 2>&1)"
 
-if echo "$OUT" | grep -qF "| TDD   | yes (PATH D) | no test files in commits | SKIP |"; then
+if grep -qF "| TDD   | yes (PATH D) | no test files in commits | SKIP |" <<<"$OUT"; then
   pass_msg "stdout contains PATH D SKIP TDD row"
 else
   fail_msg "stdout contains PATH D SKIP TDD row (got: $OUT)"
 fi
 
-if echo "$OUT" | grep -qF "Aggregate: Non-compliant (skipped: TDD)"; then
+if grep -qF "Aggregate: Non-compliant (skipped: TDD)" <<<"$OUT"; then
   pass_msg "stdout contains 'Aggregate: Non-compliant (skipped: TDD)'"
 else
   fail_msg "stdout contains 'Aggregate: Non-compliant (skipped: TDD)' (got: $OUT)"

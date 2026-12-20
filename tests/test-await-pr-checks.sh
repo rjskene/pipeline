@@ -111,12 +111,12 @@ GH_DEFAULT='garbage' run 42 --max-secs 0
 scenario "(e) usage: no PR arg => exit 2; --help => exit 0"
 run
 [ "$RC" -eq 2 ] && pass_msg "(e) no PR arg: rc 2" || fail_msg "(e) no PR arg: rc=$RC"
-printf '%s\n' "$ERR" | grep -q '^Usage: await-pr-checks.sh' && pass_msg "(e) usage on stderr" || fail_msg "(e) no usage: $ERR"
+grep -q '^Usage: await-pr-checks.sh' <<<"$ERR" && pass_msg "(e) usage on stderr" || fail_msg "(e) no usage: $ERR"
 [ -s "$GH_LOG" ] && fail_msg "(e) gh called without a PR" || pass_msg "(e) no gh call"
 run 42 --max-secs nope
 [ "$RC" -eq 2 ] && pass_msg "(e) non-numeric --max-secs: rc 2" || fail_msg "(e) bad --max-secs: rc=$RC"
 run --help
-[ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^Usage: await-pr-checks.sh' && pass_msg "(e) --help: usage, rc 0" || fail_msg "(e) --help: rc=$RC out=$OUT"
+[ "$RC" -eq 0 ] && grep -q '^Usage: await-pr-checks.sh' <<<"$OUT" && pass_msg "(e) --help: usage, rc 0" || fail_msg "(e) --help: rc=$RC out=$OUT"
 
 # ---------------------------------------------------------------------------
 scenario "(f) never --watch, never statusCheckRollup (keeps enforce-ci-wait.py un-armed)"

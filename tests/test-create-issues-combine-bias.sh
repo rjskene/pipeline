@@ -35,7 +35,7 @@ step3="$(awk '/^3\. \*\*Scope check/{f=1} /^4\. /{f=0} f' "$FILE")"
 if [ -z "$step3" ]; then
   echo "VIOLATION: could not locate step 3 (Scope check) block"; fail=1
 fi
-if printf '%s' "$step3" | grep -qE 'pipeline:path=|PATH [BCD]'; then
+if grep -qE 'pipeline:path=|PATH [BCD]' <<<"$step3"; then
   echo "VIOLATION: step 3 assigns/hints a path"; fail=1
 fi
 

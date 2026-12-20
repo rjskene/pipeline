@@ -92,7 +92,7 @@ if [ -f "$PROJ/.claude/logs/tool-use-issue-42.log" ]; then
   fail_msg "tool-use-issue-42.log should NOT exist when PIPELINE_LOGS_ENABLED=false"
   ok=0
 fi
-if ! echo "$OUT" | grep -q "Skipping tool-use log copy"; then
+if ! grep -q "Skipping tool-use log copy" <<<"$OUT"; then
   fail_msg "stdout missing 'Skipping tool-use log copy' message"
   echo "$OUT" | sed 's/^/    /'
   ok=0

@@ -125,7 +125,7 @@ manifest_basenames="$(
 
 # Every "capability preserved" basename must appear in the manifest.
 for b in "${MANIFEST_HOOKS[@]}"; do
-  if echo "$manifest_basenames" | grep -qx "$b"; then
+  if grep -qx "$b" <<<"$manifest_basenames"; then
     pass_msg "manifest contains $b (capability preserved)"
   else
     fail_msg "manifest contains $b (capability preserved)"
@@ -134,7 +134,7 @@ done
 
 # Every "dogfood-only" basename must NOT appear in the manifest.
 for b in "${DOGFOOD_HOOKS[@]}"; do
-  if echo "$manifest_basenames" | grep -qx "$b"; then
+  if grep -qx "$b" <<<"$manifest_basenames"; then
     fail_msg "manifest does NOT contain $b (dogfood-only)"
   else
     pass_msg "manifest does NOT contain $b (dogfood-only)"
@@ -143,7 +143,7 @@ done
 
 # Every "retired" basename must NOT appear in the manifest either (#1418).
 for b in "${RETIRED_HOOKS[@]}"; do
-  if echo "$manifest_basenames" | grep -qx "$b"; then
+  if grep -qx "$b" <<<"$manifest_basenames"; then
     fail_msg "manifest does NOT contain $b (retired)"
   else
     pass_msg "manifest does NOT contain $b (retired)"

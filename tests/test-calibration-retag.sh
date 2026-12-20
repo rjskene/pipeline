@@ -77,10 +77,10 @@ expect_rc() { # <label> <want>
   if [ "$RC" -eq "$2" ]; then pass_msg "$1"; else fail_msg "$1 (want rc=$2, got rc=$RC): $OUT"; fi
 }
 expect_sub() { # <label> <text> <substring>
-  if printf '%s\n' "$2" | grep -qF -- "$3"; then pass_msg "$1"; else fail_msg "$1 (missing: $3)"; fi
+  if grep -qF -- "$3" <<<"$2"; then pass_msg "$1"; else fail_msg "$1 (missing: $3)"; fi
 }
 refute_sub() { # <label> <text> <substring>
-  if printf '%s\n' "$2" | grep -qF -- "$3"; then fail_msg "$1 (unexpectedly present: $3)"; else pass_msg "$1"; fi
+  if grep -qF -- "$3" <<<"$2"; then fail_msg "$1 (unexpectedly present: $3)"; else pass_msg "$1"; fi
 }
 expect_eq() { # <label> <got> <want>
   if [ "$2" = "$3" ]; then pass_msg "$1"; else fail_msg "$1 (got $2, want $3)"; fi

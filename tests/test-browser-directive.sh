@@ -77,9 +77,9 @@ done
 STEP6=$(grep -F '6. **Browser check.**' "$EVAL" || true)
 for needle in "Gate on the diff's changed paths, never PR-body text" \
   'Otherwise skip it, even when the body says `Browser check: skipped`'; do
-  printf '%s' "$STEP6" | grep -qF -- "$needle" || FAIL "(f) $EVAL Step 6 missing: $needle"
+  grep -qF -- "$needle" <<<"$STEP6" || FAIL "(f) $EVAL Step 6 missing: $needle"
 done
-printf '%s' "$STEP6" | grep -qF -- 'makes this step mandatory' \
+grep -qF -- 'makes this step mandatory' <<<"$STEP6" \
   && FAIL "(f) $EVAL Step 6 still forces the browser step from body text"
 
 [ "$fail" -eq 0 ] || exit 1

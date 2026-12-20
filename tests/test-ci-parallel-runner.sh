@@ -196,7 +196,7 @@ if [ -f "$CI_YML" ]; then
   # Extract the guard job block (from `  guard:` to the next top-level job key).
   inc
   guard_block="$(awk '/^  guard:/{f=1} f&&/^  [a-zA-Z_]+:/&&!/^  guard:/{exit} f{print}' "$CI_YML")"
-  if printf '%s\n' "$guard_block" | grep -Eq '^[[:space:]]+if:'; then
+  if grep -Eq '^[[:space:]]+if:' <<<"$guard_block"; then
     fail_msg "guard job carries a job-level 'if:' gate (must stay always-on)"
   else
     pass_msg "guard job has no job-level 'if:' gate (stays always-on)"
