@@ -145,8 +145,9 @@ esac
 # --- Self-resolve config (export-on-source) ---------------------------------
 # Same pattern as resolve-execute-dispatch.sh: source the co-located
 # _resolve-config.sh so PIPELINE_STAGE_MODEL_PR_EVAL /
-# PIPELINE_STAGE_MODEL_PLAN_EVAL / PIPELINE_PATH_C_MODEL_PLAN are available even
-# when callers source-but-don't-export them.
+# PIPELINE_STAGE_MODEL_PLAN_EVAL / PIPELINE_PATH_{A,B,C}_MODEL_PLAN /
+# PIPELINE_PATH_D_MODEL_EXECUTE are available even when callers
+# source-but-don't-export them.
 _rsm_dir="$(dirname "${BASH_SOURCE[0]:-$0}")"
 if [ -f "${_rsm_dir}/_resolve-config.sh" ]; then
   # shellcheck disable=SC1090,SC1091
@@ -209,13 +210,18 @@ PLAN_MODEL=""
 PLAN_REASON=""
 resolve_plan() {
   local knob=""
-  if [ "$PATH_LETTER" = "C" ]; then
-    knob="${PIPELINE_PATH_C_MODEL_PLAN:-}"
-  fi
+  # #1720 per-path plan knobs. PATH D has no plan knob: its collapsed inline
+  # agent plans on its EXECUTE model, so the defensive D arm reads that.
+  case "$PATH_LETTER" in
+    A) knob="${PIPELINE_PATH_A_MODEL_PLAN:-}" ;;
+    B) knob="${PIPELINE_PATH_B_MODEL_PLAN:-}" ;;
+    C) knob="${PIPELINE_PATH_C_MODEL_PLAN:-}" ;;
+    D) knob="${PIPELINE_PATH_D_MODEL_EXECUTE:-}" ;;
+  esac
   if [ -n "$knob" ]; then
     PLAN_MODEL="$knob"; PLAN_REASON="explicit-knob"
   else
-    # Every path (incl. PATH C since #1513, and the defensive PATH D case): opus.
+    # Unset knob on every path: opus (#1513).
     PLAN_MODEL="opus"; PLAN_REASON="default-pin"
   fi
   # W2 refusal-risk carve-out wins over the default AND over an explicit knob.
