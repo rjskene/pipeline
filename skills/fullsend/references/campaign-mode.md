@@ -1,6 +1,6 @@
 # Campaign mode — the leg-loop machinery
 
-**Single source of truth for the campaign machinery.** `/pipeline:campaign` is an **equivalent standalone entry point** into the SAME loop and defers here (see `skills/campaign/SKILL.md`); `--campaign` on `/pipeline:fullsend` is **NOT deprecated**. Both run identical machinery.
+**Single source of truth for the campaign machinery.** `/pipeline:campaign` is an **equivalent standalone entry point** into the SAME loop and defers here (see `skills/campaign/SKILL.md`); `--campaign` on `/pipeline:fullsend` is **NOT deprecated**.
 
 `--campaign` is an **OUTER loop above the existing wave-by-wave steps** — it **does not replace** them. Each **LEG** is one full pass of Steps 1→8 over that leg's issues; `### Execute the slate WAVE BY WAVE` (with the inter-wave base refresh and scoped halt) runs unchanged inside each leg.
 
@@ -28,7 +28,7 @@ It honors `PIPELINE_CAMPAIGN_MAX_BC` (B/C-pool per-leg cap) and `PIPELINE_CAMPAI
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-base-ref-drift.sh" "$PIPELINE_BASE_BRANCH" "$BASE0" <leg-feature-branches...>
    ```
-   `BASE=ok`/`BASE=recovered` → continue; `BASE=drift-unsafe ORPHANS=<shas>` → **halt the campaign** and report the shas; `BASE=error REASON=<...>` → advisory, do NOT halt. The guard is HEAD-aware, so no checkout precondition.
+   `BASE=ok`/`BASE=recovered` → continue; `BASE=drift-unsafe ORPHANS=<shas>` → **halt the campaign** and report the shas; `BASE=error REASON=<...>` → advisory, do NOT halt.
 3. **Usage read-out** (dogfood-only, READ-ONLY advisory; **NO automated hold / queue / pacing**):
    ```bash
    PIPELINE_REPO="$PIPELINE_REPO" PIPELINE_LOGS_ENABLED="$PIPELINE_LOGS_ENABLED" bash "${CLAUDE_PLUGIN_ROOT}/scripts/usage-surface.sh" || true
@@ -51,7 +51,7 @@ It honors `PIPELINE_CAMPAIGN_MAX_BC` (B/C-pool per-leg cap) and `PIPELINE_CAMPAI
 
 **Overflow + SKIP signals stay posted.** `OVERFLOW`/`SKIP`/demoted signals stay in `CAMPAIGN_SIGNALS` and are filed for the next campaign; nothing is dropped.
 
-**End-of-campaign bug filing.** At campaign completion, a **SINGLE serialized orchestrator action** runs the **deterministic, NON-INTERACTIVE subset** of create-issues — the combine-bias scope-check, grouping detection, the standard body template and the path-hint marker. It never runs the interactive refinement dialogue nor the full `/pipeline:create-issues` skill (campaign completion is autonomous).
+**End-of-campaign bug filing.** At campaign completion, a **SINGLE serialized orchestrator action** runs the **deterministic, NON-INTERACTIVE subset** of create-issues — the combine-bias scope-check, grouping detection, the standard body template and the path-hint marker.
 
 1. **Aggregate + dedup** across legs (two-layer dedup: per-leg AND here):
    ```bash
@@ -94,5 +94,3 @@ PIPELINE_REPO="$PIPELINE_REPO" bash ${CLAUDE_PLUGIN_ROOT}/scripts/plan-campaign.
 ```
 
 The closure walks the `--emit-edges` map to a fixpoint. **Independent later legs NOT in the closure still proceed.** Failed issues and skipped dependents are reported at campaign end. Transient blocks (`block-ci` / `pending`) defer to the Step-6b CI-fix loop and become hard blocks only once the retry budget exhausts.
-
-**Self-mutation callout.** Same as `### Self-mutation callout`: work happens in an isolated worktree.

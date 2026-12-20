@@ -5,7 +5,7 @@
 > 2. **NEVER `ScheduleWakeup`** (or any delay-based one-shot) at `resume_at` — it is turn-coupled and can fire while still throttled.
 > 3. **The ONLY resume mechanism is a recurring `CronCreate` on `13,38 * * * *`** — turn-independent.
 
-`scripts/usage-gate.sh` reads real account usage (the endpoint behind `/usage`) and emits ONE decision line; the script decides, this prose obeys. Knobs: `PIPELINE_USAGE_GATE_ENABLED` (default `true`) and `PIPELINE_USAGE_GATE_THRESHOLD_PCT` (default `85`, both windows). Spec: `docs/superpowers/specs/2026-06-10-usage-gate-design.md`.
+`scripts/usage-gate.sh` reads real account usage (the endpoint behind `/usage`) and emits ONE decision line; the script decides, this prose obeys. Knobs: `PIPELINE_USAGE_GATE_ENABLED` (default `true`) and `PIPELINE_USAGE_GATE_THRESHOLD_PCT` (default `85`, both windows).
 
 **Invocation (never gate-fatal):**
 

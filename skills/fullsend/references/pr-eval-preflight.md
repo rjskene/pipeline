@@ -2,7 +2,7 @@
 
 Read this before the first Step 7 PR-eval dispatch (its prompt contract), and when a preflight returns anything other than `PREFLIGHT=ok REASON=none`.
 
-`scripts/pr-eval-preflight.sh <N> --pr <P> --worktree <abs>` runs four mechanical checks before any evaluator token is spent. `scripts/fullsend-preflight.sh` DERIVES `<abs>` (worktree glob on `-<N>-`) and `<P>` (that worktree's branch via `gh pr list --head`), failing closed on the `[ -n ]` guards since `git -C ""` and `gh pr list --head ""` exit 0. The worktree matters: the guards are cwd-relative. Stdout is one line, exit always 0; the ORCHESTRATOR decides what a block means. An empty or ambiguous resolution (no open PR, or more than one open round PR) emits `PREFLIGHT=block REASON=no-pr PR=0` without calling the preflight; the preflight itself treats an explicit empty `--pr` as `no-pr`.
+`scripts/pr-eval-preflight.sh <N> --pr <P> --worktree <abs>` runs four mechanical checks before any evaluator token is spent. `scripts/fullsend-preflight.sh` DERIVES `<abs>` (worktree glob on `-<N>-`) and `<P>` (that worktree's branch via `gh pr list --head`). Stdout is one line, exit always 0; the ORCHESTRATOR decides what a block means. An empty or ambiguous resolution (no open PR, or more than one open round PR) emits `PREFLIGHT=block REASON=no-pr PR=0` without calling the preflight; the preflight itself treats an explicit empty `--pr` as `no-pr`.
 
 ```
 PREFLIGHT=ok|block REASON=<token> PR=<n> FIXED=<csv|none>
@@ -35,7 +35,7 @@ Arm 1's auto-fix APPENDS, never replaces: an unreadable or empty body is fatal `
 | `block REASON=<other>` | no dispatch; report a `block-<REASON>` row in the Step 8 table |
 | `FIXED=body-contract` | surface the token in the wave report so the pipeline's body write stays auditable |
 
-`ok` with `REASON=no-ci` / `ci-disabled` / `ci-pending` is NOT green: the evaluator's `ROLLUP_GREEN` holds only for `none` / `mergeable`, keeping its local-test fallback armed — "nothing ran" is never "CI green". `mergeable` is advisory because only the evaluator's own rebase can fix it; the evaluator reads mergeability itself.
+`ok` with `REASON=no-ci` / `ci-disabled` / `ci-pending` is NOT green: the evaluator's `ROLLUP_GREEN` holds only for `none` / `mergeable`, keeping its local-test fallback armed — "nothing ran" is never "CI green".
 
 ## Hook consequence
 
