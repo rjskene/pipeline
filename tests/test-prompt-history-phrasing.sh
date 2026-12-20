@@ -67,7 +67,9 @@ for pair in \
   'pr-eval-preflight.md|Inline PR-eval dispatch prompt contract' \
   'auto-merge-gate.md|block-base-mismatch'; do
   ref="${pair%%|*}"; label="${pair#*|}"
-  if printf '%s\n' "$FS_BODY" | grep -F -- "references/$ref" | grep -qF -- "**$label**"; then
+  # Capture first: under pipefail an early-exiting `grep -q` can SIGPIPE the producer.
+  REF_LINES="$(grep -F -- "references/$ref" <<<"$FS_BODY" || true)"
+  if grep -qF -- "**$label**" <<<"$REF_LINES"; then
     pass_msg "fullsend body points at references/$ref **$label**"
   else
     fail_msg "fullsend body has no line naming both references/$ref and **$label** — the moved block is unreachable"

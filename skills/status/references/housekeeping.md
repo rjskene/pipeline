@@ -1,6 +1,6 @@
 # Step 0 housekeeping — verbose detail
 
-`/pipeline:status` Step 0 covers nine housekeeping concerns. SKILL.md keeps a compact version of each; the full detail (including the surrounding rationale) lives here.
+`/pipeline:status` Step 0 covers these housekeeping concerns. SKILL.md keeps a compact version of each; the full detail (including the surrounding rationale) lives here.
 
 ## 1. Orchestrator branch check
 
@@ -99,6 +99,20 @@ done
 
 For each candidate (merged PR + active worktree), run `cleanup-worktree.sh <issue>` capturing its `CLEANUP-SUMMARY:` line, then create ONE batch `create-checkpoint-tag.sh --issues … --prs …` for the whole batch — updating CLAUDE.md, capturing each `CLEANUP-SUMMARY`, creating the batch `create-checkpoint-tag.sh`, and emitting the CLEANUP COMPLETE table.
 
+**Why no confirmation gate.** Auto-cleanup is safe by construction and never preempts feature work. The batch `create-checkpoint-tag.sh` (local-only `checkpoint/YYYY-MM-DD-NN` tag) is the rollback point for the whole auto-cleaned batch.
+
 **Gate reuse, not duplication.** `cleanup-worktree.sh` already verifies `PR state == MERGED` before any destructive op, and the destructive worktree-remove + branch-delete remain subject to the existing `ALLOW_DELETIONS` gate (read from `settings.local.json` `.env.ALLOW_DELETIONS` by `sync-worktrees.sh` pruning). Do NOT add a second gate.
 
 **`--keep-trees` opt-out.** When `--keep-trees` appears anywhere in the argv, SKIP this concern entirely — candidates are still detected and surfaced downstream (status table / Step 4), they are just not acted on. Auto-cleanup is non-blocking and never gate-fatal.
+
+## 8. Open-PR ledger and advisory read-outs
+
+**Open-PR ledger (#1168).** `OPEN_PRS` (from `list-open-prs.sh`) is the parallel advisory ledger of **all** open PRs, issue-linked or not (dependabot / manual / release / hotfix) — one line per PR: `pr=<num> base=<base> draft=<true|false> ci=<pass|fail|pending> review=<approved|changes|none> issue=<N|--> title=<title>`. Empty when no PRs are open. It is surfaced as the **UNMERGED PRs** block (columns `PR# | Title | Base | Draft | CI | Issue | Review`) via `--open-prs`, rendered above `PIPELINE STATUS` in the same family as the Release-PR block. Read-only / advisory: it never enters the issue lifecycle and never triggers an action. Intentional overlap with `pr-open` issue rows is fine — the `Issue` column cross-references; issue-less PRs (which resolve to `issue=--`) are the net-new value. Linked-issue resolution prefers a `feature/…-<N>` branch slug, then a body `Closes #N`/`Fixes #N`, else `--`.
+
+**Release PRs.** Surfaced in the status table as a Release-PR block whose Stage column renders the display-only literal `release-pending` (NOT a real GitHub label); they never enter the issue lifecycle.
+
+**Log retention dry-run (#1353).** READ-ONLY advisory over `.claude/logs/`, gated on `PIPELINE_LOGS_ENABLED` (nothing to prune when logs are off). Relay ONLY the SUMMARY line. Status never passes `--apply`; deleting is an operator action (`bash scripts/prune-logs.sh --apply`, gated behind `ALLOW_DELETIONS`). Never gate-fatal.
+
+**Rolling-window usage read-out (dogfood-only, #725).** READ-ONLY advisory over the gated agent-cost capture — relay its single read-out line so the operator sees window-usage / headroom / throttle-ETA. Never gate-fatal; emits `SKIP_LOGGING_DISABLED` when logs are off and a `disabled (... unset)` line when the cap is unset. No hold/queue/pacing is performed.
+
+**Usage gate (#969).** ADVISORY-ONLY relay: report the single decision line. Status is read-only: it never pauses, schedules, or stops on the gate.
