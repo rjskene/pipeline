@@ -123,7 +123,7 @@ Argument: issue number. CWD: the feature worktree (table above).
    PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/execute-issue-plan-pre-pr.sh" <N>
    ```
 
-   **9b. Open the PR.** Quote `--base` and guard an unset base: even when `enforce-base-branch.py` is absent, `auto-merge-gate.sh` (`skills/fullsend/references/auto-merge-gate.md`) needs a real base. Pass the 9a title literally:
+   **9b. Open the PR.** Quote `--base` and guard an unset base: even when `enforce-base-branch.py` is absent, `auto-merge-gate.sh` (`skills/fullsend/references/auto-merge-gate.md`) needs a real base. Pass the 9a `PR_TITLE` (normalized by `scripts/derive-pr-title.sh`); if its summary misstates the delivered scope, rewrite only the summary and re-check with `scripts/check-conventional-title.sh`:
 
    ```bash
    if [ -z "$PIPELINE_BASE_BRANCH" ]; then echo "FATAL: PIPELINE_BASE_BRANCH unset; refusing to call gh pr create" >&2; exit 1; else \
@@ -146,8 +146,6 @@ Argument: issue number. CWD: the feature worktree (table above).
    EOF
    )"; fi
    ```
-
-   `PR_TITLE` is normalized by `scripts/derive-pr-title.sh` (any `../` becomes `..⁄`, U+2044).
 
 10. **Mark as pr-open:**
     ```bash
