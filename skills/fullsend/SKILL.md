@@ -26,9 +26,15 @@ MAIN_REPO="${PIPELINE_PROJECT_ROOT:-$(pwd)}"
 
 Each `scripts/fullsend-*.sh` helper takes issue numbers, self-resolves config, and answers `--help`.
 
+Paste the routing table verbatim before any dispatch:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/render-routing-table.sh" || true
+```
+
 # Full Send — the autonomous entry point
 
-`/pipeline:fullsend` is the **sole** autonomous entry point: plan (classify inline) → eval-plan → execute → eval-pr → greenlight-merge across a slate. `/pipeline:run` is a deprecated alias for read-only `/pipeline:status` and does NOT intercept `full send`.
+`/pipeline:fullsend` is the **sole** autonomous entry point: plan (classify inline) → eval-plan → execute → eval-pr → greenlight-merge across a slate. `/pipeline:run` is a deprecated alias for read-only `/pipeline:status`.
 
 ```
 slate → wave plan → plan (waves) → eval-plan → approve → execute → eval-pr → greenlight → merge

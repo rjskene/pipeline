@@ -17,6 +17,7 @@ set -uo pipefail
 #       B execute opus/xhigh*, A plan-eval skip, Overrides line values)
 #   (4) no gh call during a render
 #   (5) garbage knob -> exit 0, WARN on stderr only, table intact
+#   (6) placement — status Step 0 fence, fullsend + campaign after Boot
 #
 # Hermeticity: temp pipeline.config via PIPELINE_PROJECT_ROOT + an env scrub
 # of every knob either resolver reads (a dogfood host exports the live config,
@@ -244,6 +245,42 @@ if [ "$(grep -cE '^(plan|plan-eval|execute|pr-eval) ' "$WORKDIR/bad.out")" = "4"
 else
   fail_msg "(5) table not intact:
 $(cat "$WORKDIR/bad.out")"
+fi
+
+# (6) placement — the three read-sites call the renderer; status calls it from
+#     its Step 0 fence (no new fence; status is at its fence ceiling) and no
+#     Boot fence carries it (Boot fences are pinned by
+#     tests/test-skill-boot-snippet-anchor.sh).
+# first_fence_after <file> <start-regex> — the first ``` fence body after the
+# first line matching <start-regex>.
+first_fence_after() {
+  awk -v re="$2" '
+    !started && $0 ~ re { started=1; next }
+    started && !infence && /^[[:space:]]*```/ { infence=1; next }
+    started && infence && /^[[:space:]]*```/ { exit }
+    started && infence { print }
+  ' "$1"
+}
+for _sk in status fullsend campaign; do
+  _f="$REPO_ROOT/skills/$_sk/SKILL.md"
+  inc
+  if grep -qF 'scripts/render-routing-table.sh' "$_f"; then
+    pass_msg "(6) skills/$_sk/SKILL.md calls scripts/render-routing-table.sh"
+  else
+    fail_msg "(6) skills/$_sk/SKILL.md does not call scripts/render-routing-table.sh"
+  fi
+  inc
+  if first_fence_after "$_f" '^## Boot' | grep -qF 'render-routing-table.sh'; then
+    fail_msg "(6) skills/$_sk/SKILL.md Boot fence must NOT carry the renderer"
+  else
+    pass_msg "(6) skills/$_sk/SKILL.md Boot fence is renderer-free"
+  fi
+done
+inc
+if first_fence_after "$REPO_ROOT/skills/status/SKILL.md" '^0[.] [*][*]Housekeeping' | grep -qF 'scripts/render-routing-table.sh'; then
+  pass_msg "(6) status Step 0 fence calls the renderer"
+else
+  fail_msg "(6) status Step 0 fence does not call the renderer"
 fi
 
 echo ""
