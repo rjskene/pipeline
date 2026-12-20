@@ -45,24 +45,37 @@
 #               an operator override is allowed, silence is not. The execute tier
 #               for that comparison comes from resolve-execute-dispatch.sh — the
 #               SAME single source the execute dispatch consumes.
-#   plan      -> PATH C ⇒ ${PIPELINE_PATH_C_MODEL_PLAN:-opus}; PATH A/B ⇒ opus
-#               (#1513: Fable list price is 2.5× Opus with no measured quality
-#               return on the calibration slate; set the knob to `fable` to opt
-#               back in). PATH D is
-#               never dispatched through this resolver (its collapsed inline
-#               dispatch carries the resolved EXECUTE model) but resolves
-#               defensively rather than erroring.
+#   plan      -> PATH A/B/C ⇒ ${PIPELINE_PATH_<X>_MODEL_PLAN:-opus} (#1720;
+#               #1513: Fable list price is 2.5× Opus with no measured quality
+#               return on the calibration slate; set a knob to `fable` to opt
+#               back in). Unset ⇒ opus/default-pin; set ⇒ verbatim/explicit-knob.
+#               Unlabelled issues resolve PATH=B, so the B knob governs every
+#               unclassified issue's first plan. PATH D ⇒
+#               ${PIPELINE_PATH_D_MODEL_EXECUTE:-opus}: there is no separate D
+#               plan dispatch (the collapsed inline agent classifies, plans and
+#               executes on the EXECUTE model); resolved here defensively to
+#               match it rather than erroring. No PIPELINE_PATH_D_MODEL_PLAN.
 #               W2 high-uncertainty ⇒ opus, REASON=high-uncertainty — overriding
-#               an explicit knob (incl. `fable`). For a `fable` PATH C plan
-#               that is a deliberate DOWNGRADE: security-vocab issues on Fable
-#               risk `stop_reason: refusal` mid-pipeline and Fable's documented
-#               review gains explicitly exclude security analysis. The carve-out
-#               wins, same precedence as the execute resolver's W2 branch.
+#               every knob (incl. `fable`, incl. D's execute knob). For a
+#               `fable` plan that is a deliberate DOWNGRADE: security-vocab
+#               issues on Fable risk `stop_reason: refusal` mid-pipeline and
+#               Fable's documented review gains explicitly exclude security
+#               analysis. The carve-out wins, same precedence as the execute
+#               resolver's W2 branch.
 #   plan-eval -> tier-max(this issue's resolved plan model,
 #               ${PIPELINE_STAGE_MODEL_PLAN_EVAL:-opus}) so the GATE NEVER lands
 #               below its PRODUCER (plan approval is an auto-gate with no human
 #               behind it in fullsend; equal tier is fine — the evaluator's value
 #               is independent context — below is not).
+#               A `fable` plan therefore pulls plan-eval to `fable` too (cost
+#               ×2.5 on BOTH stages).
+#               B-knob floor (#1720): on PATH A/C/D with no W2 match, a set
+#               PIPELINE_PATH_B_MODEL_PLAN of a higher tier than the resolved
+#               plan model lifts it — an unlabelled issue is planned on the B
+#               knob BEFORE plan-issue Step 5a labels it A/C/D, so this arm can
+#               re-derive a path whose knob never produced the plan. Cost:
+#               PIPELINE_PATH_B_MODEL_PLAN=fable makes every non-W2 plan-eval
+#               Fable (×2.5). The `plan` stage is NOT floored.
 #               REASON=follows-producer when the producer tier decided it,
 #               explicit-knob when a set knob did, else default-pin.
 #               #1291 trust profile — PIPELINE_TRUST_PROFILE is normalized ONCE

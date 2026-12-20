@@ -28,16 +28,20 @@ set -uo pipefail
 #               An explicitly-set knob BELOW the resolved execute tier is
 #               HONORED (REASON=explicit-knob) but emits a stderr WARN —
 #               operator override is allowed, silence is not.
-#   plan      -> PATH C ⇒ ${PIPELINE_PATH_C_MODEL_PLAN:-opus} (#1513);
-#               PATH A/B ⇒ opus. A W2 high-uncertainty match
+#   plan      -> PATH A/B/C ⇒ ${PIPELINE_PATH_<X>_MODEL_PLAN:-opus} (#1513,
+#               #1720); PATH D ⇒ ${PIPELINE_PATH_D_MODEL_EXECUTE:-opus} (D has
+#               no plan knob: it plans on its execute model). Unlabelled issues
+#               resolve PATH=B ⇒ B knob. A W2 high-uncertainty match
 #               (scripts/_high-uncertainty-match.sh — the regex is NEVER
-#               redefined, #1039) ⇒ opus, overriding an explicit knob (the
+#               redefined, #1039) ⇒ opus, overriding every knob (the
 #               refusal-risk carve-out wins, same
 #               precedence as the execute resolver).
 #   plan-eval -> tier-max(this issue's resolved plan model,
 #               ${PIPELINE_STAGE_MODEL_PLAN_EVAL:-opus}) so the gate NEVER lands
 #               below its producer. REASON=follows-producer when the producer
-#               tier decided it.
+#               tier decided it. On PATH A/C/D without W2, a higher-tier
+#               PIPELINE_PATH_B_MODEL_PLAN floors the producer (the first plan
+#               of an unlabelled issue ran on the B knob before classification).
 #   Tier order for max/WARN comparisons: haiku(1) < sonnet(2) < opus(3) < fable(4).
 #
 # PATH detection mirrors plan-issue Step 3a label precedence: `docs-only`⇒A,
