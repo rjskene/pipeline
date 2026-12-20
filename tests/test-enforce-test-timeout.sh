@@ -143,6 +143,40 @@ expect_rc 2 "env deny: make check" "$(payload 'make check')" PIPELINE_TEST_CMD='
 expect_rc 0 "env override: npm test no longer matched" "$(payload 'npm test')" PIPELINE_TEST_CMD='make check'
 rm -f "$PROJ/pipeline.config"
 
+# #1708: a test run backgrounded with a bare `&` whose stdout goes to a
+# file returns at once, so it needs no timeout. Each deny case differs from
+# an allow case in one property (no stdout file, `&&`, a foreground waiter,
+# a second foreground test, or nesting inside `bash -c`).
+echo "Task 2: backgrounded-to-file shape"
+# shellcheck disable=SC2016  # literal $VARS are test payload, not expansions
+BG_ALLOW_CMDS=(
+  'bash scripts/run-test-suite.sh > .claude/scratch/suite.log 2>&1 &'
+  'nohup bash tests/test-a.sh >/tmp/a.log 2>&1 & echo started'
+  'bash scripts/run-test-suite.sh &> .claude/scratch/s.log &'
+  'bash scripts/run-test-suite.sh > s.log 2>&1 & echo started'
+  'bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-test-suite.sh > "$OUT/s.log" 2>&1 &'
+)
+for c in "${BG_ALLOW_CMDS[@]}"; do
+  expect_rc 0 "bg allow: $c" "$(payload "$c")"
+done
+# shellcheck disable=SC2016  # literal $VARS are test payload, not expansions
+BG_DENY_CMDS=(
+  'bash scripts/run-test-suite.sh &'
+  'bash scripts/run-test-suite.sh 2> err.log &'
+  'bash scripts/run-test-suite.sh > s.log 2>&1 && echo done'
+  'bash scripts/run-test-suite.sh > s.log 2>&1 & wait'
+  'bash scripts/run-test-suite.sh > s.log 2>&1 & bash scripts/wait-for-sentinel.sh s.log RESULT'
+  'bash scripts/run-test-suite.sh > s.log 2>&1 & "${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh" s.log RESULT'
+  'bash tests/test-a.sh > a.log 2>&1 & bash tests/test-b.sh'
+  'bash -c "bash tests/test-a.sh > a.log 2>&1 &"'
+  '(bash tests/test-a.sh > a.log 2>&1 &)'
+  'bash tests/test-a.sh > $(mktemp) 2>&1 &'
+  'cd /x && bash tests/test-a.sh 2>&1'
+)
+for c in "${BG_DENY_CMDS[@]}"; do
+  expect_rc 2 "bg deny: $c" "$(payload "$c")"
+done
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed, $TESTS total"
 [ "$FAIL" -eq 0 ]
