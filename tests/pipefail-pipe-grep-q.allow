@@ -1,0 +1,12 @@
+# Allow-list for tests/test-no-pipefail-filter-pipe-grep-q.sh (issue #1701).
+# One `<repo-relative-path>:<fixed substring of the offending line>` entry per
+# line; the entry covers every hit in that file whose line contains the
+# substring. Blank lines and whole-line `#` comments are ignored; every entry
+# block must open with a `#` line saying WHY the pipe text is data (a needle or
+# regex), not a live pipeline. A live pipeline is never allow-listed.
+# Entries only shrink: an entry matching no hit fails the guard as STALE.
+# See docs/operational-notes.md section 18.
+
+# Needle: the test pins the plan-issue skill prose line that contains this pipe
+# text; the quoted string is grep data, not a pipeline that runs.
+tests/test-plan-issue-classifies-inline.sh:elif echo "$LABELS" | grep -qx "quick-fix"
