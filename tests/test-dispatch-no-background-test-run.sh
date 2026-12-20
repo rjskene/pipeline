@@ -35,7 +35,9 @@ set -uo pipefail
 # tests/test-execute-dispatch-prompt-hardening.sh.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-FULLSEND="skills/fullsend/SKILL.md"
+# The contract paragraph lives in skills/fullsend/references/dispatch-routing.md
+# (relocated off the fullsend hot path by #1725; SKILL.md points at it).
+FULLSEND="skills/fullsend/references/dispatch-routing.md"
 EXECPLAN="skills/execute-issue-plan/SKILL.md"
 
 PASS=0
@@ -64,9 +66,9 @@ done
 contract_paragraph() {
   awk '
     /\*\*Inline execute dispatch prompt contract\.\*\*/ { inblock = 1; print; next }
-    inblock && /^   \*\*/ { inblock = 0 }
+    inblock && /^[[:space:]]*\*\*/ { inblock = 0 }
     inblock { print }
-  ' "$ROOT/skills/fullsend/SKILL.md"
+  ' "$ROOT/$FULLSEND"
 }
 
 # execute-issue-plan — the Step 6b region. Copied from
@@ -156,7 +158,7 @@ check_skill_clause    "no-bg-skill-body (execute-issue-plan Step 6b)"     "$E_FL
 # ---------------------------------------------------------------------------
 
 inc
-if grep -Fq 'run_in_background: true' "$ROOT/$FULLSEND"; then
+if grep -Fq 'run_in_background: true' "$ROOT/skills/fullsend/SKILL.md" "$ROOT"/skills/fullsend/references/*.md; then
   fail_msg "no-background: fullsend still carries \`run_in_background: true\` (the queue-runner launch retired with --spawn)"
 else
   pass_msg "no-background: fullsend carries no \`run_in_background: true\` launch"
@@ -170,7 +172,7 @@ fi
 # ---------------------------------------------------------------------------
 
 inc
-if grep -Eq '^   \*\*Never .run_in_background' "$ROOT/$FULLSEND"; then
+if grep -Eq '^[[:space:]]*\*\*Never .run_in_background' "$ROOT/$FULLSEND"; then
   fail_msg "clause-placement: the never-background clause starts its own \`   **\` line — that line terminates the contract paragraph, so the clause falls outside the binding region (append it to the END of the existing contract line instead)"
 else
   pass_msg "clause-placement: no stray \`   **Never \\\`run_in_background\` line (clause rides the existing contract line)"

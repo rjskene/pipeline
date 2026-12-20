@@ -20,8 +20,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # #763: the run→status rename DELETED skills/run/references/dispatch-routing.md
 # (its plan-issue dispatch-prompt contract relocated into fullsend's Step 1b).
 # fullsend is now the single dispatch site for the plan-issue contract.
+# #1725: the contract block relocated into fullsend's dispatch-routing reference.
 DISPATCH_SITES=(
-  "skills/fullsend/SKILL.md"
+  "skills/fullsend/references/dispatch-routing.md"
 )
 
 # Canonical directive substrings (must appear at each dispatch site).

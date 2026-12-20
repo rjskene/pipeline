@@ -201,7 +201,7 @@ fi
 #     `- Listing several test files after one `bash`: one test file per `bash`
 #      invocation, since `bash a.sh b.sh` runs `a.sh` only.`               (21)
 #
-#   skills/fullsend/SKILL.md — inserted INSIDE the existing physical line,
+#   skills/fullsend/references/dispatch-routing.md (the execute prompt contract) — inserted INSIDE the existing physical line,
 #   immediately BEFORE its trailing `**Headless:**` clause (a line-end append
 #   pulls the clause into headless_sentence() and takes
 #   tests/test-fullsend-headless-contract.sh from 35/35 to 33/35):
@@ -212,7 +212,7 @@ fi
 # ---------------------------------------------------------------------------
 inc_scenario "Rule anchors: plan-issue template, tdd-implementer, fullsend"
 
-for site in "skills/plan-issue/SKILL.md" "agents/tdd-implementer.md" "skills/fullsend/SKILL.md"; do
+for site in "skills/plan-issue/SKILL.md" "agents/tdd-implementer.md" "skills/fullsend/references/dispatch-routing.md"; do
   if [ -f "$REPO_ROOT/$site" ] && grep -qiF 'one test file per' "$REPO_ROOT/$site"; then
     pass_msg "$site states the one-test-file-per-bash rule"
   else

@@ -125,11 +125,21 @@ A3_SITES=(
   "skills/hotfix/SKILL.md"
   "docs/architecture.md"
 )
+# #1725 — fullsend's Step 6 split-dispatch prose moved into
+# skills/fullsend/references/dispatch-routing.md, so the fullsend site reads the
+# SKILL.md + references/*.md union (the A4 form); the other sites stay per-file.
+a3_files() {
+  if [ "$1" = "skills/fullsend/SKILL.md" ]; then
+    printf '%s\n' skills/fullsend/SKILL.md skills/fullsend/references/*.md
+  else
+    printf '%s\n' "$1"
+  fi
+}
 for site in "${A3_SITES[@]}"; do
   inc
   if [ ! -f "$site" ]; then
     fail_msg "A3: prescribing site missing from the tree: $site"
-  elif grep -n 'subagent_type' "$site" | grep -qF 'pipeline:tdd-implementer'; then
+  elif a3_files "$site" | xargs grep -h 'subagent_type' | grep -qF 'pipeline:tdd-implementer'; then
     pass_msg "A3: $site carries a subagent_type + pipeline:tdd-implementer line"
   else
     fail_msg "A3: $site has NO line carrying both subagent_type and pipeline:tdd-implementer"
@@ -161,13 +171,13 @@ fi
 # =====================================================================
 echo "A5: the 'NOT a namespaced form' instruction is gone"
 inc
-if grep -qF 'NOT a namespaced form' skills/fullsend/SKILL.md; then
+if grep -qF 'NOT a namespaced form' skills/fullsend/SKILL.md skills/fullsend/references/*.md; then
   fail_msg "skills/fullsend/SKILL.md still directs dispatchers with 'NOT a namespaced form' (#1238)"
 else
   pass_msg "'NOT a namespaced form' instruction removed from fullsend"
 fi
 inc
-if grep -F 'pipeline:tdd-implementer' skills/fullsend/SKILL.md | grep -qi 'resolv'; then
+if grep -hF 'pipeline:tdd-implementer' skills/fullsend/SKILL.md skills/fullsend/references/*.md | grep -qi 'resolv'; then
   pass_msg "fullsend names pipeline:tdd-implementer as the form that resolves"
 else
   fail_msg "fullsend has no sentence naming pipeline:tdd-implementer as the resolving form"

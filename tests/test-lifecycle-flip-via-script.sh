@@ -125,29 +125,33 @@ scenario "L4: each sentinel directive names the helper on its OWN physical line"
 # The three per-line-budgeted directives guarded by tests/test-fullsend-trust-
 # profile.sh A2/B3/C3. Those assertions read ONE physical line each, so a
 # directive split across lines silently EMPTIES them — hence "same line".
+# #1725 moved the Step 2/3 arms into references/dispatch-routing.md's
+# **Plan gate** block, so L4 reads that file.
+ROUTING="$ROOT/skills/fullsend/references/dispatch-routing.md"
 sentinel_line() {
   # sentinel_line <fixed-sentinel> <1-based occurrence>
-  grep -nF -- "$1" "$FULLSEND" | sed -n "${2}p" | cut -d: -f2-
+  grep -nF -- "$1" "$ROUTING" | sed -n "${2}p" | cut -d: -f2-
 }
 
 # Occurrence indices pinned so a relocation reds loudly instead of silently
-# selecting a different line: in SKILL.md the Trust-profile sentinel appears
-# once, each Plan-gate sentinel twice (the Step 2 read site, then the Step 3 arm).
+# selecting a different line: in dispatch-routing.md the Trust-profile sentinel
+# appears twice (the Step 2 arm, then the resolver's log-line bullet), each
+# Plan-gate sentinel twice (the Step 2 arm, then the Step 3 arm).
 declare -a SENT_DESC=('Trust profile Step 2 arm' 'Plan gate Step 3 arm' 'Plan gate — annotate Step 3 arm')
 declare -a SENT_LIT=('**Trust profile:**' '**Plan gate:**' '**Plan gate — annotate:**')
 declare -a SENT_IDX=(1 2 2)
-declare -a SENT_EXPECT_COUNT=(1 2 2)
+declare -a SENT_EXPECT_COUNT=(2 2 2)
 
 for i in 0 1 2; do
   lit="${SENT_LIT[$i]}"; idx="${SENT_IDX[$i]}"; desc="${SENT_DESC[$i]}"
   want="${SENT_EXPECT_COUNT[$i]}"
 
   inc
-  got="$(grep -cF -- "$lit" "$FULLSEND" || true)"
+  got="$(grep -cF -- "$lit" "$ROUTING" || true)"
   if [ "$got" -eq "$want" ]; then
-    pass_msg "L4.0 tripwire: '$lit' appears $got time(s) in SKILL.md (as pinned)"
+    pass_msg "L4.0 tripwire: '$lit' appears $got time(s) in dispatch-routing.md (as pinned)"
   else
-    fail_msg "L4.0 tripwire: '$lit' appears $got time(s) in SKILL.md, expected $want — the occurrence index below is no longer trustworthy"
+    fail_msg "L4.0 tripwire: '$lit' appears $got time(s) in dispatch-routing.md, expected $want — the occurrence index below is no longer trustworthy"
   fi
 
   LINE="$(sentinel_line "$lit" "$idx")"

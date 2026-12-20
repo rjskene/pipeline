@@ -29,7 +29,8 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 EXECUTE_SKILL="$ROOT/skills/execute-issue-plan/SKILL.md"
 PREVAL_SKILL="$ROOT/skills/evaluate-issue-pr/SKILL.md"
-FULLSEND_SKILL="$ROOT/skills/fullsend/SKILL.md"
+# The execute dispatch contract lives in fullsend's dispatch-routing reference (#1725).
+FULLSEND_SKILL="$ROOT/skills/fullsend/references/dispatch-routing.md"
 
 PASS=0
 FAIL=0

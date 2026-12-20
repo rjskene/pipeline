@@ -29,8 +29,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # old /pipeline:run skill into fullsend's Step 6, and DELETED
 # skills/run/references/dispatch-routing.md. The read-only /pipeline:status skill
 # no longer dispatches, so fullsend is now the single execute dispatch site.
+# The contract paragraph lives in skills/fullsend/references/dispatch-routing.md
+# (relocated off the fullsend hot path by #1725; SKILL.md points at it).
 DISPATCH_SITES=(
-  "skills/fullsend/SKILL.md"
+  "skills/fullsend/references/dispatch-routing.md"
 )
 
 # Canonical directive substrings (must appear at each dispatch site).
@@ -92,9 +94,9 @@ done
 contract_paragraph() {
   awk '
     /\*\*Inline execute dispatch prompt contract\.\*\*/ { inblock = 1; print; next }
-    inblock && /^   \*\*/ { inblock = 0 }
+    inblock && /^[[:space:]]*\*\*/ { inblock = 0 }
     inblock { print }
-  ' "$ROOT/skills/fullsend/SKILL.md"
+  ' "$ROOT/skills/fullsend/references/dispatch-routing.md"
 }
 contract_flat() { contract_paragraph | tr "\n" " "; }
 

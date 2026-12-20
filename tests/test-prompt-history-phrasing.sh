@@ -52,6 +52,42 @@ else
   fail_msg "fullsend lacks the exact heading '## Wave plan'"
 fi
 
+scenario "P4: every relocated fullsend block stays reachable from the body"
+# Each block moved out of skills/fullsend/SKILL.md keeps its bold label in the
+# receiving reference; the body keeps ONE line naming both the reference file
+# and that label, so the orchestrator knows to read it. Pairs: <file>|<label>.
+FS="$ROOT/skills/fullsend/SKILL.md"
+FS_BODY="$(awk 'NR==1 && /^---$/ {fm=1; next} fm && /^---$/ {fm=0; next} !fm' "$FS")"
+for pair in \
+  'dispatch-routing.md|Dispatch prompt contract' \
+  'dispatch-routing.md|Plan gate' \
+  'dispatch-routing.md|Split dispatch' \
+  'dispatch-routing.md|Inline execute dispatch prompt contract' \
+  'post-dispatch-verification.md|Per-dispatch clean-main attribution' \
+  'pr-eval-preflight.md|Inline PR-eval dispatch prompt contract' \
+  'auto-merge-gate.md|block-base-mismatch'; do
+  ref="${pair%%|*}"; label="${pair#*|}"
+  if printf '%s\n' "$FS_BODY" | grep -F -- "references/$ref" | grep -qF -- "**$label**"; then
+    pass_msg "fullsend body points at references/$ref **$label**"
+  else
+    fail_msg "fullsend body has no line naming both references/$ref and **$label** — the moved block is unreachable"
+  fi
+  if grep -qF -- "**$label" "$ROOT/skills/fullsend/references/$ref"; then
+    pass_msg "references/$ref carries the **$label** block"
+  else
+    fail_msg "references/$ref lacks the **$label** block the body points at"
+  fi
+done
+
+scenario "P5: the status body points at its references"
+for ref in references/housekeeping.md references/status-table.md; do
+  if grep -qF -- "$ref" "$ROOT/skills/status/SKILL.md"; then
+    pass_msg "status body names $ref"
+  else
+    fail_msg "status body does not name $ref — the relocated detail is unreachable"
+  fi
+done
+
 echo ""
 echo "=============================="
 echo "  PASS: $PASS   FAIL: $FAIL"

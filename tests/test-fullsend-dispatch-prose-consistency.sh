@@ -53,14 +53,15 @@ echo "== test-fullsend-dispatch-prose-consistency (issue #1095) =="
 
 # --- region extractors -------------------------------------------------------
 #
-# (A) Step 6 "Split dispatch" region — mirrors the extractor in
-#     test-fullsend-split-role-dispatch.sh (same anchor, same terminator).
+# (A) Step 6 "Split dispatch" region. #1725 moved the block into the routing
+#     reference (SKILL.md Step 6 keeps a pointer); the region ends at the next
+#     bold-led line or heading.
 split_dispatch_region() {
   awk '
     /\*\*Split dispatch for PATH D/ { inblock = 1; print; next }
-    inblock && /^   \*\*/ { inblock = 0 }
+    inblock && (/^[[:space:]]*\*\*/ || /^#/) { inblock = 0 }
     inblock { print }
-  ' "$FULLSEND"
+  ' "$FULLSEND_ROUTING"
 }
 split_dispatch_flat() { split_dispatch_region | tr "\n" " "; }
 
@@ -277,7 +278,10 @@ line_region() {
   awk -v p="$prefix" 'index($0, p) == 1 { print }' "$file" | tr '\n' ' '
 }
 
-F6_FLAT="$(line_region "$FULLSEND" '   **Inline execute dispatch prompt contract.**')"
+# #1725: the execute contract lives in the routing reference, the PR-eval
+# contract in the preflight reference — both as unindented single-line blocks.
+FULLSEND_PREVAL="$ROOT/skills/fullsend/references/pr-eval-preflight.md"
+F6_FLAT="$(line_region "$FULLSEND_ROUTING" '**Inline execute dispatch prompt contract.**')"
 E6_FLAT="$(line_region "$EXECPLAN" '   **Turn discipline.**')"
 V6_FLAT="$(line_region "$EVALPR" '7. **Fix**')"
 
@@ -329,7 +333,7 @@ GATEREF="$ROOT/skills/fullsend/references/auto-merge-gate.md"
 if [ ! -f "$GATEREF" ]; then echo "ERROR: $GATEREF not found" >&2; exit 1; fi
 
 VERDICT_SET='Approved|Flagged'
-F7_FLAT="$(line_region "$FULLSEND" '   **Inline PR-eval dispatch prompt contract.**')"
+F7_FLAT="$(line_region "$FULLSEND_PREVAL" '**Inline PR-eval dispatch prompt contract.**')"
 V7_FLAT="$(line_region "$EVALPR" '   **Verdict:**')"
 G7_FLAT="$(line_region "$GATEREF" '1. Latest `## Evaluation`')"
 

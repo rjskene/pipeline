@@ -95,16 +95,17 @@ fi
 
 # --- (7) fullsend Step 6 names the token and widens the prompt contract ------
 inc
-if grep -qF 'PATH_C_FANOUT' "$FULLSEND"; then
-  pass_msg "fullsend/SKILL.md names PATH_C_FANOUT"
+# The Step 6 split dispatch and its prompt contract live in dispatch-routing.md (#1725).
+if grep -qF 'PATH_C_FANOUT' "$ROUTING"; then
+  pass_msg "fullsend dispatch-routing.md names PATH_C_FANOUT"
 else
-  fail_msg "fullsend/SKILL.md must name PATH_C_FANOUT"
+  fail_msg "fullsend dispatch-routing.md must name PATH_C_FANOUT"
 fi
 inc
-if grep -qF 'Each inline PATH A/B/D (and PATH C under PATH_C_FANOUT=off)' "$FULLSEND"; then
-  pass_msg "fullsend/SKILL.md inline execute prompt contract covers PATH C off"
+if grep -qF 'Each inline PATH A/B/D (and PATH C under PATH_C_FANOUT=off)' "$ROUTING"; then
+  pass_msg "fullsend dispatch-routing.md inline execute prompt contract covers PATH C off"
 else
-  fail_msg "fullsend/SKILL.md prompt contract must read 'Each inline PATH A/B/D (and PATH C under PATH_C_FANOUT=off)'"
+  fail_msg "fullsend dispatch-routing.md prompt contract must read 'Each inline PATH A/B/D (and PATH C under PATH_C_FANOUT=off)'"
 fi
 
 # --- (8) post-dispatch verification covers PATH C off ------------------------
