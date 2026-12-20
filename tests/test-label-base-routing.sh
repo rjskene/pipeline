@@ -39,8 +39,8 @@ else
   STEP5=$(sed -n "${STEP5_LINE},${WINDOW_END}p" "$FULLSEND")
   # The directive must reference the configurable next-branch read-site default
   # and the --base flag together.
-  if echo "$STEP5" | grep -qF '${PIPELINE_NEXT_BRANCH:-next}' \
-     && echo "$STEP5" | grep -qE -- '--base'; then
+  if grep -qF '${PIPELINE_NEXT_BRANCH:-next}' <<<"$STEP5" \
+     && grep -qE -- '--base' <<<"$STEP5"; then
     pass_msg "Step 5 documents --base \${PIPELINE_NEXT_BRANCH:-next} for next-labelled issues"
   else
     fail_msg "Step 5 window lacks the --base \${PIPELINE_NEXT_BRANCH:-next} directive"

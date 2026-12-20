@@ -111,7 +111,7 @@ assert "dangling \${CLAUDE_PLUGIN_ROOT}/ ref in an assembled doc is detected" "!
 # The detector prints the offending reference.
 SB=$(mk); echo 'Run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/missing.sh`.' > "$SB/skills/setup/SKILL.md"
 assert "detector prints DANGLING: <file>: <ref>" \
-  "{ check_refs '$SB' 2>&1 || true; } | grep -qF 'DANGLING: skills/setup/SKILL.md: \${CLAUDE_PLUGIN_ROOT}/scripts/missing.sh'"
+  "_gq=\"\$(check_refs '$SB' 2>&1 || true)\" && grep -qF 'DANGLING: skills/setup/SKILL.md: \${CLAUDE_PLUGIN_ROOT}/scripts/missing.sh' <<<\"\$_gq\""
 
 # Resolving fixture: plugin-root, shared/ and skill-local references/ all exist.
 SB=$(mk)
@@ -136,12 +136,12 @@ printf '%s\n' 'See `scripts/nope.sh`.' '<!-- lite:include x.md ## X -->' > "$SB/
 printf '%s\n' 'See `scripts/nope.sh`.' 'Included: `scripts/foo.sh`.' > "$SB/skills/setup/SKILL.md"
 echo 'skills/setup/SKILL.md' > "$SB/.assembled"
 INC_OUT=$(check_refs "$SB" "skills/setup/SKILL.md=$SB/tmpl.md" 2>&1; echo "rc=$?") || true
-assert "include entry's lite-authored dangling path fails the scan" "! printf '%s' \"\$INC_OUT\" | grep -qx 'rc=0'"
+assert "include entry's lite-authored dangling path fails the scan" "! grep -qx 'rc=0' <<<\"\$INC_OUT\""
 assert "include entry's lite-authored dangling path is reported" \
-  "printf '%s' \"\$INC_OUT\" | grep -qxF 'DANGLING: skills/setup/SKILL.md: scripts/nope.sh'"
-assert "include entry's included-section path stays exempt" "! printf '%s' \"\$INC_OUT\" | grep -qF 'scripts/foo.sh'"
+  "grep -qxF 'DANGLING: skills/setup/SKILL.md: scripts/nope.sh' <<<\"\$INC_OUT\""
+assert "include entry's included-section path stays exempt" "! grep -qF 'scripts/foo.sh' <<<\"\$INC_OUT\""
 assert "include entry reports include-checked=<rel>" \
-  "printf '%s' \"\$INC_OUT\" | grep -qx 'include-checked=skills/setup/SKILL.md'"
+  "grep -qx 'include-checked=skills/setup/SKILL.md' <<<\"\$INC_OUT\""
 
 # Regression fixture (green on HEAD too): an include entry whose skeleton holds
 # only directive lines and resolving refs passes.
@@ -166,10 +166,10 @@ INC_ARGS=()
 for p in $INCLUDES; do INC_ARGS+=("${p%%=*}=$REPO_ROOT/${p#*=}"); done
 OUT=$(check_refs "$REPO_ROOT/plugins/lite" "${INC_ARGS[@]}" 2>&1; echo "rc=$?") || true
 printf '%s\n' "$OUT" | grep -E '^(DANGLING|include-checked=|scanned=)' || true
-assert "live plugins/lite references all resolve" "printf '%s' \"\$OUT\" | grep -qx 'rc=0'"
-assert "live scan reports scanned=<n>" "printf '%s' \"\$OUT\" | grep -qE '^scanned=[0-9]+$'"
-assert "live scan path-checks the create-issues include skeleton" "printf '%s' \"\$OUT\" | grep -qx 'include-checked=skills/create-issues/SKILL.md'"
-assert "live scan path-checks the status include skeleton" "printf '%s' \"\$OUT\" | grep -qx 'include-checked=skills/status/SKILL.md'"
+assert "live plugins/lite references all resolve" "grep -qx 'rc=0' <<<\"\$OUT\""
+assert "live scan reports scanned=<n>" "grep -qE '^scanned=[0-9]+$' <<<\"\$OUT\""
+assert "live scan path-checks the create-issues include skeleton" "grep -qx 'include-checked=skills/create-issues/SKILL.md' <<<\"\$OUT\""
+assert "live scan path-checks the status include skeleton" "grep -qx 'include-checked=skills/status/SKILL.md' <<<\"\$OUT\""
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]

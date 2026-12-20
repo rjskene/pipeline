@@ -40,7 +40,7 @@ else
   fail_msg "script is not executable"
 fi
 
-if [ -f "$HELPER" ] && head -1 "$HELPER" | grep -q '^#!/bin/bash'; then
+if [ -f "$HELPER" ] && _gq="$(head -1 "$HELPER")" && grep -q '^#!/bin/bash' <<<"$_gq"; then
   pass_msg "script has #!/bin/bash shebang"
 else
   fail_msg "script missing #!/bin/bash shebang"
@@ -48,7 +48,7 @@ fi
 
 if [ -f "$HELPER" ]; then
   HELP_OUT="$(bash "$HELPER" --help 2>&1 || true)"
-  if printf '%s' "$HELP_OUT" | grep -qi 'usage'; then
+  if grep -qi 'usage' <<<"$HELP_OUT"; then
     pass_msg "--help prints usage banner"
   else
     fail_msg "--help did not print a usage banner (got: $(printf '%s' "$HELP_OUT" | head -1))"
@@ -136,20 +136,20 @@ inc_scenario "Scenario 4: rendered summary table"
 TABLE_OUT="$(bash "$HELPER" --fixture "$FIXTURE_DIR" 2>/dev/null || true)"
 
 EXPECTED_HEADER="PATH | N findings | issue | plan | plan-eval | pr-eval | late-detectable rate"
-if printf '%s' "$TABLE_OUT" | grep -qF "$EXPECTED_HEADER"; then
+if grep -qF "$EXPECTED_HEADER" <<<"$TABLE_OUT"; then
   pass_msg "table contains exact header row"
 else
   fail_msg "table missing exact header row (got:\n$TABLE_OUT\n)"
 fi
 
-if printf '%s' "$TABLE_OUT" | grep -q '^LATE-ERROR REPORT'; then
+if grep -q '^LATE-ERROR REPORT' <<<"$TABLE_OUT"; then
   pass_msg "banner present"
 else
   fail_msg "banner missing"
 fi
 
 for letter in A B C D; do
-  if printf '%s' "$TABLE_OUT" | grep -Eq "^${letter}[[:space:]]*\|"; then
+  if grep -Eq "^${letter}[[:space:]]*\|" <<<"$TABLE_OUT"; then
     pass_msg "row for PATH $letter present"
   else
     fail_msg "row for PATH $letter missing"
@@ -158,7 +158,7 @@ done
 
 # Late-detectable rate sanity-check: PATH B = (1+1+1)/4 = 0.75
 B_ROW="$(printf '%s' "$TABLE_OUT" | grep -E "^B[[:space:]]*\|" | head -1)"
-if printf '%s' "$B_ROW" | grep -qF "0.75"; then
+if grep -qF "0.75" <<<"$B_ROW"; then
   pass_msg "PATH B late-detectable rate is 0.75"
 else
   fail_msg "PATH B row missing 0.75 rate (got: $B_ROW)"
@@ -166,7 +166,7 @@ fi
 
 # PATH D rate = (1+0+0)/3 ≈ 0.33
 D_ROW="$(printf '%s' "$TABLE_OUT" | grep -E "^D[[:space:]]*\|" | head -1)"
-if printf '%s' "$D_ROW" | grep -qE '0\.33'; then
+if grep -qE '0\.33' <<<"$D_ROW"; then
   pass_msg "PATH D late-detectable rate is 0.33"
 else
   fail_msg "PATH D row missing 0.33 rate (got: $D_ROW)"
@@ -186,7 +186,7 @@ for n in 901 902; do
 done
 
 BANNER5="$(printf '%s\n' "$TABLE_OUT" | grep '^LATE-ERROR REPORT' | head -1)"
-if printf '%s' "$BANNER5" | grep -qE 'last 4 feature PRs.*2 release PRs excluded'; then
+if grep -qE 'last 4 feature PRs.*2 release PRs excluded' <<<"$BANNER5"; then
   pass_msg "banner reports eligible feature-PR count + excluded release-PR count"
 else
   fail_msg "banner does not report 'last 4 feature PRs ... 2 release PRs excluded' (got: $BANNER5)"
@@ -195,7 +195,7 @@ fi
 # --- Scenario 6: TOP-5 outliers ---
 inc_scenario "Scenario 6: TOP-5 outliers"
 
-if printf '%s' "$TABLE_OUT" | grep -q '^TOP-5 LATE-ERROR OUTLIERS'; then
+if grep -q '^TOP-5 LATE-ERROR OUTLIERS' <<<"$TABLE_OUT"; then
   pass_msg "TOP-5 LATE-ERROR OUTLIERS header present"
 else
   fail_msg "TOP-5 LATE-ERROR OUTLIERS header missing"
@@ -243,7 +243,7 @@ elif ! command -v gh >/dev/null 2>&1; then
   pass_msg "Scenario 7b skipped (gh CLI not installed)"
 else
   OUT7B="$(bash "$HELPER" --limit 20 --dry-run 2>/dev/null || true)"
-  if printf '%s\n' "$OUT7B" | grep -Eq '^would-fetch: PR #[0-9]+'; then
+  if grep -Eq '^would-fetch: PR #[0-9]+' <<<"$OUT7B"; then
     pass_msg "live --dry-run prints 'would-fetch: PR #<N>'"
   else
     fail_msg "live --dry-run did not print expected line (got: $OUT7B)"
@@ -275,14 +275,14 @@ if make_crlf_jq_bin "$CRLF_BIN9/bin"; then
   DRY9="$(PATH="$CRLF_BIN9/bin:$PATH" bash "$HELPER" --fixture "$FIXTURE_DIR" --dry-run 2>/dev/null || true)"
 
   # PR numbers must still be the eligible feature PRs (101-104; release PRs excluded).
-  if printf '%s\n' "$DRY9" | grep -Eq '^would-fetch: PR #101' \
-     && printf '%s\n' "$DRY9" | grep -Eq '^would-fetch: PR #104'; then
+  if grep -Eq '^would-fetch: PR #101' <<<"$DRY9" \
+     && grep -Eq '^would-fetch: PR #104' <<<"$DRY9"; then
     pass_msg "CRLF-seam: dry-run still lists the eligible feature PRs (#101..#104)"
   else
     fail_msg "CRLF-seam: dry-run PR numbers unexpected (got: $DRY9)"
   fi
 
-  if ! printf '%s' "$DRY9" | grep -q $'\r'; then
+  if ! grep -q $'\r' <<<"$DRY9"; then
     pass_msg "CRLF-seam: no stray CR in dry-run 'would-fetch' output"
   else
     fail_msg "CRLF-seam: 'would-fetch' lines carry a trailing CR under CRLF jq"

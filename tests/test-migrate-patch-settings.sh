@@ -167,15 +167,15 @@ else
 fi
 
 inc
-if jq -r '.hooks | to_entries[] | .value[]? | .hooks[]? | .command' "$PROJ3/.claude/settings.json" | grep -qE '(log-tool-use\.sh|restrict_paths\.py|enforce-base-branch\.py)$'; then
+if _gq="$(jq -r '.hooks | to_entries[] | .value[]? | .hooks[]? | .command' "$PROJ3/.claude/settings.json")" && grep -qE '(log-tool-use\.sh|restrict_paths\.py|enforce-base-branch\.py)$' <<<"$_gq"; then
   fail_msg "mixed: pipeline hook still present after rewrite"
 else
   pass_msg "mixed: pipeline hooks removed"
 fi
 
 inc
-if jq -r '.hooks | to_entries[] | .value[]? | .hooks[]? | .command' "$PROJ3/.claude/settings.json" | grep -q 'consumer-hook\.sh' \
-   && jq -r '.hooks | to_entries[] | .value[]? | .hooks[]? | .command' "$PROJ3/.claude/settings.json" | grep -q 'my-other-consumer\.py'; then
+if _gq="$(jq -r '.hooks | to_entries[] | .value[]? | .hooks[]? | .command' "$PROJ3/.claude/settings.json")" && grep -q 'consumer-hook\.sh' <<<"$_gq" \
+   && _gq="$(jq -r '.hooks | to_entries[] | .value[]? | .hooks[]? | .command' "$PROJ3/.claude/settings.json")" && grep -q 'my-other-consumer\.py' <<<"$_gq"; then
   pass_msg "mixed: consumer hooks intact"
 else
   fail_msg "mixed: consumer hooks lost in rewrite"

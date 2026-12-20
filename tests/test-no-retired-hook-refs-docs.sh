@@ -89,7 +89,7 @@ echo "=== (d) control: the assembled pattern really matches a live reference ===
 PROBE="the ${TOK_PATHS}.py and ${TOK_DELETIONS}.py hooks"
 MATCHED=0
 for tok in $TOKENS; do
-  printf '%s\n' "$PROBE" | grep -q -- "$tok" && MATCHED=$((MATCHED + 1))
+  grep -q -- "$tok" <<<"$PROBE" && MATCHED=$((MATCHED + 1))
 done
 if [ "$MATCHED" -eq 2 ]; then
   pass_msg "both assembled stems match a synthetic reference (check (b) is not vacuous)"

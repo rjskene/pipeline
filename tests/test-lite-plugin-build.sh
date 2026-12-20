@@ -72,11 +72,11 @@ assert "(c) --check exits 0 when fresh" "run_build '$SB' --check >/dev/null"
 # (d) edit source => --check exits 1 naming the stale dest.
 echo 'drift' >> "$SB/${SOURCES[0]}"
 OUT=$(run_build "$SB" --check; echo "rc=$?") || true
-assert "(d) --check exits 1 after source edit" "printf '%s' \"\$OUT\" | grep -q 'rc=1'"
+assert "(d) --check exits 1 after source edit" "grep -q 'rc=1' <<<\"\$OUT\""
 assert "(d) --check prints STALE: ${DESTS[0]}" \
-  "printf '%s' \"\$OUT\" | grep -qx 'STALE: ${DESTS[0]}'"
+  "grep -qx 'STALE: ${DESTS[0]}' <<<\"\$OUT\""
 assert "(d) --check prints the rebuild hint" \
-  "printf '%s' \"\$OUT\" | grep -qF 'run: bash scripts/build-lite-plugin.sh'"
+  "grep -qF 'run: bash scripts/build-lite-plugin.sh' <<<\"\$OUT\""
 assert "(d) --check does not modify the tree" \
   "! cmp -s '$SB/${SOURCES[0]}' '$SB/plugins/lite/${DESTS[0]}'"
 
@@ -85,18 +85,18 @@ SB=$(make_sandbox); SANDBOXES+=("$SB")
 run_build "$SB" >/dev/null || true
 rm -f "$SB/plugins/lite/${DESTS[0]}"
 OUT=$(run_build "$SB" --check; echo "rc=$?") || true
-assert "(e) --check exits 1 when a dest is deleted" "printf '%s' \"\$OUT\" | grep -q 'rc=1'"
+assert "(e) --check exits 1 when a dest is deleted" "grep -q 'rc=1' <<<\"\$OUT\""
 assert "(e) --check names the deleted dest" \
-  "printf '%s' \"\$OUT\" | grep -qx 'STALE: ${DESTS[0]}'"
+  "grep -qx 'STALE: ${DESTS[0]}' <<<\"\$OUT\""
 
 # (f) each missing source => build exits 2 with MISSING-SOURCE: <src>.
 for src in "${SOURCES[@]}"; do
   SB=$(make_sandbox); SANDBOXES+=("$SB")
   rm -f "$SB/$src"
   OUT=$(run_build "$SB"; echo "rc=$?") || true
-  assert "(f) missing $src => build exits 2" "printf '%s' \"\$OUT\" | grep -q 'rc=2'"
+  assert "(f) missing $src => build exits 2" "grep -q 'rc=2' <<<\"\$OUT\""
   assert "(f) missing $src => MISSING-SOURCE: $src" \
-    "printf '%s' \"\$OUT\" | grep -qx 'MISSING-SOURCE: $src'"
+    "grep -qx 'MISSING-SOURCE: $src' <<<\"\$OUT\""
 done
 
 # (g) a ledger entry no longer in ASSEMBLY: --check flags it, build prunes it.
@@ -107,9 +107,9 @@ echo old > "$SB/plugins/lite/shared/retired/old.md"
 printf '%s\n' "$(cat "$SB/plugins/lite/.assembled" 2>/dev/null)" shared/retired/old.md | LC_ALL=C sort \
   > "$SB/plugins/lite/.assembled.tmp" && mv "$SB/plugins/lite/.assembled.tmp" "$SB/plugins/lite/.assembled"
 OUT=$(run_build "$SB" --check; echo "rc=$?") || true
-assert "(g) --check exits 1 on an orphan ledger entry" "printf '%s' \"\$OUT\" | grep -q 'rc=1'"
+assert "(g) --check exits 1 on an orphan ledger entry" "grep -q 'rc=1' <<<\"\$OUT\""
 assert "(g) --check prints STALE: shared/retired/old.md" \
-  "printf '%s' \"\$OUT\" | grep -qx 'STALE: shared/retired/old.md'"
+  "grep -qx 'STALE: shared/retired/old.md' <<<\"\$OUT\""
 run_build "$SB" >/dev/null || true
 assert "(g) build prunes the orphan ledger file" "[ ! -e '$SB/plugins/lite/shared/retired/old.md' ]"
 assert "(g) build drops the orphan from the ledger" "! grep -qx 'shared/retired/old.md' '$SB/plugins/lite/.assembled'"
@@ -137,7 +137,7 @@ sed '/^ASSEMBLY=(/,/^)/{/^)/i\
 }' "$BUILD" > "$PATCHED"
 SB=$(make_sandbox "$PATCHED"); SANDBOXES+=("$SB")
 OUT=$(run_build "$SB"; echo "rc=$?") || true
-assert "(i) build with a new ASSEMBLY entry exits 0" "printf '%s' \"\$OUT\" | grep -q 'rc=0'"
+assert "(i) build with a new ASSEMBLY entry exits 0" "grep -q 'rc=0' <<<\"\$OUT\""
 assert "(i) new dest byte-equal to its source" \
   "cmp -s '$SB/extra/new-src.md' '$SB/plugins/lite/shared/new-dest.md'"
 

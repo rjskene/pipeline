@@ -86,7 +86,7 @@ FX=$(new_fx c1 main)
 run_lite "$FX"
 [ "$(cat "$FX/rc")" = "0" ] && pass_msg "1: exit 0" || { fail_msg "1: exit $(cat "$FX/rc")"; show "$FX"; }
 [ "$(posts "$FX")" = "1" ] && pass_msg "1: exactly one POST" || fail_msg "1: $(posts "$FX") POSTs"
-grep -E '^api -X POST repos/testowner/testrepo/git/refs .*ref=refs/heads/staging' "$FX/shim.log" | grep -q 'sha=sha-main' \
+_gq="$(grep -E '^api -X POST repos/testowner/testrepo/git/refs .*ref=refs/heads/staging' "$FX/shim.log")" && grep -q 'sha=sha-main' <<<"$_gq" \
   && pass_msg "1: POST creates refs/heads/staging at main's sha" \
   || { fail_msg "1: wrong POST"; sed 's/^/    /' "$FX/shim.log"; }
 grep -q '^LITE: branches status=created' "$FX/out" && pass_msg "1: LITE: branches status=created" || { fail_msg "1: no created line"; show "$FX"; }
@@ -94,7 +94,7 @@ grep -q '^LITE: branches status=created' "$FX/out" && pass_msg "1: LITE: branche
 echo "Case 2: --base dev uses dev"
 FX=$(new_fx c2 main)
 run_lite "$FX" --base dev
-grep -E '^api -X POST .*ref=refs/heads/dev' "$FX/shim.log" | grep -q 'sha=sha-main' \
+_gq="$(grep -E '^api -X POST .*ref=refs/heads/dev' "$FX/shim.log")" && grep -q 'sha=sha-main' <<<"$_gq" \
   && pass_msg "2: POST creates refs/heads/dev" || { fail_msg "2: no dev POST"; sed 's/^/    /' "$FX/shim.log"; }
 grep -q 'ref=refs/heads/staging' "$FX/shim.log" && fail_msg "2: staging POSTed despite --base dev" || pass_msg "2: no staging POST"
 grep -qx 'PIPELINE_BASE_BRANCH="dev"' "$FX/repo/pipeline.config" && pass_msg "2: config records base dev" || fail_msg "2: config base not dev"
@@ -188,7 +188,7 @@ after=$(cd "$FX/repo" && sha256sum .gitignore pipeline.config CLAUDE.md)
 [ "$(cat "$FX/rc")" = "0" ] && pass_msg "9: re-run exit 0" || { fail_msg "9: re-run exit $(cat "$FX/rc")"; show "$FX"; }
 
 echo "Case 10: never destructive"
-if cat "$TMP"/c*/shim.log | grep -qE -- '-X DELETE|PATCH|force=true|git push'; then
+if grep -qE -- '-X DELETE|PATCH|force=true|git push' "$TMP"/c*/shim.log; then
   fail_msg "10: destructive call logged"; cat "$TMP"/c*/shim.log | grep -E -- '-X DELETE|PATCH|force=true|git push' | sed 's/^/    /'
 else
   pass_msg "10: no DELETE / PATCH / force=true / git push in any shim log"

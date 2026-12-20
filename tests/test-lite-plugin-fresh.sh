@@ -12,11 +12,11 @@ assert() { if eval "$2"; then echo "  PASS: $1"; PASS=$((PASS+1)); else echo "  
 OUT=$(bash "$REPO_ROOT/scripts/build-lite-plugin.sh" --check 2>&1; echo "rc=$?") || true
 printf '%s\n' "$OUT" | grep -E '^(STALE|MISSING-SOURCE):' || true
 assert "build-lite-plugin.sh --check exits 0 on the live repo" \
-  "printf '%s' \"\$OUT\" | grep -qx 'rc=0'"
+  "grep -qx 'rc=0' <<<\"\$OUT\""
 
 guard_block="$(awk '/^  guard:/{f=1} f&&/^  [a-zA-Z_]+:/&&!/^  guard:/{exit} f{print}' "$CI_YML")"
 assert "ci.yml guard job runs build-lite-plugin.sh --check" \
-  "printf '%s\n' \"\$guard_block\" | grep -qF 'bash scripts/build-lite-plugin.sh --check'"
+  "grep -qF 'bash scripts/build-lite-plugin.sh --check' <<<\"\$guard_block\""
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]

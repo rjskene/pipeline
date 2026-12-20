@@ -41,7 +41,7 @@ SHARED_HEADINGS=(
 # (a) exists + frontmatter
 assert "(a) lite create-issues SKILL.md exists" "[ -f '$LITE' ]"
 [ -f "$LITE" ] || LITE=/dev/null
-assert "(a) frontmatter name: create-issues" "sed -n '1,/^---\$/{/^---\$/!p}' '$LITE' | sed -n '1,8p' | grep -qx 'name: create-issues'"
+assert "(a) frontmatter name: create-issues" "_gq=\"\$(sed -n '1,/^---\$/{/^---\$/!p}' '$LITE' | sed -n '1,8p')\" && grep -qx 'name: create-issues' <<<\"\$_gq\""
 
 # (b) no harness boot
 for tok in _resolve-plugin-root CLAUDE_PLUGIN_ROOT find-grouping-candidates.sh PIPELINE_USE_LOCAL_PLUGIN; do
@@ -131,15 +131,15 @@ assert "(i) sandbox build renders the lite skill identical to the committed one"
 echo 'drift' >> "$SB/skills/create-issues/SKILL.md"
 OUT=$(cd "$SB" && bash scripts/build-lite-plugin.sh --check 2>&1; echo "rc=$?")
 assert "(i) editing an included section source => --check STALE: skills/create-issues/SKILL.md" \
-  "printf '%s' \"\$OUT\" | grep -qx 'STALE: skills/create-issues/SKILL.md' && printf '%s' \"\$OUT\" | grep -qx 'rc=1'"
+  "grep -qx 'STALE: skills/create-issues/SKILL.md' <<<\"\$OUT\" && grep -qx 'rc=1' <<<\"\$OUT\""
 
 SB=$(mk_build_sandbox)
 TMPL=$(sed -nE 's/^  "(lite-src\/[^|]+)\|skills\/create-issues\/SKILL\.md\|include"$/\1/p' "$BUILD")
 [ -n "$TMPL" ] && printf '%s\n' '<!-- lite:include skills/create-issues/SKILL.md ### No such heading -->' >> "$SB/$TMPL"
 OUT=$(cd "$SB" && bash scripts/build-lite-plugin.sh 2>&1; echo "rc=$?")
-assert "(i) a missing include heading exits non-zero" "[ -n '$TMPL' ] && ! printf '%s' \"\$OUT\" | grep -qx 'rc=0'"
+assert "(i) a missing include heading exits non-zero" "[ -n '$TMPL' ] && ! grep -qx 'rc=0' <<<\"\$OUT\""
 assert "(i) a missing include heading is named" \
-  "printf '%s' \"\$OUT\" | grep -qF 'MISSING-HEADING: skills/create-issues/SKILL.md: ### No such heading'"
+  "grep -qF 'MISSING-HEADING: skills/create-issues/SKILL.md: ### No such heading' <<<\"\$OUT\""
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
