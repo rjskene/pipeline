@@ -108,8 +108,9 @@ fi
 # Pathological double-prefix unwrap: chore(general): dogfood(mock-web): X
 # Strip the outer canonical prefix and let normalization re-run on the inner.
 # See issue #507. Either side may carry the breaking bang before or after the
-# scope (`type!(scope):` / `type(scope)!:`, #1498).
-DOUBLE_RE='^(feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)(!?\([a-z0-9_-]+\)|\([a-z0-9_-]+\)!):[[:space:]]+([a-z][a-z0-9_-]*(!?\([a-z0-9_-]+\)|\([a-z0-9_-]+\)!):[[:space:]]+.+)$'
+# scope (`type!(scope):` / `type(scope)!:`, #1498). The inner scope is
+# free-form (`[^)]+`) and normalized downstream (#1707).
+DOUBLE_RE='^(feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)(!?\([a-z0-9_-]+\)|\([a-z0-9_-]+\)!):[[:space:]]+([a-z][a-z0-9_-]*(!?\([^)]+\)|\([^)]+\)!):[[:space:]]+.+)$'
 if [[ "$TITLE" =~ $DOUBLE_RE ]]; then
   TITLE="${BASH_REMATCH[3]}"
 fi
@@ -166,7 +167,7 @@ fi
 # Non-canonical conventional-commit shape: <word>(<scope>): <rest>
 # Normalize the type → canonical (chore by default, feat for enhancement,
 # fix for bug); preserve the scope. See issue #507.
-NONCANON_RE='^[a-z][a-z0-9_-]*\(([a-z0-9_-]+)\):[[:space:]]+(.+)$'
+NONCANON_RE='^[a-z][a-z0-9_-]*\(([^)]+)\):[[:space:]]+(.+)$'
 if [[ "$TITLE" =~ $NONCANON_RE ]]; then
   nc_scope=$(normalize_scope "${BASH_REMATCH[1]}")
   nc_rest="${BASH_REMATCH[2]}"

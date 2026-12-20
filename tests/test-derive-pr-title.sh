@@ -211,5 +211,17 @@ assert_stdout \
   "fix(general): random unprefixed title" \
   999 --title-override 'random unprefixed title' --labels-override 'bug'
 
+# #1707 Task 2: double-prefix unwrap and non-canonical type with a
+# free-form inner scope.
+assert_stdout \
+  "double-prefix unwrap, free-form inner scope: chore(general): docs(README, x): y -> docs(readme-x): y" \
+  "docs(readme-x): y" \
+  999 --title-override 'chore(general): docs(README, x): y' --labels-override ''
+
+assert_stdout \
+  "non-canonical type, free-form scope: dogfood(Mock Web): X -> chore(mock-web): X" \
+  "chore(mock-web): X" \
+  999 --title-override 'dogfood(Mock Web): X' --labels-override ''
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
