@@ -66,12 +66,12 @@ Only a **trusted-authored** `## Implementation Plan` counts: OWNER / MEMBER / CO
    ```
    On `REFUSED:` STOP — no fetch, evaluation or label change.
 
-1. **Fetch the issue, then the trusted plan:**
+1. **Fetch the issue and trusted plan** (sibling/dependency plans too):
 
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/evaluate-issue-plan-fetch-plan.sh" <N>
    ```
-   On `No implementation plan found for issue #N.` STOP and report it.
+   `No implementation plan found for issue #N.` → STOP.
 
 2. **Read project context:** `PIPELINE_CONTEXT_FILES`, plus `redline/CLAUDE.md` for redline files.
 
