@@ -12,6 +12,8 @@ Usage: plan-issue-classify.sh <subcommand> [args]
   freshness <N>                    CLASS_FRESH=true|false, CACHED_PATH=<A-D or empty>
   marker                           MARKER_PATH=<A-D or empty> from $ISSUE_BODY
   hint                             HINT_PATH=<A|B|C or empty> from $ISSUE_BODY
+  hint-lint <body-file>            filing-time check: HINT-LINT result=ok|refused letter=<L or ->;
+                                   exit 1 on a non-A|B|C path-hint letter (D => pipeline:path=D)
   decide <N> [--table A|B|C|D]     freshness + marker + hint, then
                                    PATH_LETTER=<A-D>, PATH_SOURCE=<marker|cached|label|table|hint|default>
   label-apply <N> <A|B|C|D>        reconcile the docs-only/multi-task/quick-fix label
@@ -28,7 +30,7 @@ USAGE
 SUB="${1:-}"
 case "$SUB" in
   -h|--help) usage; exit 0 ;;
-  freshness|marker|hint|decide|label-apply|verify-post) shift ;;
+  freshness|marker|hint|hint-lint|decide|label-apply|verify-post) shift ;;
   *) usage >&2; exit 2 ;;
 esac
 
@@ -117,9 +119,27 @@ fi
   [ "$SUB" = marker ] && echo "MARKER_PATH=$MARKER_PATH"
 fi
 
+# Raw path-hint letter (uppercased, any A-Z) from stdin; shared by hint and hint-lint.
+_hint_raw() {
+  bash "${CLAUDE_PLUGIN_ROOT}/scripts/strip-code-spans.sh" | grep -oE '<!--[[:space:]]*pipeline:path-hint=[A-Za-z][[:space:]]*-->' | head -1 | grep -oE '=[A-Za-z]' | tr -d '=' | tr 'a-z' 'A-Z' || true
+}
+
+if [ "$SUB" = hint-lint ]; then
+  BODY_FILE="${1:-}"
+  { [ -n "$BODY_FILE" ] && [ -r "$BODY_FILE" ]; } || { usage >&2; exit 2; }
+  _letter=$(_hint_raw < "$BODY_FILE")
+  case "$_letter" in
+    ""|A|B|C) echo "HINT-LINT result=ok letter=${_letter:--}"; exit 0 ;;
+  esac
+  echo "HINT-LINT result=refused letter=$_letter"
+  echo "use <!-- pipeline:path=D --> for D; path-hint vocabulary is A|B|C" >&2
+  exit 1
+fi
+
 if [ "$SUB" = hint ] || [ "$SUB" = decide ]; then
   # Same one-command parse as the reference's PATH-HINT-PARSE fence (D/other => empty).
-  HINT_PATH=$(printf '%s\n' "$ISSUE_BODY" | bash "${CLAUDE_PLUGIN_ROOT}/scripts/strip-code-spans.sh" | grep -oE '<!--[[:space:]]*pipeline:path-hint=[A-Za-z][[:space:]]*-->' | head -1 | grep -oE '=[A-Za-z]' | tr -d '=' | tr 'a-z' 'A-Z' | grep -x '[ABC]' || true)
+  _hint_letter=$(printf '%s\n' "$ISSUE_BODY" | _hint_raw)
+  HINT_PATH=$(printf '%s\n' "$_hint_letter" | grep -x '[ABC]' || true)
   [ "$SUB" = hint ] && echo "HINT_PATH=$HINT_PATH"
 fi
 
