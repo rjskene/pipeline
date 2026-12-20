@@ -274,11 +274,13 @@ else
 $DRIFT_HITS"
 fi
 
-# 18. The five stage-model knobs are documented (commented — defaults-in-code at
+# 18. The seven stage-model knobs are documented (commented — defaults-in-code at
 #     the read site per #1052, so `--fix config` must NOT seed them).
 STAGE_VARS=(
   PIPELINE_STAGE_MODEL_PLAN_EVAL
   PIPELINE_STAGE_MODEL_PR_EVAL
+  PIPELINE_PATH_A_MODEL_PLAN
+  PIPELINE_PATH_B_MODEL_PLAN
   PIPELINE_PATH_C_MODEL_PLAN
   PIPELINE_PATH_A_MODEL_EXECUTE
   PIPELINE_PATH_C_MODEL_EXECUTE

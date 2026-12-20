@@ -298,11 +298,15 @@ knobs survive as the opt-in. `scripts/resolve-execute-dispatch.sh` is the single
   explicit knob below the resolved execute tier is honored but warns on stderr. The Opus backstop is the
   property that made the cheaper-execute default safe while it was live (a Sonnet execute defect was caught
   pre-merge in the pilot — see model-downsampling.md §3.3).
-- **Plan-stage pins (`scripts/resolve-stage-model.sh`)** — PATH C plans on
-  `PIPELINE_PATH_C_MODEL_PLAN` (default `opus`: Fable list price is 2.5× Opus with no measured quality gain on
-  calibration runs 32–35, #1513),
-  PATH A/B plan on `opus`, and plan-eval resolves to tier-max(producer, `PIPELINE_STAGE_MODEL_PLAN_EVAL`)
-  so the gate never lands below its producer. W2 forces Opus over a `fable` knob (refusal-risk).
+- **Plan-stage pins (`scripts/resolve-stage-model.sh`)** — PATH A/B/C plan on
+  `PIPELINE_PATH_{A,B,C}_MODEL_PLAN` (each default `opus`: Fable list price is 2.5× Opus with no measured
+  quality gain on calibration runs 32–35, #1513, #1720). PATH D has no plan knob: its collapsed agent plans
+  on `PIPELINE_PATH_D_MODEL_EXECUTE`. Unlabelled issues resolve PATH=B, so the B knob governs every
+  unclassified issue's first plan. Plan-eval resolves to tier-max(producer, `PIPELINE_STAGE_MODEL_PLAN_EVAL`)
+  so the gate never lands below its producer: a `fable` plan knob doubles up, Fable (×2.5) on both plan and
+  plan-eval. Because the planner may label an unlabelled issue A/C/D after planning it on the B knob, a set
+  higher-tier `PIPELINE_PATH_B_MODEL_PLAN` also floors A/C/D plan-eval — `PIPELINE_PATH_B_MODEL_PLAN=fable`
+  makes every non-W2 plan-eval Fable (×2.5). W2 forces Opus over a `fable` knob (refusal-risk).
 - **Effort routing (#1634) — the second per-stage lever.** The same two resolvers emit `EFFORT=` beside
   `MODEL=` (shared rules in `scripts/_effort.sh`) and every dispatch passes `effort=$EFFORT`. Defaults: plan
   `medium`, plan-eval / pr-eval / execute `high`; knobs `PIPELINE_STAGE_EFFORT_PLAN`,
