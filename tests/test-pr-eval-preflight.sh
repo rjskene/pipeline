@@ -66,6 +66,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/bin" "$TMP/scripts" "$TMP/wt"
 cp "$REAL" "$TMP/scripts/pr-eval-preflight.sh"
+# The no---pr cascade's stage 2 sources the shared round resolver (#1713).
+cp "$REPO_ROOT/scripts/_fullsend-resolve-pr.sh" "$TMP/scripts/"
 chmod +x "$TMP/scripts/pr-eval-preflight.sh"
 PF="$TMP/scripts/pr-eval-preflight.sh"
 
@@ -95,7 +97,11 @@ chmod +x "$TMP/scripts/check-cross-cutting-guards.sh" "$TMP/scripts/check-branch
 #                                                STUB_ROLLUP_FAIL=1)
 #   pr view <n> --json baseRefName,mergeable  -> {$STUB_BASE,$STUB_MERGEABLE}
 #   issue view <n> --json labels              -> $STUB_LABELS
-#   issue view <n> --json closedBy...         -> $STUB_CLOSING_PR
+#   issue view <n> --json closedBy...         -> the script's REAL --jq over
+#                                                $STUB_CLOSING_JSON when set,
+#                                                else $STUB_CLOSING_PR verbatim
+#   pr list --head feature/<slug> ...         -> $STUB_PR_HEAD_<slug> when set,
+#                                                else $STUB_PR_LIST
 #   pr list ...                               -> $STUB_PR_LIST
 # ---------------------------------------------------------------------------
 cat > "$TMP/bin/gh" <<'SHIM'
@@ -144,7 +150,18 @@ case "$ALL" in
     exit 0
     ;;
   *"issue view"*"closedByPullRequestsReferences"*)
-    printf '%s\n' "${STUB_CLOSING_PR:-}"
+    if [ -n "${STUB_CLOSING_JSON:-}" ]; then
+      jqx=${ALL#* --jq }
+      printf '%s' "$STUB_CLOSING_JSON" | jq -r "$jqx"
+    else
+      printf '%s\n' "${STUB_CLOSING_PR:-}"
+    fi
+    exit 0
+    ;;
+  *"pr list"*" --head feature/"*)
+    slug=${ALL#* --head feature/}; slug=${slug%% *}
+    v="STUB_PR_HEAD_$slug"
+    printf '%s\n' "${!v:-${STUB_PR_LIST:-}}"
     exit 0
     ;;
   *"pr list"*)
@@ -754,5 +771,67 @@ for _v in "" abc; do
   fi
 done
 export STUB_CLOSING_PR=""
+
+
+# ---------------------------------------------------------------------------
+# Cases 25a-c: the no---pr cascade refuses ambiguity instead of taking the
+# first match (#1713). 25b/25c use REAL registered worktrees ($PROJ, round `a`
+# added first and newest mtime) so `git worktree list` and the resolver's
+# mtime glob both see them; run with cwd + PIPELINE_PROJECT_ROOT = $PROJ.
+# ---------------------------------------------------------------------------
+PROJ="$TMP/proj"
+git init -q -b staging "$PROJ"
+git -C "$PROJ" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+git -C "$PROJ" worktree add -q -b feature/a .claude/worktrees/wt-1445-a
+git -C "$PROJ" worktree add -q -b feature/b .claude/worktrees/wt-1445-b
+touch -d "2026-02-01 00:00" "$PROJ/.claude/worktrees/wt-1445-a"
+touch -d "2026-01-01 00:00" "$PROJ/.claude/worktrees/wt-1445-b"
+
+# run_pf_proj <env...> — no --pr / --worktree, from $PROJ.
+run_pf_proj() {
+  : > "$STUB_GH_CALLS"
+  OUT="$(cd "$PROJ" && env PIPELINE_PROJECT_ROOT="$PROJ" STUB_CLOSING_PR="" STUB_PR_LIST="" "$@" \
+           bash "$PF" 1445 2>"$TMP/err.txt")"
+  RC=$?
+  ERR="$(cat "$TMP/err.txt")"
+}
+
+inc_scenario "Case 25a: two closing PRs -> block no-pr, no later stage"
+reset_with_section
+run_pf_proj STUB_CLOSING_JSON='{"closedByPullRequestsReferences":[{"number":201},{"number":202}]}'
+expect_line "two closing PRs" "PREFLIGHT=block REASON=no-pr PR=0 FIXED=none"
+expect_shape "case 25a"
+if printf '%s\n' "$ERR" | grep -q '201' && printf '%s\n' "$ERR" | grep -q '202'; then
+  pass_msg "case 25a: stderr names both closing PRs"
+else
+  fail_msg "case 25a: stderr does not name 201 and 202: ${ERR:-<none>}"
+fi
+if grep -q 'pr list' "$STUB_GH_CALLS"; then
+  fail_msg "case 25a: fell through to stage 2/3 after the refusal: $(cat "$STUB_GH_CALLS")"
+else
+  pass_msg "case 25a: no pr list call after the refusal"
+fi
+
+inc_scenario "Case 25b: two rounds with distinct open PRs -> block no-pr, no in:body fallback"
+reset_with_section
+run_pf_proj STUB_PR_HEAD_a=300 STUB_PR_HEAD_b=301
+expect_line "two open round PRs" "PREFLIGHT=block REASON=no-pr PR=0 FIXED=none"
+expect_shape "case 25b"
+if grep -q 'in:body' "$STUB_GH_CALLS"; then
+  fail_msg "case 25b: fell through to the in:body search after the refusal: $(cat "$STUB_GH_CALLS")"
+else
+  pass_msg "case 25b: no in:body search after the refusal"
+fi
+
+inc_scenario "Case 25c: only the OLDER round has an open PR -> resolved, guards run in that round"
+reset_with_section
+run_pf_proj STUB_PR_HEAD_b=300
+expect_line "open PR on round b" "PREFLIGHT=ok REASON=none PR=300 FIXED=none"
+expect_shape "case 25c"
+if printf '%s\n' "$ERR" | grep -qF "cwd=$PROJ/.claude/worktrees/wt-1445-b"; then
+  pass_msg "case 25c: guards ran in the resolved round's worktree (wt-1445-b)"
+else
+  fail_msg "case 25c: guards did not run in wt-1445-b; stderr: ${ERR:-<none>}"
+fi
 
 summary_and_exit
