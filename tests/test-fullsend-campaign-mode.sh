@@ -153,6 +153,11 @@ elif [ "$ord_fold" -gt "$ord_bug_heading" ]; then
   echo "VIOLATION: fold wave must precede End-of-campaign bug filing"; fail=1
 fi
 
+# (10) Bug filing lints the path-hint marker before filing: the hint
+#      vocabulary is A|B|C; D goes in the authoritative pipeline:path=D marker.
+assert_camp 'plan-issue-classify.sh" hint-lint'
+assert_camp 'pipeline:path=D'
+
 if [ "$fail" -eq 0 ]; then
   echo "PASS: fullsend --campaign mode phrases present"
 else

@@ -177,6 +177,39 @@ for body in "x <!-- pipeline:path-hint=A -->" "x <!--pipeline:path-hint=c-->" "x
 done
 
 # ---------------------------------------------------------------------------
+scenario "plan-issue-classify.sh hint-lint"
+
+# lint <body> <want_rc> <want_line> <desc>
+lint() {
+  printf '%s\n' "$1" > "$TMP/lint-body.md"
+  run bash "$S/plan-issue-classify.sh" hint-lint "$TMP/lint-body.md"
+  if [ "$RC" -eq "$2" ] && has "$3"; then pass_msg "$4 => rc $2, $3"; else fail_msg "$4: want rc $2 '$3', got rc=$RC out=$OUT"; fi
+}
+lint "x <!-- pipeline:path-hint=D -->"      1 "HINT-LINT result=refused letter=D" "path-hint=D refused"
+lint "x <!-- pipeline:path-hint=z -->"      1 "HINT-LINT result=refused letter=Z" "path-hint=z refused"
+lint "x <!-- pipeline:path-hint=B -->"      0 "HINT-LINT result=ok letter=B"      "path-hint=B ok"
+lint "x no hint"                            0 "HINT-LINT result=ok letter=-"      "no hint ok"
+lint "x \`<!-- pipeline:path-hint=D -->\` y" 0 "HINT-LINT result=ok letter=-"     "path-hint=D only in inline span ok"
+lint "x <!-- pipeline:path=D -->"           0 "HINT-LINT result=ok letter=-"      "authoritative path=D ok"
+printf '%s\n' "x <!-- pipeline:path-hint=D -->" > "$TMP/lint-body.md"
+run bash "$S/plan-issue-classify.sh" hint-lint "$TMP/lint-body.md"
+if grep -qF 'use <!-- pipeline:path=D --> for D' "$TMP/err"; then pass_msg "refusal names the authoritative D marker on stderr"; else fail_msg "refusal stderr: $(cat "$TMP/err")"; fi
+run bash "$S/plan-issue-classify.sh" hint-lint
+if [ "$RC" -eq 2 ]; then pass_msg "hint-lint without a file => exit 2"; else fail_msg "hint-lint no arg: rc=$RC"; fi
+if [ -z "$(cat "$GH_LOG")" ]; then pass_msg "hint-lint calls no gh"; else fail_msg "hint-lint called gh: $(tr '\n' ';' < "$GH_LOG")"; fi
+
+# ---------------------------------------------------------------------------
+scenario "plan-issue-classify.sh hint: a rejected letter is reported, not dropped silently"
+
+ISSUE_BODY='x <!-- pipeline:path-hint=D -->' run bash "$S/plan-issue-classify.sh" hint
+if has "HINT_PATH=" && grep -qxF 'HINT_REJECTED=D' "$TMP/err" && ! grep -q 'HINT_REJECTED' <<<"$OUT"; then
+  pass_msg "path-hint=D => stdout HINT_PATH= + stderr HINT_REJECTED=D"
+else fail_msg "path-hint=D: out=$OUT err=$(cat "$TMP/err")"; fi
+ISSUE_BODY='x <!-- pipeline:path-hint=A -->' run bash "$S/plan-issue-classify.sh" hint
+if has "HINT_PATH=A" && ! grep -q 'HINT_REJECTED' "$TMP/err"; then pass_msg "path-hint=A => no HINT_REJECTED"
+else fail_msg "path-hint=A: out=$OUT err=$(cat "$TMP/err")"; fi
+
+# ---------------------------------------------------------------------------
 scenario "plan-issue-classify.sh verify-post"
 
 GH_COMMENTS_JSON="$CLS" run bash "$S/plan-issue-classify.sh" verify-post 7
