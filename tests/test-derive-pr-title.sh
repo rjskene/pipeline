@@ -223,5 +223,23 @@ assert_stdout \
   "chore(mock-web): X" \
   999 --title-override 'dogfood(Mock Web): X' --labels-override ''
 
+# #1754: the double-prefix unwrap fires on a free-form inner scope only when
+# the inner type is a real Conventional-Commits type; a non-CC inner word with
+# a free-form scope is summary text and passes through.
+assert_stdout \
+  "non-CC inner word, free-form scope passes through: docs(readme): see(Section 2): x unchanged" \
+  "docs(readme): see(Section 2): x" \
+  999 --title-override 'docs(readme): see(Section 2): x' --labels-override ''
+
+assert_stdout \
+  "non-CC inner word, free-form scope passes through: fix(a): note(Free Form): y unchanged" \
+  "fix(a): note(Free Form): y" \
+  999 --title-override 'fix(a): note(Free Form): y' --labels-override ''
+
+assert_stdout \
+  "non-CC inner word, free-form scope passes through: chore(general): dogfood(Mock Web): X unchanged" \
+  "chore(general): dogfood(Mock Web): X" \
+  999 --title-override 'chore(general): dogfood(Mock Web): X' --labels-override ''
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
