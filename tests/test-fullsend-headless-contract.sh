@@ -126,7 +126,7 @@ section_body() {
 # emptying three existing guards.
 exec_contract_region() {
   awk '
-    /\*\*Inline execute dispatch prompt contract \(mandatory\)\.\*\*/ { inblock = 1; print; next }
+    /\*\*Inline execute dispatch prompt contract\.\*\*/ { inblock = 1; print; next }
     inblock && /^   \*\*/ { inblock = 0 }
     inblock { print }
   ' "$1"
@@ -140,7 +140,7 @@ exec_contract_region() {
 # satisfiable by prose that is nowhere near the contract.
 preval_contract_region() {
   awk '
-    /\*\*Inline PR-eval dispatch prompt contract \(mandatory\)\.\*\*/ { inblock = 1; print; next }
+    /\*\*Inline PR-eval dispatch prompt contract\.\*\*/ { inblock = 1; print; next }
     inblock && (/^   \*\*/ || /^[0-9]+[a-z]?\. /) { inblock = 0 }
     inblock { print }
   ' "$1"

@@ -277,7 +277,7 @@ line_region() {
   awk -v p="$prefix" 'index($0, p) == 1 { print }' "$file" | tr '\n' ' '
 }
 
-F6_FLAT="$(line_region "$FULLSEND" '   **Inline execute dispatch prompt contract (mandatory).**')"
+F6_FLAT="$(line_region "$FULLSEND" '   **Inline execute dispatch prompt contract.**')"
 E6_FLAT="$(line_region "$EXECPLAN" '   **Turn discipline.**')"
 V6_FLAT="$(line_region "$EVALPR" '7. **Fix**')"
 
@@ -329,7 +329,7 @@ GATEREF="$ROOT/skills/fullsend/references/auto-merge-gate.md"
 if [ ! -f "$GATEREF" ]; then echo "ERROR: $GATEREF not found" >&2; exit 1; fi
 
 VERDICT_SET='Approved|Flagged'
-F7_FLAT="$(line_region "$FULLSEND" '   **Inline PR-eval dispatch prompt contract (mandatory).**')"
+F7_FLAT="$(line_region "$FULLSEND" '   **Inline PR-eval dispatch prompt contract.**')"
 V7_FLAT="$(line_region "$EVALPR" '   **Verdict:**')"
 G7_FLAT="$(line_region "$GATEREF" '1. Latest `## Evaluation`')"
 

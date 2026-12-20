@@ -110,7 +110,7 @@ gh issue list --repo $PIPELINE_REPO --state open --json number,title,labels --li
 (no label) → [classified: docs-only | multi-task | none] → plan-pending → plan-reviewed → plan-approved → in-progress → pr-open → merged → (cleaned up)
 ```
 
-- `docs-only` / `multi-task` — PATH tag applied by the classification procedure (inline in plan-issue since #1485, or the standalone classify-issue); persists through the rest of the lifecycle. Read by plan-issue (to emit PATH-aware Task 0/N), by the review-audits audit helper.
+- `docs-only` / `multi-task` — PATH tag applied by the classification procedure (inline in plan-issue, or the standalone classify-issue); persists through the rest of the lifecycle. Read by plan-issue (to emit PATH-aware Task 0/N), by the review-audits audit helper.
 - `plan-pending` — plan posted, awaiting evaluation.
 - `plan-reviewed` — evaluation posted, awaiting user approval.
 - `plan-approved` — user approved the plan; ready for execution.
@@ -130,7 +130,7 @@ Rendering is delegated to `scripts/render-status-table.sh`; the renderer is the 
 
 Path column shows `?` for ready issues not yet classified — classification runs on demand in `/pipeline:fullsend` when a slate is committed, not here.
 
-The non-default NOTES footer now surfaces `needs-debug` as a `Dbg` column — a per-issue durable signal alongside Target Base / Path / Blocked by (cell value `yes` when the issue carries the `needs-debug` label, else `--`).
+The non-default NOTES footer surfaces `needs-debug` as a `Dbg` column — a per-issue durable signal alongside Target Base / Path / Blocked by (cell value `yes` when the issue carries the `needs-debug` label, else `--`).
 
 ## Steps
 
@@ -207,7 +207,7 @@ The non-default NOTES footer now surfaces `needs-debug` as a `Dbg` column — a 
 
 3. **Render the status table** — invoke `scripts/render-status-table.sh` with the three input files described in [references/status-table.md](references/status-table.md). The renderer is the single deterministic source of truth for the table (golden-file guaranteed); the status skill is NOT the source of truth for layout. Bash tool stdout alone is hidden inside a folded tool call, so after invoking the renderer the orchestrator MUST paste the renderer's EXACT stdout verbatim into a single fenced code block in its next assistant message — byte-for-byte, nothing added or removed around the rows. **Contract violation:** reformatting the table, restating rows in prose, narrating per-row, or substituting a "here's the gist" summary for the rendered output. Do NOT re-render the table from JSON in the model and do NOT route it through a file — paste the renderer's stdout verbatim. Attachments (`att` column) come from `$PIPELINE_PROJECT_ROOT/.claude/scratch/issue-<N>/`, populated upstream by `/pipeline:fullsend` step 1a or `/pipeline:plan-issue` step 3b — the status skill does NOT re-fetch.
 
-   **trackers.json build contract.** The renderer expects `--trackers` to be a JSON object `{"<num>": "<body>", ...}`, NOT an array of issue objects. As of #416 the renderer fails loud (exit 2) on wrong shape, but the operator must still build the map correctly. Use this block — lifted from [references/status-table.md](references/status-table.md) so SKILL.md can be read linearly:
+   **trackers.json build contract.** The renderer expects `--trackers` to be a JSON object `{"<num>": "<body>", ...}`, NOT an array of issue objects. The renderer fails loud (exit 2) on the wrong shape, so build the map with this block — lifted from [references/status-table.md](references/status-table.md) so SKILL.md can be read linearly:
 
    ```bash
    # issues.json — re-fetch with body so NOTES blocked-by parsing works.

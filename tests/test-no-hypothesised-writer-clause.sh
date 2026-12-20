@@ -58,7 +58,7 @@ done
 # on the region boundary (the paragraph terminates on the next `   **` line).
 contract_paragraph() {
   awk '
-    /\*\*Inline execute dispatch prompt contract \(mandatory\)\.\*\*/ { inblock = 1; print; next }
+    /\*\*Inline execute dispatch prompt contract\.\*\*/ { inblock = 1; print; next }
     inblock && /^   \*\*/ { inblock = 0 }
     inblock { print }
   ' "$ROOT/$FULLSEND"

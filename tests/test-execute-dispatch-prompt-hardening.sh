@@ -91,7 +91,7 @@ done
 #    header up to the next `   **` sub-heading) and assert WITHIN it.
 contract_paragraph() {
   awk '
-    /\*\*Inline execute dispatch prompt contract \(mandatory\)\.\*\*/ { inblock = 1; print; next }
+    /\*\*Inline execute dispatch prompt contract\.\*\*/ { inblock = 1; print; next }
     inblock && /^   \*\*/ { inblock = 0 }
     inblock { print }
   ' "$ROOT/skills/fullsend/SKILL.md"

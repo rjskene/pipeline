@@ -32,7 +32,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-base-branch-hook-wiring.sh" \
 
 ## 3. Next-branch routing
 
-Surface open issues routed onto the next-integration branch. Routing is now **actuated** (#1128): the execute path passes `--base "$NEXT_BRANCH"` to `setup-worktree.sh` for these issues automatically (see `skills/fullsend/SKILL.md` Step 5), so they land on — and their PRs target — the next-branch. This pass is a status surface, not a manual gate.
+Surface open issues routed onto the next-integration branch. Routing is **actuated** (#1128): the execute path passes `--base "$NEXT_BRANCH"` to `setup-worktree.sh` for these issues automatically (see `skills/fullsend/SKILL.md` Step 5), so they land on — and their PRs target — the next-branch. This pass is a status surface, not a manual gate.
 
 Resolve the configurable label/branch (defaults `next`/`next`) and query the union of the configured next-label AND the retained legacy `next-major-release` alias (so already-labelled issues keep routing without re-labelling):
 
