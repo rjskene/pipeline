@@ -43,7 +43,7 @@ Legacy install (`install.sh`, the `.claude-pipeline/` subtree, and the subtree-d
 
 ## Test-run timeout guard
 
-`hooks/enforce-test-timeout.py` (PreToolUse, matcher `Bash`, #1661) denies (exit 2) a Bash call that runs tests without the Bash tool parameter `timeout: 600000`. A test run backgrounded with a bare `&` and stdout sent to a file, with no foreground `wait` or `wait-for-sentinel.sh` after it, is exempt because the call returns at once (#1708). Below that the harness auto-backgrounds the call at 120s, and the agent narrates a wait instead of reading the exit code.
+`hooks/enforce-test-timeout.py` (PreToolUse, matcher `Bash`, #1661) denies (exit 2) a Bash call that runs tests without the Bash tool parameter `timeout: 600000`. A test run backgrounded with a bare `&` and stdout sent to a file, followed only by `echo`/`printf`/`true`/`:`, is exempt because the call returns at once (#1708). Below that the harness auto-backgrounds the call at 120s, and the agent narrates a wait instead of reading the exit code.
 
 - **Trigger shapes** (matched on argument structure via `hooks/command_mask.py`, never raw text): a segment headed by `run-test-suite.sh` or a `tests/test*.sh` path; a `bash`/`sh` segment whose first non-flag operand is one of those; a segment headed by `$PIPELINE_TEST_CMD`; a segment starting with the configured `PIPELINE_TEST_CMD` words (env var, else `pipeline.config`). `bash -c` / `eval` operands are recursed; `cat`/`grep`/`git add` on a test file, quoted strings and heredoc bodies never match.
 - **Floor:** `timeout >= 600000` (the documented contract value and the harness max). A shell `timeout 600` wrapper does not count; the tool parameter is still required.

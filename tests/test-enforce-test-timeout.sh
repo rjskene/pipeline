@@ -144,8 +144,9 @@ expect_rc 0 "env override: npm test no longer matched" "$(payload 'npm test')" P
 rm -f "$PROJ/pipeline.config"
 
 # #1708: a test run backgrounded with a bare `&` whose stdout goes to a
-# file returns at once, so it needs no timeout. Each deny case differs from
-# an allow case in one property (no stdout file, `&&`, a foreground waiter,
+# file returns at once, so it needs no timeout - but only when every command
+# after it is instant (echo/printf/true/:). Each deny case differs from an
+# allow case in one property (no stdout file, `&&`, a non-instant follower,
 # a second foreground test, or nesting inside `bash -c`).
 echo "Task 2: backgrounded-to-file shape"
 # shellcheck disable=SC2016  # literal $VARS are test payload, not expansions
@@ -167,6 +168,10 @@ BG_DENY_CMDS=(
   'bash scripts/run-test-suite.sh > s.log 2>&1 & wait'
   'bash scripts/run-test-suite.sh > s.log 2>&1 & bash scripts/wait-for-sentinel.sh s.log RESULT'
   'bash scripts/run-test-suite.sh > s.log 2>&1 & "${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh" s.log RESULT'
+  'bash tests/test-a.sh > a.log 2>&1 & while ! grep -q RESULT a.log; do sleep 5; done'
+  'bash tests/test-a.sh > a.log 2>&1 & sleep 300'
+  'bash tests/test-a.sh > a.log 2>&1 & fg'
+  'bash tests/test-a.sh > a.log 2>&1 & tail --pid=$! -f a.log'
   'bash tests/test-a.sh > a.log 2>&1 & bash tests/test-b.sh'
   'bash -c "bash tests/test-a.sh > a.log 2>&1 &"'
   '(bash tests/test-a.sh > a.log 2>&1 &)'

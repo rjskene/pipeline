@@ -17,8 +17,10 @@ heredoc bodies never trip it):
 Exempt: `run_in_background: true` (deliberate backgrounding is governed by
 other rules).
 Exempt (#1708): every top-level test list ends in a bare `&` with stdout
-sent to a file, sits outside `(`/`{` grouping, and no foreground waiter
-(`wait`, `wait-for-sentinel.sh`) follows it - the call returns at once. Fail-open: unreadable/malformed event, unparseable command,
+sent to a file, sits outside `(`/`{` grouping, and is followed only by
+instant commands (`echo`, `printf`, `true`, `:`) - the call returns at once.
+Anything else after it (`wait`, `sleep`, `fg`, `tail`, a loop, ...) keeps
+the timeout required. Fail-open: unreadable/malformed event, unparseable command,
 non-numeric timeout, or any exception -> exit 0. Deny -> exit 2.
 """
 import os
@@ -51,7 +53,7 @@ _NO_SCRIPT_FLAG_RE = re.compile(r"^-[a-zA-Z]*[cn][a-zA-Z]*$")
 _STDOUT_FILE_RE = re.compile(r"(?:^|[\s;])(?:1?>{1,2}(?!&)|&>{1,2})\s*[^\s&|;]")
 _GROUP_CHARS = set("(){}")
 _PARAM_EXP_RE = re.compile(r"\$\{[^{}()]*\}")  # `${VAR}` is not a group
-WAITERS = {"wait", "wait-for-sentinel.sh"}
+INSTANT = {"echo", "printf", "true", ":"}
 DENY_MSG = (
     "BLOCKED: test run without Bash timeout >= 600000 — re-issue this exact "
     "call with the Bash tool parameter timeout: 600000 (the harness "
@@ -167,23 +169,17 @@ def _top_level_lists(command: str):
     return lists, bare
 
 
-def _is_waiter(words: list) -> bool:
+def _is_instant(words: list) -> bool:
+    """True only for a segment headed by echo/printf/true/: (allowlist)."""
     idx = head_index(words)
-    if idx == -1:
-        return False
-    head = _basename(words[idx])
-    if head in WAITERS:
-        return True
-    if head in SHELLS:
-        operand = next((w for w in words[idx + 1:] if not w.startswith("-")), "")
-        return _basename(operand) == "wait-for-sentinel.sh"
-    return False
+    return idx != -1 and words[idx] in INSTANT
 
 
 def _backgrounded_exempt(command: str, configured: list) -> bool:
     """True when every top-level test list is backgrounded with a bare `&`
-    and stdout to a file, with no `(){}` grouping and no foreground waiter
-    after it. Any doubt -> False (the timeout stays required)."""
+    and stdout to a file, with no `(){}` grouping, and every list after it
+    is instant (echo/printf/true/:, no `$(`/backtick substitution). Any
+    doubt -> False (the timeout stays required)."""
     try:
         scanned = _top_level_lists(command)
         if scanned is None:
@@ -195,15 +191,16 @@ def _backgrounded_exempt(command: str, configured: list) -> bool:
             segs = segments(source[lo:hi])
             if segs is None:
                 return False
+            if seen_bg_test and (
+                    "$(" in source[lo:hi] or "`" in source[lo:hi]
+                    or not all(_is_instant(w) for _, w in segs)):
+                return False
             if any(_is_test_segment(w, configured) for _, w in segs):
                 piece = _PARAM_EXP_RE.sub("", bare[lo:hi])
                 if (term != "&" or not _STDOUT_FILE_RE.search(piece)
                         or _GROUP_CHARS & set(piece)):
                     return False
                 seen_bg_test = True
-            elif seen_bg_test and term != "&" and any(
-                    _is_waiter(w) for _, w in segs):
-                return False
         return seen_bg_test
     except Exception:  # noqa: BLE001 - doubt keeps the timeout required
         return False
