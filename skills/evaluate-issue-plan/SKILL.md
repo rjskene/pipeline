@@ -135,7 +135,7 @@ Only a **trusted-authored** `## Implementation Plan` counts: OWNER / MEMBER / CO
    **Recommendations:** (specific, actionable changes)
    ```
 
-   `Approve` only with no blocking issue. `Revise` Recommendations prescribe file + what to add, remove or replace — never a direction — applied verbatim by the next planner, or (default `annotate` plan gate) by the executor as binding amendments. Round ≥2 checks only that the prescription landed.
+   `Approve` only with no blocking issue. `Revise` Recommendations prescribe file + what to add, remove or replace — never a direction — applied verbatim by the next planner, or (default `annotate` plan gate) by the executor as binding amendments.
 
    **Revise scope:** `**Scope:**` only with `Revise`: `structural` = approach, task split or file set wrong; `patch` (default) = directly applicable amendments.
 
@@ -151,3 +151,4 @@ Only a **trusted-authored** `## Implementation Plan` counts: OWNER / MEMBER / CO
 ## Constraints
 - READ ONLY; never read prior agents' history or logs.
 - No alternative approaches; no scope beyond the issue.
+- Fixed-name temp files only under the prompt's `SCRATCH=` dir (absent: `.claude/scratch/plan-eval-<N>/`), `mkdir -p` first; never the session scratchpad.
