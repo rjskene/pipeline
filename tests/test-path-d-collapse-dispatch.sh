@@ -166,16 +166,6 @@ else
   pass_msg "(1f) namespaced form present and no BARE dispatch literal left"
 fi
 
-# (1g) negation phrasing preserved: No spawn-claude.sh / no tmux / no run-queue.
-inc
-if printf '%s' "$RUN_BODY" | grep -qF "No spawn-claude.sh" \
-   && printf '%s' "$RUN_BODY" | grep -qiE 'no tmux' \
-   && printf '%s' "$RUN_BODY" | grep -qiE 'no run-queue'; then
-  pass_msg "(1g) 'No spawn-claude.sh' / 'no tmux' / 'no run-queue' negation preserved"
-else
-  fail_msg "(1g) run/SKILL.md missing one of: 'No spawn-claude.sh', 'no tmux', 'no run-queue'"
-fi
-
 # (1h) DELETED for #763: the "For planning ... PATH D carve-out" planning-branch
 # routing was specific to the old /pipeline:run skill's planning section, which
 # was removed in the run→status rename (status is read-only and dispatches

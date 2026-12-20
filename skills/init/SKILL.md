@@ -18,11 +18,9 @@ absence is the normal first-run state, not an error:
 
 ```bash
 source ./pipeline.config 2>/dev/null || true
-# Self-resolve CLAUDE_PLUGIN_ROOT in case the env var is unset in the Bash subshell.
-# Anchor via the plugin cache glob (var-independent — no chicken-and-egg dependence on
-# CLAUDE_PLUGIN_ROOT to FIND the resolver). _cpr_dir is the dir prefix; literal source line.
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
 PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
+# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
@@ -49,12 +47,9 @@ script `scripts/init.sh` runs five phases:
    per-path execute MODEL routing knobs matching `pipeline.config.example`:
    `PIPELINE_PATH_B_ELIGIBLE_SCOPE="all"` **active**, and
    `#PIPELINE_PATH_B_MODEL_EXECUTE=opus` / `#PIPELINE_PATH_D_MODEL_EXECUTE=opus`
-   **commented** (#1420/#1428: both paths' unset default is now `opus` — the
-   two-agent execute lane that made a cheap PATH B safe is gone, and the
-   Sonnet-vs-Opus executor split never moved cost on PATH D either; the default
-   lives at the read site per #1052, so `init` must not pin it). A fresh
-   install therefore runs Opus on all PATH B/D execute; an operator buys the
-   cheap Sonnet lane back per-path with `=sonnet`. Refuses to clobber an
+   **commented** (the unset default is `opus`, applied at the read site, so
+   `init` does not pin it; set `=sonnet` per path to opt down). A fresh install
+   therefore runs Opus on all PATH B/D execute. Refuses to clobber an
    existing config without `--force` — except a `/pipeline-lite:init`-headed config, which is upgraded in place.
 3. **Gitignore** — appends `pipeline.config` to `.gitignore` (host-specific;
    idempotent).

@@ -1,6 +1,6 @@
 ---
 name: tdd-implementer
-description: Implements a single task using strict test-driven development. Writes a failing test, watches it fail for the right reason, writes the minimum code to make it pass, watches it pass, commits. Use this subagent for every task dispatched on PATH C (multi-task) pipeline issues. Never dispatches further subagents and never invokes skills - it is a leaf executor.
+description: Implements a single task using strict test-driven development. Writes a failing test, watches it fail for the right reason, writes the minimum code to make it pass, watches it pass, commits. Dispatched only for PATH D (quick-fix) and, when PIPELINE_PATH_C_FANOUT=true, for each PATH C target=<dir> leaf; default PATH C runs one inline pipeline:stage-executor instead. Never dispatches further subagents and never invokes skills - it is a leaf executor.
 tools: Read, Write, Edit, Bash, Grep, Glob, ToolSearch, mcp__playwright__*, mcp__plugin_pipeline_playwright__*
 model: inherit
 color: green

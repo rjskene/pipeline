@@ -32,6 +32,8 @@ set -uo pipefail
 #      after the ${CLAUDE_PLUGIN_ROOT:+…} seed, and every Boot block is
 #      byte-identical to the canonical one (skills/evaluate-issue-plan/SKILL.md),
 #      which run_snippet executes.
+#  (G) #1724 static: the line directly after the pin line is a `#` comment
+#      naming `skills/` and `CLAUDE_PLUGIN_ROOT wins` (what to substitute).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$SCRIPT_DIR/.."
@@ -106,6 +108,20 @@ for skill_md in $SKILLS; do
     pass_msg "$rel carries the plugin-root pin line directly after the seed (#1679)"
   else
     fail_msg "$rel does NOT carry the plugin-root pin line directly after the seed (#1679)"
+  fi
+  # (G) #1724: the line after the pin is a comment telling the agent what to
+  # substitute for the placeholder (absolute dir holding skills/).
+  if [ -n "$pin_ln" ]; then
+    after_pin="$(printf '%s\n' "$head30" | sed -n "$((pin_ln + 1))p")"
+  else
+    after_pin=""
+  fi
+  if [ "${after_pin#\#}" != "$after_pin" ] &&
+     printf '%s' "$after_pin" | grep -qF 'skills/' &&
+     printf '%s' "$after_pin" | grep -qF 'CLAUDE_PLUGIN_ROOT wins'; then
+    pass_msg "$rel carries the pin-substitution comment after the pin line (#1724)"
+  else
+    fail_msg "$rel does NOT carry the pin-substitution comment after the pin line (#1724)"
   fi
   # (F) #1679: Boot block byte-identical to the canonical block run_snippet executes.
   if [ -n "$CANON_BLOCK" ] && [ "$(boot_block "$skill_md")" = "$CANON_BLOCK" ]; then
