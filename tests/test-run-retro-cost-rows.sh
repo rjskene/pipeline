@@ -58,12 +58,12 @@ mkfix() {
 }
 
 expect_line() { # <label> <text> <exact line>
-  if printf '%s\n' "$2" | grep -qxF -- "$3"; then pass_msg "$1"; else
+  if grep -qxF -- "$3" <<<"$2"; then pass_msg "$1"; else
     fail_msg "$1 (missing line: $3)"
   fi
 }
 refute_sub() { # <label> <text> <fixed substring>
-  if printf '%s\n' "$2" | grep -qF -- "$3"; then fail_msg "$1 (unexpectedly present: $3)"; else
+  if grep -qF -- "$3" <<<"$2"; then fail_msg "$1 (unexpectedly present: $3)"; else
     pass_msg "$1"
   fi
 }
@@ -90,7 +90,7 @@ FIX1="$(mkfix cost-rows)"
 OUT1="$(bash "$HELPER" --cycle 0 --post --fixture "$FIX1" 2>/dev/null)"
 
 # NON-VACUITY FIRST: the refutes further down pass on empty output.
-if printf '%s\n' "$OUT1" | grep -q '^cost:'; then
+if grep -q '^cost:' <<<"$OUT1"; then
   pass_msg "--post emits at least one cost: line"
 else
   fail_msg "--post emits no cost: line at all"

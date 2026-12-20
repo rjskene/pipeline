@@ -148,7 +148,7 @@ else
   fail_msg "3: behavior was not deny (stdout=$(printf '%q' "$OUT"))"
 fi
 inc
-if decision_field message <<<"$OUT" | grep -qF "not on a real remote, operator says no"; then
+if _gq="$(decision_field message <<<"$OUT")" && grep -qF "not on a real remote, operator says no" <<<"$_gq"; then
   pass_msg "3: the operator's message is carried into the decision"
 else
   fail_msg "3: the operator's message was dropped (message=$(decision_field message <<<"$OUT"))"
@@ -184,7 +184,7 @@ else
   fail_msg "4: exited $RC on timeout"
 fi
 inc
-if decision_field message <<<"$OUT" | grep -qiF "do not retry"; then
+if _gq="$(decision_field message <<<"$OUT")" && grep -qiF "do not retry" <<<"$_gq"; then
   pass_msg "4: the deny message tells the session to skip and not retry"
 else
   fail_msg "4: the deny message does not carry the skip-and-continue instruction"

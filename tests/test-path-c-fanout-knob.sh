@@ -110,7 +110,7 @@ fi
 
 # --- (8) post-dispatch verification covers PATH C off ------------------------
 inc
-if head -n 5 "$POSTDISPATCH" | grep -qF 'PATH A/B/D issue, and PATH C under PATH_C_FANOUT=off'; then
+if _gq="$(head -n 5 "$POSTDISPATCH")" && grep -qF 'PATH A/B/D issue, and PATH C under PATH_C_FANOUT=off' <<<"$_gq"; then
   pass_msg "post-dispatch-verification.md covers PATH C under PATH_C_FANOUT=off"
 else
   fail_msg "post-dispatch-verification.md must cover 'PATH A/B/D issue, and PATH C under PATH_C_FANOUT=off'"

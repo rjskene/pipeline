@@ -55,8 +55,8 @@ write_issue "$F" 2 "priority/P2" "Also references \`shared/common.sh\` (body men
 
 # 1. Invalid --stage error text: lists plan, marks classify as deprecated alias.
 ERR=$(bash "$WAVES" --stage=bogus 1 2>&1 >/dev/null)
-if echo "$ERR" | grep -q 'plan|execute' \
-   && echo "$ERR" | grep -qiE 'classify[^|]*deprecated alias'; then
+if grep -q 'plan|execute' <<<"$ERR" \
+   && grep -qiE 'classify[^|]*deprecated alias' <<<"$ERR"; then
   pass_msg "invalid-stage text lists plan|execute and marks classify deprecated alias"
 else
   fail_msg "invalid-stage text: $ERR"
@@ -64,16 +64,16 @@ fi
 
 # 2. usage(): canonical `[--stage=plan|execute]` + classify deprecation note.
 USAGE=$(bash "$WAVES" </dev/null 2>&1 >/dev/null)
-if echo "$USAGE" | grep -qF '[--stage=plan|execute]' \
-   && echo "$USAGE" | grep -qF '(classify: deprecated alias of plan, removed next release)'; then
+if grep -qF '[--stage=plan|execute]' <<<"$USAGE" \
+   && grep -qF '(classify: deprecated alias of plan, removed next release)' <<<"$USAGE"; then
   pass_msg "usage() shows --stage=plan|execute and classify deprecation"
 else
   fail_msg "usage(): $USAGE"
 fi
 
 # 3. Header comment documents plan canonical + classify alias.
-if head -30 "$WAVES" | grep -qF '(plan|execute)' \
-   && head -30 "$WAVES" | grep -qF '(classify: deprecated alias of plan, removed next release)'; then
+if _gq="$(head -30 "$WAVES")" && grep -qF '(plan|execute)' <<<"$_gq" \
+   && _gq="$(head -30 "$WAVES")" && grep -qF '(classify: deprecated alias of plan, removed next release)' <<<"$_gq"; then
   pass_msg "header comment documents plan canonical + classify alias"
 else
   fail_msg "header comment missing plan-canonical/classify-alias text"
@@ -81,7 +81,7 @@ fi
 
 # 4. --stage=plan prints the plan verb, single parallel wave.
 OUT=$(bash "$WAVES" --stage=plan 1 2 2>/dev/null)
-if echo "$OUT" | grep -qE '^Wave 1: plan #1, #2 in parallel$' && ! echo "$OUT" | grep -qE '^Wave 2:'; then
+if grep -qE '^Wave 1: plan #1, #2 in parallel$' <<<"$OUT" && ! grep -qE '^Wave 2:' <<<"$OUT"; then
   pass_msg "--stage=plan → Wave 1: plan #1, #2 in parallel"
 else
   fail_msg "--stage=plan output: $OUT"
@@ -89,7 +89,7 @@ fi
 
 # 5. --stage=classify alias still works and prints `classify` (one release).
 if OUT=$(bash "$WAVES" --stage=classify 1 2 2>/dev/null) \
-   && echo "$OUT" | grep -qE '^Wave 1: classify #1, #2 in parallel$'; then
+   && grep -qE '^Wave 1: classify #1, #2 in parallel$' <<<"$OUT"; then
   pass_msg "--stage=classify alias exits 0 and prints classify verb"
 else
   fail_msg "--stage=classify alias: $OUT"
@@ -104,9 +104,9 @@ fi
 
 # 7. resolve-stage-model.sh header notes the classify fold (#1485).
 HDR=$(awk 'NR>1 && /^[^#]/ {exit} {print}' "$RESOLVER")
-if echo "$HDR" | grep -qF '#1485' \
-   && echo "$HDR" | grep -qiE 'no .?classify.? stage arm' \
-   && echo "$HDR" | grep -qiE 'classif.*(inline|inside).*plan'; then
+if grep -qF '#1485' <<<"$HDR" \
+   && grep -qiE 'no .?classify.? stage arm' <<<"$HDR" \
+   && grep -qiE 'classif.*(inline|inside).*plan' <<<"$HDR"; then
   pass_msg "resolver header documents no classify arm (classification inside plan)"
 else
   fail_msg "resolver header lacks #1485 classify-fold note"

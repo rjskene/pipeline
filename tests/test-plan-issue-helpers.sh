@@ -58,7 +58,7 @@ export PIPELINE_REPO="o/r" PIPELINE_BASE_BRANCH="evolve" PIPELINE_PROJECT_ROOT="
 unset CLAUDE_PLUGIN_ROOT TRUSTED ISSUE_BODY CURRENT_LABELS CLASS_FRESH CACHED_PATH TABLE_PATH 2>/dev/null || true
 
 run() { : > "$GH_LOG"; OUT="$(cd "$TMP" && "$@" 2>"$TMP/err")"; RC=$?; }
-has() { printf '%s\n' "$OUT" | grep -qxF -- "$1"; }
+has() { grep -qxF -- "$1" <<<"$OUT"; }
 
 # ---------------------------------------------------------------------------
 scenario "every helper exists, is strict-mode, and answers --help"

@@ -178,8 +178,8 @@ inc
 if OUT=$(run_helper --stage=execute --emit-edges 1 2 2>"$S/stderr3"); then
   e1=$(echo "$OUT" | grep -E '^EDGE #1 ' || true)
   e2=$(echo "$OUT" | grep -E '^EDGE #2 ' || true)
-  if echo "$e1" | grep -q 'legal\.page\.js' \
-     && echo "$e2" | grep -q 'legal\.page\.js'; then
+  if grep -q 'legal\.page\.js' <<<"$e1" \
+     && grep -q 'legal\.page\.js' <<<"$e2"; then
     pass_msg "Case 3: shared bare path appears in both EDGE lines"
   else
     fail_msg "Case 3: shared bare path missing from one or both EDGE lines"

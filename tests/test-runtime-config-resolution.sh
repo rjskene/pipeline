@@ -27,7 +27,7 @@ out=$(cd "$TMP" && bash -c '
   echo "TEST=$PIPELINE_TEST_CMD"
 ')
 for kv in "REPO=acme/widget" "BASE=foo" "TEST=make test"; do
-  if printf '%s\n' "$out" | grep -qxF "$kv"; then
+  if grep -qxF "$kv" <<<"$out"; then
     PASS=$((PASS + 1))
   else
     FAIL=$((FAIL + 1))
@@ -42,7 +42,7 @@ out=$(cd "$TMP" && bash -c '
   echo "BASE=$PIPELINE_BASE_BRANCH"
 ')
 for kv in "REPO=acme/widget" "BASE=foo"; do
-  if printf '%s\n' "$out" | grep -qxF "$kv"; then
+  if grep -qxF "$kv" <<<"$out"; then
     PASS=$((PASS + 1))
   else
     FAIL=$((FAIL + 1))

@@ -85,7 +85,7 @@ SUB_FLAT="$(tr '\n' ' ' <<< "$SUBBLOCK")"
 assert_sub_contains() {
   local label="$1" needle="$2"
   inc
-  if printf '%s' "$SUB_FLAT" | grep -Fq -- "$needle"; then
+  if grep -Fq -- "$needle" <<<"$SUB_FLAT"; then
     pass_msg "$label: per-dispatch sub-block contains \"$needle\""
   else
     fail_msg "$label: per-dispatch sub-block missing \"$needle\" (sub-block empty => anchor absent / markers moved?)"
@@ -95,7 +95,7 @@ assert_sub_contains() {
 assert_region_contains() {
   local label="$1" needle="$2"
   inc
-  if printf '%s' "$REGION_FLAT" | grep -Fq -- "$needle"; then
+  if grep -Fq -- "$needle" <<<"$REGION_FLAT"; then
     pass_msg "$label: Step 6 region contains \"$needle\""
   else
     fail_msg "$label: Step 6 region missing \"$needle\""
@@ -108,7 +108,7 @@ echo "Per-dispatch clean-main attribution in fullsend Step 6 (#1262b)"
 # P1 — the sub-step exists at all, inside the Step 6 region.
 # =====================================================================
 inc
-if printf '%s' "$REGION_FLAT" | grep -Fq -- '**Per-dispatch clean-main attribution'; then
+if grep -Fq -- '**Per-dispatch clean-main attribution' <<<"$REGION_FLAT"; then
   pass_msg "P1: Step 6 region contains \"**Per-dispatch clean-main attribution\""
 else
   fail_msg "P1: Step 6 region missing \"**Per-dispatch clean-main attribution\""
@@ -124,7 +124,7 @@ assert_sub_contains "P4" 'CLEAN=leak'
 assert_sub_contains "P5" 'CLEAN=pre-existing'
 
 inc
-if printf '%s' "$SUB_FLAT" | grep -Fq -- 'ISSUE=' && printf '%s' "$SUB_FLAT" | grep -Fq -- 'PATHS='; then
+if grep -Fq -- 'ISSUE=' <<<"$SUB_FLAT" && grep -Fq -- 'PATHS=' <<<"$SUB_FLAT"; then
   pass_msg "P6: sub-block surfaces BOTH attribution fields (ISSUE= and PATHS=)"
 else
   fail_msg "P6: sub-block does not surface both ISSUE= and PATHS= — a leak verdict without them is not attributable"
@@ -137,8 +137,8 @@ fi
 #      attribute the delta.
 # =====================================================================
 inc
-if printf '%s' "$SUB_FLAT" | grep -Eqi -- 'BEFORE' \
-   && printf '%s' "$SUB_FLAT" | grep -Eqi -- 'IMMEDIATELY AFTER'; then
+if grep -Eqi -- 'BEFORE' <<<"$SUB_FLAT" \
+   && grep -Eqi -- 'IMMEDIATELY AFTER' <<<"$SUB_FLAT"; then
   pass_msg "P7: sub-block states the baseline-BEFORE / check-IMMEDIATELY-AFTER ordering"
 else
   fail_msg "P7: sub-block does not state both BEFORE and IMMEDIATELY AFTER — the attribution window is only implied"
@@ -149,8 +149,8 @@ fi
 #      leaking agent is never resumed to clean up after itself.
 # =====================================================================
 inc
-if printf '%s' "$SUB_FLAT" | grep -Fq -- 'orchestrator-owned' \
-   && printf '%s' "$SUB_FLAT" | grep -Eqi -- 'MUST NOT resume|never a resume|do NOT resume'; then
+if grep -Fq -- 'orchestrator-owned' <<<"$SUB_FLAT" \
+   && grep -Eqi -- 'MUST NOT resume|never a resume|do NOT resume' <<<"$SUB_FLAT"; then
   pass_msg "P8: recovery is orchestrator-owned and explicitly never a resume of the leaking agent"
 else
   fail_msg "P8: sub-block missing the orchestrator-owned / never-resume recovery rule (#1208 precedent)"
@@ -164,7 +164,7 @@ fi
 #      data-loss form.
 # =====================================================================
 inc
-if printf '%s' "$REGION_FLAT" | grep -Fq -- 'stash push -u'; then
+if grep -Fq -- 'stash push -u' <<<"$REGION_FLAT"; then
   fail_msg "P9: Step 6 region contains the untracked-sweeping stash form (#1207 data-loss hazard) — the per-dispatch recovery must use a path-scoped plain stash"
 else
   pass_msg "P9: Step 6 region contains no untracked-sweeping stash form (#1207 preserved)"
@@ -186,15 +186,15 @@ assert_region_contains "P10" 'CLEAN=dirty'
 #       baseline/delta prose prescribes a second dispatch that never happens.
 # =====================================================================
 inc
-if printf '%s' "$SUB_FLAT" | grep -Fq -- 'collapsed-D' \
-   && printf '%s' "$SUB_FLAT" | grep -Fq -- 'single'; then
+if grep -Fq -- 'collapsed-D' <<<"$SUB_FLAT" \
+   && grep -Fq -- 'single' <<<"$SUB_FLAT"; then
   pass_msg "P11: sub-block names the collapsed-D and single execute roles"
 else
   fail_msg "P11: sub-block does not name the 'collapsed-D | single' roles — a leak would be attributed to \"the PATH B dispatch\" rather than to a role"
 fi
 
 inc
-if printf '%s' "$SUB_FLAT" | grep -Eq -- 'RED|GREEN'; then
+if grep -Eq -- 'RED|GREEN' <<<"$SUB_FLAT"; then
   fail_msg "P11: sub-block still names the retired RED/GREEN split-role dispatches (#1420 collapsed PATH B to one execute agent)"
 else
   pass_msg "P11: sub-block names no RED/GREEN split-role dispatch (#1420)"

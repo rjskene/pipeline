@@ -255,7 +255,7 @@ scenario "pending: a malformed row (empty tool_name) is labelled, not blank"
 seed q-mal "" "" ""
 run pending
 inc
-if printf '%s\n' "$OUT" | grep '^q-mal ' | grep -qF 'tool=(malformed)'; then
+if _gq="$(printf '%s\n' "$OUT" | grep '^q-mal ')" && grep -qF 'tool=(malformed)' <<<"$_gq"; then
   pass_msg "an empty tool_name renders as tool=(malformed)"
 else
   fail_msg "q-mal did not render tool=(malformed) (line: $(printf '%s\n' "$OUT" | grep '^q-mal '))"
@@ -263,7 +263,7 @@ fi
 inc
 # Control: a still-unanswered WELL-FORMED row in the same queue keeps its real
 # tool name, so the marker is discriminating and not a blanket relabel.
-if printf '%s\n' "$OUT" | grep '^q-bad ' | grep -qF 'tool=Bash'; then
+if _gq="$(printf '%s\n' "$OUT" | grep '^q-bad ')" && grep -qF 'tool=Bash' <<<"$_gq"; then
   pass_msg "a well-formed row still renders its real tool name (tool=Bash)"
 else
   fail_msg "the control row q-bad lost its tool name (line: $(printf '%s\n' "$OUT" | grep '^q-bad '))"

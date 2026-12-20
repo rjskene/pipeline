@@ -89,7 +89,7 @@ extract_path_block_strict() {
 POSTING_LEAK=0
 for L in A B C; do
   BLK=$(extract_path_block_strict "$L")
-  if echo "$BLK" | grep -qE "gh issue comment|post-plan\.sh"; then
+  if grep -qE "gh issue comment|post-plan\.sh" <<<"$BLK"; then
     fail_msg "PATH ${L} Task 0 block contains posting language (post-plan.sh or 'gh issue comment') — must live in shared Steps 6-7 only"
     POSTING_LEAK=1
   fi

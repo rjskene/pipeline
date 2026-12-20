@@ -76,7 +76,7 @@ assert_section_contains() {
     fail_msg "$label: $file not found"
     return
   fi
-  if section_body "$file" "$heading" | grep -F -q "$needle"; then
+  if _gq="$(section_body "$file" "$heading")" && grep -F -q "$needle" <<<"$_gq"; then
     pass_msg "$label: $file [$heading] contains \"$needle\""
   else
     fail_msg "$label: $file [$heading] missing \"$needle\""

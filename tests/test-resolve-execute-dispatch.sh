@@ -181,7 +181,7 @@ run_resolver() {
 assert_tok() {
   local desc="$1" tok="$2" out="$3"
   inc
-  if printf '%s\n' "$out" | grep -qxF "$tok"; then
+  if grep -qxF "$tok" <<<"$out"; then
     pass_msg "$desc -> has '$tok'"
   else
     fail_msg "$desc: expected line '$tok', got:
@@ -194,7 +194,7 @@ $out"
 assert_no_key() {
   local desc="$1" key="$2" out="$3"
   inc
-  if printf '%s\n' "$out" | grep -qE "^${key}="; then
+  if grep -qE "^${key}=" <<<"$out"; then
     fail_msg "$desc: expected NO '${key}=' line, got:
 $out"
   else
@@ -340,7 +340,7 @@ for bad in E pr-eval plan plan-eval; do
             -u PIPELINE_TRUST_PROFILE \
         bash "$HELPER" 999 "$bad" 2>&1 >/dev/null)
   rc=$?
-  if [ "$rc" -eq 2 ] && printf '%s' "$ERR" | grep -qiE 'usage'; then
+  if [ "$rc" -eq 2 ] && grep -qiE 'usage' <<<"$ERR"; then
     pass_msg "(10) invalid arg '$bad' -> exit 2 + usage"
   else
     fail_msg "(10) invalid arg '$bad': expected exit 2 + usage, got rc=$rc err='$ERR'"
@@ -593,7 +593,7 @@ assert_tok "(33) PATH D knob unset" "PRE_PR_REVIEW=off" "$(run_resolver "$FIX29"
 # (34) existing keys unchanged on PATH B no-knob output
 assert_no_key "(34) existing keys PATH B" "ROLES" "$OUT29"
 inc
-if printf '%s\n' "$OUT29" | grep -qE '^MODEL=' && printf '%s\n' "$OUT29" | grep -qE '^REASON='; then
+if grep -qE '^MODEL=' <<<"$OUT29" && grep -qE '^REASON=' <<<"$OUT29"; then
   pass_msg "(34) MODEL= and REASON= still emitted"
 else
   fail_msg "(34) MODEL=/REASON= missing:
@@ -715,7 +715,7 @@ fi
 for pl in A B C D; do
   _o45=$(run_resolver "$FIX29" "$CFG40" "$pl")
   inc
-  if printf '%s\n' "$_o45" | grep -A1 '^MODEL=' | sed -n 2p | grep -q '^EFFORT='; then
+  if _gq="$(printf '%s\n' "$_o45" | grep -A1 '^MODEL=' | sed -n 2p)" && grep -q '^EFFORT=' <<<"$_gq"; then
     pass_msg "(45) PATH $pl: EFFORT= directly follows MODEL="
   else
     fail_msg "(45) PATH $pl: expected EFFORT= on the line after MODEL=, got:
@@ -822,7 +822,7 @@ for _pl in A C; do
 done
 # *_SOURCE= sit directly before REASON= (REASON= stays last).
 inc
-if printf '%s\n' "$OUT49" | tail -3 | tr '\n' ' ' | grep -qE '^MODEL_SOURCE=[a-z]+ EFFORT_SOURCE=[a-z]+ REASON='; then
+if _gq="$(printf '%s\n' "$OUT49" | tail -3 | tr '\n' ' ')" && grep -qE '^MODEL_SOURCE=[a-z]+ EFFORT_SOURCE=[a-z]+ REASON=' <<<"$_gq"; then
   pass_msg "(49) MODEL_SOURCE=/EFFORT_SOURCE= directly before REASON="
 else
   fail_msg "(49) expected MODEL_SOURCE= EFFORT_SOURCE= REASON= as the last 3 lines, got:

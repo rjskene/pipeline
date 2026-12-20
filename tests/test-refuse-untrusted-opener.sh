@@ -268,8 +268,8 @@ SECOND_OUT="$(cat "$OUT")"
 C10_COMMENTS="$(count_calls comment)"
 unset KEEP_LOG
 if [ "$C10_COMMENTS" = "1" ] \
-   && printf '%s' "$FIRST_OUT"  | grep -qF 'comment=posted' \
-   && printf '%s' "$SECOND_OUT" | grep -qF 'comment=skipped'; then
+   && grep -qF 'comment=posted' <<<"$FIRST_OUT" \
+   && grep -qF 'comment=skipped' <<<"$SECOND_OUT"; then
   pass_msg "run 1 posts, run 2 skips — no unbounded accumulation"
 else
   fail_msg "expected 1 total comment (posted then skipped); got total=$C10_COMMENTS run1='$FIRST_OUT' run2='$SECOND_OUT'"

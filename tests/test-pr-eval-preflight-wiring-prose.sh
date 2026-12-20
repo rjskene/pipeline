@@ -111,7 +111,7 @@ inc_scenario "(c) the Step 4 rollup read is sourced from the preflight line"
 S4="$(eval_step4)"
 if [ -z "$S4" ]; then
   fail_msg "could not extract the Step 4 (Two-phase review) region"
-elif printf '%s\n' "$S4" | grep -qE 'gh pr view .*--json statusCheckRollup'; then
+elif grep -qE 'gh pr view .*--json statusCheckRollup' <<<"$S4"; then
   fail_msg "Step 4 STILL issues a 'gh pr view … --json statusCheckRollup' query — that single row wedges enforce-ci-wait.py on every trusted eval"
 else
   pass_msg "Step 4 issues no statusCheckRollup query"
@@ -155,17 +155,17 @@ done
 for needle in 'at most once' 'run_in_background'; do
   want_body "$EVAL_SKILL" "$needle" "ci-trust anchor present: $needle"
 done
-if printf '%s\n' "$BODY_CHECKS" | grep -qE 'skip(ping)? (the )?full.*PIPELINE_TEST_CMD'; then
+if grep -qE 'skip(ping)? (the )?full.*PIPELINE_TEST_CMD' <<<"$BODY_CHECKS"; then
   pass_msg "ci-trust anchor present: skip-full-PIPELINE_TEST_CMD-re-run directive"
 else
   fail_msg "ci-trust anchor MISSING: skip-full-PIPELINE_TEST_CMD-re-run directive"
 fi
-if skill_body "$EVAL_SKILL" | grep -qE 'timeout 600 gh pr checks .*--watch --fail-fast --interval 30'; then
+if _gq="$(skill_body "$EVAL_SKILL")" && grep -qE 'timeout 600 gh pr checks .*--watch --fail-fast --interval 30' <<<"$_gq"; then
   pass_msg "the bounded foreground --watch command survives (test-evaluate-pr-auto-merge-prose.sh anchor)"
 else
   fail_msg "the 'timeout 600 gh pr checks … --watch --fail-fast --interval 30' anchor was dropped"
 fi
-if skill_body "$EVAL_SKILL" | grep -qE 'run_in_background:?[[:space:]]*true'; then
+if _gq="$(skill_body "$EVAL_SKILL")" && grep -qE 'run_in_background:?[[:space:]]*true' <<<"$_gq"; then
   fail_msg "the body now instructs run_in_background:true (#684 ban)"
 else
   pass_msg "no run_in_background:true in the body (#684 ban holds)"
@@ -247,14 +247,14 @@ inc_scenario "(j) Step 8 does not key the rebase off REASON=mergeable"
 S8="$(eval_step8)"
 if [ -z "$S8" ]; then
   fail_msg "could not extract the Step 8 (rebase) region"
-elif ! printf '%s\n' "$S8" | grep -qF 'evaluate-issue-pr-rebase-check.sh'; then
+elif ! grep -qF 'evaluate-issue-pr-rebase-check.sh' <<<"$S8"; then
   fail_msg "Step 8 does not invoke scripts/evaluate-issue-pr-rebase-check.sh"
 elif [ -f "$REBASE_CHECK" ] && grep -qF -- '--json mergeable,mergeStateStatus' "$REBASE_CHECK"; then
   pass_msg "Step 8's rebase-check helper reads 'gh pr view … --json mergeable,mergeStateStatus' itself"
 else
   fail_msg "Step 8's rebase-check helper no longer reads mergeability directly — a lost 'mergeable' advisory would strand the PR"
 fi
-if printf '%s\n' "$S8" | grep -qE 'gh pr view .*--json statusCheckRollup' \
+if grep -qE 'gh pr view .*--json statusCheckRollup' <<<"$S8" \
    || { [ -f "$REBASE_CHECK" ] && grep -qF 'statusCheckRollup' "$REBASE_CHECK"; }; then
   fail_msg "Step 8's mergeability query must not be widened to statusCheckRollup (it would re-arm ROLLUP_RE outside the ci-pending branch)"
 else

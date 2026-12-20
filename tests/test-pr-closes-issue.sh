@@ -111,12 +111,12 @@ finalize() {
 
 scenario "refs_only_finalize: refs-only labels + Refs comment"
 finalize GH_COMMENTS_ANY=false
-[ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^rc=0$' && pass_msg "rc 0" || fail_msg "rc=$RC out=[$OUT] err=$(cat "$TMP/err")"
+[ "$RC" -eq 0 ] && grep -q '^rc=0$' <<<"$OUT" && pass_msg "rc 0" || fail_msg "rc=$RC out=[$OUT] err=$(cat "$TMP/err")"
 grep -qxF 'finalize 7 --repo o/r --refs-only' "$GH_LOG" \
   && pass_msg "finalize-issue-labels.sh 7 --repo o/r --refs-only" || fail_msg "calls: $(cat "$GH_LOG")"
 grep -qxF 'gh issue comment 7 --repo o/r --body Merged via #45 (Refs — issue left open)' "$GH_LOG" \
   && pass_msg "Refs comment posted" || fail_msg "calls: $(cat "$GH_LOG")"
-printf '%s\n' "$OUT" | grep -qF 'Issue #7 left open: PR #45 only references it.' \
+grep -qF 'Issue #7 left open: PR #45 only references it.' <<<"$OUT" \
   && pass_msg "left-open line" || fail_msg "out=[$OUT]"
 grep -q 'issue close' "$GH_LOG" && fail_msg "issue closed" || pass_msg "no issue close"
 
@@ -129,12 +129,12 @@ grep -qF 'startswith("Merged via #45 (Refs")' "$GH_LOG" \
 
 scenario "refs_only_finalize: comment read fails under set -euo pipefail"
 finalize GH_COMMENTS_FAIL=1
-[ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^rc=0$' && pass_msg "rc 0 on failed comment read" || fail_msg "rc=$RC out=[$OUT]"
+[ "$RC" -eq 0 ] && grep -q '^rc=0$' <<<"$OUT" && pass_msg "rc 0 on failed comment read" || fail_msg "rc=$RC out=[$OUT]"
 grep -q '^gh issue comment 7' "$GH_LOG" && pass_msg "comment still posted" || fail_msg "calls: $(cat "$GH_LOG")"
 
 scenario "refs_only_finalize: finalize + comment failures are WARNs, never fatal"
 finalize FINALIZE_RC=1 GH_COMMENT_FAIL=1
-[ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^rc=0$' && pass_msg "rc 0" || fail_msg "rc=$RC out=[$OUT]"
+[ "$RC" -eq 0 ] && grep -q '^rc=0$' <<<"$OUT" && pass_msg "rc 0" || fail_msg "rc=$RC out=[$OUT]"
 ALL="$(cat "$TMP/err"; printf '%s\n' "$OUT")"
 case "$ALL" in *WARN:*) true ;; *) false ;; esac \
   && pass_msg "WARN emitted" || fail_msg "no WARN; err=$(cat "$TMP/err") out=[$OUT]"

@@ -118,12 +118,12 @@ expect_cell() {
   else
     out="$(scrubbed "$cfgroot" bash "$RSM" --path "$L" "$stage" 2>/dev/null)"
   fi
-  if printf '%s\n' "$out" | grep -qxF 'SKIP=true'; then
+  if grep -qxF 'SKIP=true' <<<"$out"; then
     echo "skip"; return
   fi
   model="$(printf '%s\n' "$out" | sed -n 's/^MODEL=//p')"
   effort="$(printf '%s\n' "$out" | sed -n 's/^EFFORT=//p')"
-  if printf '%s\n' "$out" | grep -qE '^(MODEL|EFFORT)_SOURCE=explicit$'; then
+  if grep -qE '^(MODEL|EFFORT)_SOURCE=explicit$' <<<"$out"; then
     echo "${model}/${effort}*"
   else
     echo "${model}/${effort}"
@@ -270,14 +270,14 @@ for _sk in status fullsend campaign; do
     fail_msg "(6) skills/$_sk/SKILL.md does not call scripts/render-routing-table.sh"
   fi
   inc
-  if first_fence_after "$_f" '^## Boot' | grep -qF 'render-routing-table.sh'; then
+  if _gq="$(first_fence_after "$_f" '^## Boot')" && grep -qF 'render-routing-table.sh' <<<"$_gq"; then
     fail_msg "(6) skills/$_sk/SKILL.md Boot fence must NOT carry the renderer"
   else
     pass_msg "(6) skills/$_sk/SKILL.md Boot fence is renderer-free"
   fi
 done
 inc
-if first_fence_after "$REPO_ROOT/skills/status/SKILL.md" '^0[.] [*][*]Housekeeping' | grep -qF 'scripts/render-routing-table.sh'; then
+if _gq="$(first_fence_after "$REPO_ROOT/skills/status/SKILL.md" '^0[.] [*][*]Housekeeping')" && grep -qF 'scripts/render-routing-table.sh' <<<"$_gq"; then
   pass_msg "(6) status Step 0 fence calls the renderer"
 else
   fail_msg "(6) status Step 0 fence does not call the renderer"

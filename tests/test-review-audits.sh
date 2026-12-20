@@ -89,9 +89,9 @@ echo "Test 1: default run shows all three issues"
 inc
 OUT=$(bash .claude/scripts/review-audits.sh 2>&1 || true)
 ok=1
-echo "$OUT" | grep -q '#900' || { fail_msg "default output missing #900"; ok=0; }
-if [ "$ok" = "1" ]; then echo "$OUT" | grep -q '#901' || { fail_msg "default output missing #901"; ok=0; }; fi
-if [ "$ok" = "1" ]; then echo "$OUT" | grep -q '#902' || { fail_msg "default output missing #902"; ok=0; }; fi
+grep -q '#900' <<<"$OUT" || { fail_msg "default output missing #900"; ok=0; }
+if [ "$ok" = "1" ]; then grep -q '#901' <<<"$OUT" || { fail_msg "default output missing #901"; ok=0; }; fi
+if [ "$ok" = "1" ]; then grep -q '#902' <<<"$OUT" || { fail_msg "default output missing #902"; ok=0; }; fi
 [ "$ok" = "1" ] && pass_msg "all three issues present in table"
 
 # -------------------------------------------------------------------------
@@ -100,7 +100,7 @@ if [ "$ok" = "1" ]; then echo "$OUT" | grep -q '#902' || { fail_msg "default out
 echo "Test 2: --path B includes #901, excludes #900"
 inc
 OUT=$(bash .claude/scripts/review-audits.sh --path B 2>&1 || true)
-if echo "$OUT" | grep -q '#901' && ! echo "$OUT" | grep -q '#900'; then
+if grep -q '#901' <<<"$OUT" && ! grep -q '#900' <<<"$OUT"; then
   pass_msg "--path B filters correctly"
 else
   fail_msg "expected only #901; got:"
@@ -113,7 +113,7 @@ fi
 echo "Test 3: --deviations includes #901 only"
 inc
 OUT=$(bash .claude/scripts/review-audits.sh --deviations 2>&1 || true)
-if echo "$OUT" | grep -q '#901' && ! echo "$OUT" | grep -q '#900'; then
+if grep -q '#901' <<<"$OUT" && ! grep -q '#900' <<<"$OUT"; then
   pass_msg "--deviations surfaces only deviating rows"
 else
   fail_msg "expected #901 only; got:"
@@ -126,7 +126,7 @@ fi
 echo "Test 4: --issue 901 renders detail view"
 inc
 OUT=$(bash .claude/scripts/review-audits.sh --issue 901 2>&1 || true)
-if echo "$OUT" | grep -q 'issue #901' && echo "$OUT" | grep -q "$UUID_B"; then
+if grep -q 'issue #901' <<<"$OUT" && grep -q "$UUID_B" <<<"$OUT"; then
   pass_msg "detail view present"
 else
   fail_msg "detail view missing header or session id; got:"
@@ -139,7 +139,7 @@ fi
 echo "Test 5: --last 1 shows only #902"
 inc
 OUT=$(bash .claude/scripts/review-audits.sh --last 1 2>&1 || true)
-if echo "$OUT" | grep -q '#902' && ! echo "$OUT" | grep -q '#900'; then
+if grep -q '#902' <<<"$OUT" && ! grep -q '#900' <<<"$OUT"; then
   pass_msg "--last 1 limits to most recent row"
 else
   fail_msg "expected only #902; got:"
@@ -152,7 +152,7 @@ fi
 echo "Test 6: --since 2026-04-19 returns 'No runs match the filter'"
 inc
 OUT=$(bash .claude/scripts/review-audits.sh --since 2026-04-19 2>&1 || true)
-if echo "$OUT" | grep -qi 'no runs match'; then
+if grep -qi 'no runs match' <<<"$OUT"; then
   pass_msg "empty-filter message shown"
 else
   fail_msg "expected 'No runs match the filter' message; got:"
@@ -172,7 +172,7 @@ cp "$SCRIPT_UNDER_TEST" "$EMPTY_TMP/.claude/scripts/review-audits.sh"
 chmod +x "$EMPTY_TMP/.claude/scripts/review-audits.sh"
 OUT=$(cd "$EMPTY_TMP" && bash .claude/scripts/review-audits.sh 2>&1 || true)
 rm -rf "$EMPTY_TMP"
-if echo "$OUT" | grep -qi 'Pipeline logging is disabled'; then
+if grep -qi 'Pipeline logging is disabled' <<<"$OUT"; then
   pass_msg "disabled-logging message shown for empty/missing runs.log"
 else
   fail_msg "expected 'Pipeline logging is disabled'; got:"
@@ -201,7 +201,7 @@ echo "Test 9: default run includes summary grouped by path"
 inc
 OUT=$(bash .claude/scripts/review-audits.sh 2>&1 || true)
 ok=1
-echo "$OUT" | grep -q 'SUMMARY' || { fail_msg "summary section missing"; ok=0; }
+grep -q 'SUMMARY' <<<"$OUT" || { fail_msg "summary section missing"; ok=0; }
 [ "$ok" = "1" ] && pass_msg "summary section present"
 
 # -------------------------------------------------------------------------
@@ -212,8 +212,8 @@ inc
 OUT=$(bash .claude/scripts/review-audits.sh 2>&1 || true)
 # Session B's first skill is verification-before-completion, expected
 # test-driven-development -> the deviation message should surface.
-if echo "$OUT" | grep -qE 'Most-common deviation' && \
-   echo "$OUT" | grep -qE 'test-driven-development.*saw.*verification-before-completion'; then
+if grep -qE 'Most-common deviation' <<<"$OUT" && \
+   grep -qE 'test-driven-development.*saw.*verification-before-completion' <<<"$OUT"; then
   pass_msg "Most-common deviation column present with expected reason"
 else
   fail_msg "expected 'Most-common deviation' column with session B's deviation; got:"
@@ -226,7 +226,7 @@ fi
 echo "Test 11: PATH C detail view includes tdd-implementer label"
 inc
 OUT=$(bash .claude/scripts/review-audits.sh --issue 902 2>&1 || true)
-if echo "$OUT" | grep -q 'tdd-implementer:'; then
+if grep -q 'tdd-implementer:' <<<"$OUT"; then
   pass_msg "PATH C detail view surfaces tdd-implementer line"
 else
   fail_msg "PATH C detail view missing tdd-implementer line; got:"
@@ -242,7 +242,7 @@ set +e
 OUT=$(bash .claude/scripts/review-audits.sh --last foo 2>&1)
 RC=$?
 set -e
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -qiE 'non-negative integer|--last'; then
+if [ "$RC" -eq 1 ] && grep -qiE 'non-negative integer|--last' <<<"$OUT"; then
   pass_msg "--last foo rejected with exit 1"
 else
   fail_msg "expected exit 1 + error message for --last foo (rc=$RC); got:"
@@ -258,7 +258,7 @@ set +e
 OUT=$(bash .claude/scripts/review-audits.sh --path X 2>&1)
 RC=$?
 set -e
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -qiE 'A\|B\|C|--path'; then
+if [ "$RC" -eq 1 ] && grep -qiE 'A\|B\|C|--path' <<<"$OUT"; then
   pass_msg "--path X rejected with exit 1"
 else
   fail_msg "expected exit 1 + error message for --path X (rc=$RC); got:"
@@ -274,7 +274,7 @@ set +e
 OUT=$(bash .claude/scripts/review-audits.sh --since not-a-date 2>&1)
 RC=$?
 set -e
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -qiE 'parseable date|--since'; then
+if [ "$RC" -eq 1 ] && grep -qiE 'parseable date|--since' <<<"$OUT"; then
   pass_msg "--since not-a-date rejected with exit 1"
 else
   fail_msg "expected exit 1 + error message for --since not-a-date (rc=$RC); got:"
@@ -314,24 +314,24 @@ OUT=$(bash .claude/scripts/review-audits.sh --issue 901 2>&1 || true)
 ok=1
 # Actual skills must show both of session B's Skill invocations (sourced
 # from $WT_B/.claude/logs/tool-use.log, not the main repo).
-echo "$OUT" | grep -q 'superpowers:verification-before-completion' \
+grep -q 'superpowers:verification-before-completion' <<<"$OUT" \
   || { fail_msg "Test 16: detail view missing 'verification-before-completion' in Actual"; ok=0; }
 if [ "$ok" = "1" ]; then
-  echo "$OUT" | grep -q 'superpowers:test-driven-development' \
+  grep -q 'superpowers:test-driven-development' <<<"$OUT" \
     || { fail_msg "Test 16: detail view missing 'test-driven-development' in Actual"; ok=0; }
 fi
 # Subagent dispatch must be counted from $WT_B/.claude/logs/subagents.log.
 if [ "$ok" = "1" ]; then
-  echo "$OUT" | grep -qE 'Subagents \(1\)' \
+  grep -qE 'Subagents \(1\)' <<<"$OUT" \
     || { fail_msg "Test 16: expected 'Subagents (1)' in detail view"; ok=0; }
 fi
 # Worktree line should print the actual worktree path.
 if [ "$ok" = "1" ]; then
-  echo "$OUT" | grep -qF "Worktree:" \
+  grep -qF "Worktree:" <<<"$OUT" \
     || { fail_msg "Test 16: missing Worktree: line"; ok=0; }
 fi
 if [ "$ok" = "1" ]; then
-  echo "$OUT" | grep -qF "$WT_B" \
+  grep -qF "$WT_B" <<<"$OUT" \
     || { fail_msg "Test 16: Worktree line did not include \$WT_B=$WT_B"; ok=0; }
 fi
 [ "$ok" = "1" ] && pass_msg "Test 16: per-worktree log resolution works end-to-end"
@@ -363,11 +363,11 @@ if [ "$RC" -ne 0 ]; then
   ok=0
 fi
 if [ "$ok" = "1" ]; then
-  echo "$OUT" | grep -q '#903' \
+  grep -q '#903' <<<"$OUT" \
     || { fail_msg "Test 17: row #903 missing from output"; ok=0; }
 fi
 if [ "$ok" = "1" ]; then
-  echo "$OUT" | grep -qi 'cleaned' \
+  grep -qi 'cleaned' <<<"$OUT" \
     || { fail_msg "Test 17: expected 'cleaned' annotation somewhere in output; got:"; echo "$OUT" | sed 's/^/    /'; ok=0; }
 fi
 rm -rf "$CLEAN_TMP"
@@ -435,21 +435,21 @@ echo "Test 19 (#1238): PATH C dispatch counter accepts the namespaced subagent_t
 inc
 ok=1
 NS_OUT=$(ns_path_c_check "pipeline:tdd-implementer")
-echo "$NS_OUT" | grep -qF 'tdd-implementer: 1 dispatches' \
+grep -qF 'tdd-implementer: 1 dispatches' <<<"$NS_OUT" \
   || { fail_msg "Test 19(a): namespaced 'pipeline:tdd-implementer' dispatch not counted; got: ${NS_OUT:-<empty>}"; ok=0; }
 if [ "$ok" = "1" ]; then
   NS_OUT=$(ns_path_c_check "tdd-implementer")
-  echo "$NS_OUT" | grep -qF 'tdd-implementer: 1 dispatches' \
+  grep -qF 'tdd-implementer: 1 dispatches' <<<"$NS_OUT" \
     || { fail_msg "Test 19(b): bare back-compat dispatch not counted; got: ${NS_OUT:-<empty>}"; ok=0; }
 fi
 if [ "$ok" = "1" ]; then
   NS_OUT=$(ns_path_c_check "general-purpose")
-  echo "$NS_OUT" | grep -qF '1 dispatches' \
+  grep -qF '1 dispatches' <<<"$NS_OUT" \
     && { fail_msg "Test 19(c): 'general-purpose' was counted as a tdd-implementer dispatch (suffix match became a wildcard); got: $NS_OUT"; ok=0; } || true
 fi
 if [ "$ok" = "1" ]; then
   NS_OUT=$(ns_path_c_check "evil:tdd-implementer-x")
-  echo "$NS_OUT" | grep -qF '1 dispatches' \
+  grep -qF '1 dispatches' <<<"$NS_OUT" \
     && { fail_msg "Test 19(d): impostor 'evil:tdd-implementer-x' was counted as a tdd-implementer dispatch; got: $NS_OUT"; ok=0; } || true
 fi
 [ "$ok" = "1" ] && pass_msg "Test 19: PATH C counter accepts bare + namespaced, rejects impostors"

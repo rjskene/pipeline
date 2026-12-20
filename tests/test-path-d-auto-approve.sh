@@ -54,7 +54,7 @@ inc
 # skills/` returns nothing). The auto-flip CONTRACT survives in fullsend as the
 # prose "auto-flip plan-pending → plan-approved", which is the live behavioral
 # assertion. Repointed to that prose rather than silently dropping the contract.
-if printf '%s' "$SKILL_BODY" | grep -qiE 'auto-flip plan-pending . plan-approved|auto-flip plan-pending'; then
+if grep -qiE 'auto-flip plan-pending . plan-approved|auto-flip plan-pending' <<<"$SKILL_BODY"; then
   pass_msg "PATH D auto-flip (plan-pending → plan-approved) documented in fullsend"
 else
   fail_msg "fullsend missing PATH D 'auto-flip plan-pending → plan-approved' prose"

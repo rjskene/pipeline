@@ -71,7 +71,7 @@ run_knob() {  # $1 = knob value or "UNSET"; rest = helper args
 
 check() {  # $1 = label, $2 = output, $3 = ERE that must match a line
   inc
-  if printf '%s\n' "$2" | grep -qE "$3"; then
+  if grep -qE "$3" <<<"$2"; then
     pass_msg "$1"
   else
     fail_msg "$1 (missing /$3/)"
@@ -81,7 +81,7 @@ check() {  # $1 = label, $2 = output, $3 = ERE that must match a line
 
 check_absent() {  # $1 = label, $2 = output, $3 = ERE that must NOT match
   inc
-  if printf '%s\n' "$2" | grep -qE "$3"; then
+  if grep -qE "$3" <<<"$2"; then
     fail_msg "$1 (unexpected /$3/)"
     printf '%s\n' "$2" | sed 's/^/      /'
   else

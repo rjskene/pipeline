@@ -39,7 +39,7 @@ if printf '%s' "$input_bad" | python3 "$REPO_ROOT/hooks/enforce-base-branch.py" 
 else
   note_pass
   err=$(cat err.$$ || true); rm -f err.$$
-  if printf '%s' "$err" | grep -q 'custom-base'; then
+  if grep -q 'custom-base' <<<"$err"; then
     note_pass
   else
     note_fail "enforce-base-branch stderr missing 'custom-base' (got: $err)"

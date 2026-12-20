@@ -99,7 +99,7 @@ inc
 if OUT=$(run_helper --stage=execute --emit-edges 1 2 2>"$S/stderr1"); then
   E1=$(echo "$OUT" | grep -E '^EDGE #1 ' || true)
   # No prose word/fragment may appear in files=. Specifically, files must be `-`.
-  if echo "$E1" | grep -qE '^EDGE #1 blockers=- files=-$'; then
+  if grep -qE '^EDGE #1 blockers=- files=-$' <<<"$E1"; then
     pass_msg "Case 1: #1 prose yields files=- (no fabricated path tokens)"
   else
     fail_msg "Case 1: #1 captured prose as file paths"

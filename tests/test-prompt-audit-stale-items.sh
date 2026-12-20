@@ -18,13 +18,13 @@ fail_msg() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
 
 # Case 1: tdd-implementer description.
 desc="$(grep -m1 '^description:' "$ROOT/agents/tdd-implementer.md")"
-if printf '%s' "$desc" | grep -qF 'every task dispatched on PATH C'; then
+if grep -qF 'every task dispatched on PATH C' <<<"$desc"; then
   fail_msg "1: tdd-implementer description still claims every PATH C task"
 else
   pass_msg "1: tdd-implementer description drops the every-PATH-C claim"
 fi
 for tok in PIPELINE_PATH_C_FANOUT 'PATH D'; do
-  if printf '%s' "$desc" | grep -qF -- "$tok"; then
+  if grep -qF -- "$tok" <<<"$desc"; then
     pass_msg "1: tdd-implementer description names $tok"
   else
     fail_msg "1: tdd-implementer description does not name $tok"
