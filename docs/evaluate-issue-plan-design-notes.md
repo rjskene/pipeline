@@ -28,6 +28,7 @@
 - Executable verification (#1218): guard claims are executed with a negative control, never read; divergence between prediction and observation is blocking.
 - Existing-artifacts scope (#1462): at plan time only existing artifacts and proposed REDs against HEAD are executed; proposed artifacts are `not-executed: proposed artifact`.
 - Scratch fixtures (#1335): fixtures live under `.claude/scratch/` and are removed by literal path only, to pass the deletion guard.
+- Skill-edit coverage (#1735): the old rule ran every test in `grep -l 'skills/<name>' tests/*.sh` (81 for fullsend), which needs the edit applied, which the plan-eval scope forbids. It is now two plan-time checks: the Phase 1 sweep's needle hits (scoped per file by #1710, `SUBJECT` matched against what the plan alters) and a `grep -rnF` of each removed/rewritten phrase across `tests/` for pins the needles miss (e.g. for-loop literal lists). Suites run at execute only: Step 6b's `run-test-suite.sh --changed-only` selects every test naming the touched skill path; PR-eval does not re-run them for a `.md`-only diff (CI's `changes` filter short-circuits `tests` to success).
 
 ## Verdict
 
