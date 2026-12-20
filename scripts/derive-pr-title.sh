@@ -108,10 +108,16 @@ fi
 # Pathological double-prefix unwrap: chore(general): dogfood(mock-web): X
 # Strip the outer canonical prefix and let normalization re-run on the inner.
 # See issue #507. Either side may carry the breaking bang before or after the
-# scope (`type!(scope):` / `type(scope)!:`, #1498). The inner scope is
-# free-form (`[^)]+`) and normalized downstream (#1707).
-DOUBLE_RE='^(feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)(!?\([a-z0-9_-]+\)|\([a-z0-9_-]+\)!):[[:space:]]+([a-z][a-z0-9_-]*(!?\([^)]+\)|\([^)]+\)!):[[:space:]]+.+)$'
-if [[ "$TITLE" =~ $DOUBLE_RE ]]; then
+# scope (`type!(scope):` / `type(scope)!:`, #1498). Two regexes, tried in
+# order, each capturing the inner title in group 3: a real Conventional-Commits
+# inner type takes a free-form scope (`[^)]+`, normalized downstream, #1707);
+# any other inner word takes only a strict lowercase scope, so summary text
+# like `see(Section 2): x` is not mistaken for a prefix (#1754).
+DOUBLE_CC_RE='^(feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)(!?\([a-z0-9_-]+\)|\([a-z0-9_-]+\)!):[[:space:]]+((feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)(!?\([^)]+\)|\([^)]+\)!):[[:space:]]+.+)$'
+DOUBLE_RE='^(feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)(!?\([a-z0-9_-]+\)|\([a-z0-9_-]+\)!):[[:space:]]+([a-z][a-z0-9_-]*(!?\([a-z0-9_-]+\)|\([a-z0-9_-]+\)!):[[:space:]]+.+)$'
+if [[ "$TITLE" =~ $DOUBLE_CC_RE ]]; then
+  TITLE="${BASH_REMATCH[3]}"
+elif [[ "$TITLE" =~ $DOUBLE_RE ]]; then
   TITLE="${BASH_REMATCH[3]}"
 fi
 
@@ -149,7 +155,9 @@ if [[ "$TITLE" =~ $CANON_ANYSCOPE_RE ]]; then
 fi
 
 # Conventional-commits passthrough — keep this regex in sync with
-# .github/workflows/pr-title-check.yml and skills/status/SKILL.md merge gate.
+# CONVENTIONAL_TITLE_REGEX in scripts/check-conventional-title.sh, the title
+# gate used by execute-issue-plan pre-PR validation and the merge gate in
+# scripts/fullsend-merge-loop.sh.
 CC_RE='^(feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)(\([a-z0-9_-]+\))?!?: .+'
 if [[ "$TITLE" =~ $CC_RE ]]; then
   emit_title "$TITLE"
