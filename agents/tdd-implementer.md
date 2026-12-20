@@ -36,6 +36,7 @@ For every behavioral change in the task you were dispatched to do:
 6. **Commit** — One small commit per red-green cycle is the norm. GREEN and
    commit share one Bash call (`&& git commit` form, anchored):
    `bash <wt>/tests/<file>.sh </dev/null && git -C <wt> add <paths> && git -C <wt> commit`.
+   Every test-running Bash call passes the Bash tool parameter `timeout: 600000`.
 
 Send a task's independent edits as parallel calls in one message; batch
 one-line reads in one Bash call.
