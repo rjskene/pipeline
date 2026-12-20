@@ -92,7 +92,7 @@ if [ "$(printf '%s\n' "$OUT" | grep -c '^GATE: ')" = "4" ] && [ "$GOT_ORDER" = "
 else
   fail_msg "GATE lines not 4-in-argv-order: $OUT"
 fi
-if printf '%s\n' "$OUT" | grep -q '^GATE: issue=#13 pr=#113 reason='; then
+if grep -q '^GATE: issue=#13 pr=#113 reason=' <<<"$OUT"; then
   pass_msg "each issue gates its own PR (#13 -> #113)"
 else
   fail_msg "issue 13 line wrong: $OUT"
@@ -192,8 +192,8 @@ T_OK=1
 i=0
 for N in 11 12 13 14; do
   i=$((i + 1))
-  printf '%s\n' "$OUT" | sed -n "${i}p" \
-    | grep -qx "TRANSITION=ok issue=#$N to=plan-approved from=plan-reviewed comment=skipped" || T_OK=0
+  _gq="$(printf '%s\n' "$OUT" | sed -n "${i}p")" \
+    && grep -qx "TRANSITION=ok issue=#$N to=plan-approved from=plan-reviewed comment=skipped" <<<"$_gq" || T_OK=0
 done
 if [ "$T_OK" = 1 ]; then
   pass_msg "4 TRANSITION=ok lines in argv order, rc 0"
@@ -205,13 +205,13 @@ fi
 scenario "T2: --batch argv errors exit 2 with no TRANSITION= line"
 
 timed bash "$S/transition-issue.sh" --batch --to plan-approved
-if [ "$RC" -eq 2 ] && ! printf '%s\n' "$OUT" | grep -q 'TRANSITION='; then
+if [ "$RC" -eq 2 ] && ! grep -q 'TRANSITION=' <<<"$OUT"; then
   pass_msg "no issue numbers => rc 2, no audit line"
 else
   fail_msg "no-issue batch rc=$RC out=$OUT"
 fi
 timed bash "$S/transition-issue.sh" --batch 11 12 --from plan-reviewed
-if [ "$RC" -eq 2 ] && ! printf '%s\n' "$OUT" | grep -q 'TRANSITION='; then
+if [ "$RC" -eq 2 ] && ! grep -q 'TRANSITION=' <<<"$OUT"; then
   pass_msg "no --to => rc 2, no audit line"
 else
   fail_msg "no-to batch rc=$RC out=$OUT"

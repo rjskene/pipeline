@@ -65,7 +65,7 @@ case "$LINE" in
     ;;
 esac
 
-if echo "$CPR_LINES" | grep -q "status=warn"; then
+if grep -q "status=warn" <<<"$CPR_LINES"; then
   fail_msg "S1 (env knob): stale-resolution warn line must NOT appear under local-override; got: $(echo "$CPR_LINES" | grep status=warn)"
 else
   pass_msg "S1 (env knob): no stale-resolution warn line emitted under local-override"
@@ -110,7 +110,7 @@ case "$CPR2" in
     ;;
 esac
 
-if echo "$CPR2" | grep -q "status=warn"; then
+if grep -q "status=warn" <<<"$CPR2"; then
   fail_msg "S2 (config knob): spurious warn line; got: $(echo "$CPR2" | grep status=warn)"
 else
   pass_msg "S2 (config knob): no stale-resolution warn line emitted"
@@ -143,7 +143,7 @@ case "$CPR3" in
     ;;
 esac
 
-if echo "$CPR3" | grep -Fq "$EXPECTED_DETAIL"; then
+if grep -Fq "$EXPECTED_DETAIL" <<<"$CPR3"; then
   fail_msg "S3 (env precedence): config knob outranked the explicit env var; got: $CPR3"
 else
   pass_msg "S3 (env precedence): no local-override line when CLAUDE_PLUGIN_ROOT is pre-set"

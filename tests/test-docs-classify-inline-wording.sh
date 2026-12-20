@@ -16,8 +16,8 @@ has   "process-maps lifecycle says classify inline" docs/process-maps.md "classi
 
 ROW15=$(grep -F '[`/pipeline:classify-issue`]' "$ROOT/docs/skills-api.md" || true)
 ROW16=$(grep -F '[`/pipeline:plan-issue`]' "$ROOT/docs/skills-api.md" || true)
-if echo "$ROW15" | grep -qiF 'standalone'; then ok "skills-api classify-issue row says standalone"; else bad "skills-api classify-issue row says standalone"; fi
-if echo "$ROW16" | grep -qiF 'classif'; then ok "skills-api plan-issue row mentions classification"; else bad "skills-api plan-issue row mentions classification"; fi
+if grep -qiF 'standalone' <<<"$ROW15"; then ok "skills-api classify-issue row says standalone"; else bad "skills-api classify-issue row says standalone"; fi
+if grep -qiF 'classif' <<<"$ROW16"; then ok "skills-api plan-issue row mentions classification"; else bad "skills-api plan-issue row mentions classification"; fi
 
 has   "cost-architecture cites #1485"               docs/cost-architecture.md "#1485"
 has   "CLAUDE.md says classify runs inline"         CLAUDE.md "classify runs inline"

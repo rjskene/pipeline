@@ -167,7 +167,7 @@ merge_green() {
 scenario "(f) Refs-only PR: merged, issue left open, no merged label"
 merge_green GH_CLOSES=false
 [ "$RC" -eq 0 ] && pass_msg "(f) rc 0" || fail_msg "(f) rc=$RC err=$(cat "$TMP/err")"
-printf '%s\n' "$OUT" | grep -qx 'MERGE: issue=#7 pr=#45 reason=green sha=abc123' \
+grep -qx 'MERGE: issue=#7 pr=#45 reason=green sha=abc123' <<<"$OUT" \
   && pass_msg "(f) MERGE line for the current round PR 45" || fail_msg "(f) out: $OUT"
 grep -q '^gh pr merge 45 ' "$GH_LOG" && pass_msg "(f) gh pr merge 45" || fail_msg "(f) no merge 45"
 grep -q '^gh issue close 7' "$GH_LOG" && fail_msg "(f) issue 7 closed" || pass_msg "(f) issue 7 not closed"
@@ -177,14 +177,14 @@ grep -q '^gh issue edit 7 .*--remove-label pr-open' "$GH_LOG" \
 grep -q -- '--remove-label quick-fix' "$GH_LOG" && fail_msg "(f) path label stripped" || pass_msg "(f) path label kept"
 grep -qF 'gh issue comment 7 --repo o/r --body Merged via #45 (Refs — issue left open)' "$GH_LOG" \
   && pass_msg "(f) Refs comment posted" || fail_msg "(f) gh calls: $(cat "$GH_LOG")"
-printf '%s\n' "$OUT" | grep -qx 'Issue #7 left open: PR #45 only references it.' \
+grep -qx 'Issue #7 left open: PR #45 only references it.' <<<"$OUT" \
   && pass_msg "(f) left-open line" || fail_msg "(f) out: $OUT"
 grep -q 'closingIssuesReferences,body' "$GH_LOG" \
   && pass_msg "(f) closing check reads closingIssuesReferences + body" || fail_msg "(f) gh calls: $(cat "$GH_LOG")"
 
 scenario "(g) Closes PR: issue closed + merged label (legacy order kept)"
 merge_green GH_CLOSES=true
-printf '%s\n' "$OUT" | grep -qx 'MERGE: issue=#7 pr=#45 reason=green sha=abc123' \
+grep -qx 'MERGE: issue=#7 pr=#45 reason=green sha=abc123' <<<"$OUT" \
   && pass_msg "(g) MERGE line" || fail_msg "(g) out: $OUT"
 grep -q -- '--add-label merged' "$GH_LOG" && pass_msg "(g) merged label added" || fail_msg "(g) gh calls: $(cat "$GH_LOG")"
 grep -q '^gh issue close 7' "$GH_LOG" && pass_msg "(g) issue 7 closed" || fail_msg "(g) gh calls: $(cat "$GH_LOG")"
@@ -209,7 +209,7 @@ grep -q '^gh issue close 7' "$GH_LOG" && fail_msg "(g3) 'Closes #70' closed issu
 
 scenario "(h) two open round PRs => block-no-pr, nothing merged"
 merge_green GH_OPEN_alpha=44 GH_CLOSES=true
-printf '%s\n' "$OUT" | grep -qx 'MERGE: issue=#7 pr=#none reason=block-no-pr' \
+grep -qx 'MERGE: issue=#7 pr=#none reason=block-no-pr' <<<"$OUT" \
   && pass_msg "(h) block-no-pr" || fail_msg "(h) out: $OUT"
 grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(h) gh pr merge called" || pass_msg "(h) no merge"
 grep -q '#44' "$TMP/err" && grep -q '#45' "$TMP/err" \

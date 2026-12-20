@@ -102,7 +102,7 @@ contract_flat() { contract_paragraph | tr "\n" " "; }
 
 # 2a) The contract paragraph still anchors on the #764 key (preserved in scope).
 inc
-if contract_flat | grep -Fq 'valid terminal states are'; then
+if _gq="$(contract_flat)" && grep -Fq 'valid terminal states are' <<<"$_gq"; then
   pass_msg "split-role-scope: contract paragraph preserves the #764 'valid terminal states are' key"
 else
   fail_msg "split-role-scope: contract paragraph lost the #764 'valid terminal states are' key"
@@ -110,7 +110,7 @@ fi
 # 2b) The contract paragraph is NOT SPLIT_ROLE-aware (#1420): there is no split
 #     shape left for it to branch on.
 inc
-if contract_flat | grep -Fq 'SPLIT_ROLE'; then
+if _gq="$(contract_flat)" && grep -Fq 'SPLIT_ROLE' <<<"$_gq"; then
   fail_msg "single-shape: contract paragraph still mentions SPLIT_ROLE (#1420 removed the split-role lane)"
 else
   pass_msg "single-shape: contract paragraph carries no SPLIT_ROLE branch"
@@ -119,7 +119,7 @@ fi
 #     commit (#1420): one execute agent commits per red-green cycle, so there is
 #     no locked-suite marker commit to demand.
 inc
-if contract_flat | grep -Fq '[split-role-red]'; then
+if _gq="$(contract_flat)" && grep -Fq '[split-role-red]' <<<"$_gq"; then
   fail_msg "single-shape: contract paragraph still carries the [split-role-red] RED-author directive (#1420 removed the anchor commit)"
 else
   pass_msg "single-shape: contract paragraph carries no [split-role-red] directive"
@@ -135,7 +135,7 @@ fi
 #     scoped to the extracted paragraph — a whole-file grep would pass spuriously
 #     because `--verify-dispatch`/resolver prose elsewhere may mention worktrees.
 inc
-if contract_flat | grep -Fq 'worktree index'; then
+if _gq="$(contract_flat)" && grep -Fq 'worktree index' <<<"$_gq"; then
   pass_msg "split-role-scope: contract paragraph carries the #1122 worktree-index staging precondition"
 else
   fail_msg "split-role-scope: contract paragraph missing the #1122 worktree-index staging precondition ('worktree index')"
@@ -158,7 +158,7 @@ fi
 #     parser resolves exactly that shape to stage=pr-eval / role=review, which is
 #     what makes the review's cost land on the issue's row.
 inc
-if contract_flat | grep -Fq 'code review #<N>'; then
+if _gq="$(contract_flat)" && grep -Fq 'code review #<N>' <<<"$_gq"; then
   pass_msg "closing-review: contract paragraph carries the fixed 'code review #<N>' dispatch description"
 else
   fail_msg "closing-review: contract paragraph missing the 'code review #<N>' dispatch description"
@@ -170,8 +170,8 @@ fi
 #     bind, and naming the retired green role would leave the contract describing
 #     a dispatch shape that no longer exists.
 inc
-if contract_flat | grep -Fq 'the execute agent' \
-   && ! contract_flat | grep -Fq 'green-implementer'; then
+if _gq="$(contract_flat)" && grep -Fq 'the execute agent' <<<"$_gq" \
+   && ! { _gq="$(contract_flat)" && grep -Fq 'green-implementer' <<<"$_gq"; }; then
   pass_msg "closing-review: directive binds 'the execute agent' and no longer names the retired green-implementer"
 else
   fail_msg "closing-review: directive must bind 'the execute agent' and must NOT name 'green-implementer' (#1420)"
@@ -182,7 +182,7 @@ fi
 #     PATH D; without the carve-out the dispatch-site directive contradicts the
 #     skill's own early-return contract.
 inc
-if contract_flat | grep -Fq 'PATH D'; then
+if _gq="$(contract_flat)" && grep -Fq 'PATH D' <<<"$_gq"; then
   pass_msg "closing-review: contract paragraph carries the PATH D exclusion marker"
 else
   fail_msg "closing-review: contract paragraph missing the PATH D exclusion marker (execute-issue-plan Step 8 early-returns for quick-fix)"

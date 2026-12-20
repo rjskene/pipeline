@@ -95,7 +95,7 @@ fi
 
 # Case 3: none of the 5 #1052-reclassified knobs were seeded.
 for k in $RECLASSIFIED; do
-  if printf '%s\n' "$SEEDED" | grep -qx "$k"; then
+  if grep -qx "$k" <<<"$SEEDED"; then
     fail_msg "$k was seeded but must be COMMENTED in the example (#1052)"
   else
     pass_msg "$k not seeded (correctly commented in example)"

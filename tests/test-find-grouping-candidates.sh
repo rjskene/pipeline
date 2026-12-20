@@ -51,7 +51,7 @@ export ISSUES_JSON='[
 out1=$(cd "$TMP" && bash "$HELPER" --title "feat(harness-isolation): bar" 2>&1)
 rc1=$?
 echo "$out1" | sed 's/^/    /'
-if [ "$rc1" -eq 0 ] && echo "$out1" | grep -qE '^INPUT="feat\(harness-isolation\): bar" REC=TRACKER #100 REASON='; then
+if [ "$rc1" -eq 0 ] && grep -qE '^INPUT="feat\(harness-isolation\): bar" REC=TRACKER #100 REASON=' <<<"$out1"; then
   pass_msg "tracker hit emits TRACKER #100"
 else
   fail_msg "tracker hit emits TRACKER #100 (rc=$rc1)"
@@ -67,7 +67,7 @@ export ISSUES_JSON='[
 out2=$(cd "$TMP" && bash "$HELPER" --title "feat(foo): baz" 2>&1)
 rc2=$?
 echo "$out2" | sed 's/^/    /'
-if [ "$rc2" -eq 0 ] && echo "$out2" | grep -qE '^INPUT="feat\(foo\): baz" REC=GROUP #10,#11 REASON='; then
+if [ "$rc2" -eq 0 ] && grep -qE '^INPUT="feat\(foo\): baz" REC=GROUP #10,#11 REASON=' <<<"$out2"; then
   pass_msg "standalone cluster emits GROUP #10,#11"
 else
   fail_msg "standalone cluster emits GROUP #10,#11 (rc=$rc2)"
@@ -82,7 +82,7 @@ export ISSUES_JSON='[
 out3=$(cd "$TMP" && bash "$HELPER" --title "feat(gamma): lonely" 2>&1)
 rc3=$?
 echo "$out3" | sed 's/^/    /'
-if [ "$rc3" -eq 0 ] && echo "$out3" | grep -qE '^INPUT="feat\(gamma\): lonely" REC=STANDALONE REASON='; then
+if [ "$rc3" -eq 0 ] && grep -qE '^INPUT="feat\(gamma\): lonely" REC=STANDALONE REASON=' <<<"$out3"; then
   pass_msg "no-candidate emits STANDALONE"
 else
   fail_msg "no-candidate emits STANDALONE (rc=$rc3)"

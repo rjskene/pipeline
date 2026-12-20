@@ -101,7 +101,7 @@ if require_file "$EVAL_SKILL" "(a)"; then
   A_LINE="$(grep -F 'Prints exactly one token' "$EVAL_SKILL" | head -1)"
   if [ -z "$A_LINE" ]; then
     fail "(a) no 'Prints exactly one token' enumeration found in $EVAL_SKILL"
-  elif printf '%s' "$A_LINE" | grep -qF "$TOKEN"; then
+  elif grep -qF "$TOKEN" <<<"$A_LINE"; then
     pass "(a) the token enumeration lists $TOKEN"
   else
     fail "(a) 'Prints exactly one token' enumeration does not list $TOKEN"
@@ -130,12 +130,12 @@ if require_file "$FULLSEND_SKILL" "(c)"; then
   else
     fail "(c) $TOKEN appears on $C_LINES distinct line(s), expected >= 2"
   fi
-  if grep -F "$TOKEN" "$EVAL_SKILL" | grep -qF 'Tokens:'; then
+  if _gq="$(grep -F "$TOKEN" "$EVAL_SKILL")" && grep -qF 'Tokens:' <<<"$_gq"; then
     pass "(c) greenlight Tokens: enumeration lists the token"
   else
     fail "(c) the greenlight 'Tokens:' enumeration does not list $TOKEN"
   fi
-  if grep -F "$TOKEN" "$SCOPED_HALT" | grep -qF 'Hard block'; then
+  if _gq="$(grep -F "$TOKEN" "$SCOPED_HALT")" && grep -qF 'Hard block' <<<"$_gq"; then
     pass "(c) the wave-halt Hard block list lists the token"
   else
     fail "(c) the 'Hard block' list does not list $TOKEN"
@@ -148,14 +148,14 @@ if require_file "$GATE" "(d)"; then
   D_ORDER="$(comment_bullet_block "$GATE" '- Order:')"
   if [ -z "$D_TOKENS" ]; then
     fail "(d) no '- Tokens:' header bullet found in $GATE"
-  elif printf '%s' "$D_TOKENS" | grep -qF "$TOKEN"; then
+  elif grep -qF "$TOKEN" <<<"$D_TOKENS"; then
     pass "(d) header Tokens list enumerates $TOKEN"
   else
     fail "(d) header Tokens list does not enumerate $TOKEN"
   fi
   if [ -z "$D_ORDER" ]; then
     fail "(d) no '- Order:' header bullet found in $GATE"
-  elif printf '%s' "$D_ORDER" | grep -qF "$TOKEN"; then
+  elif grep -qF "$TOKEN" <<<"$D_ORDER"; then
     pass "(d) header Order line enumerates $TOKEN"
   else
     fail "(d) header Order line does not enumerate $TOKEN"
@@ -203,12 +203,12 @@ PY
   if [ -z "$H_SECTION" ]; then
     fail "(h) no '## Subagent log' section found in $OBSERVABILITY"
   else
-    if printf '%s' "$H_SECTION" | grep -qF 'content'; then
+    if grep -qF 'content' <<<"$H_SECTION"; then
       pass "(h) the section states the leaf text is sourced from the PostToolUse content blocks"
     else
       fail "(h) the '## Subagent log' section never mentions the 'content' blocks capture source"
     fi
-    if printf '%s' "$H_SECTION" | grep -qF 'async_launched'; then
+    if grep -qF 'async_launched' <<<"$H_SECTION"; then
       pass "(h) the section names the async_launched coverage hole"
     else
       fail "(h) the '## Subagent log' section never names the async_launched coverage hole"
@@ -222,12 +222,12 @@ if require_file "$EVAL_SKILL" "(i)"; then
   if [ -z "$I_REGION" ]; then
     fail "(i) Step 11.4 ('fullsend-block-merge.sh <N>:<reason>') not found in $EVAL_SKILL"
   else
-    if printf '%s' "$I_REGION" | grep -qF "$TOKEN"; then
+    if grep -qF "$TOKEN" <<<"$I_REGION"; then
       pass "(i) Step 11.4 names $TOKEN"
     else
       fail "(i) Step 11.4 does not name $TOKEN"
     fi
-    if printf '%s' "$I_REGION" | grep -qiF 're-dispatch'; then
+    if grep -qiF 're-dispatch' <<<"$I_REGION"; then
       pass "(i) Step 11.4 names the re-dispatch remediation"
     else
       fail "(i) Step 11.4 does not name the re-dispatch remediation"

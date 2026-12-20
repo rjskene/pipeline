@@ -18,9 +18,9 @@ grep -q "MANUAL_MERGE=1" "$SKILL" || { echo "FAIL: evaluate-issue-pr does not do
 # --spawn transport, so the inline shape is the ONLY mode: one list item that
 # covers every path, and no spawn-claude.sh second mode.
 MODE1=$(grep -E '^1\. ' "$SKILL" | head -1)
-echo "$MODE1" | grep -qF "Inline" || { echo "FAIL: mode-1 list item is not the inline Agent dispatch shape"; exit 1; }
+grep -qF "Inline" <<<"$MODE1" || { echo "FAIL: mode-1 list item is not the inline Agent dispatch shape"; exit 1; }
 for p in "PATH A" "PATH B" "PATH C" "PATH D"; do
-  echo "$MODE1" | grep -qF "$p" || { echo "FAIL: the inline PR-eval mode must list $p"; exit 1; }
+  grep -qF "$p" <<<"$MODE1" || { echo "FAIL: the inline PR-eval mode must list $p"; exit 1; }
 done
 grep -qE '^2\. ' "$SKILL" && { echo "FAIL: a second PR-eval invocation mode survives (--spawn retired, #1636)"; exit 1; } || true
 grep -qE 'spawn-claude|--spawn' "$SKILL" && { echo "FAIL: PR-eval invocation mode still names the --spawn transport"; exit 1; } || true

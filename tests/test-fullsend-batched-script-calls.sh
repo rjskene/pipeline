@@ -131,13 +131,13 @@ else
   fail_msg "scanner reported $SELF_LOOP batched records on the fixture (expected 1)"
 fi
 
-if printf '%s\n' "$SELF_HITS" | grep -qxF "$(printf '%s\tpr-eval-preflight.sh\tNO' "$BARE_LN")"; then
+if grep -qxF "$(printf '%s\tpr-eval-preflight.sh\tNO' "$BARE_LN")" <<<"$SELF_HITS"; then
   pass_msg "scanner pins the un-batched call site to fixture line $BARE_LN"
 else
   fail_msg "scanner did NOT report the un-batched site at fixture line $BARE_LN (got: ${SELF_HITS:-<none>})"
 fi
 
-if printf '%s\n' "$SELF_HITS" | grep -q 'transition-issue.sh'; then
+if grep -q 'transition-issue.sh' <<<"$SELF_HITS"; then
   fail_msg "scanner reported the PROSE call-site line — prose must be ignored by construction"
 else
   pass_msg "scanner ignores the prose call-site line (prose is out of scope)"
@@ -166,7 +166,7 @@ H_HITS="$(scan "$SELF_DIR/fixture-helper.sh" whole)"
 B_HITS="$(scan "$SELF_DIR/fixture-bare.sh" whole)"
 P_HITS="$(scan "$SELF_DIR/fixture-parmap.sh" whole)"
 if [ "$(printf '%s\n' "$H_HITS" | grep -c 'YES$')" = "2" ] \
-   && ! printf '%s\n' "$H_HITS" | grep -q 'transition-issue.sh' \
+   && ! grep -q 'transition-issue.sh' <<<"$H_HITS" \
    && [ "$(printf '%s\n' "$B_HITS" | grep -c 'NO$')" = "1" ]; then
   pass_msg "whole-file helper scan: loop file reads batched, loop-less file reads un-batched, comments ignored"
 else

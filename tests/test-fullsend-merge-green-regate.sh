@@ -82,9 +82,9 @@ OUT="$(cd "$PROJ" && bash "$TMP/scripts/fullsend-merge-green.sh" 7 8 2>"$TMP/err
 
 echo "-- behaviour: green merges, block-ci re-gate does not --"
 [ "$RC" -eq 0 ] && pass_msg "rc 0" || fail_msg "rc=$RC err=$(cat "$TMP/err")"
-printf '%s\n' "$OUT" | grep -qx 'MERGE: issue=#7 pr=#42 reason=green sha=abc123' \
+grep -qx 'MERGE: issue=#7 pr=#42 reason=green sha=abc123' <<<"$OUT" \
   && pass_msg "issue 7 green => merged with sha" || fail_msg "issue 7 line missing: $OUT"
-printf '%s\n' "$OUT" | grep -qx 'MERGE: issue=#8 pr=#43 reason=block-ci' \
+grep -qx 'MERGE: issue=#8 pr=#43 reason=block-ci' <<<"$OUT" \
   && pass_msg "issue 8 re-gate => MERGE reason=block-ci (no sha)" || fail_msg "issue 8 line wrong: $OUT"
 grep -q '^gh pr merge 42 ' "$GH_LOG" && pass_msg "gh pr merge 42 called" || fail_msg "no gh pr merge 42"
 grep -q '^gh pr merge 43' "$GH_LOG" && fail_msg "gh pr merge 43 called on block-ci" || pass_msg "no gh pr merge 43"
@@ -113,14 +113,14 @@ run_one() {
 }
 
 run_one "$TMP/scripts" GH_MERGE_FAILS=1
-printf '%s\n' "$OUT" | grep -qx 'MERGE: issue=#7 pr=#42 reason=green sha=abc123' \
+grep -qx 'MERGE: issue=#7 pr=#42 reason=green sha=abc123' <<<"$OUT" \
   && pass_msg "(a) one refusal => retried, merged with sha" || fail_msg "(a) line wrong: $OUT"
 [ "$RETRIES" -eq 1 ] && grep -qx 'fullsend-merge-green: pr=#42 merge refused (head out of date), retry 1/3 in 0s' "$TMP/err" \
   && pass_msg "(a) exactly one retry 1/3 stderr line" || fail_msg "(a) retries=$RETRIES err=$(cat "$TMP/err")"
 [ "$MERGES" -eq 2 ] && pass_msg "(a) 2 merge calls" || fail_msg "(a) merges=$MERGES"
 
 run_one "$TMP/scripts" GH_MERGE_FAILS=99 PIPELINE_MERGE_RETRY_MAX=2
-printf '%s\n' "$OUT" | grep -qE '^MERGE: issue=#7 pr=#42 reason=block-merge-failed detail="GraphQL: Head branch is out of date\.' \
+grep -qE '^MERGE: issue=#7 pr=#42 reason=block-merge-failed detail="GraphQL: Head branch is out of date\.' <<<"$OUT" \
   && pass_msg "(b) retries exhausted => block-merge-failed with detail" || fail_msg "(b) line wrong: $OUT"
 [ "$RETRIES" -eq 2 ] && grep -qx 'fullsend-merge-green: pr=#42 merge refused (head out of date), retry 1/2 in 0s' "$TMP/err" \
   && grep -qx 'fullsend-merge-green: pr=#42 merge refused (head out of date), retry 2/2 in 0s' "$TMP/err" \
@@ -129,15 +129,15 @@ printf '%s\n' "$OUT" | grep -qE '^MERGE: issue=#7 pr=#42 reason=block-merge-fail
 grep -q '^gh pr comment 42' "$GH_LOG" && fail_msg "(b) footer posted" || pass_msg "(b) no footer"
 
 run_one "$TMP/scripts" GH_MERGE_FAILS=99 'GH_MERGE_ERR=Pull request is not mergeable'
-printf '%s\n' "$OUT" | grep -qx 'MERGE: issue=#7 pr=#42 reason=block-merge-failed detail="Pull request is not mergeable"' \
+grep -qx 'MERGE: issue=#7 pr=#42 reason=block-merge-failed detail="Pull request is not mergeable"' <<<"$OUT" \
   && pass_msg "(c) other error => block-merge-failed, stderr-only detail" || fail_msg "(c) line wrong: $OUT"
-printf '%s\n' "$OUT" | grep -qx 'gh-stdout-noise' \
+grep -qx 'gh-stdout-noise' <<<"$OUT" \
   && pass_msg "(c) gh stdout stays on stdout" || fail_msg "(c) gh stdout lost: $OUT"
 [ "$RETRIES" -eq 0 ] && pass_msg "(c) no retry" || fail_msg "(c) retries=$RETRIES"
 [ "$MERGES" -eq 1 ] && pass_msg "(c) 1 merge call" || fail_msg "(c) merges=$MERGES"
 
 run_one "$TMP/s3" GH_MERGE_FAILS=1
-printf '%s\n' "$OUT" | grep -qx 'MERGE: issue=#7 pr=#42 reason=block-ci' \
+grep -qx 'MERGE: issue=#7 pr=#42 reason=block-ci' <<<"$OUT" \
   && pass_msg "(d) re-gate non-green before retry => gate token, no detail" || fail_msg "(d) line wrong: $OUT"
 [ "$MERGES" -eq 1 ] && pass_msg "(d) no merge after gate went non-green" || fail_msg "(d) merges=$MERGES"
 grep -q '^gh pr comment 42' "$GH_LOG" && fail_msg "(d) footer posted" || pass_msg "(d) no footer"

@@ -164,7 +164,7 @@ seed_log_row "2026-05-14T10:00:00Z" "sess-3" "Bash" \
 PAYLOAD='{"session_id":"sess-3","cwd":"'"$PROJ"'"}'
 RC=$(run_hook "$PAYLOAD" CLAUDE_PIPELINE_SKILL=evaluate-issue-pr STUB_GH_ROLLUP_LEN="1")
 ERR=$(cat "$WORKDIR/err.txt")
-if [ "$RC" = "2" ] && echo "$ERR" | grep -q "CI-wait gate: --watch invocation not found"; then
+if [ "$RC" = "2" ] && grep -q "CI-wait gate: --watch invocation not found" <<<"$ERR"; then
   pass_msg "exit 2 + stderr matches"
 else
   fail_msg "expected exit 2 with --watch stderr; got rc=$RC stderr=$ERR"
@@ -173,7 +173,7 @@ fi
 # --- Test 3b: remediation stderr must NOT instruct run_in_background (issue #684) ---
 echo "Test 3b: block stderr drops run_in_background guidance"
 inc
-if echo "$ERR" | grep -qi "run_in_background"; then
+if grep -qi "run_in_background" <<<"$ERR"; then
   fail_msg "stderr still instructs run_in_background:true (issue #684); got: $ERR"
 else
   pass_msg "stderr free of run_in_background guidance"
@@ -190,7 +190,7 @@ seed_log_row "2026-05-14T10:01:00Z" "sess-4a" "Bash" \
 PAYLOAD='{"session_id":"sess-4a","cwd":"'"$PROJ"'"}'
 RC=$(run_hook "$PAYLOAD" CLAUDE_PIPELINE_SKILL=evaluate-issue-pr STUB_GH_ROLLUP_LEN="1")
 ERR=$(cat "$WORKDIR/err.txt")
-if [ "$RC" = "2" ] && echo "$ERR" | grep -q "final rollup not re-checked after --watch"; then
+if [ "$RC" = "2" ] && grep -q "final rollup not re-checked after --watch" <<<"$ERR"; then
   pass_msg "exit 2 + post-watch rollup stderr matches"
 else
   fail_msg "expected exit 2 with post-watch stderr; got rc=$RC stderr=$ERR"
@@ -226,7 +226,7 @@ PAYLOAD='{"session_id":"sess-5a","cwd":"'"$PROJ"'"}'
 RC=$(run_hook "$PAYLOAD" CLAUDE_PIPELINE_SKILL=evaluate-issue-pr \
   STUB_GH_ROLLUP_LEN="1" STUB_GH_FAIL_COUNT="1")
 ERR=$(cat "$WORKDIR/err.txt")
-if [ "$RC" = "2" ] && echo "$ERR" | grep -q "Approved verdict with failing CI"; then
+if [ "$RC" = "2" ] && grep -q "Approved verdict with failing CI" <<<"$ERR"; then
   pass_msg "exit 2 + red-Approved stderr matches"
 else
   fail_msg "expected exit 2 with Approved-red stderr; got rc=$RC stderr=$ERR"
