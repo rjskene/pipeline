@@ -124,7 +124,7 @@ Beyond argv, commands read and write these shared surfaces.
 The commands above delegate every decision that a permission classifier might misread to one opaque script with a one-line stdout contract:
 
 - `scripts/transition-issue.sh` — the non-terminal lifecycle label flip (`plan-pending` → `plan-approved`, …); `scripts/finalize-issue-labels.sh` owns the terminal `merged` strip-set.
-- `scripts/resolve-stage-model.sh` / `scripts/resolve-execute-dispatch.sh` — the single source for every stage's model, the plan gate value, and the execute carve-outs.
+- `scripts/resolve-stage-model.sh` / `scripts/resolve-execute-dispatch.sh` — the single source for every stage's model, the plan gate value, and the execute carve-outs. Each also has a config-only form (`--path <A|B|C|D> [<stage>]`, #1721): `ISSUE=-`, no issue fetch, no W2, plus `MODEL_SOURCE=` / `EFFORT_SOURCE=` (`explicit|default`). `scripts/render-routing-table.sh` builds the advisory stage × path routing table from that form only (`*` = knob-set cell); `/pipeline:status` Step 0, `/pipeline:fullsend` and `/pipeline:campaign` show it at start.
 - `scripts/pr-eval-preflight.sh` — `PREFLIGHT=ok|block REASON=<token> PR=<n> FIXED=<csv|none>`; a `block` skips the model review.
 - `scripts/auto-merge-gate.sh` — the greenlight decision after an approved pr-eval; `scripts/usage-gate.sh` — the `decision=proceed|skip|pause-5h|halt-7d` line read before every wave.
 

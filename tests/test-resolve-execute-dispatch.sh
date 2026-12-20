@@ -723,6 +723,130 @@ $_o45"
   fi
 done
 
+# ===========================================================================
+# (46)-(51) #1721 config-only mode: `--path <A|B|C|D>`. ISSUE=-, no gh call,
+# no path-b-execute-eligible.sh call (so no ELIGIBLE=), no W2; MODEL_SOURCE= /
+# EFFORT_SOURCE= ride just before REASON= ONLY in this mode. A LOGGING gh stub
+# proves no `gh` call is made (on a pre-#1721 resolver `--path` was taken as
+# the issue number: ISSUE=--path plus a `gh issue view --path` call).
+# ===========================================================================
+LOG_STUB_DIR="$WORKDIR/logstub"
+mkdir -p "$LOG_STUB_DIR"
+cat > "$LOG_STUB_DIR/gh" <<'EOF'
+#!/bin/bash
+echo "gh $*" >> "$GH_CALL_LOG"
+JQ_EXPR=""
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "--jq" ]; then JQ_EXPR="$a"; fi
+  prev="$a"
+done
+if [ -n "$JQ_EXPR" ]; then
+  jq -r "$JQ_EXPR" < "$GH_FIXTURE"
+else
+  cat "$GH_FIXTURE"
+fi
+exit 0
+EOF
+chmod +x "$LOG_STUB_DIR/gh"
+GH_CALL_LOG="$WORKDIR/gh-calls.log"
+
+# run_cfg <fixture> <cfgroot> <args...> — stdout only; rc in $WORKDIR/cfg-rc.
+run_cfg() {
+  local fixture="$1" cfgroot="$2"; shift 2
+  PATH="$LOG_STUB_DIR:$PATH" GH_FIXTURE="$fixture" GH_CALL_LOG="$GH_CALL_LOG" \
+    PIPELINE_REPO="owner/repo" PIPELINE_PROJECT_ROOT="$cfgroot" \
+    env -u PIPELINE_BASE_BRANCH \
+        -u PIPELINE_PATH_A_MODEL_EXECUTE \
+        -u PIPELINE_PATH_B_MODEL_EXECUTE \
+        -u PIPELINE_PATH_C_MODEL_EXECUTE \
+        -u PIPELINE_PATH_D_MODEL_EXECUTE \
+        -u PIPELINE_PATH_B_ELIGIBLE_SCOPE \
+        -u PIPELINE_PATH_B_SPLIT_ROLE \
+        -u PIPELINE_TRUST_PROFILE \
+        -u PIPELINE_PRE_PR_REVIEW \
+        -u PIPELINE_PATH_C_FANOUT \
+        -u PIPELINE_PATH_B_EFFORT_EXECUTE \
+        -u PIPELINE_PATH_D_EFFORT_EXECUTE \
+    bash "$HELPER" "$@" 2>/dev/null
+  echo "$?" > "$WORKDIR/cfg-rc"
+}
+
+assert_gh_log_empty() {
+  inc
+  if [ ! -s "$GH_CALL_LOG" ]; then
+    pass_msg "$1 -> no gh call"
+  else
+    fail_msg "$1: expected empty gh call log, got: $(cat "$GH_CALL_LOG")"
+  fi
+}
+
+FIXSEC=$(make_fixture "security: harden auth" "security vulnerability in auth" '[{"name":"security"}]')
+CFGDEF=$(make_config_root)
+
+# (46) --path B defaults.
+: > "$GH_CALL_LOG"
+OUT46=$(run_cfg "$FIXSEC" "$CFGDEF" --path B)
+for _t in "ISSUE=-" "PATH=B" "MODEL=opus" "REASON=default-opus" "SCOPE=all" \
+          "MODEL_SOURCE=default" "EFFORT_SOURCE=default"; do
+  assert_tok "(46) --path B" "$_t" "$OUT46"
+done
+assert_no_key "(46) --path B (no eligibility call)" "ELIGIBLE" "$OUT46"
+assert_gh_log_empty "(46) --path B"
+
+# (47) --path D with an explicit D knob; no W2 fetch even on a security fixture.
+CFG47=$(make_config_root 'PIPELINE_PATH_D_MODEL_EXECUTE=sonnet')
+: > "$GH_CALL_LOG"
+OUT47=$(run_cfg "$FIXSEC" "$CFG47" --path D)
+assert_tok "(47) --path D + D knob sonnet" "MODEL=sonnet" "$OUT47"
+assert_tok "(47) --path D + D knob sonnet" "MODEL_SOURCE=explicit" "$OUT47"
+assert_tok "(47) --path D + D knob sonnet" "REASON=explicit-knob" "$OUT47"
+assert_gh_log_empty "(47) --path D"
+
+# (48) --path C with fan-out on.
+CFG48=$(make_config_root 'PIPELINE_PATH_C_FANOUT=true')
+: > "$GH_CALL_LOG"
+OUT48=$(run_cfg "$FIXSEC" "$CFG48" --path C)
+assert_tok "(48) --path C fan-out on" "PATH_C_FANOUT=on" "$OUT48"
+assert_tok "(48) --path C" "ISSUE=-" "$OUT48"
+assert_gh_log_empty "(48) --path C"
+
+# (49) effort source: B knob explicit; A/C always default.
+CFG49=$(make_config_root 'PIPELINE_PATH_B_EFFORT_EXECUTE=xhigh')
+OUT49=$(run_cfg "$FIXSEC" "$CFG49" --path B)
+assert_tok "(49) --path B effort knob xhigh" "EFFORT=xhigh" "$OUT49"
+assert_tok "(49) --path B effort knob xhigh" "EFFORT_SOURCE=explicit" "$OUT49"
+for _pl in A C; do
+  _o49=$(run_cfg "$FIXSEC" "$CFG49" --path "$_pl")
+  assert_tok "(49) --path $_pl effort" "EFFORT_SOURCE=default" "$_o49"
+done
+# *_SOURCE= sit directly before REASON= (REASON= stays last).
+inc
+if printf '%s\n' "$OUT49" | tail -3 | tr '\n' ' ' | grep -qE '^MODEL_SOURCE=[a-z]+ EFFORT_SOURCE=[a-z]+ REASON='; then
+  pass_msg "(49) MODEL_SOURCE=/EFFORT_SOURCE= directly before REASON="
+else
+  fail_msg "(49) expected MODEL_SOURCE= EFFORT_SOURCE= REASON= as the last 3 lines, got:
+$OUT49"
+fi
+
+# (50) W3 guard preserved: stage words and a bare --path are refused.
+for _args in "--path pr-eval" "--path plan" "--path"; do
+  # shellcheck disable=SC2086
+  run_cfg "$FIXSEC" "$CFGDEF" $_args >/dev/null
+  inc
+  if [ "$(cat "$WORKDIR/cfg-rc")" = "2" ]; then
+    pass_msg "(50) '$_args' -> exit 2"
+  else
+    fail_msg "(50) '$_args' expected exit 2, got $(cat "$WORKDIR/cfg-rc")"
+  fi
+done
+
+# (51) per-issue form keeps its token shape: no *_SOURCE= lines.
+OUT51=$(run_cfg "$FIXSEC" "$CFGDEF" 999 B)
+assert_tok "(51) per-issue 999 B" "ISSUE=999" "$OUT51"
+assert_no_key "(51) per-issue 999 B" "MODEL_SOURCE" "$OUT51"
+assert_no_key "(51) per-issue 999 B" "EFFORT_SOURCE" "$OUT51"
+
 echo ""
 echo "== summary: $PASS passed, $FAIL failed (of $TESTS) =="
 [ "$FAIL" -eq 0 ]

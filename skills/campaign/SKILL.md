@@ -24,6 +24,12 @@ source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
 MAIN_REPO="${PIPELINE_PROJECT_ROOT:-$(pwd)}"
 ```
 
+Paste the routing table verbatim before any dispatch:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/render-routing-table.sh" || true
+```
+
 The bash code blocks referenced below resolve `PIPELINE_REPO`, `PIPELINE_BASE_BRANCH`, `PIPELINE_CAMPAIGN_MAX_BC`, `PIPELINE_CAMPAIGN_MAX_AD`, etc. from the sourced config — not from envsubst at install time.
 
 # Campaign — the coordinated-leg entry point

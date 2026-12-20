@@ -19,6 +19,13 @@
 #                                        refusal-risk reason to pull xhigh down)
 #
 # Echoes the resolved value on stdout. `set -u` safe.
+#
+#   effort_source <raw>   (#1721)
+#
+#   - <raw> ∈ low|medium|high|xhigh   ⇒ `explicit` (the knob decided EFFORT=)
+#   - anything else (empty, garbage)  ⇒ `default`  (the stage default decided it)
+#
+# Feeds the config-only (`--path`) EFFORT_SOURCE= token of both resolvers.
 
 resolve_effort() {
   local knob="$1" raw="$2" def="$3" w2="${4:-0}" val
@@ -36,4 +43,11 @@ resolve_effort() {
     esac
   fi
   printf '%s\n' "$val"
+}
+
+effort_source() {
+  case "${1:-}" in
+    low|medium|high|xhigh) printf 'explicit\n' ;;
+    *) printf 'default\n' ;;
+  esac
 }

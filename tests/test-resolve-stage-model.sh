@@ -795,6 +795,122 @@ else
 $OUT27E"
 fi
 
+# ===========================================================================
+# (32)-(37) #1721 config-only mode: `--path <A|B|C|D> <stage>`. No issue is
+# read (ISSUE=-, no W2, no labels); MODEL_SOURCE=/EFFORT_SOURCE= are appended
+# ONLY in this mode. A LOGGING gh stub proves no `gh` call is made.
+# ===========================================================================
+LOG_STUB_DIR="$WORKDIR/logstub"
+mkdir -p "$LOG_STUB_DIR"
+cat > "$LOG_STUB_DIR/gh" <<'EOF'
+#!/bin/bash
+echo "gh $*" >> "$GH_CALL_LOG"
+cat "$GH_FIXTURE"
+exit 0
+EOF
+chmod +x "$LOG_STUB_DIR/gh"
+GH_CALL_LOG="$WORKDIR/gh-calls.log"
+
+# run_cfg <fixture> <cfgroot> <args...> — stdout only; rc in $WORKDIR/cfg-rc.
+run_cfg() {
+  local fixture="$1" cfgroot="$2"; shift 2
+  PATH="$LOG_STUB_DIR:$PATH" GH_FIXTURE="$fixture" GH_CALL_LOG="$GH_CALL_LOG" \
+    PIPELINE_REPO="owner/repo" PIPELINE_PROJECT_ROOT="$cfgroot" \
+    env -u PIPELINE_BASE_BRANCH \
+        -u PIPELINE_STAGE_MODEL_PLAN_EVAL \
+        -u PIPELINE_STAGE_MODEL_PR_EVAL \
+        -u PIPELINE_PATH_A_MODEL_PLAN \
+        -u PIPELINE_PATH_B_MODEL_PLAN \
+        -u PIPELINE_PATH_C_MODEL_PLAN \
+        -u PIPELINE_PATH_A_MODEL_EXECUTE \
+        -u PIPELINE_PATH_B_MODEL_EXECUTE \
+        -u PIPELINE_PATH_C_MODEL_EXECUTE \
+        -u PIPELINE_PATH_D_MODEL_EXECUTE \
+        -u PIPELINE_PATH_B_ELIGIBLE_SCOPE \
+        -u PIPELINE_TRUST_PROFILE \
+        -u PIPELINE_PLAN_GATE \
+        -u PIPELINE_STAGE_EFFORT_PLAN \
+        -u PIPELINE_STAGE_EFFORT_PLAN_EVAL \
+        -u PIPELINE_STAGE_EFFORT_PR_EVAL \
+        -u PIPELINE_PATH_B_EFFORT_EXECUTE \
+        -u PIPELINE_PATH_D_EFFORT_EXECUTE \
+        -u PIPELINE_PRE_PR_REVIEW \
+        -u PIPELINE_PATH_C_FANOUT \
+    bash "$HELPER" "$@" 2>/dev/null
+  echo "$?" > "$WORKDIR/cfg-rc"
+}
+
+FIXSEC=$(make_fixture "security: harden auth" "security vulnerability in auth" '[{"name":"security"}]')
+CFGDEF=$(make_config_root)
+
+# (32) --path B plan defaults; no gh call.
+: > "$GH_CALL_LOG"
+OUT32=$(run_cfg "$FIXSEC" "$CFGDEF" --path B plan)
+for _t in "ISSUE=-" "STAGE=plan" "PATH=B" "MODEL=opus" "REASON=default-pin" \
+          "EFFORT=medium" "MODEL_SOURCE=default" "EFFORT_SOURCE=default"; do
+  assert_tok "(32) --path B plan" "$_t" "$OUT32"
+done
+inc
+if [ ! -s "$GH_CALL_LOG" ]; then
+  pass_msg "(32) --path B plan makes no gh call"
+else
+  fail_msg "(32) expected empty gh call log, got: $(cat "$GH_CALL_LOG")"
+fi
+
+# (33) --path C plan with an explicit C plan knob; no W2 even with a security fixture.
+CFG33=$(make_config_root 'PIPELINE_PATH_C_MODEL_PLAN=fable')
+: > "$GH_CALL_LOG"
+OUT33=$(run_cfg "$FIXSEC" "$CFG33" --path C plan)
+assert_tok "(33) --path C plan + C knob fable" "MODEL=fable" "$OUT33"
+assert_tok "(33) --path C plan + C knob fable" "MODEL_SOURCE=explicit" "$OUT33"
+assert_tok "(33) --path C plan (no issue => no W2)" "REASON=explicit-knob" "$OUT33"
+OUT33E=$(run_cfg "$FIXSEC" "$CFG33" --path C plan-eval)
+assert_tok "(33) --path C plan-eval follows producer" "MODEL=fable" "$OUT33E"
+assert_tok "(33) --path C plan-eval follows producer" "REASON=follows-producer" "$OUT33E"
+assert_tok "(33) follows-producer inherits the plan's explicit source" "MODEL_SOURCE=explicit" "$OUT33E"
+inc
+if [ ! -s "$GH_CALL_LOG" ]; then
+  pass_msg "(33) --path C plan/plan-eval make no gh call"
+else
+  fail_msg "(33) expected empty gh call log, got: $(cat "$GH_CALL_LOG")"
+fi
+
+# (34) lean trust profile: A plan-eval SKIP + GATE=annotate; B plan-eval no SKIP.
+CFG34=$(make_config_root 'PIPELINE_TRUST_PROFILE=lean')
+OUT34A=$(run_cfg "$FIXSEC" "$CFG34" --path A plan-eval)
+assert_tok "(34) --path A plan-eval lean" "SKIP=true" "$OUT34A"
+assert_tok "(34) --path A plan-eval lean" "GATE=annotate" "$OUT34A"
+OUT34B=$(run_cfg "$FIXSEC" "$CFG34" --path B plan-eval)
+assert_no_key "(34) --path B plan-eval lean" "SKIP" "$OUT34B"
+
+# (35) effort source: valid knob explicit; garbage knob default.
+CFG35=$(make_config_root 'PIPELINE_STAGE_EFFORT_PLAN=high')
+OUT35=$(run_cfg "$FIXSEC" "$CFG35" --path B plan)
+assert_tok "(35) effort knob high" "EFFORT=high" "$OUT35"
+assert_tok "(35) effort knob high" "EFFORT_SOURCE=explicit" "$OUT35"
+CFG35G=$(make_config_root 'PIPELINE_STAGE_EFFORT_PLAN=bogus')
+OUT35G=$(run_cfg "$FIXSEC" "$CFG35G" --path B plan)
+assert_tok "(35) effort knob bogus" "EFFORT=medium" "$OUT35G"
+assert_tok "(35) effort knob bogus" "EFFORT_SOURCE=default" "$OUT35G"
+
+# (36) usage errors: bad letter, execute stage, bare --path.
+for _args in "--path X plan" "--path B execute" "--path"; do
+  # shellcheck disable=SC2086
+  run_cfg "$FIXSEC" "$CFGDEF" $_args >/dev/null
+  inc
+  if [ "$(cat "$WORKDIR/cfg-rc")" = "2" ]; then
+    pass_msg "(36) '$_args' -> exit 2"
+  else
+    fail_msg "(36) '$_args' expected exit 2, got $(cat "$WORKDIR/cfg-rc")"
+  fi
+done
+
+# (37) per-issue form keeps its token shape: no *_SOURCE= lines.
+OUT37=$(run_cfg "$FIXSEC" "$CFGDEF" 999 plan)
+assert_tok "(37) per-issue 999 plan" "ISSUE=999" "$OUT37"
+assert_no_key "(37) per-issue 999 plan" "MODEL_SOURCE" "$OUT37"
+assert_no_key "(37) per-issue 999 plan" "EFFORT_SOURCE" "$OUT37"
+
 echo ""
 echo "== summary: $PASS passed, $FAIL failed (of $TESTS) =="
 [ "$FAIL" -eq 0 ]
