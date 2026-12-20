@@ -172,8 +172,8 @@ leak_count_b="$(grep -c '^LEAK: ' "$WORK_ROOT/b.out" || true)"
 
 # Fixture precondition: the stub really did land the worktree in the foreign
 # repo. If it did not, every Case B assertion below would be testing nothing.
-if ! git -C "$FOREIGN2" worktree list --porcelain \
-     | grep -Fxq "worktree $FOREIGN2/.claude/worktrees/wt-9-leak"; then
+if ! { _gq="$(git -C "$FOREIGN2" worktree list --porcelain)" \
+     && grep -Fxq "worktree $FOREIGN2/.claude/worktrees/wt-9-leak" <<<"$_gq"; }; then
   echo "  FIXTURE ERROR: the leak stub did not create $FOREIGN2/.claude/worktrees/wt-9-leak — Case B cannot be evaluated" >&2
   git -C "$FOREIGN2" worktree list --porcelain | sed 's/^/    /' >&2
   FAIL=$((FAIL + 3)); TESTS=$((TESTS + 3))

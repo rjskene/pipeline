@@ -32,7 +32,7 @@ for rel in "${SKILLS[@]}"; do
     fail_msg "$rel: file not found"
     continue
   fi
-  if head -n 30 "$F" | grep -qE 'source [^ ]*_resolve-plugin-root\.sh'; then
+  if _gq="$(head -n 30 "$F")" && grep -qE 'source [^ ]*_resolve-plugin-root\.sh' <<<"$_gq"; then
     pass_msg "$rel sources resolver in first 30 lines"
   else
     fail_msg "$rel does NOT source resolver in first 30 lines"

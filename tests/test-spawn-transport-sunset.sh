@@ -155,7 +155,7 @@ done
 BULLET=$(grep -F -- '- **Dispatch model:**' CLAUDE.md || true)
 if [ -z "$BULLET" ]; then
   fail_msg "CLAUDE.md has no '- **Dispatch model:**' bullet"
-elif printf '%s' "$BULLET" | grep -qE 'spawn-claude|--spawn'; then
+elif grep -qE 'spawn-claude|--spawn' <<<"$BULLET"; then
   fail_msg "CLAUDE.md dispatch-model bullet still names spawn-claude.sh / --spawn"
 else
   pass_msg "CLAUDE.md dispatch-model bullet carries no spawn-claude.sh / --spawn"

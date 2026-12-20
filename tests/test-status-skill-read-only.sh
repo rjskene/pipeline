@@ -45,7 +45,7 @@ fi
 ALLOWED_LINE=$(grep -E '^allowed-tools:' "$SKILL" | head -1)
 if [ -z "$ALLOWED_LINE" ]; then
   fail_msg "no allowed-tools line found"
-elif echo "$ALLOWED_LINE" | grep -qE '(^|[[:space:],])Agent([[:space:],]|$)'; then
+elif grep -qE '(^|[[:space:],])Agent([[:space:],]|$)' <<<"$ALLOWED_LINE"; then
   fail_msg "allowed-tools must NOT include Agent (line: $ALLOWED_LINE)"
 else
   pass_msg "allowed-tools line excludes Agent"

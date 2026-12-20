@@ -393,7 +393,7 @@ for ROW in "${SITES[@]}"; do
     inc
     FTC_CALLS=$(grep -cE 'filter-trusted-comments\.sh' <<<"$NONCOMMENT" || true)
     if grep -qE 'bash[[:space:]]+"?\$\{CLAUDE_PLUGIN_ROOT[^}]*\}/scripts/select-plan-eval-comment\.sh' <<<"$NONCOMMENT" \
-       && grep -E 'select-plan-eval-comment\.sh' <<<"$NONCOMMENT" | grep -qF '"$COMMENTS_JSON"' \
+       && _gq="$(grep -E 'select-plan-eval-comment\.sh' <<<"$NONCOMMENT")" && grep -qF '"$COMMENTS_JSON"' <<<"$_gq" \
        && [ "$FTC_CALLS" = "1" ]; then
       pass_msg "$TAG: plan-eval selector invoked over the same \$COMMENTS_JSON (one filter-trusted-comments.sh call — no second trust fetch)"
     else
@@ -532,9 +532,8 @@ APPEND
     echo "Test $SITE_N.S-static: block assigns \$PLAN and writes it to STDOUT"
     inc
     if grep -qE '^[[:space:]]*PLAN=' <<<"$NONCOMMENT" \
-       && printf '%s\n' "$NONCOMMENT" \
-            | grep -E '^[[:space:]]*(printf|echo)[[:space:]].*"\$PLAN"' \
-            | grep -qvE '>&?2([[:space:]]|$)'; then
+       && _gq="$(grep -E '^[[:space:]]*(printf|echo)[[:space:]].*"\$PLAN"' <<<"$NONCOMMENT")" \
+       && grep -qvE '>&?2([[:space:]]|$)' <<<"$_gq"; then
       pass_msg "$TAG: block sets PLAN= and surfaces \"\$PLAN\" on stdout"
     else
       fail_msg "$TAG: block does not both assign PLAN= and write \"\$PLAN\" to STDOUT (a variable-only assignment leaves the executor with an empty plan)"

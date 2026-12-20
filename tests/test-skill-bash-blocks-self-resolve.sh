@@ -69,7 +69,7 @@ for rel in "${SKILLS[@]}"; do
     continue
   fi
   if skill_invokes_plugin_script "$F"; then
-    if head -n 30 "$F" | grep -qE 'source [^ ]*_resolve-plugin-root\.sh'; then
+    if _gq="$(head -n 30 "$F")" && grep -qE 'source [^ ]*_resolve-plugin-root\.sh' <<<"$_gq"; then
       pass_msg "$rel uses \${CLAUDE_PLUGIN_ROOT} and sources resolver in Boot"
     else
       fail_msg "$rel uses \${CLAUDE_PLUGIN_ROOT} in a bash block but does NOT source resolver in first 30 lines"

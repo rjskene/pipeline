@@ -70,19 +70,19 @@ for skill_md in $SKILLS; do
   rel="${skill_md#$REPO_ROOT/}"
   head30="$(head -n 30 "$skill_md")"
   # (A) Must NOT use the chicken-and-egg form.
-  if printf '%s' "$head30" | grep -qE '\$\{CLAUDE_PLUGIN_ROOT:-\.\}/scripts/_resolve-plugin-root\.sh'; then
+  if grep -qE '\$\{CLAUDE_PLUGIN_ROOT:-\.\}/scripts/_resolve-plugin-root\.sh' <<<"$head30"; then
     fail_msg "$rel still uses chicken-and-egg \${CLAUDE_PLUGIN_ROOT:-.}/scripts/_resolve-plugin-root.sh"
   else
     pass_msg "$rel has no chicken-and-egg resolver form"
   fi
   # (A) Must reference the cache-glob anchor.
-  if printf '%s' "$head30" | grep -q 'plugins/cache/claude-pipeline/pipeline'; then
+  if grep -q 'plugins/cache/claude-pipeline/pipeline' <<<"$head30"; then
     pass_msg "$rel references the plugin-cache anchor"
   else
     fail_msg "$rel does NOT reference the plugin-cache anchor"
   fi
   # (C) Must still match the source-resolver contract regex (DO NOT regress).
-  if printf '%s' "$head30" | grep -qE 'source [^ ]*_resolve-plugin-root\.sh'; then
+  if grep -qE 'source [^ ]*_resolve-plugin-root\.sh' <<<"$head30"; then
     pass_msg "$rel Boot matches 'source [^ ]*_resolve-plugin-root.sh' contract regex"
   else
     fail_msg "$rel Boot does NOT match the source-resolver contract regex"
@@ -90,7 +90,7 @@ for skill_md in $SKILLS; do
   # (D) #878: must reference the local-marketplace cache glob (preferred to LOCATE
   # the resolver, ahead of the published claude-pipeline glob), so the very first
   # resolver sourced on a dogfood host is the live one — not the stale published copy.
-  if printf '%s' "$head30" | grep -q 'plugins/cache/claude-pipeline-local/pipeline'; then
+  if grep -q 'plugins/cache/claude-pipeline-local/pipeline' <<<"$head30"; then
     pass_msg "$rel references the local-marketplace cache anchor (#878)"
   else
     fail_msg "$rel does NOT reference the local-marketplace cache anchor (#878)"
@@ -122,10 +122,10 @@ for skill_md in $SKILLS; do
     after_pin=""
   fi
   if [ "${after_pin#\#}" != "$after_pin" ] &&
-     printf '%s' "$after_pin" | grep -qF 'skills/' &&
-     printf '%s' "$after_pin" | grep -qF 'CLAUDE_PLUGIN_ROOT wins' &&
-     ! printf '%s' "$after_pin" | grep -qF 'placeholder' &&
-     ! printf '%s' "$after_pin" | grep -qF 'Replace'; then
+     grep -qF 'skills/' <<<"$after_pin" &&
+     grep -qF 'CLAUDE_PLUGIN_ROOT wins' <<<"$after_pin" &&
+     ! grep -qF 'placeholder' <<<"$after_pin" &&
+     ! grep -qF 'Replace' <<<"$after_pin"; then
     pass_msg "$rel carries the optional-pin comment after the pin line (#1724/#1714)"
   else
     fail_msg "$rel does NOT carry the optional-pin comment after the pin line (#1724/#1714)"

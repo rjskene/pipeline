@@ -91,7 +91,7 @@ else
 fi
 
 inc
-if echo "$OUT" | grep -q "checkpoint/2000-01-03-01"; then
+if grep -q "checkpoint/2000-01-03-01" <<<"$OUT"; then
   pass_msg "--dry-run output mentions the old tag"
 else
   fail_msg "--dry-run output missing old tag; output was:"

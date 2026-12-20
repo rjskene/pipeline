@@ -51,13 +51,13 @@ STORE_OFF="$PROJ_OFF/.claude/logs/tokenomics-history.jsonl"
 OUT_OFF="$(env -u PIPELINE_LOGS_ENABLED CLAUDE_PROJECT_DIR="$PROJ_OFF" bash "$SNAP" 2>/dev/null)"
 RC_OFF=$?
 [ "$RC_OFF" -eq 0 ] && pass_msg "gated-off (env unset) exits 0" || fail_msg "gated-off exited non-zero (rc=$RC_OFF)"
-printf '%s' "$OUT_OFF" | grep -q 'SKIP_LOGGING_DISABLED' && pass_msg "gated-off prints SKIP_LOGGING_DISABLED marker" || fail_msg "gated-off missing SKIP_LOGGING_DISABLED marker (got: $OUT_OFF)"
+grep -q 'SKIP_LOGGING_DISABLED' <<<"$OUT_OFF" && pass_msg "gated-off prints SKIP_LOGGING_DISABLED marker" || fail_msg "gated-off missing SKIP_LOGGING_DISABLED marker (got: $OUT_OFF)"
 [ ! -f "$STORE_OFF" ] && pass_msg "gated-off wrote NO store file" || fail_msg "gated-off wrote a store file (must be no-op)"
 
 OUT_FALSE="$(PIPELINE_LOGS_ENABLED=false CLAUDE_PROJECT_DIR="$PROJ_OFF" bash "$SNAP" 2>/dev/null)"
 RC_FALSE=$?
 [ "$RC_FALSE" -eq 0 ] && pass_msg "gated-off (=false) exits 0" || fail_msg "gated-off (=false) exited non-zero (rc=$RC_FALSE)"
-printf '%s' "$OUT_FALSE" | grep -q 'SKIP_LOGGING_DISABLED' && pass_msg "gated-off (=false) prints SKIP marker" || fail_msg "gated-off (=false) missing SKIP marker"
+grep -q 'SKIP_LOGGING_DISABLED' <<<"$OUT_FALSE" && pass_msg "gated-off (=false) prints SKIP marker" || fail_msg "gated-off (=false) missing SKIP marker"
 [ ! -f "$STORE_OFF" ] && pass_msg "gated-off (=false) wrote NO store file" || fail_msg "gated-off (=false) wrote a store file"
 
 # ---------------------------------------------------------------------------

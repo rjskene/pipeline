@@ -19,8 +19,8 @@ for t in "${TOOLS[@]}"; do echo "$t" | bash "$HOOK"; done
 
 LOG="$tmpdir/.claude/logs/tool-use.log"; FAIL=0
 while IFS= read -r line; do
-  echo "$line" | grep -qP '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\t' || { echo "FAIL: no ISO ts: $line"; FAIL=1; }
-  echo "$line" | grep -q 'session=' || { echo "FAIL: no session=: $line"; FAIL=1; }
+  grep -qP '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\t' <<<"$line" || { echo "FAIL: no ISO ts: $line"; FAIL=1; }
+  grep -q 'session=' <<<"$line" || { echo "FAIL: no session=: $line"; FAIL=1; }
 done < "$LOG"
 
 LINES=$(wc -l < "$LOG")

@@ -42,7 +42,7 @@ TABLE_WINDOW=$(awk '
 ' "$SKILL")
 
 # (b) The --table path is render-only: invokes render-status-table.sh.
-if echo "$TABLE_WINDOW" | grep -qF 'render-status-table.sh'; then
+if grep -qF 'render-status-table.sh' <<<"$TABLE_WINDOW"; then
   pass_msg "--table section invokes render-status-table.sh (render-only)"
 else
   fail_msg "--table section does not invoke render-status-table.sh"
@@ -50,20 +50,20 @@ fi
 
 # (c) The --table path explicitly EXCLUDES housekeeping/dispatch/proposal — it
 #     states it SKIPS housekeeping and proposals.
-if echo "$TABLE_WINDOW" | grep -qiE 'skip[[:space:]].*housekeeping'; then
+if grep -qiE 'skip[[:space:]].*housekeeping' <<<"$TABLE_WINDOW"; then
   pass_msg "--table section skips housekeeping"
 else
   fail_msg "--table section does not state it skips housekeeping"
 fi
 
-if echo "$TABLE_WINDOW" | grep -qiE 'proposal'; then
+if grep -qiE 'proposal' <<<"$TABLE_WINDOW"; then
   pass_msg "--table section excludes proposals (proposals named as skipped)"
 else
   fail_msg "--table section does not name proposals as skipped"
 fi
 
 # The render-only fast path must not itself dispatch or queue.
-if echo "$TABLE_WINDOW" | grep -qE 'Agent\(subagent_type=|run-queue\.sh|spawn-claude\.sh'; then
+if grep -qE 'Agent\(subagent_type=|run-queue\.sh|spawn-claude\.sh' <<<"$TABLE_WINDOW"; then
   fail_msg "--table section carries dispatch/transport wiring (must be render-only)"
 else
   pass_msg "--table section carries no dispatch/transport wiring"

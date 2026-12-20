@@ -39,21 +39,21 @@ for skill_md in $SKILLS; do
 
   body=$(awk '/^## Boot/{flag=1; next} flag && /^## /{flag=0} flag' "$skill_md")
 
-  if printf '%s' "$body" | grep -q 'source'; then
+  if grep -q 'source' <<<"$body"; then
     PASS=$((PASS + 1))
   else
     FAIL=$((FAIL + 1))
     FAIL_LINES+=("FAIL: $rel Boot body must reference 'source'")
   fi
 
-  if printf '%s' "$body" | grep -q 'pipeline.config'; then
+  if grep -q 'pipeline.config' <<<"$body"; then
     PASS=$((PASS + 1))
   else
     FAIL=$((FAIL + 1))
     FAIL_LINES+=("FAIL: $rel Boot body must reference 'pipeline.config'")
   fi
 
-  if printf '%s' "$body" | grep -qF -- "$ANCHOR"; then
+  if grep -qF -- "$ANCHOR" <<<"$body"; then
     PASS=$((PASS + 1))
   else
     FAIL=$((FAIL + 1))
