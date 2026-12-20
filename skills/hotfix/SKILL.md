@@ -136,7 +136,6 @@ parse args → look up / file issue → snapshot cwd + trap → create worktree 
        gh pr merge "$PR" --repo "$PIPELINE_REPO" --merge --delete-branch
        # The hotfix lane applies NO pipeline labels and `Closes #N` does NOT fire
        # against the `staging` base, so close the audit-anchor issue explicitly.
-       # TODO(#655): refactor to scripts/finish-manual-merge.sh once it lands.
        gh issue close "$N" --repo "$PIPELINE_REPO" \
          --comment "Auto-merged via PR #$PR (hotfix --auto-merge, CI-only greenlight, no evaluator verdict)."
      else

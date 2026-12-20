@@ -47,12 +47,9 @@ script `scripts/init.sh` runs five phases:
    per-path execute MODEL routing knobs matching `pipeline.config.example`:
    `PIPELINE_PATH_B_ELIGIBLE_SCOPE="all"` **active**, and
    `#PIPELINE_PATH_B_MODEL_EXECUTE=opus` / `#PIPELINE_PATH_D_MODEL_EXECUTE=opus`
-   **commented** (#1420/#1428: both paths' unset default is now `opus` — the
-   two-agent execute lane that made a cheap PATH B safe is gone, and the
-   Sonnet-vs-Opus executor split never moved cost on PATH D either; the default
-   lives at the read site per #1052, so `init` must not pin it). A fresh
-   install therefore runs Opus on all PATH B/D execute; an operator buys the
-   cheap Sonnet lane back per-path with `=sonnet`. Refuses to clobber an
+   **commented** (the unset default is `opus`, applied at the read site, so
+   `init` does not pin it; set `=sonnet` per path to opt down). A fresh install
+   therefore runs Opus on all PATH B/D execute. Refuses to clobber an
    existing config without `--force` — except a `/pipeline-lite:init`-headed config, which is upgraded in place.
 3. **Gitignore** — appends `pipeline.config` to `.gitignore` (host-specific;
    idempotent).
