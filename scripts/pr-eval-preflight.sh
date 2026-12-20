@@ -54,6 +54,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 ISSUE=""
 OPT_PR=""
+OPT_PR_SET=""
 OPT_WORKTREE=""
 
 USAGE=""
@@ -73,7 +74,7 @@ while [ "$#" -gt 0 ]; do
         continue
       fi
       case "$1" in
-        --pr)       OPT_PR="$2" ;;
+        --pr)       OPT_PR="$2"; OPT_PR_SET=1 ;;
         --worktree) OPT_WORKTREE="$2" ;;
       esac
       shift 2 ;;
@@ -145,29 +146,47 @@ emit() {
 }
 
 # ---------------------------------------------------------------------------
-# Resolve issue -> PR. `--pr` wins (fullsend always passes it, sourced from the
-# Step 6b check-ci-fix-loop.sh line). Otherwise the three-stage deterministic
+# Resolve issue -> PR. A GIVEN `--pr` wins, even empty or non-numeric: that is
+# the caller's answer, so an invalid value is fatal no-pr with no cascade
+# fallback (#1713 — fullsend-preflight.sh blocks before calling on an empty or
+# ambiguous resolution; this is defense-in-depth). Otherwise the three-stage deterministic
 # cascade from scripts/check-ci-fix-loop.sh: closing PR -> the issue's own
 # worktree branch ref -> a body reference. Never "latest open PR" (#909).
 # ---------------------------------------------------------------------------
 PR=""
-if [ -n "$OPT_PR" ]; then
+if [ -n "$OPT_PR_SET" ]; then
   PR="$OPT_PR"
+  [[ "$PR" =~ ^[0-9]+$ ]] \
+    || echo "pr-eval-preflight: explicit --pr '$PR' is not a PR number — not falling back to the cascade" >&2
 else
+  # A refusal at ANY stage is terminal: a later stage could pick an unrelated
+  # PR (#909). Stage 1 refuses >1 closing PR; stage 2 is the shared multi-round
+  # resolver (_fullsend-resolve-pr.sh), which refuses >1 open round PR.
+  RES_WT=""
+  REFUSED=""
   PR="$(gh issue view "$ISSUE" --repo "$PIPELINE_REPO" \
           --json closedByPullRequestsReferences \
-          --jq '.closedByPullRequestsReferences[0].number // empty' 2>/dev/null)"
-  if [ -z "$PR" ]; then
-    WT_LIST="$(git worktree list --porcelain 2>/dev/null || true)"
-    BR="$(awk -v p="${PIPELINE_WORKTREE_PREFIX:-wt}-${ISSUE}" '
-      /^worktree / { base=$2; sub(/.*\//,"",base); inmatch=(base==p || base ~ "^"p"-") }
-      inmatch && /^branch / { sub(/^branch refs\/heads\//,"",$0); print $0; exit }' <<<"$WT_LIST")"
-    if [ -n "$BR" ]; then
-      PR="$(gh pr list --repo "$PIPELINE_REPO" --head "$BR" --state open \
-              --json number --jq '.[0].number // empty' 2>/dev/null)"
+          --jq '[.closedByPullRequestsReferences[]?.number] | map(tostring) | join(" ")' 2>/dev/null)"
+  if [ "$(wc -w <<<"$PR")" -gt 1 ]; then
+    echo "pr-eval-preflight: issue #$ISSUE has multiple closing PRs: $PR — refusing to pick" >&2
+    PR=""; REFUSED=1
+  fi
+  if [ -z "$PR" ] && [ -z "$REFUSED" ]; then
+    if [ -f "$SELF_DIR/_fullsend-resolve-pr.sh" ]; then
+      # shellcheck source=scripts/_fullsend-resolve-pr.sh
+      source "$SELF_DIR/_fullsend-resolve-pr.sh"
+      fullsend_resolve_pr "$ISSUE"
+      if [ -n "${PR_REFUSED:-}" ]; then
+        REFUSED=1
+      elif [ -n "$PR_NUM" ]; then
+        PR="$PR_NUM"; RES_WT="$WT"
+      fi
+    else
+      echo "pr-eval-preflight: ERROR $SELF_DIR/_fullsend-resolve-pr.sh missing — failing closed" >&2
+      REFUSED=1
     fi
   fi
-  if [ -z "$PR" ]; then
+  if [ -z "$PR" ] && [ -z "$REFUSED" ]; then
     # SC2097/SC2098 are expected and benign here (verbatim from
     # check-ci-fix-loop.sh L75-78): the `ISSUE=` prefix exports the value for
     # gh's `env.ISSUE` jq reference, while `"$ISSUE in:body"` reads the
@@ -386,6 +405,9 @@ fi
 # ===========================================================================
 
 PF_WT="$OPT_WORKTREE"
+# No --worktree: the round the resolver picked the PR from, then (for a
+# worktree outside .claude/worktrees/) the first `git worktree list` match.
+[ -z "$PF_WT" ] && PF_WT="${RES_WT:-}"
 if [ -z "$PF_WT" ]; then
   WT_LIST="$(git worktree list --porcelain 2>/dev/null || true)"
   PF_WT="$(awk -v p="${PIPELINE_WORKTREE_PREFIX:-wt}-${ISSUE}" '

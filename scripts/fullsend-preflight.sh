@@ -9,6 +9,7 @@ Usage: fullsend-preflight.sh <N>...
 
 For each pr-open issue: derive its worktree + PR (fail-closed, see
 _fullsend-resolve-pr.sh), run pr-eval-preflight.sh, and print ONE line:
+(no PR, or >1 open round PR => block REASON=no-pr PR=0, preflight not called)
   PREFLIGHT issue=#<N> PREFLIGHT=ok|block REASON=<token> PR=<n> FIXED=<csv|none>
 Exit 0 always; the orchestrator decides what a block means.
 Env: PIPELINE_REPO, PIPELINE_PROJECT_ROOT, PIPELINE_WORKTREE_PREFIX.
@@ -26,6 +27,9 @@ source "$SELF_DIR/_helper-parallel.sh"
 
 _preflight_one() {
   fullsend_resolve_pr "$1"
+  # Empty/ambiguous resolution: never pass `--pr ""` (the cascade could pick
+  # an unrelated PR) — fail closed here (#1713).
+  if [ -z "$PR_NUM" ]; then echo "PREFLIGHT issue=#$1 PREFLIGHT=block REASON=no-pr PR=0 FIXED=none"; return 0; fi
   echo "PREFLIGHT issue=#$1 $(bash "$SELF_DIR/pr-eval-preflight.sh" "$1" --pr "$PR_NUM" --worktree "$WT")"
 }
 helper_parallel_map _preflight_one "$@"
