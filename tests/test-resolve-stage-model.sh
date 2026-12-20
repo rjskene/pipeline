@@ -445,6 +445,23 @@ assert_tok "(9a) plan-eval PATH B follows fable producer" "MODEL=fable" "$OUT9A2
 assert_tok "(9a) plan-eval PATH B follows fable producer" "REASON=follows-producer" "$OUT9A2"
 assert_tok "(9a) plan-eval PATH B follows fable producer" "STAGE=plan-eval" "$OUT9A2"
 
+# (9b) B-knob floor on plan-eval. The planner applies docs-only/multi-task/
+#      quick-fix in plan-issue Step 5a AFTER planning an unlabelled issue on the
+#      B knob, so at plan-eval the issue may already read PATH C while its plan
+#      came from the B knob. The gate must never land below that producer.
+CFG9B=$(make_config_root 'PIPELINE_PATH_B_MODEL_PLAN=fable')
+FIX9B=$(make_fixture "feat(x): multi-leaf rollout" "$BODY_C" "$LBL_C")
+OUT9B=$(run_stage "$FIX9B" "$CFG9B" plan-eval)
+assert_tok "(9b) plan-eval PATH C floored by B knob" "MODEL=fable" "$OUT9B"
+assert_tok "(9b) plan-eval PATH C floored by B knob" "REASON=follows-producer" "$OUT9B"
+assert_tok "(9b) plan-eval PATH C floored by B knob" "PATH=C" "$OUT9B"
+
+# (9c) The B-knob floor yields to W2: security-vocab work stays on opus.
+CFG9C=$(make_config_root 'PIPELINE_PATH_B_MODEL_PLAN=fable')
+FIX9C=$(make_fixture "feat(auth): security migration rollout" "$BODY_C_W2" "$LBL_C")
+OUT9C=$(run_stage "$FIX9C" "$CFG9C" plan-eval)
+assert_tok "(9c) plan-eval PATH C + W2, B-knob floor does not fire" "MODEL=opus" "$OUT9C"
+
 # ---- (11) never-emits-inherit sweep -----------------------------------------
 # `inherit` is NOT a valid emission of this resolver in ANY configuration — that
 # is the whole point of #1186 (an unpinned dispatch silently becomes the session

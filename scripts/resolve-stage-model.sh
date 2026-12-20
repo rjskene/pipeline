@@ -239,6 +239,14 @@ case "$STAGE" in
   plan-eval)
     # Gate never below producer: tier-max(plan model, plan-eval knob).
     resolve_plan
+    # #1720 B-knob floor: an unlabelled issue is planned on the B knob, then
+    # plan-issue Step 5a may label it A/C/D, so this arm re-derives a different
+    # PATH than its producer saw. Lift to a higher-tier B knob unless W2 fired.
+    B_PLAN_KNOB="${PIPELINE_PATH_B_MODEL_PLAN:-}"
+    if [ "$PATH_LETTER" != "B" ] && [ "$W2" != "1" ] && [ -n "$B_PLAN_KNOB" ] \
+       && [ "$(tier "$B_PLAN_KNOB")" -gt "$(tier "$PLAN_MODEL")" ]; then
+      PLAN_MODEL="$B_PLAN_KNOB"
+    fi
     GATE_KNOB="${PIPELINE_STAGE_MODEL_PLAN_EVAL:-}"
     if [ -n "$GATE_KNOB" ]; then
       GATE_MODEL="$GATE_KNOB"; GATE_REASON="explicit-knob"
