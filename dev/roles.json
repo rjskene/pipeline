@@ -8,6 +8,7 @@
     "trunk": {"kind": "session", "model": "claude-opus-5-5", "effort": "medium"},
     "lab": {"kind": "session", "model": "claude-opus-5-5", "effort": "high"},
     "slice": {"kind": "subagent", "same_as": "session"},
+    "deep": {"kind": "subagent", "model": "claude-opus-5-5", "effort": "xhigh"},
     "review": {"kind": "subagent", "model": "claude-fable-5-2", "effort": "high"},
     "search": {"kind": "subagent", "model": "claude-haiku-5-5", "effort": "low"}
   }
