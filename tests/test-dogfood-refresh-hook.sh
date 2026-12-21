@@ -390,6 +390,39 @@ else
 fi
 
 rm -rf "$T"
+
+# 10. Trunk lease (docs/dev-structure.md): a held campaign lease skips the
+# fast-forward, so a merge that lands mid-campaign does not change the scripts
+# under it; the symlink heal still runs. Any other lease changes nothing.
+for role in campaign release; do
+  T="$(mktemp -d)"
+  trap 'rm -rf "$T"' EXIT
+  mk_fixture "$T"
+  ( git -C "$T/seed" commit --quiet --allow-empty -m "lease upstream"
+    git -C "$T/seed" push --quiet origin staging ) >/dev/null 2>&1
+  mkdir -p "$T/clone/.claude/scratch/dev" "$T/.claude/plugins" "$T/fakecache/pipeline/0.20.1"
+  printf '{\n  "role": "%s",\n  "session_id": "t"\n}\n' "$role" > "$T/clone/.claude/scratch/dev/lease.json"
+  cat > "$T/.claude/plugins/installed_plugins.json" <<JSON
+{"plugins": {"pipeline@claude-pipeline-local": [
+  {"projectPath": "$T/clone", "installPath": "$T/fakecache/pipeline/0.20.1", "marketplace": "claude-pipeline-local"}]}}
+JSON
+  before="$(git -C "$T/clone" rev-parse HEAD)"
+  upstream="$(git -C "$T/seed" rev-parse HEAD)"
+  want="$upstream"; [ "$role" = campaign ] && want="$before"
+  HOME="$T" DOGFOOD_REFRESH_REPO_ROOT="$T/clone" bash "$TARGET"
+  rc=$?
+  if [ "$rc" -eq 0 ] && [ "$before" != "$upstream" ] && [ "$(git -C "$T/clone" rev-parse HEAD)" = "$want" ]; then
+    pass_msg "$role lease: fast-forward $([ "$role" = campaign ] && echo skipped || echo "still runs")"
+  else
+    fail_msg "$role lease: HEAD=$(git -C "$T/clone" rev-parse HEAD) want=$want rc=$rc"
+  fi
+  if [ "$(readlink "$T/fakecache/pipeline/0.20.1")" = "$T/clone" ]; then
+    pass_msg "$role lease: symlink heal still ran"
+  else
+    fail_msg "$role lease: symlink heal still ran"
+  fi
+  rm -rf "$T"
+done
 trap - EXIT
 
 echo "PASS=$PASS FAIL=$FAIL"
