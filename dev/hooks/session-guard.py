@@ -476,9 +476,9 @@ def check_agent(s, tool_input):
     m = AGENT_RE.match(str(tool_input.get("prompt") or ""))
     row = s.agent_row(m.group(1)) if m else None
     if row is None:
-        raise Deny("G8", "start the subagent's prompt with `DEV-AGENT: review`, `DEV-AGENT: slice` "
-                         "or `DEV-AGENT: search` and give model and effort of that row in "
-                         "dev/roles.json", kind)
+        raise Deny("G8", "start the subagent's prompt with `DEV-AGENT: review`, `DEV-AGENT: slice`, "
+                         "`DEV-AGENT: deep` or `DEV-AGENT: search` and give model and effort of "
+                         "that row in dev/roles.json", kind)
     what, model, effort = m.group(1), tool_input.get("model"), tool_input.get("effort")
     if family(model or "") != family(row[0]) or effort != row[1]:
         raise Deny("G8", f"a {what} subagent runs at model={family(row[0])} effort={row[1]}, not "
@@ -498,7 +498,29 @@ def review_target(text):
     return (int(pr.group(1)) if pr else None), (head.group(1) if head else None)
 
 
-# --- G6: starting sessions -----------------------------------------------------------------
+# --- G6: briefs, by session start or by message -----------------------------------------------
+
+def check_brief(s, text, tool):
+    """The (role, row) a complete brief names; Deny for an incomplete one."""
+    m = ROLE_RE.search(text)
+    role = m.group(1) if m else ""
+    row = {} if role == "lead" else s.row_of(role)
+    if not row:
+        raise Deny("G6", "the brief needs a `ROLE:` line: build, plan, author, trunk or lab "
+                         f"(template in {DOC})", tool)
+    need = ["GOAL", "DONE"] + (["OWNS"] if role in ("build", "plan") else [])
+    missing = [k for k in need if not re.search(rf"^[ \t]*{k}:[ \t]*\S", text, re.M)]
+    if missing:
+        raise Deny("G6", f"the brief is missing {', '.join(k + ':' for k in missing)} "
+                         f"(template in {DOC})", tool)
+    return role, row
+
+
+def check_message(s, tool_input, tool):
+    text = tool_input.get("message")
+    if s.is_lead and isinstance(text, str) and text.lstrip().startswith("ROLE:"):
+        check_brief(s, text, tool)
+
 
 def check_start(s, tool_input):
     if not s.is_lead:
@@ -508,17 +530,7 @@ def check_start(s, tool_input):
     prompt = tool_input.get("prompt")
     if not isinstance(prompt, str):
         return  # an offer (title only) or a proposal_id: no brief to check yet
-    m = ROLE_RE.search(prompt)
-    role = m.group(1) if m else ""
-    row = {} if role == "lead" else s.row_of(role)
-    if not row:
-        raise Deny("G6", "the brief needs a `ROLE:` line: build, plan, author, trunk or lab "
-                         f"(template in {DOC})", START_SESSION)
-    need = ["GOAL", "DONE"] + (["OWNS"] if role in ("build", "plan") else [])
-    missing = [k for k in need if not re.search(rf"^[ \t]*{k}:[ \t]*\S", prompt, re.M)]
-    if missing:
-        raise Deny("G6", f"the brief is missing {', '.join(k + ':' for k in missing)} "
-                         f"(template in {DOC})", START_SESSION)
+    role, row = check_brief(s, prompt, START_SESSION)
     if role in ("build", "plan", "lab") and tool_input.get("use_worktree") is not True:
         raise Deny("G6", f"a {role} session needs use_worktree: true", START_SESSION)
     if role == "trunk" and s.lease:
@@ -596,6 +608,8 @@ def decide(s, event):
         check_agent(s, tool_input)
     elif tool == START_SESSION:
         check_start(s, tool_input)
+    elif tool in MESSAGE_TOOLS:
+        check_message(s, tool_input, tool)
 
 
 def main(argv):
