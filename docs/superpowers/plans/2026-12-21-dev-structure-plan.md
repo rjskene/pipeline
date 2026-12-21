@@ -112,7 +112,7 @@ Standing process is written once (`docs/dev-structure.md`, step 1); a brief carr
 
 | Role | Model | Effort | Reason |
 |---|---|---|---|
-| Lead [Open O1] | Opus 5.5 | medium | it relays and runs scripts; this is the spec's `ORCHESTRATOR` row. A start call cannot name a higher model, but the lead can raise a child afterwards and read it back (F5), so the lead need not be as high as its children. It is what the lead runs at today |
+| Lead [Owner] | Opus 5.5 | medium | it relays and runs scripts; this is the spec's `ORCHESTRATOR` row. A start call cannot name a higher model, but the lead can raise a child afterwards and read it back (F5), so the lead need not be as high as its children. It is what the lead runs at today |
 | `plan`, `author` | Fable 5.2 | high | the owner's instruction for structure planning; the spec's `AUTHOR` |
 | `build` | Opus 5.5 | high | the spec's `EXECUTOR`; Opus 5.5 defaults to medium, so effort is always passed. A plan may name Fable 5.2 high for one package in its brief block, with the reason |
 | Slice (subagent of a build session) | same as its build session | same | a slice does the build session's own work |
@@ -121,7 +121,7 @@ Standing process is written once (`docs/dev-structure.md`, step 1); a brief carr
 | `lab` | Opus 5.5 | high | runs scripts and reads numbers; a diagnosis that needs more goes to a `plan` session |
 | Search subagents, in any session | Haiku 5.5 | low | the spec's `SEARCH` |
 
-Every row but the lead's is agreed by the owner, who wants the table enforced: section 8.1.
+Every row is agreed by the owner, who wants the table enforced: section 8.1.
 
 ## 7. Done, verification, merge
 
@@ -298,7 +298,7 @@ Two lanes. **Pipeline lane:** issue → campaign in a `trunk` session → the pi
 - The lead coordinates and relays only; no analysis, no recommendations (D7 names agreed).
 - D1: the lead merges PRs into `staging` after CI, with no per-PR approval.
 - D2: every change into `staging` goes through a pull request, enforced by GitHub.
-- D3: the model and effort of every role but the lead (section 6), and that the table is enforced in this repo.
+- D3: the model and effort of every role (section 6), the lead on Opus 5.5 at medium, and that the table is enforced in this repo.
 - D4: pipeline-next is built by `build` sessions, on that merge rule.
 - D5: a build session may split its work into parallel slices in worktrees.
 - D6: the proof includes one real single-issue campaign.
@@ -308,7 +308,6 @@ Two lanes. **Pipeline lane:** issue → campaign in a `trunk` session → the pi
 
 | # | Decision | Recommendation (from this plan session) |
 |---|---|---|
-| O1 | Lead model and effort | Opus 5.5 at medium. It only relays and runs scripts, and it can raise a child's model and effort after starting it (F5). That is what the lead runs at today (read back with `get_session`) |
 | O2 | Is an automated review a merge condition | yes: fixed prompt, fresh subagent, verdict read by the script, no owner step. It is what the pipeline's own gate does. Alternative: CI only |
 | O3 | How the release back-sync passes the PR rule, and whether GitHub also requires green CI on `staging` | route A (a deploy key the ruleset exempts) with required `guard` and `tests` on `staging`. If a personal repository cannot exempt a deploy key: route B (the job opens and merges its own PR) and no required-checks rule |
 | O4 | Slices as worktree subagents of the build session | accept. Slices as separate sessions need your click to start each one and your word to merge each back (F6) |
