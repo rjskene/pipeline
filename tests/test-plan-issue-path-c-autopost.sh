@@ -88,13 +88,13 @@ inc
 PRE=$(pre_block)
 POST=$(post_block)
 OUT_OF_BLOCK_HIT=0
-if echo "$PRE"  | grep -qF "post-plan.sh"; then OUT_OF_BLOCK_HIT=1; fi
-if echo "$POST" | grep -qF "post-plan.sh"; then OUT_OF_BLOCK_HIT=1; fi
+if grep -qF "post-plan.sh" <<<"$PRE"; then OUT_OF_BLOCK_HIT=1; fi
+if grep -qF "post-plan.sh" <<<"$POST"; then OUT_OF_BLOCK_HIT=1; fi
 
 IN_BLOCK_HIT=0
 for L in A B C; do
   BLK=$(extract_path_block "$L")
-  if echo "$BLK" | grep -qF "post-plan.sh"; then IN_BLOCK_HIT=1; fi
+  if grep -qF "post-plan.sh" <<<"$BLK"; then IN_BLOCK_HIT=1; fi
 done
 
 if [ "$OUT_OF_BLOCK_HIT" -eq 1 ] && [ "$IN_BLOCK_HIT" -eq 0 ]; then
@@ -149,7 +149,7 @@ TERMINAL_BAD=0
 if [ -n "$TERMINAL_MATCHES" ]; then
   while IFS= read -r line; do
     body=$(echo "$line" | sed -E 's/^[0-9]+://')
-    if ! echo "$body" | grep -qiE "as terminal[^.]{0,60}failure"; then
+    if ! grep -qiE "as terminal[^.]{0,60}failure" <<<"$body"; then
       fail_msg "non-allowlisted 'return ... as terminal' phrase: $body"
       TERMINAL_BAD=1
     fi
@@ -173,8 +173,8 @@ fi
 echo "Test 5: Step 8 ties the success report to post-plan.sh exiting 0"
 inc
 S8=$(step_8)
-if echo "$S8" | grep -qiF "post-plan.sh" \
-   && echo "$S8" | grep -qiE "(exit|exits|exited).{0,40}(0|success)"; then
+if grep -qiF "post-plan.sh" <<<"$S8" \
+   && grep -qiE "(exit|exits|exited).{0,40}(0|success)" <<<"$S8"; then
   pass_msg "Step 8 references post-plan.sh + an exit-0/success condition"
 else
   fail_msg "Step 8 missing the post-plan.sh + exit-0/success final-message contract"

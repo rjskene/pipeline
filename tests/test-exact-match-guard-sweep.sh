@@ -854,6 +854,83 @@ assert_no_guard "24c strictEqual(_, 3)" "live-test.js" "$(lineno "$JSF" '// J11'
 assert_eq "24d GUARDS == guard-line count" "$(count_nonempty "$(guard_lines)")" "$(tok "$PYJS_SUMMARY" GUARDS)"
 assert_eq "24e exactly five pins" "5" "$(tok "$PYJS_SUMMARY" GUARDS)"
 
+# ---------------------------------------------------------------------------
+# Case 25 (#1710) — `--against` narrows to tests that reference the subject.
+# A test that never names the subject (reference key: last two path components
+# of the `./`-stripped path when it contains a `/`, else the basename) cannot
+# break when the subject changes, so its needle and keyset/literal hits are
+# suppressed by default; so are bare single-word needles shorter than 8 chars.
+# The suppressed count goes to STDERR (stdout contract unchanged); `--all`
+# restores the full list.
+# ---------------------------------------------------------------------------
+NARROW="$WORKDIR/narrow"
+mkdir -p "$NARROW/tests" "$NARROW/skill"
+cat > "$NARROW/skill/SKILL.md" <<'MD'
+# Fixture skill
+
+The real pin is zqx-real-guarded-phrase. CI turns green when it passes.
+An unrelated test pins zqx-orphan-phrase.
+MD
+cat > "$NARROW/tests/test-refs.sh" <<'REFS'
+#!/usr/bin/env bash
+F=skill/SKILL.md
+grep -qF 'zqx-real-guarded-phrase' "$F"  # R01
+grep -qF 'green' "$F"  # R02
+REFS
+cat > "$NARROW/tests/test-norefs.sh" <<'NOREFS'
+#!/usr/bin/env bash
+G=elsewhere/OTHER.md
+grep -qF 'zqx-orphan-phrase' "$G"  # U01
+NOREFS
+cat > "$NARROW/tests/test_norefs.py" <<'PY'
+class T:
+    def test_x(self):
+        self.assertEqual(msgs, [1])  # L01
+PY
+REFF="$NARROW/tests/test-refs.sh"
+NOREFF="$NARROW/tests/test-norefs.sh"
+NOREFPY="$NARROW/tests/test_norefs.py"
+
+# sweep_err <args...> — stderr of a sweep run in $NARROW (stdout discarded).
+sweep_err() {
+  ( cd "$NARROW" && env -u PIPELINE_TEST_ROOTS bash "$SWEEP" "$@" 2>&1 >/dev/null ) || true
+}
+
+echo "Case 25 (#1710): --against narrows to subject-referencing tests; --all restores"
+run_sweep "$NARROW" "__UNSET__" --against skill/SKILL.md
+assert_eq "25 default exit 0" "0" "$CODE"
+assert_guard "25a real guarded phrase still reported" "test-refs.sh" "$(lineno "$REFF" '# R01')" "needle"
+assert_no_guard "25b bare short word 'green' suppressed" "test-refs.sh" "$(lineno "$REFF" '# R02')"
+assert_no_guard "25c needle in a test that never names the subject suppressed" "test-norefs.sh" "$(lineno "$NOREFF" '# U01')"
+assert_no_guard "25d keyset/literal in a test that never names the subject suppressed" "test_norefs.py" "$(lineno "$NOREFPY" '# L01')"
+S25=$(summary_line)
+assert_eq "25h last stdout line is the swept summary" "1" \
+  "$(printf '%s\n' "$OUT" | tail -1 | { grep -c '^EXACT_MATCH_SWEEP=ok .* REASON=swept$' || true; })"
+assert_eq "25h GUARDS == emitted guard-line count" "$(count_nonempty "$(guard_lines)")" "$(tok "$S25" GUARDS)"
+ERR25=$(sweep_err --against skill/SKILL.md)
+assert_eq "25e stderr carries EXACT_MATCH_SUPPRESSED=3" "1" \
+  "$(printf '%s\n' "$ERR25" | { grep -c '^EXACT_MATCH_SUPPRESSED=3 ' || true; })"
+
+run_sweep "$NARROW" "__UNSET__" --all --against skill/SKILL.md
+assert_eq "25f --all exit 0" "0" "$CODE"
+assert_guard "25f --all R01" "test-refs.sh" "$(lineno "$REFF" '# R01')" "needle"
+assert_guard "25f --all R02" "test-refs.sh" "$(lineno "$REFF" '# R02')" "needle"
+assert_guard "25f --all U01" "test-norefs.sh" "$(lineno "$NOREFF" '# U01')" "needle"
+assert_guard "25f --all py literal" "test_norefs.py" "$(lineno "$NOREFPY" '# L01')" "literal"
+S25F=$(summary_line)
+assert_eq "25f --all GUARDS == emitted guard-line count" "$(count_nonempty "$(guard_lines)")" "$(tok "$S25F" GUARDS)"
+ERR25F=$(sweep_err --all --against skill/SKILL.md)
+assert_eq "25f --all ⇒ no EXACT_MATCH_SUPPRESSED= on stderr" "0" \
+  "$(printf '%s\n' "$ERR25F" | { grep -c 'EXACT_MATCH_SUPPRESSED=' || true; })"
+
+run_sweep "$NARROW" "__UNSET__"
+assert_guard "25g no --against ⇒ py literal reported" "test_norefs.py" "$(lineno "$NOREFPY" '# L01')" "literal"
+assert_eq "25g no --against ⇒ zero needle lines" "0" \
+  "$(printf '%s\n' "$OUT" | { grep -c '^EXACT_MATCH_GUARD=needle' || true; })"
+run_sweep "$NARROW" "__UNSET__" --all
+assert_eq "25g --all without --against exit 0" "0" "$CODE"
+assert_guard "25g --all without --against ⇒ py literal reported" "test_norefs.py" "$(lineno "$NOREFPY" '# L01')" "literal"
+
 echo ""
 echo "================================"
 echo "  $TESTS tests: $PASS passed, $FAIL failed"

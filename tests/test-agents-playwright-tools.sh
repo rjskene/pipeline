@@ -34,15 +34,15 @@ scenario() { echo ""; echo "-- $1 --"; }
 
 frontmatter() { awk 'NR==1 && /^---$/ { infm=1; next } infm && /^---$/ { exit } infm { print }' "$1"; }
 tools_line() { frontmatter "$1" | grep -E '^tools:' | head -1; }
-has_playwright() { printf '%s\n' "$1" | grep -qE '(^|[ ,:])mcp__playwright__\*([ ,]|$)'; }
-names_tool() { printf '%s\n' "$1" | grep -qE "(^|[^A-Za-z_])$2([^A-Za-z_]|\$)"; }
+has_playwright() { grep -qE '(^|[ ,:])mcp__playwright__\*([ ,]|$)' <<<"$1"; }
+names_tool() { grep -qE "(^|[^A-Za-z_])$2([^A-Za-z_]|\$)" <<<"$1"; }
 has_toolsearch() { names_tool "$1" ToolSearch; }
 
 PLUGIN="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["name"])' "$ROOT/.claude-plugin/plugin.json")"
 SERVER="$(python3 -c 'import json,sys;print(next(iter(json.load(open(sys.argv[1]))["mcpServers"])))' "$ROOT/.mcp.json")"
 PLUGIN_PAT="mcp__plugin_${PLUGIN}_${SERVER}__*"
 PLUGIN_PREFIX="${PLUGIN_PAT%\*}"
-has_plugin_pat() { printf '%s\n' "$1" | grep -qE "(^|[ ,:])${PLUGIN_PREFIX}\\*([ ,]|\$)"; }
+has_plugin_pat() { grep -qE "(^|[ ,:])${PLUGIN_PREFIX}\\*([ ,]|\$)" <<<"$1"; }
 
 AGENTS="stage-executor stage-reader tdd-implementer"
 
@@ -73,9 +73,9 @@ if names_tool "$T" Skill; then fail_msg "stage-executor: tools names Skill"; els
 scenario "P3: descriptions drop the bare 'no MCP catalogue' claim"
 for a in stage-executor stage-reader; do
   D="$(frontmatter "$ROOT/agents/$a.md" | grep -E '^description:' | head -1)"
-  if printf '%s\n' "$D" | grep -qF 'no MCP catalogue'; then
+  if grep -qF 'no MCP catalogue' <<<"$D"; then
     fail_msg "$a: description still says 'no MCP catalogue'"
-  elif printf '%s\n' "$D" | grep -qF 'the Playwright MCP tools and no other MCP catalogue'; then
+  elif grep -qF 'the Playwright MCP tools and no other MCP catalogue' <<<"$D"; then
     pass_msg "$a: description names the Playwright MCP exception"
   else
     fail_msg "$a: description lacks 'the Playwright MCP tools and no other MCP catalogue'"
@@ -94,7 +94,7 @@ if grep -qF 'Browser-check carve-out' "$ROUTING"; then
 else
   pass_msg "dispatch-routing.md carries no Browser-check carve-out"
 fi
-if grep -F 'mcp__playwright__*' "$ROUTING" | grep -qF 'pipeline:tdd-implementer'; then
+if _gq="$(grep -F 'mcp__playwright__*' "$ROUTING")" && grep -qF 'pipeline:tdd-implementer' <<<"$_gq"; then
   pass_msg "dispatch-routing.md says the stage types and tdd-implementer carry mcp__playwright__*"
 else
   fail_msg "dispatch-routing.md lacks the mcp__playwright__* sentence naming pipeline:tdd-implementer"
@@ -137,7 +137,7 @@ for s in execute-issue-plan evaluate-issue-pr; do
   if has_plugin_pat "$A"; then pass_msg "$s: allowed-tools names $PLUGIN_PAT"; else fail_msg "$s: allowed-tools '$A' lacks $PLUGIN_PAT"; fi
   B="$(awk 'NR==1 && /^---$/ { infm=1; next } infm && /^---$/ { infm=0; next } !infm { print }' "$f")"
   for needle in "${PLUGIN_PREFIX}browser_navigate" '+playwright'; do
-    if printf '%s\n' "$B" | grep -qF -- "$needle"; then pass_msg "$s: body names $needle"; else fail_msg "$s: body lacks $needle"; fi
+    if grep -qF -- "$needle" <<<"$B"; then pass_msg "$s: body names $needle"; else fail_msg "$s: body lacks $needle"; fi
   done
 done
 

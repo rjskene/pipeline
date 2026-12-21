@@ -71,7 +71,7 @@ bp_normalize_tokens() {
       *'#'*) continue ;;
       */)    continue ;;
     esac
-    if [ -n "$tree_index" ] && printf '%s\n' "$tree_index" | grep -Fxq -- "$clean"; then
+    if [ -n "$tree_index" ] && grep -Fxq -- "$clean" <<<"$tree_index"; then
       printf '%s\n' "$clean"; continue
     fi
     case "$clean" in
@@ -85,7 +85,7 @@ bp_normalize_tokens() {
         if [ "${n:-0}" = "1" ]; then printf '%s\n' "$cands"; continue; fi
         ;;
     esac
-    if printf '%s' "$clean" | grep -qE "$FILE_EXT_RE"; then
+    if grep -qE "$FILE_EXT_RE" <<<"$clean"; then
       printf '%s\n' "$clean"; continue
     fi
   done

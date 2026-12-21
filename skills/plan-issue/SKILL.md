@@ -7,17 +7,17 @@ allowed-tools: Read, Bash, Glob, Grep, Skill
 
 ## Boot
 
-Source `pipeline.config` first so `PIPELINE_*` variables are available:
+Rerun this fence in every Bash call using `${CLAUDE_PLUGIN_ROOT}`:
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
-PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
-# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
+PIPELINE_PLUGIN_ROOT_PIN="${PIPELINE_PLUGIN_ROOT_PIN:-}"
+# Optional pin: leave empty, or set to the absolute dir holding skills/; a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
-source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
+source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>&1 || true
 # Slash-command args are not exported to Bash: YOU (the model) substitute the literal
 # invocation flags here (prose-interpreted argv, as `/pipeline:status` does).
 ARGV="<the raw flags this skill was invoked with, e.g. --debug-first; empty if none>"
@@ -151,7 +151,7 @@ When `/pipeline:fullsend` (Step 1b) dispatches this skill, its prompt MUST carry
    Code-task format: every code task is a single `tdd-implementer` dispatch with a `target=<dir>/` sentinel (real subdirectory — `target=.`, `target=./`, `target=/` are invalid) and a prompt detailed enough for autonomous execution. Non-overlapping targets may run in parallel.
 
 #### Task 0 — PATH D (quick-fix)
-   PATH D plans collapse to a **single inline tdd task** — no subagent dispatch, no multi-task list. The implementer IS the `tdd-implementer` (executor applies red→green→commit directly inline). This is the contract `execute-issue-plan` Step 5 expects when it sees the `quick-fix` label.
+   PATH D plans collapse to a **single inline tdd task** — no subagent dispatch, no multi-task list. The implementer IS the `tdd-implementer` (executor applies red→green→commit directly inline).
    `Task 0: you ARE tdd-implementer (single-instance inline). Apply red→green→commit discipline directly in this session: write one failing test → run $PIPELINE_TEST_CMD → watch it fail for the RIGHT reason → write minimum impl → run $PIPELINE_TEST_CMD → watch it pass → commit. No subagent dispatch. No spawn-claude. No tmux. The evaluate-issue-pr stage is the sole review gate.`
    Code-task format: single bullet — same five steps as PATH B but inline without the Task 0 TDD bookend.
    `Task N (PATH D substitute): re-run $PIPELINE_TEST_CMD inline as a final self-check before opening the PR. Do NOT dispatch a review subagent — the PATH D envelope forbids it; evaluate-issue-pr is the sole review gate.`
@@ -184,3 +184,4 @@ When `/pipeline:fullsend` (Step 1b) dispatches this skill, its prompt MUST carry
 - Label edits: the three path labels (`docs-only`, `multi-task`, `quick-fix`) via step 3a's `BEGIN-LABEL-APPLY`, plus `plan-pending` via `post-plan.sh`.
 - Bullet points only, no prose padding. No scope creep.
 - Two issues sharing a branch get a separate comment each.
+- Fixed-name temp files only under the prompt's `SCRATCH=` dir (absent: `.claude/scratch/plan-<N>/`), `mkdir -p` first; never the session scratchpad.

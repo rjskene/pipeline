@@ -115,7 +115,7 @@ if [ "$exit_line" = "EXIT=0" ]; then
 fi
 # Critical post-condition: no worktree dir should have been created under
 # .claude/worktrees/ for the bogus branch name '81'.
-if find "$PROJ/.claude/worktrees" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null | grep -q .; then
+if _gq="$(find "$PROJ/.claude/worktrees" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" && grep -q . <<<"$_gq"; then
   fail_msg "case 1 expected NO worktree dir under $PROJ/.claude/worktrees, but found one"
   ls -la "$PROJ/.claude/worktrees" | sed 's/^/    /'
   ok=0
@@ -155,7 +155,7 @@ if [ "$exit_line" = "EXIT=0" ]; then
   echo "$OUT" | sed 's/^/    /'
   ok=0
 fi
-if find "$PROJ/.claude/worktrees" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null | grep -q .; then
+if _gq="$(find "$PROJ/.claude/worktrees" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" && grep -q . <<<"$_gq"; then
   fail_msg "case 3 expected NO worktree dir under $PROJ/.claude/worktrees, but found one"
   ls -la "$PROJ/.claude/worktrees" | sed 's/^/    /'
   ok=0
@@ -226,7 +226,7 @@ if [ "$exit_line" = "EXIT=0" ]; then
   echo "$OUT" | sed 's/^/    /'
   ok=0
 fi
-if find "$PROJ/.claude/worktrees" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null | grep -q .; then
+if _gq="$(find "$PROJ/.claude/worktrees" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" && grep -q . <<<"$_gq"; then
   fail_msg "case 6a expected NO worktree dir, but found one"
   ls -la "$PROJ/.claude/worktrees" | sed 's/^/    /'
   ok=0
@@ -246,7 +246,7 @@ if [ "$exit_line" = "EXIT=0" ]; then
   echo "$OUT" | sed 's/^/    /'
   ok=0
 fi
-if find "$PROJ/.claude/worktrees" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null | grep -q .; then
+if _gq="$(find "$PROJ/.claude/worktrees" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" && grep -q . <<<"$_gq"; then
   fail_msg "case 6b expected NO worktree dir, but found one"
   ls -la "$PROJ/.claude/worktrees" | sed 's/^/    /'
   ok=0
@@ -266,7 +266,7 @@ if [ "$exit_line" = "EXIT=0" ]; then
   echo "$OUT" | sed 's/^/    /'
   ok=0
 fi
-if find "$PROJ/.claude/worktrees" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null | grep -q .; then
+if _gq="$(find "$PROJ/.claude/worktrees" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" && grep -q . <<<"$_gq"; then
   fail_msg "case 7 expected NO worktree dir, but found one"
   ls -la "$PROJ/.claude/worktrees" | sed 's/^/    /'
   ok=0

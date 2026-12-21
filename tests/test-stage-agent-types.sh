@@ -20,6 +20,7 @@ set -uo pipefail
 #   S9  negative controls for the S5 matcher and the S6 path check
 #   S10 stage agents load by Read, never the Skill tool (#1534)
 #       (e) plan-eval terminal contract + negative control (#1541)
+#   S11 stage agent bodies name the Bash test timeout `timeout: 600000` (#1734)
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FULLSEND="$ROOT/skills/fullsend/SKILL.md"
@@ -48,7 +49,7 @@ for f in "$READER" "$EXECUTOR"; do
 done
 AGENTS="$(jq -r '.agents[]' "$MANIFEST" 2>/dev/null || true)"
 for p in ./agents/stage-reader.md ./agents/stage-executor.md; do
-  if printf '%s\n' "$AGENTS" | grep -qxF "$p"; then pass_msg "plugin.json agents[] registers $p"; else fail_msg "plugin.json agents[] lacks $p"; fi
+  if grep -qxF "$p" <<<"$AGENTS"; then pass_msg "plugin.json agents[] registers $p"; else fail_msg "plugin.json agents[] lacks $p"; fi
 done
 FIRST="$(jq -r '.agents[0]' "$MANIFEST" 2>/dev/null || true)"
 if [ "$FIRST" = "./agents/tdd-implementer.md" ]; then pass_msg "agents[0] is still tdd-implementer"; else fail_msg "agents[0] is '$FIRST', want ./agents/tdd-implementer.md"; fi
@@ -60,10 +61,10 @@ check_fm() {
   local file="$1" name="$2" tools="$3" fm
   [ -f "$file" ] || { fail_msg "${file#"$ROOT"/} missing — cannot check frontmatter"; return; }
   fm="$(frontmatter "$file")"
-  if printf '%s\n' "$fm" | grep -qxF "name: $name"; then pass_msg "$name: name line"; else fail_msg "$name: no 'name: $name' line"; fi
-  if printf '%s\n' "$fm" | grep -qxF "tools: $tools"; then pass_msg "$name: tools line exact"; else
+  if grep -qxF "name: $name" <<<"$fm"; then pass_msg "$name: name line"; else fail_msg "$name: no 'name: $name' line"; fi
+  if grep -qxF "tools: $tools" <<<"$fm"; then pass_msg "$name: tools line exact"; else
     fail_msg "$name: tools line is '$(printf '%s\n' "$fm" | grep '^tools:')', want 'tools: $tools'"; fi
-  if printf '%s\n' "$fm" | grep -q '^description: .'; then pass_msg "$name: description line"; else fail_msg "$name: no description line"; fi
+  if grep -q '^description: .' <<<"$fm"; then pass_msg "$name: description line"; else fail_msg "$name: no description line"; fi
 }
 check_fm "$READER" stage-reader "Read, Write, Edit, Bash, Grep, Glob, ToolSearch, mcp__playwright__*, mcp__plugin_pipeline_playwright__*"
 check_fm "$EXECUTOR" stage-executor "Read, Write, Edit, Bash, Grep, Glob, Agent, ToolSearch, mcp__playwright__*, mcp__plugin_pipeline_playwright__*"
@@ -73,7 +74,7 @@ scenario "S3: no model line"
 
 for f in "$READER" "$EXECUTOR"; do
   [ -f "$f" ] || { fail_msg "${f#"$ROOT"/} missing — cannot check model"; continue; }
-  if frontmatter "$f" | grep -q '^model:'; then fail_msg "${f#"$ROOT"/} pins a model: line"; else pass_msg "${f#"$ROOT"/} carries no model: line"; fi
+  if _gq="$(frontmatter "$f")" && grep -q '^model:' <<<"$_gq"; then fail_msg "${f#"$ROOT"/} pins a model: line"; else pass_msg "${f#"$ROOT"/} carries no model: line"; fi
 done
 
 # ---------------------------------------------------------------------------
@@ -164,10 +165,10 @@ printf '%s\n' "     Agent(subagent_type='general-purpose', model='opus', descrip
 if [ -n "$(gp_hits "$FX")" ]; then pass_msg "S5 matcher fires on a general-purpose fixture"; else fail_msg "S5 matcher missed a general-purpose fixture"; fi
 printf '%s\n' "     Agent(subagent_type='pipeline:stage-reader'," "           description='plan-issue #<N>'," "           prompt: 'then follow skills/plan-issue/SKILL.md')" > "$FX"
 OUT="$(check_blocks "$FX")"
-if printf '%s\n' "$OUT" | grep -q 'no absolute SKILL.md path'; then pass_msg "S6 path check fires on a shape lacking \${CLAUDE_PLUGIN_ROOT}"; else fail_msg "S6 path check missed a relative-path fixture: $OUT"; fi
+if grep -q 'no absolute SKILL.md path' <<<"$OUT"; then pass_msg "S6 path check fires on a shape lacking \${CLAUDE_PLUGIN_ROOT}"; else fail_msg "S6 path check missed a relative-path fixture: $OUT"; fi
 printf '%s\n' "     Agent(subagent_type='pipeline:stage-executor', description='evaluate-issue-pr #<N>', prompt: 'follow \${CLAUDE_PLUGIN_ROOT}/skills/evaluate-issue-pr/SKILL.md')" > "$FX"
 OUT="$(check_blocks "$FX")"
-if printf '%s\n' "$OUT" | grep -q 'stage-executor description'; then pass_msg "S6 description check fires on a mistyped shape"; else fail_msg "S6 description check missed a mistyped fixture: $OUT"; fi
+if grep -q 'stage-executor description' <<<"$OUT"; then pass_msg "S6 description check fires on a mistyped shape"; else fail_msg "S6 description check missed a mistyped fixture: $OUT"; fi
 
 # ---------------------------------------------------------------------------
 scenario "S10: stage agents load by Read, never the Skill tool"
@@ -176,8 +177,8 @@ scenario "S10: stage agents load by Read, never the Skill tool"
 #     it); the body names Read and SKILL.md.
 for f in "$READER" "$EXECUTOR"; do
   [ -f "$f" ] || { fail_msg "${f#"$ROOT"/} missing — cannot check body"; continue; }
-  if agent_body "$f" | grep -qw 'Skill'; then fail_msg "${f#"$ROOT"/} body still names the Skill tool"; else pass_msg "${f#"$ROOT"/} body names no Skill tool"; fi
-  if agent_body "$f" | grep -qF 'Read' && agent_body "$f" | grep -qF 'SKILL.md'; then pass_msg "${f#"$ROOT"/} body loads by Reading SKILL.md"; else
+  if _gq="$(agent_body "$f")" && grep -qw 'Skill' <<<"$_gq"; then fail_msg "${f#"$ROOT"/} body still names the Skill tool"; else pass_msg "${f#"$ROOT"/} body names no Skill tool"; fi
+  if _gq="$(agent_body "$f")" && grep -qF 'Read' <<<"$_gq" && _gq="$(agent_body "$f")" && grep -qF 'SKILL.md' <<<"$_gq"; then pass_msg "${f#"$ROOT"/} body loads by Reading SKILL.md"; else
     fail_msg "${f#"$ROOT"/} body lacks Read + SKILL.md"; fi
 done
 
@@ -215,7 +216,7 @@ done
 # (d) negative control: a Skill-tool-first shape trips the (b) check.
 printf '%s\n' "     Agent(subagent_type='pipeline:stage-reader', description='plan-issue #<N>', prompt: 'Run /pipeline:plan-issue <N> — load it with the Skill tool; if unavailable Read \${CLAUDE_PLUGIN_ROOT}/skills/plan-issue/SKILL.md and follow it.')" > "$FX"
 OUT="$(check_read_shapes "$FX")"
-if printf '%s\n' "$OUT" | grep -q 'names the Skill tool'; then pass_msg "S10(b) check fires on a Skill-tool-first fixture"; else fail_msg "S10(b) check missed a Skill-tool-first fixture: $OUT"; fi
+if grep -q 'names the Skill tool' <<<"$OUT"; then pass_msg "S10(b) check fires on a Skill-tool-first fixture"; else fail_msg "S10(b) check missed a Skill-tool-first fixture: $OUT"; fi
 
 # (e) plan-eval terminal contract (#1541): dispatch-routing carries it once,
 #     fullsend Step 2 points at it, evaluate-issue-plan says Revise is by design.
@@ -227,7 +228,7 @@ check_planeval_contract() {
   for needle in 'valid terminal states are' '## Plan Evaluation' '**Verdict:** Approve|Revise' \
     '--to plan-reviewed --from plan-pending' 'Revise leaves `plan-pending` untouched' 'FAILED' 'HARNESS-FRICTION:'; do
     # `--` is required: the `--to plan-reviewed ...` needle starts with `--`.
-    printf '%s' "$line" | grep -qF -- "$needle" || echo "missing '$needle'"
+    grep -qF -- "$needle" <<<"$line" || echo "missing '$needle'"
   done
 }
 OUT="$(check_planeval_contract "$ROUTING")"
@@ -235,7 +236,7 @@ if [ -z "$OUT" ]; then pass_msg "S10(e) dispatch-routing carries the plan-eval t
   fail_msg "S10(e) dispatch-routing plan-eval contract: $(printf '%s\n' "$OUT" | tr '\n' ';')"; fi
 printf '%s\n' '**Plan-eval terminal contract (mandatory).** the only valid terminal states are: label `plan-reviewed` or FAILED.' > "$FX"
 OUT="$(check_planeval_contract "$FX")"
-if printf '%s\n' "$OUT" | grep -qF 'Revise leaves'; then pass_msg "S10(e) contract check fires on the improvised run-38/39 wording"; else
+if grep -qF 'Revise leaves' <<<"$OUT"; then pass_msg "S10(e) contract check fires on the improvised run-38/39 wording"; else
   fail_msg "S10(e) contract check missed the improvised wording: $OUT"; fi
 if grep -qF 'prompt as 1b' "$FULLSEND"; then fail_msg "S10(e) fullsend Step 2 still says 'prompt as 1b'"; else pass_msg "S10(e) fullsend Step 2 dropped 'prompt as 1b'"; fi
 if grep -qF 'plan-eval terminal contract' "$FULLSEND"; then pass_msg "S10(e) fullsend points at the plan-eval terminal contract"; else
@@ -243,6 +244,19 @@ if grep -qF 'plan-eval terminal contract' "$FULLSEND"; then pass_msg "S10(e) ful
 if grep -qF 'stays by design; the fullsend gate arm approves or re-plans' "$ROOT/skills/evaluate-issue-plan/SKILL.md"; then
   pass_msg "S10(e) evaluate-issue-plan says Revise leaves plan-pending by design"; else
   fail_msg "S10(e) evaluate-issue-plan lacks 'stays by design; the fullsend gate arm approves or re-plans'"; fi
+
+# ---------------------------------------------------------------------------
+scenario "S11: stage agent bodies name the Bash test timeout"
+
+for f in "$READER" "$EXECUTOR" "$ROOT/agents/tdd-implementer.md"; do
+  [ -f "$f" ] || { fail_msg "${f#"$ROOT"/} missing — cannot check timeout rule"; continue; }
+  if _gq="$(agent_body "$f")" && grep -qF 'timeout: 600000' <<<"$_gq"; then pass_msg "${f#"$ROOT"/} body names timeout: 600000"; else
+    fail_msg "${f#"$ROOT"/} body lacks 'timeout: 600000'"; fi
+done
+for needle in 'tests/' 'exact-match-guard-sweep.sh'; do
+  if _gq="$(agent_body "$READER")" && grep -qF "$needle" <<<"$_gq"; then pass_msg "agents/stage-reader.md body names $needle"; else
+    fail_msg "agents/stage-reader.md body lacks '$needle'"; fi
+done
 
 echo ""
 echo "=============================="

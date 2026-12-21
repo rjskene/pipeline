@@ -54,10 +54,10 @@ if [ ! -f "$LIVE" ]; then
   pass_msg "live pipeline.config absent (CI) — no-op"
 else
   TEST_CMD_LINE="$(grep -E '^[[:space:]]*PIPELINE_TEST_CMD=' "$LIVE" || true)"
-  if echo "$TEST_CMD_LINE" | grep -qE 'for t in tests/test\*\.sh|for t in tests/test_\*\.sh'; then
+  if grep -qE 'for t in tests/test\*\.sh|for t in tests/test_\*\.sh' <<<"$TEST_CMD_LINE"; then
     # It IS a for-t sweep — require BOTH </dev/null and timeout.
-    if echo "$TEST_CMD_LINE" | grep -q '</dev/null' \
-       && echo "$TEST_CMD_LINE" | grep -qi 'timeout'; then
+    if grep -q '</dev/null' <<<"$TEST_CMD_LINE" \
+       && grep -qi 'timeout' <<<"$TEST_CMD_LINE"; then
       pass_msg "live PIPELINE_TEST_CMD sweep is guarded with </dev/null + timeout"
     else
       fail_msg "live PIPELINE_TEST_CMD is an unbounded 'for t in tests/test*.sh' sweep lacking </dev/null and/or timeout — hand-patch pipeline.config (see PR body, issue #677)"

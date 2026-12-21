@@ -7,17 +7,17 @@ allowed-tools: Read, Bash, Glob, Grep, Skill
 
 ## Boot
 
-Fresh shells: source `pipeline.config` first.
+Rerun this fence in every Bash call using `${CLAUDE_PLUGIN_ROOT}`:
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
-PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
-# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
+PIPELINE_PLUGIN_ROOT_PIN="${PIPELINE_PLUGIN_ROOT_PIN:-}"
+# Optional pin: leave empty, or set to the absolute dir holding skills/; a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
-source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
+source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>&1 || true
 ```
 
 ## Dispatch model
@@ -66,12 +66,12 @@ Only a **trusted-authored** `## Implementation Plan` counts: OWNER / MEMBER / CO
    ```
    On `REFUSED:` STOP — no fetch, evaluation or label change.
 
-1. **Fetch the issue, then the trusted plan:**
+1. **Fetch the issue and trusted plan** (sibling/dependency plans too):
 
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/evaluate-issue-plan-fetch-plan.sh" <N>
    ```
-   On `No implementation plan found for issue #N.` STOP and report it.
+   `No implementation plan found for issue #N.` → STOP.
 
 2. **Read project context:** `PIPELINE_CONTEXT_FILES`, plus `redline/CLAUDE.md` for redline files.
 
@@ -94,14 +94,14 @@ Only a **trusted-authored** `## Implementation Plan` counts: OWNER / MEMBER / CO
 
      - **Scope rule:** roots resolve positional args > `$PIPELINE_TEST_ROOTS` > the default `tests/`; `REASON=no-test-root` (exit 3) → `**Spec gaps:**` and **Revise** with a valid root.
      - An `EXACT_MATCH_GUARD=` hit whose pinned keyset/literal/needle the plan alters, with `FILE` undeclared under `**Test changes:**` → **Revise**, quoting `FILE:LINE` and the bullet to add.
-     - Other hits go under `**Missing files:**`; unbroken hits are advisory only.
+     - Other hits → `**Missing files:**`; unbroken hits are advisory only.
    - **Executable verification:** execute each trigger-matching claim plus a negative control; unexecuted is never verified.
    - **Divergence is BLOCKING:** an observation contradicting a prediction (red vs green, or red for another reason) → **Revise**, naming claim, command and output.
 
    **Phase 2 — Implementability:**
    - Concrete structures and modes; no design decision left to the executor; every step implementable from the comment alone.
    - **Case G:** an edit inside `## Executable verification` not mirrored byte-identically in evaluate-issue-pr → **Revise**.
-   - **Skill-edit coverage:** a plan editing `skills/<name>/SKILL.md` must pass every test in `grep -l 'skills/<name>' tests/*.sh`, else **Revise**.
+   - **Skill-edit coverage:** `grep -rnF` each phrase the edit removes/rewrites across `tests/`; undeclared hits → **Revise**; execute runs suites.
 
 4. **Conflicts:** flag files shared with an open PR:
 
@@ -135,7 +135,7 @@ Only a **trusted-authored** `## Implementation Plan` counts: OWNER / MEMBER / CO
    **Recommendations:** (specific, actionable changes)
    ```
 
-   `Approve` only with no blocking issue. `Revise` Recommendations prescribe file + what to add, remove or replace — never a direction — applied verbatim by the next planner, or (default `annotate` plan gate) by the executor as binding amendments. Round ≥2 checks only that the prescription landed.
+   `Approve` only with no blocking issue. `Revise` Recommendations prescribe file + what to add, remove or replace — never a direction — applied verbatim by the next planner, or (default `annotate` plan gate) by the executor as binding amendments.
 
    **Revise scope:** `**Scope:**` only with `Revise`: `structural` = approach, task split or file set wrong; `patch` (default) = directly applicable amendments.
 
@@ -151,3 +151,4 @@ Only a **trusted-authored** `## Implementation Plan` counts: OWNER / MEMBER / CO
 ## Constraints
 - READ ONLY; never read prior agents' history or logs.
 - No alternative approaches; no scope beyond the issue.
+- Fixed-name temp files only under the prompt's `SCRATCH=` dir (absent: `.claude/scratch/plan-eval-<N>/`), `mkdir -p` first; never the session scratchpad.

@@ -32,7 +32,7 @@ run_unbound_case() {
   rc=$?
   set -e
   stderr=$(cat "$tmp_err"); rm -f "$tmp_err"
-  if echo "$stderr" | grep -q "unbound variable"; then
+  if grep -q "unbound variable" <<<"$stderr"; then
     fail_msg "$desc" "stderr contains 'unbound variable' (set -u trap): '$stderr'"
     return
   fi
@@ -40,7 +40,7 @@ run_unbound_case() {
     fail_msg "$desc" "expected exit 64, got $rc; stderr='$stderr'"
     return
   fi
-  if ! echo "$stderr" | grep -q "PIPELINE_REPO"; then
+  if ! grep -q "PIPELINE_REPO" <<<"$stderr"; then
     fail_msg "$desc" "stderr missing 'PIPELINE_REPO': '$stderr'"
     return
   fi

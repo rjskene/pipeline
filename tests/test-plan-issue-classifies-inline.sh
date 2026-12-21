@@ -42,7 +42,7 @@ for tok in '## Classification' 'recommended_path:' \
            '# BEGIN-PATH-DECIDE' '# END-PATH-DECIDE' \
            'marker ⇒ hint ⇒ fresh comment ⇒ rule table ⇒ B'; do
   inc
-  if cat "$REF" "$HELPER" | grep -qF -- "$tok"; then
+  if grep -qF -- "$tok" "$REF" "$HELPER"; then
     pass_msg "reference contains '$tok'"
   else
     fail_msg "reference missing '$tok'"
@@ -114,8 +114,8 @@ run_decide() {
   out=$(env -i HOME="$HOME" PATH="$STUB_DIR:/usr/bin:/bin" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." \
     ISSUE_BODY="$1" CURRENT_LABELS="$2" CLASS_FRESH="$3" CACHED_PATH="$4" TABLE_PATH="$5" \
     bash "$DECIDE" 2>&1) || true
-  if printf '%s\n' "$out" | grep -qx "PATH_LETTER=$6" \
-     && printf '%s\n' "$out" | grep -qx "PATH_SOURCE=$7"; then
+  if grep -qx "PATH_LETTER=$6" <<<"$out" \
+     && grep -qx "PATH_SOURCE=$7" <<<"$out"; then
     pass_msg "$8 => $6/$7"
   else
     fail_msg "$8: expected PATH_LETTER=$6 PATH_SOURCE=$7, got: $(printf '%s' "$out" | tr '\n' ' ')"

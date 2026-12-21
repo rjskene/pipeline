@@ -64,7 +64,7 @@ OUT="$(cat "$WORKDIR/out")"
 
 # (a1) --patch settings must NOT short-circuit to the empty "nothing to remove"
 # path when a real pipeline hook is present (_ps_n>0 must be taken).
-if printf '%s' "$OUT" | grep -qE '(nothing to remove|no pipeline hook)'; then
+if grep -qE '(nothing to remove|no pipeline hook)' <<<"$OUT"; then
   fail_msg "CRLF-seam: --patch settings wrongly reported 'nothing to remove' under CRLF jq (exit=$EXIT)"
 else
   pass_msg "CRLF-seam: --patch settings did NOT bail to 'nothing to remove'"
@@ -84,7 +84,7 @@ else
 fi
 
 # (b) no stray CR in the emitted diagnostics / removal diff.
-if ! printf '%s' "$OUT" | grep -q $'\r'; then
+if ! grep -q $'\r' <<<"$OUT"; then
   pass_msg "CRLF-seam: no stray CR in --patch settings stdout"
 else
   fail_msg "CRLF-seam: --patch settings stdout carries a stray CR under CRLF jq"

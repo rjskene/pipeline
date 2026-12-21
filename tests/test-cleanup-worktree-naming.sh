@@ -89,7 +89,7 @@ STUB=$(setup_env "$PROJ" "wt-42")
 OUT=$(run_cleanup "$PROJ" 42 "$STUB")
 exit_line=$(echo "$OUT" | tail -n1)
 ok=1
-if ! echo "$OUT" | grep -q "Worktree: $PROJ/wt-42"; then
+if ! grep -q "Worktree: $PROJ/wt-42" <<<"$OUT"; then
   fail_msg "case 1 (no-slug) expected stdout to contain 'Worktree: $PROJ/wt-42'"
   echo "$OUT" | sed 's/^/    /'
   ok=0
@@ -108,7 +108,7 @@ STUB=$(setup_env "$PROJ" "wt-42-feature-foo")
 OUT=$(run_cleanup "$PROJ" 42 "$STUB")
 exit_line=$(echo "$OUT" | tail -n1)
 ok=1
-if ! echo "$OUT" | grep -q "Worktree: $PROJ/wt-42-feature-foo"; then
+if ! grep -q "Worktree: $PROJ/wt-42-feature-foo" <<<"$OUT"; then
   fail_msg "case 2 (with-slug) expected stdout to contain 'Worktree: $PROJ/wt-42-feature-foo'"
   echo "$OUT" | sed 's/^/    /'
   ok=0
@@ -127,7 +127,7 @@ STUB=$(setup_env "$PROJ" "wt-99-other")
 OUT=$(run_cleanup "$PROJ" 42 "$STUB")
 exit_line=$(echo "$OUT" | tail -n1)
 ok=1
-if ! echo "$OUT" | grep -q "No worktree found for issue #42"; then
+if ! grep -q "No worktree found for issue #42" <<<"$OUT"; then
   fail_msg "case 3 (negative) expected stdout to contain 'No worktree found for issue #42'"
   echo "$OUT" | sed 's/^/    /'
   ok=0

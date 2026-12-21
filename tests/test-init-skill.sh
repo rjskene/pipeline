@@ -42,10 +42,10 @@ grep -qE '^## Boot' "$SKILL" \
   || fail_msg "missing '## Boot' heading"
 
 boot_body="$(awk '/^## Boot/{flag=1; next} flag && /^## /{flag=0} flag' "$SKILL")"
-printf '%s' "$boot_body" | grep -q 'source' \
+grep -q 'source' <<<"$boot_body" \
   && pass_msg "Boot body references 'source'" \
   || fail_msg "Boot body missing 'source'"
-printf '%s' "$boot_body" | grep -q 'pipeline.config' \
+grep -q 'pipeline.config' <<<"$boot_body" \
   && pass_msg "Boot body references 'pipeline.config'" \
   || fail_msg "Boot body missing 'pipeline.config'"
 

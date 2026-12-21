@@ -109,7 +109,7 @@ select_from "$(mk_json "$PLAN_ALPHA")"
 ok=0
 if [ "$RC" -eq 0 ] \
    && [ "$(first_line)" = "## Implementation Plan" ] \
-   && printf '%s\n' "$OUT" | grep -qF 'scripts/alpha.sh'; then ok=1; fi
+   && grep -qF 'scripts/alpha.sh' <<<"$OUT"; then ok=1; fi
 check "Case A: lone plan comment selected, body emitted" "$ok"
 
 # ---- Case B: inline-code quote (the observed defect, #1224/#1225) ----
@@ -119,7 +119,7 @@ select_from "$(mk_json "$PLAN_ALPHA" "$EVAL_INLINE")"
 ok=0
 if [ "$RC" -eq 0 ] \
    && [ "$(first_line)" = "## Implementation Plan" ] \
-   && ! printf '%s\n' "$OUT" | grep -qF 'Plan Evaluation'; then ok=1; fi
+   && ! grep -qF 'Plan Evaluation' <<<"$OUT"; then ok=1; fi
 check "Case B: inline-code quote suppressed; plan comment selected" "$ok"
 
 # ---- Case C: fenced-code quote ----
@@ -146,7 +146,7 @@ select_from "$(mk_json "$PLAN_ALPHA" "$EVAL_FENCED")"
 ok=0
 if [ "$RC" -eq 0 ] \
    && [ "$(first_line)" = "## Implementation Plan" ] \
-   && ! printf '%s\n' "$OUT" | grep -qF 'ghost.sh'; then ok=1; fi
+   && ! grep -qF 'ghost.sh' <<<"$OUT"; then ok=1; fi
 check "Case C: fenced-code quote suppressed; plan comment selected" "$ok"
 
 # ---- Case D: blockquote quote ----
@@ -171,7 +171,7 @@ select_from "$(mk_json "$PLAN_ALPHA" "$EVAL_BLOCKQUOTE")"
 ok=0
 if [ "$RC" -eq 0 ] \
    && [ "$(first_line)" = "## Implementation Plan" ] \
-   && ! printf '%s\n' "$OUT" | grep -qF 'ghost.sh'; then ok=1; fi
+   && ! grep -qF 'ghost.sh' <<<"$OUT"; then ok=1; fi
 check "Case D: blockquote quote suppressed; plan comment selected" "$ok"
 
 # ---- Case E: `## Evaluation` (evaluate-issue-pr) quoting the heading ----
@@ -213,8 +213,8 @@ EOF
 select_from "$(mk_json "$PLAN_ONE" "$PLAN_TWO" "$EVAL_INLINE")"
 ok=0
 if [ "$RC" -eq 0 ] \
-   && printf '%s\n' "$OUT" | grep -qF 'scripts/two.sh' \
-   && ! printf '%s\n' "$OUT" | grep -qF 'scripts/one.sh'; then ok=1; fi
+   && grep -qF 'scripts/two.sh' <<<"$OUT" \
+   && ! grep -qF 'scripts/one.sh' <<<"$OUT"; then ok=1; fi
 check "Case F: latest-plan-wins preserved across a re-plan" "$ok"
 
 # ---- Case G: no comments ----
@@ -297,7 +297,7 @@ EOF
 select_from "$(mk_json "$L_BODY")"
 ok=0
 if [ "$RC" -eq 0 ] \
-   && printf '%s\n' "$OUT" | grep -qF 'scripts/alpha.sh'; then ok=1; fi
+   && grep -qF 'scripts/alpha.sh' <<<"$OUT"; then ok=1; fi
 check "Case L: leading blank lines do not defeat the heading anchor" "$ok"
 
 # ---- Case M: body emitted verbatim, no shell expansion ----
@@ -319,10 +319,10 @@ EOF
 select_from "$(mk_json "$M_BODY")"
 ok=0
 if [ "$RC" -eq 0 ] \
-   && printf '%s\n' "$OUT" | grep -qF '$(date)' \
-   && printf '%s\n' "$OUT" | grep -qF '${HOME}' \
-   && printf '%s\n' "$OUT" | grep -qF '"double quote"' \
-   && printf '%s\n' "$OUT" | grep -qF 'SENTINEL_INNER_LINE'; then ok=1; fi
+   && grep -qF '$(date)' <<<"$OUT" \
+   && grep -qF '${HOME}' <<<"$OUT" \
+   && grep -qF '"double quote"' <<<"$OUT" \
+   && grep -qF 'SENTINEL_INNER_LINE' <<<"$OUT"; then ok=1; fi
 check "Case M: body emitted byte-verbatim; \$(date) / \${HOME} unexpanded" "$ok"
 
 # ---- Case N: malformed stdin ----

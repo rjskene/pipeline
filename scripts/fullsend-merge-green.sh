@@ -14,7 +14,8 @@
 #   so the fail-loud exit below can never hide a completed merge) -> closing
 #   check (#1680: closingIssuesReferences OR a closing keyword for #N in the PR
 #   body; an explicit `false` => `finalize-issue-labels.sh --refs-only` + a
-#   `Merged via #<P> (Refs — issue left open)` comment, NO close) ->
+#   `Merged via #<P> (Refs — issue left open)` comment, NO close — both via the
+#   shared `_pr-closes-issue.sh` lib, #1705) ->
 #   finalize-issue-labels.sh -> issue close (an "already closed" stderr is
 #   benign: gh pr merge auto-closes via closingIssuesReferences).
 # A genuine close failure exits 1 and ABORTS the remaining merges; Step 8's
@@ -41,6 +42,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [ -f "$SELF_DIR/_resolve-config.sh" ] && source "$SELF_DIR/_resolve-config.sh"
 # shellcheck source=scripts/_fullsend-resolve-pr.sh
 source "$SELF_DIR/_fullsend-resolve-pr.sh"
+# shellcheck source=scripts/_pr-closes-issue.sh
+source "$SELF_DIR/_pr-closes-issue.sh"
 
 source "$SELF_DIR/auto-merge-gate.sh"
 CR_LINE=$(bash "$SELF_DIR/check-capability-refusal.sh" --resolve-sources)
@@ -67,7 +70,7 @@ for N in "$@"; do
     { MERR=$(gh pr merge "$PR_NUM" --repo "$PIPELINE_REPO" --merge --delete-branch 2>&1 1>&3 3>&-); MRC=$?; } 3>&1
     [ -n "$MERR" ] && printf '%s\n' "$MERR" >&2
     [ "$MRC" -eq 0 ] && break
-    if printf '%s' "$MERR" | grep -qi 'head branch is out of date' && [ "$k" -lt "$MAX" ]; then
+    if grep -qi 'head branch is out of date' <<<"$MERR" && [ "$k" -lt "$MAX" ]; then
       k=$((k + 1))
       echo "fullsend-merge-green: pr=#$PR_NUM merge refused (head out of date), retry $k/$MAX in ${SECS}s" >&2
       sleep "$SECS"
@@ -96,18 +99,10 @@ for N in "$@"; do
   # OR a closing keyword for #ISSUE in the body (the list-open-prs.sh regex; on a
   # non-default base closingIssuesReferences is empty, so the body arm decides).
   # Only an explicit `false` takes the Refs path; an empty/failed read falls
-  # through to the legacy close path.
-  CLOSES=""
-  if [[ "$ISSUE" =~ ^[0-9]+$ ]]; then
-    CLOSES=$(gh pr view "$PR_NUM" --repo "$PIPELINE_REPO" --json closingIssuesReferences,body \
-      --jq 'any(.closingIssuesReferences[]?; .number == '"$ISSUE"') or ((.body // "") | test("\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?[ \t]+#'"$ISSUE"'\\b"; "i"))' 2>/dev/null)
-  fi
+  # through to the legacy close path. Shared lib: scripts/_pr-closes-issue.sh.
+  CLOSES=$(pr_closes_issue "$PR_NUM" "$ISSUE" "$PIPELINE_REPO")
   if [ "$CLOSES" = false ]; then
-    bash "$SELF_DIR/finalize-issue-labels.sh" "$ISSUE" --repo "$PIPELINE_REPO" --refs-only \
-      || echo "WARN: finalize-issue-labels --refs-only exited non-zero for issue #${ISSUE}; labels may be stale (merge already completed)."
-    gh issue comment "$ISSUE" --repo "$PIPELINE_REPO" --body "Merged via #${PR_NUM} (Refs — issue left open)" >/dev/null \
-      || echo "WARN: Refs comment failed for issue #${ISSUE} (merge already completed)." >&2
-    echo "Issue #${ISSUE} left open: PR #${PR_NUM} only references it."
+    refs_only_finalize "$ISSUE" "$PR_NUM" "$PIPELINE_REPO"
     continue
   fi
   bash "$SELF_DIR/finalize-issue-labels.sh" "$ISSUE" --repo "$PIPELINE_REPO" \
@@ -115,7 +110,7 @@ for N in "$@"; do
   CLOSE_SUFFIX=$([ -n "$SHA" ] && echo " (${SHA})" || echo "")
   CLOSE_ERR=$(gh issue close "$ISSUE" --repo "$PIPELINE_REPO" --comment "Merged via #${PR_NUM}${CLOSE_SUFFIX}. ${FOOTER}" 2>&1)
   if [ $? -ne 0 ]; then
-    if printf '%s' "$CLOSE_ERR" | grep -qi 'already closed'; then
+    if grep -qi 'already closed' <<<"$CLOSE_ERR"; then
       echo "Issue #${ISSUE} already closed by gh pr merge (closingIssuesReferences) — benign."
     else
       echo "$CLOSE_ERR" >&2

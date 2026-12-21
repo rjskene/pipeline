@@ -6,10 +6,11 @@
 
 - The body went from ≈3930 to ≤2000 words (floor 1500) and the references from ≈1520 to ≤800. `tests/test-execute-issue-plan-mass-budget.sh` pins the budget, zero `#NNN` citations in body and references, and one command per bash fence.
 - Two multi-command fences became helpers that answer `--help`: `execute-issue-plan-fetch-plan.sh` (Step 1) and `execute-issue-plan-pre-pr.sh` (Step 9a). Fence text moved verbatim; ABORT/STOP strings and exit semantics are unchanged minus citations.
-- 9a now ends with `PR_TITLE=<title>` and 9b takes the title literally, so the two steps no longer depend on shell state surviving across Bash calls.
+- 9a now ends with `PR_TITLE=<title>` and 9b takes the title as printed, so the two steps no longer depend on shell state surviving across Bash calls. 9b may rewrite only the summary when it misstates the delivered scope, keeping the derived `type(scope)!:` prefix: the PR title becomes the CHANGELOG line (PR #1730 / #1720, cycle-14 retro friction; #1707).
 - 9b keeps `gh pr create` in the body, not a helper, so the PreToolUse `enforce-base-branch.py` and `check-ci-skip-markers` layers still see `--base` and `--title`. It keeps the heredoc `--body`, not `--body-file`: `hooks/check-ci-skip-markers.py` scans heredoc and inline bodies but never a body file written by the Write tool. The `if [ -z "$PIPELINE_BASE_BRANCH" ]` guard sits directly above the `gh pr create \` continuation with its `exit 1` (pinned by `tests/test-execute-issue-plan-base-discipline.sh`), and the one-command fence check treats a heredoc body plus its `)"` closer as part of the enclosing command.
 - The derive-pr-title rule table was dropped from the body; `scripts/derive-pr-title.sh` is its source of truth.
 - Step 4 / Step 10 label flips stay raw `gh issue edit` (outside the `transition-issue.sh` tripwire scope). Step 3's `#5` check is behaviour, not a citation.
+- Stage agents ran later `${CLAUDE_PLUGIN_ROOT}/scripts/…` calls in fresh shells with the var unset, so the path collapsed to `/scripts/…` (#1736). The four stage-skill Boot intros now say to rerun the fence per call, pinned by `tests/test-skill-bash-blocks-self-resolve.sh` alongside the `dispatch-routing.md` Boot-fence rule.
 
 ## Plan fetch
 
@@ -36,6 +37,7 @@
 - A `/tmp` read is outside the project boundary, so it is denied and the agent narrate-and-yields, stranding committed-but-unpushed work (#752, #759, #750).
 - Monitor-yield ban (#912): a dispatched Agent's turn ends when it stops emitting tool calls (#838, #904), so yielding on an un-awaitable background `Monitor` strands the run.
 - Never `run_in_background` a test run (#1208); the dogfood suite exceeds one Bash timeout, so it is chunked instead.
+- Overrun fallback (#1708): a `--changed-only` call that overruns the 600s cap falls back to `--chunk k/8`; 8 chunks because 4 full-suite quarters still overran under load ~24 (campaign 2026-12-20, PR #1730/#1720).
 - CI is the oracle for untouched failures (#1322); the subject definition and the PR-body `## Pre-existing failures` list are cross-checked by the PR evaluator (#1329).
 - The cross-cutting guards always run pre-PR (#1132): an affected-tests subset missed a diff-independent invariant in #1128.
 

@@ -99,8 +99,8 @@ inc
 if OUT=$(run_helper --stage=execute --emit-edges 1 2 3 4 2>"$S/stderr1"); then
   edge_count=$(echo "$OUT" | grep -cE '^EDGE #[0-9]+ ' || true)
   if [ "$edge_count" -eq 4 ] \
-     && echo "$OUT" | grep -qE '^EDGE #3 blockers=1 ' \
-     && echo "$OUT" | grep -qE '^EDGE #2 .* files=.*a\.sh'; then
+     && grep -qE '^EDGE #3 blockers=1 ' <<<"$OUT" \
+     && grep -qE '^EDGE #2 .* files=.*a\.sh' <<<"$OUT"; then
     pass_msg "Case 1: 4 EDGE lines; #3 blockers=1; #2 files include a.sh"
   else
     fail_msg "Case 1: missing expected EDGE lines (got $edge_count EDGE lines)"
@@ -147,10 +147,10 @@ EDGE_OUT=$(run_helper --stage=execute --emit-edges 1 2 3 4 2>"$S/stderr3e" || tr
 # The multi-issue wave line for #2/#3 carries NO per-issue reason.
 WAVE_LINE=$(echo "$DEFAULT_OUT" | grep -E '^Wave [0-9]+: execute #2, #3 in parallel$' || true)
 if [ -n "$WAVE_LINE" ] \
-   && ! echo "$WAVE_LINE" | grep -q 'blocked by' \
-   && ! echo "$WAVE_LINE" | grep -q 'shares' \
-   && echo "$EDGE_OUT" | grep -qE '^EDGE #2 .* files=.*a\.sh' \
-   && echo "$EDGE_OUT" | grep -qE '^EDGE #3 blockers=1 '; then
+   && ! grep -q 'blocked by' <<<"$WAVE_LINE" \
+   && ! grep -q 'shares' <<<"$WAVE_LINE" \
+   && grep -qE '^EDGE #2 .* files=.*a\.sh' <<<"$EDGE_OUT" \
+   && grep -qE '^EDGE #3 blockers=1 ' <<<"$EDGE_OUT"; then
   pass_msg "Case 3: multi-issue-wave edges (#2 file, #3 blocker) lost in default, recovered by --emit-edges"
 else
   fail_msg "Case 3: expected reasonless multi-issue wave + recovered edges"
@@ -162,8 +162,8 @@ fi
 echo "Case 4: no --emit-edges → no EDGE lines, normal Wave output"
 inc
 if OUT=$(run_helper --stage=execute 1 2 3 4 2>"$S/stderr4"); then
-  if ! echo "$OUT" | grep -qE '^EDGE ' \
-     && echo "$OUT" | grep -qE '^Wave 1: execute '; then
+  if ! grep -qE '^EDGE ' <<<"$OUT" \
+     && grep -qE '^Wave 1: execute ' <<<"$OUT"; then
     pass_msg "Case 4: default output unchanged in shape (no EDGE lines)"
   else
     fail_msg "Case 4: default output regressed"
@@ -193,7 +193,7 @@ if EDGE_OUT=$(cd "$GLOBFIX" && bash "$HELPER" --stage=execute --emit-edges 5 6 2
   e5=$(echo "$EDGE_OUT" | grep -E '^EDGE #5 ' || true)
   WAVE_OUT=$(cd "$GLOBFIX" && bash "$HELPER" --stage=execute 5 6 2>"$S/stderr5w" || true)
   if [ "$e5" = "EDGE #5 blockers=- files=-" ] \
-     && echo "$WAVE_OUT" | grep -qxE 'Wave 1: execute #5, #6 in parallel'; then
+     && grep -qxE 'Wave 1: execute #5, #6 in parallel' <<<"$WAVE_OUT"; then
     pass_msg "Case 5: glob token dropped (files=-); #5 and #6 share Wave 1"
   else
     fail_msg "Case 5: glob literal leaked into an edge or caused serialization"

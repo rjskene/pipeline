@@ -99,25 +99,25 @@ CAND="$(printf '%s\n' "$POST_OUT" | grep -F 'verdict-candidates:' | head -1)"
 # NON-VACUITY FIRST. Every assertion after this one is a claim about which
 # issues the line names; if the line is empty (or absent) they would all pass
 # or fail for reasons unrelated to the matcher.
-if printf '%s' "$CAND" | grep -qE 'verdict-candidates:[[:space:]]+[0-9]'; then
+if grep -qE 'verdict-candidates:[[:space:]]+[0-9]' <<<"$CAND"; then
   pass_msg "verdict-candidates: names at least one issue (line: $CAND)"
 else
   fail_msg "verdict-candidates: names no issue at all (line: $CAND)"
 fi
 
-if printf '%s' "$CAND" | grep -qw '1273'; then
+if grep -qw '1273' <<<"$CAND"; then
   pass_msg "#1273 is a candidate — 'Measured By: Cycle-3 Retro' matches case-insensitively and without the canonical phrasing"
 else
   fail_msg "#1273 missing from verdict candidates (line: $CAND)"
 fi
 
-if printf '%s' "$CAND" | grep -qw '1274'; then
+if grep -qw '1274' <<<"$CAND"; then
   pass_msg "#1274 is a candidate — the hybrid 'calibration run … and retro (next cycle)' line still names retro, so retro wins"
 else
   fail_msg "#1274 missing from verdict candidates — a calibration-run clause must not veto a line that also names retro (line: $CAND)"
 fi
 
-if printf '%s' "$CAND" | grep -qw '1272'; then
+if grep -qw '1272' <<<"$CAND"; then
   fail_msg "#1272 wrongly included — its Measured-by line names ONLY the calibration run (line: $CAND)"
 else
   pass_msg "#1272 excluded — a calibration-ONLY Measured-by line carries no retro token"
@@ -148,12 +148,12 @@ jq --arg m1272 "$M1272" --arg m1273 "$M1273" --arg m1274 "$M1274" '
 
 CAND2="$(bash "$HELPER" --cycle 0 --post --fixture "$FIX2" 2>/dev/null \
          | grep -F 'verdict-candidates:' | head -1)"
-if printf '%s' "$CAND2" | grep -qE 'verdict-candidates:[[:space:]]+[0-9]'; then
+if grep -qE 'verdict-candidates:[[:space:]]+[0-9]' <<<"$CAND2"; then
   pass_msg "line-scope control: verdict-candidates: names at least one issue (line: $CAND2)"
 else
   fail_msg "line-scope control: verdict-candidates: names no issue at all (line: $CAND2)"
 fi
-if printf '%s' "$CAND2" | grep -qw '1272'; then
+if grep -qw '1272' <<<"$CAND2"; then
   fail_msg "#1272 wrongly included — 'retro' appears on a LATER body line, not on the Measured-by line (line: $CAND2)"
 else
   pass_msg "#1272 still excluded — the match cannot leak across newlines into a later body line"

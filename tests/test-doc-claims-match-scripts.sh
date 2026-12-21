@@ -73,7 +73,7 @@ else
 fi
 
 SWEEP_LAST="$(printf '%s\n' "$SWEEP_OUT" | tail -1)"
-if printf '%s\n' "$SWEEP_LAST" | grep -qE '^EXACT_MATCH_SWEEP=ok .*REASON=swept$'; then
+if grep -qE '^EXACT_MATCH_SWEEP=ok .*REASON=swept$' <<<"$SWEEP_LAST"; then
   pass_msg "sweep summary line reports REASON=swept ($SWEEP_LAST)"
 else
   fail_msg "sweep summary line is not an ok/swept result (got: $SWEEP_LAST)"
@@ -95,19 +95,19 @@ else
   fail_msg "plan-issue Step 4 sweep paragraph not found in $PLAN_SKILL"
 fi
 
-if printf '%s\n' "$PLAN_BLOCK" | grep -qF 'positional'; then
+if grep -qF 'positional' <<<"$PLAN_BLOCK"; then
   pass_msg "plan-issue names positional args as the first scope source"
 else
   fail_msg "plan-issue Step 4 never says 'positional'"
 fi
 
-if printf '%s\n' "$PLAN_BLOCK" | grep -qF 'PIPELINE_TEST_ROOTS'; then
+if grep -qF 'PIPELINE_TEST_ROOTS' <<<"$PLAN_BLOCK"; then
   pass_msg "plan-issue names \$PIPELINE_TEST_ROOTS in the scope rule"
 else
   fail_msg "plan-issue Step 4 never says 'PIPELINE_TEST_ROOTS'"
 fi
 
-if printf '%s\n' "$PLAN_BLOCK" | grep -F 'default' | grep -qF 'tests/'; then
+if _gq="$(printf '%s\n' "$PLAN_BLOCK" | grep -F 'default')" && grep -qF 'tests/' <<<"$_gq"; then
   pass_msg "plan-issue names 'tests/' as the DEFAULT root on one line"
 else
   fail_msg "plan-issue Step 4 never names 'tests/' as the default root"
@@ -133,13 +133,13 @@ else
   fail_msg "evaluate-issue-plan sweep stanza not found in $EVAL_SKILL"
 fi
 
-if printf '%s\n' "$EVAL_BLOCK" | grep -qF 'positional'; then
+if grep -qF 'positional' <<<"$EVAL_BLOCK"; then
   pass_msg "evaluate-issue-plan names positional args as the first scope source"
 else
   fail_msg "evaluate-issue-plan sweep stanza never says 'positional'"
 fi
 
-if printf '%s\n' "$EVAL_BLOCK" | grep -qF 'tests/'; then
+if grep -qF 'tests/' <<<"$EVAL_BLOCK"; then
   pass_msg "evaluate-issue-plan names the 'tests/' default root"
 else
   fail_msg "evaluate-issue-plan sweep stanza never names 'tests/'"
@@ -172,14 +172,14 @@ fi
 # ---------------------------------------------------------------------------
 inc_scenario "Scenario 4: evolve names the trust filter of record"
 
-if [ -f "$EVOLVE_SKILL" ] && grep -F 'enforce-comment-trust.py' "$EVOLVE_SKILL" | grep -qF 'blocks'; then
+if [ -f "$EVOLVE_SKILL" ] && _gq="$(grep -F 'enforce-comment-trust.py' "$EVOLVE_SKILL")" && grep -qF 'blocks' <<<"$_gq"; then
   fail_msg "evolve still claims enforce-comment-trust.py 'blocks' the fetch"
 else
   pass_msg "evolve no longer claims enforce-comment-trust.py blocks anything"
 fi
 
 TRUST_LINE="$(grep -F 'Comments are read ONLY via' "$EVOLVE_SKILL" 2>/dev/null | head -1)"
-if printf '%s\n' "$TRUST_LINE" | grep -qF 'filter-trusted-comments.sh'; then
+if grep -qF 'filter-trusted-comments.sh' <<<"$TRUST_LINE"; then
   pass_msg "the durable-state sentence still names filter-trusted-comments.sh"
 else
   fail_msg "the durable-state sentence no longer names filter-trusted-comments.sh"

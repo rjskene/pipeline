@@ -51,7 +51,7 @@ prune_orphaned_branches() {
     CHECKED=$((CHECKED + 1))
 
     # Skip branches currently checked out in a worktree (brackets required)
-    if git -C "$MAIN_REPO" worktree list | grep -qF "[$BRANCH]"; then
+    if _gq="$(git -C "$MAIN_REPO" worktree list)" && grep -qF "[$BRANCH]" <<<"$_gq"; then
       echo "  [skip] $BRANCH — currently checked out in a worktree"
       continue
     fi

@@ -12,12 +12,12 @@ At session start, before running any of the steps below, source the project's `p
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
-PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
-# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
+PIPELINE_PLUGIN_ROOT_PIN="${PIPELINE_PLUGIN_ROOT_PIN:-}"
+# Optional pin: leave empty, or set to the absolute dir holding skills/; a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
-source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
+source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>&1 || true
 # Orchestrator's own checkout root — the target of every `git -C "$MAIN_REPO" ...`
 # in this skill. Mirrors scripts/setup-worktree.sh so skill and script resolve
 # identically. Empty PIPELINE_PROJECT_ROOT falls back to the Bash tool's cwd (#1215).
@@ -69,7 +69,7 @@ Wave 3: plan #15 (serial — blocked by #14)
 
 ## Usage gate
 
-Read [references/usage-gate.md](references/usage-gate.md) at the first wave top. Decision line: `proceed`/`skip` → continue, `pause-5h`/`halt-7d` → obey. It runs before wave 1 and at the top of every plan wave, execute wave and campaign leg — never mid-wave.
+Read [references/usage-gate.md](references/usage-gate.md) at the first wave top. Decision line: `proceed`/`skip` → continue, `pause-5h`/`halt-7d` → obey.
 
 ## Headless contract
 
@@ -79,7 +79,7 @@ When `PIPELINE_HEADLESS=true`, fullsend and every dispatched stage MUST NOT end 
 - **unread-config-knob** (config key with no read site). `HEADLESS-DEFAULT: unread-config-knob decision=ignore-and-continue reason=not-a-contradiction`.
 - **ci-red-budget** (Step 6b `red-retry`/`red-budget-exhausted`). `HEADLESS-DEFAULT: ci-red-budget decision=autonomous-retry-then-flag reason=continue-the-wave`.
 - **permission-denied** (`PermissionRequest` bridge timeout/deny, or a Bash result containing `denied by the Claude Code auto mode classifier`). `HEADLESS-DEFAULT: permission-denied decision=skip-step reason=classifier-deny site=<step> issue=#<N>` — retry an identical classifier-denied command ONCE, then skip the step, label unchanged, list it Flagged in Step 8's table, continue the slate; a bridge timeout/deny skips without retry.
-- **ci-wait** (any PR-CI wait). `HEADLESS-DEFAULT: ci-wait decision=foreground-poll reason=print-mode-exits-on-idle` — poll FOREGROUND via `timeout 590 gh pr checks --watch` until terminal.
+- **ci-wait** (any PR-CI wait). `HEADLESS-DEFAULT: ci-wait decision=foreground-poll reason=print-mode-exits-on-idle` — poll FOREGROUND via `scripts/await-pr-checks.sh` then `timeout 590 gh pr checks --watch` until terminal.
 
 ## Campaign mode
 
@@ -163,7 +163,7 @@ PIPELINE_REPO="$PIPELINE_REPO" bash ${CLAUDE_PLUGIN_ROOT}/scripts/plan-waves.sh 
 PIPELINE_REPO="$PIPELINE_REPO" bash ${CLAUDE_PLUGIN_ROOT}/scripts/plan-waves.sh --stage=execute --emit-edges <approved-slate>
 ```
 
-The scoped-halt closure comes from the emitted edges, NOT from the human-readable `Wave N:` lines: multi-issue waves print no per-issue reason strings.
+Multi-issue waves print no per-issue reason strings.
 
 Per wave N: usage gate, then Steps 5 → 6 → 6a → 6b → 7 on ONLY that wave's issues, then the inter-wave base refresh.
 
@@ -201,8 +201,6 @@ Per wave N: usage gate, then Steps 5 → 6 → 6a → 6b → 7 on ONLY that wave
    | `red-retry` | autonomous mode: ONE foreground `Agent(subagent_type='pipeline:stage-executor', model=$MODEL, effort=$EFFORT, description='execute-issue-plan #<N> (CI-fix)', prompt='cd <worktree-absolute-path>; PIPELINE_CI_FIX_CONTEXT=<LOG>; then Read ${CLAUDE_PLUGIN_ROOT}/skills/execute-issue-plan/SKILL.md and follow it for issue #<N>')` (`DISPATCH`-line model/effort). Interactive mode: propose "re-dispatch executor on #N (CI red, retry budget <NEXT>/<BUDGET>)". |
    | `red-budget-exhausted` | issue is already labelled `human` by the helper; mark "Flagged (CI persistent failure)" in the final report; skip its evaluate-issue-pr. |
 
-   `check-ci-fix-loop.sh` owns issue→PR resolution, the retry counter, the failure log and the `human` label.
-
 7. **Evaluate PRs (wave N)** — preflight every wave-N `pr-open` issue, run `/pipeline:evaluate-issue-pr N` for each `PREFLIGHT=ok`, then fire the gate (`## Greenlight matrix`).
 
    **Preflight.** One call per wave; each `PREFLIGHT issue=#N` line wraps `pr-eval-preflight.sh`'s verdict. `block` ⇒ dispatch nothing, report `block-<REASON>`; `PREFLIGHT=ok` ⇒ dispatch with the line VERBATIM in the prompt. Tokens and fallbacks: [references/pr-eval-preflight.md](references/pr-eval-preflight.md).
@@ -239,8 +237,6 @@ Per wave N: usage gate, then Steps 5 → 6 → 6a → 6b → 7 on ONLY that wave
 ```bash
 git -C "$MAIN_REPO" fetch --quiet origin "$PIPELINE_BASE_BRANCH"
 ```
-
-It moves no local ref; Step 5's `--base` then cuts wave N+1 from the refreshed `origin/<base>`, which inherits wave N's merged work.
 
 ### Scoped halt-and-report (closure sourced from `--emit-edges`)
 

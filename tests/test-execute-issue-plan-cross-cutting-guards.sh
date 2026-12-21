@@ -57,7 +57,7 @@ inc
 STEP9="$(awk '/^9\. \*\*Open a pull request/{f=1} /^10\. \*\*Mark as pr-open/{f=0} f' "$EXECUTE_SKILL")"
 if [ -z "$STEP9" ]; then
   fail_msg "could not extract Step 9 region from execute-issue-plan/SKILL.md"
-elif printf '%s\n' "$STEP9" | grep -qF "$REF"; then
+elif grep -qF "$REF" <<<"$STEP9"; then
   pass_msg "execute-issue-plan Step 9 references $REF"
 else
   fail_msg "execute-issue-plan Step 9 does NOT reference $REF"
@@ -70,9 +70,9 @@ fi
 # Match a line that mentions the aggregator/cross-cutting guards AND an
 # always-run qualifier (always-run / always run / even when).
 inc
-if grep -niE 'cross-cutting' "$EXECUTE_SKILL" | grep -qiE 'always[- ]run|always|even when|regardless'; then
+if _gq="$(grep -niE 'cross-cutting' "$EXECUTE_SKILL")" && grep -qiE 'always[- ]run|always|even when|regardless' <<<"$_gq"; then
   pass_msg "execute-issue-plan carries the cross-cutting always-run note"
-elif grep -iE 'always[- ]run|even when only|regardless of' "$EXECUTE_SKILL" | grep -qiF "$REF"; then
+elif _gq="$(grep -iE 'always[- ]run|even when only|regardless of' "$EXECUTE_SKILL")" && grep -qiF "$REF" <<<"$_gq"; then
   pass_msg "execute-issue-plan carries the cross-cutting always-run note"
 else
   fail_msg "execute-issue-plan missing always-run note for the cross-cutting guards subset"

@@ -62,7 +62,7 @@ EOF
 
 pos_out=$(scan_fences "$FIX/pos.md" || true)
 pos_n=$(printf '%s' "$pos_out" | grep -c . || true)
-if [ "$pos_n" -eq 1 ] && printf '%s' "$pos_out" | grep -q "^$FIX/pos.md:3: "; then
+if [ "$pos_n" -eq 1 ] && grep -q "^$FIX/pos.md:3: " <<<"$pos_out"; then
   ok "positive control: scanner flags the bare call inside a bash fence (line 3 only)"
 else
   nope "positive control: expected exactly 1 hit at pos.md:3, got $pos_n: $pos_out"
@@ -91,19 +91,19 @@ fi
 # --- Prose drift ------------------------------------------------------------
 SANCTIONED='filter-trusted-comments.sh fetch-attachments'
 
-if grep -E '^\s*\*\*1a\.' "$ROOT/skills/fullsend/SKILL.md" | grep -q "$SANCTIONED"; then
+if _gq="$(grep -E '^\s*\*\*1a\.' "$ROOT/skills/fullsend/SKILL.md")" && grep -q "$SANCTIONED" <<<"$_gq"; then
   ok "fullsend Step 1a prose names $SANCTIONED"
 else
   nope "fullsend Step 1a prose does not name $SANCTIONED"
 fi
 
-if grep -E '^3b\.' "$ROOT/skills/plan-issue/SKILL.md" | grep -q "$SANCTIONED"; then
+if _gq="$(grep -E '^3b\.' "$ROOT/skills/plan-issue/SKILL.md")" && grep -q "$SANCTIONED" <<<"$_gq"; then
   ok "plan-issue step 3b prose names $SANCTIONED"
 else
   nope "plan-issue step 3b prose does not name $SANCTIONED"
 fi
 
-if grep -F '`.claude/scratch/`' "$ROOT/CLAUDE.md" | grep -q "$SANCTIONED"; then
+if _gq="$(grep -F '`.claude/scratch/`' "$ROOT/CLAUDE.md")" && grep -q "$SANCTIONED" <<<"$_gq"; then
   ok "CLAUDE.md .claude/scratch/ bullet names $SANCTIONED"
 else
   nope "CLAUDE.md .claude/scratch/ bullet does not name $SANCTIONED"

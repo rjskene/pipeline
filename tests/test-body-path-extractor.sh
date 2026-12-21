@@ -116,7 +116,7 @@ run_path_b()     { ( cd "$R" && bash "$PATH_B" "$@" ); }
 
 # Exact-entry helper. Substring checks would FALSE-PASS here, because
 # `skills/plan-issue/SKILL.md` CONTAINS `plan-issue/SKILL.md`.
-has_entry()  { printf '%s\n' "$1" | grep -Fxq -- "$2"; }
+has_entry()  { grep -Fxq -- "$2" <<<"$1"; }
 edge_files() { printf '%s\n' "$1" | grep -E "^EDGE #$2 " | sed -E 's/.* files=//' | head -1 || true; }
 line_count() { printf '%s\n' "$1" | grep -c . || true; }
 dump()       { printf '%s\n' "$2" | sed "s/^/    $1 /"; }
@@ -337,8 +337,8 @@ echo "B3: bp_body_paths rejects bolded prose and cross-repo reference tokens"
 inc
 B3_OUT=$(run_bp bp_body_paths "$BODY_DUP")
 if [ -n "$B3_OUT" ] \
-   && ! printf '%s\n' "$B3_OUT" | grep -q 'RED/GREEN' \
-   && ! printf '%s\n' "$B3_OUT" | grep -q 'work-orchestrator'; then
+   && ! grep -q 'RED/GREEN' <<<"$B3_OUT" \
+   && ! grep -q 'work-orchestrator' <<<"$B3_OUT"; then
   pass_msg "B3: no RED/GREEN prose token and no rjskene/work-orchestrator ref"
 else
   fail_msg "B3: junk token leaked (or the extractor produced nothing at all)"
@@ -375,7 +375,7 @@ inc
 B6_OUT=$(run_bp bp_plan_files "$PLAN_BODY_B6")
 if has_entry "$B6_OUT" "skills/plan-issue/SKILL.md" \
    && has_entry "$B6_OUT" "agents/tdd-implementer.md" \
-   && ! printf '%s\n' "$B6_OUT" | grep -q 'data\.map' \
+   && ! grep -q 'data\.map' <<<"$B6_OUT" \
    && ! has_entry "$B6_OUT" "plan-issue/SKILL.md"; then
   pass_msg "B6: both paths normalized; reason symbol data.map rejected"
 else
@@ -388,9 +388,9 @@ echo "B7: bp_body_paths drops star/question/bracket-class glob tokens"
 inc
 B7_OUT=$(run_bp bp_body_paths "$BODY_GLOB")
 if has_entry "$B7_OUT" "agents/tdd-implementer.md" \
-   && ! printf '%s\n' "$B7_OUT" | grep -qF '*' \
-   && ! printf '%s\n' "$B7_OUT" | grep -qF '?' \
-   && ! printf '%s\n' "$B7_OUT" | grep -qF '['; then
+   && ! grep -qF '*' <<<"$B7_OUT" \
+   && ! grep -qF '?' <<<"$B7_OUT" \
+   && ! grep -qF '[' <<<"$B7_OUT"; then
   pass_msg "B7: real path kept; tests/*.sh, docs/??.md, src/[ab].py all dropped"
 else
   fail_msg "B7: expected only agents/tdd-implementer.md, no glob-metacharacter token"
@@ -402,7 +402,7 @@ echo "B8: bp_plan_files drops glob tokens from the **Files to change:** block"
 inc
 B8_OUT=$(run_bp bp_plan_files "$PLAN_BODY_GLOB")
 if has_entry "$B8_OUT" "agents/tdd-implementer.md" \
-   && ! printf '%s\n' "$B8_OUT" | grep -qF '*'; then
+   && ! grep -qF '*' <<<"$B8_OUT"; then
   pass_msg "B8: real path kept; tests/*.sh dropped"
 else
   fail_msg "B8: expected only agents/tdd-implementer.md, no tests/*.sh"
@@ -561,7 +561,7 @@ fi
 echo "P2: two issues naming the same file at different prefix depths serialize"
 inc
 P2_OUT=$(run_plan_waves --stage=execute 3 4 2>"$TMP/p2.err" || true)
-if printf '%s\n' "$P2_OUT" | grep -E '^Wave 2:' | grep -q 'skills/plan-issue/SKILL\.md'; then
+if _gq="$(printf '%s\n' "$P2_OUT" | grep -E '^Wave 2:')" && grep -q 'skills/plan-issue/SKILL\.md' <<<"$_gq"; then
   pass_msg "P2: Wave 2 serialization cites skills/plan-issue/SKILL.md"
 else
   fail_msg "P2: expected a 'Wave 2:' line citing skills/plan-issue/SKILL.md"
@@ -576,7 +576,7 @@ fi
 echo "P3: two issues listing the same unedited doc behind the cue plan as one wave"
 inc
 P3_OUT=$(run_plan_waves --stage=execute 5 6 2>"$TMP/p3.err" || true)
-if [ -n "$P3_OUT" ] && ! printf '%s\n' "$P3_OUT" | grep -qE '^Wave 2:'; then
+if [ -n "$P3_OUT" ] && ! grep -qE '^Wave 2:' <<<"$P3_OUT"; then
   pass_msg "P3: no 'Wave 2:' line — the verify-only listing contributed no edge"
 else
   fail_msg "P3: expected NO 'Wave 2:' line (or plan-waves produced no output at all)"
@@ -588,7 +588,7 @@ fi
 echo "P3b: the same two issues without the cue serialize on the shared doc"
 inc
 P3B_OUT=$(run_plan_waves --stage=execute 7 8 2>"$TMP/p3b.err" || true)
-if printf '%s\n' "$P3B_OUT" | grep -E '^Wave 2:' | grep -q 'docs/shared-contract\.md'; then
+if _gq="$(printf '%s\n' "$P3B_OUT" | grep -E '^Wave 2:')" && grep -q 'docs/shared-contract\.md' <<<"$_gq"; then
   pass_msg "P3b: Wave 2 serialization cites docs/shared-contract.md"
 else
   fail_msg "P3b: expected a 'Wave 2:' line citing docs/shared-contract.md"
@@ -603,7 +603,7 @@ fi
 echo "P4: a body that only MENTIONS the sibling's file plans as one wave"
 inc
 P4_OUT=$(run_plan_waves --stage=execute 9 10 2>"$TMP/p4.err" || true)
-if [ -n "$P4_OUT" ] && ! printf '%s\n' "$P4_OUT" | grep -qE '^Wave 2:'; then
+if [ -n "$P4_OUT" ] && ! grep -qE '^Wave 2:' <<<"$P4_OUT"; then
   pass_msg "P4: no 'Wave 2:' line — the prose mention contributed no edit edge"
 else
   fail_msg "P4: expected NO 'Wave 2:' line (or plan-waves produced no output at all)"
@@ -616,7 +616,7 @@ fi
 echo "P4b: the same shared file declared in BOTH bodies still serializes"
 inc
 P4B_OUT=$(run_plan_waves --stage=execute 11 12 2>"$TMP/p4b.err" || true)
-if printf '%s\n' "$P4B_OUT" | grep -E '^Wave 2:' | grep -q 'agents/tdd-implementer\.md'; then
+if _gq="$(printf '%s\n' "$P4B_OUT" | grep -E '^Wave 2:')" && grep -q 'agents/tdd-implementer\.md' <<<"$_gq"; then
   pass_msg "P4b: Wave 2 serialization cites agents/tdd-implementer.md"
 else
   fail_msg "P4b: expected a 'Wave 2:' line citing agents/tdd-implementer.md"
@@ -634,7 +634,7 @@ fi
 echo "E1: path-b-execute-eligible.sh scores the deduped single-file body low-blast"
 inc
 E1_OUT=$(run_path_b 1 2>"$TMP/e1.err" || true)
-if printf '%s\n' "$E1_OUT" | grep -qE '^ELIGIBLE=low-blast ISSUE=1 REASON=single-module$'; then
+if grep -qE '^ELIGIBLE=low-blast ISSUE=1 REASON=single-module$' <<<"$E1_OUT"; then
   pass_msg "E1: ELIGIBLE=low-blast ISSUE=1 REASON=single-module"
 else
   fail_msg "E1: expected 'ELIGIBLE=low-blast ISSUE=1 REASON=single-module'"
@@ -648,7 +648,7 @@ fi
 echo "E2: junk-only Affected areas fails closed as indeterminate, not multi-module"
 inc
 E2_OUT=$(run_path_b 2 2>"$TMP/e2.err" || true)
-if printf '%s\n' "$E2_OUT" | grep -qE '^ELIGIBLE=high-blast ISSUE=2 REASON=indeterminate$'; then
+if grep -qE '^ELIGIBLE=high-blast ISSUE=2 REASON=indeterminate$' <<<"$E2_OUT"; then
   pass_msg "E2: ELIGIBLE=high-blast ISSUE=2 REASON=indeterminate"
 else
   fail_msg "E2: expected 'ELIGIBLE=high-blast ISSUE=2 REASON=indeterminate'"

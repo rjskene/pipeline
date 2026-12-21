@@ -43,7 +43,7 @@ Legacy install (`install.sh`, the `.claude-pipeline/` subtree, and the subtree-d
 
 ## Test-run timeout guard
 
-`hooks/enforce-test-timeout.py` (PreToolUse, matcher `Bash`, #1661) denies (exit 2) a Bash call that runs tests without the Bash tool parameter `timeout: 600000`. Below that the harness auto-backgrounds the call at 120s, and the agent narrates a wait instead of reading the exit code.
+`hooks/enforce-test-timeout.py` (PreToolUse, matcher `Bash`, #1661) denies (exit 2) a Bash call that runs tests without the Bash tool parameter `timeout: 600000`. A test run backgrounded with a bare `&` and stdout sent to a file, followed only by `echo`/`printf`/`true`/`:`, is exempt because the call returns at once (#1708). Below that the harness auto-backgrounds the call at 120s, and the agent narrates a wait instead of reading the exit code.
 
 - **Trigger shapes** (matched on argument structure via `hooks/command_mask.py`, never raw text): a segment headed by `run-test-suite.sh` or a `tests/test*.sh` path; a `bash`/`sh` segment whose first non-flag operand is one of those; a segment headed by `$PIPELINE_TEST_CMD`; a segment starting with the configured `PIPELINE_TEST_CMD` words (env var, else `pipeline.config`). `bash -c` / `eval` operands are recursed; `cat`/`grep`/`git add` on a test file, quoted strings and heredoc bodies never match.
 - **Floor:** `timeout >= 600000` (the documented contract value and the harness max). A shell `timeout 600` wrapper does not count; the tool parameter is still required.
@@ -70,17 +70,17 @@ Every consumer-facing `SKILL.md` opens with a `## Boot` block that pairs a `pipe
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
-PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
-# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
+PIPELINE_PLUGIN_ROOT_PIN="${PIPELINE_PLUGIN_ROOT_PIN:-}"
+# Optional pin: leave empty, or set to the absolute dir holding skills/; a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
-source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
+source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>&1 || true
 ```
 
 The snippet locates the resolver via a var-independent cache-glob anchor rather than the old chicken-and-egg `${CLAUDE_PLUGIN_ROOT:-.}/scripts/...` form — which silently no-op'd when `CLAUDE_PLUGIN_ROOT` was unset because it collapsed to a non-existent `./scripts/...` in the consumer cwd (#810). It globs the dogfood `claude-pipeline-local` cache FIRST and falls back to the published `claude-pipeline` cache (#878), so on a dogfood host the very first resolver sourced is the live one, not a stale published copy; consumer hosts have no local cache and the published glob fires. The glob only LOCATES the resolver; sourcing it then re-derives the authoritative root (dogfood `claude-pipeline-local` tiebreak, active-project mode, highest-semver scan), so consumers and dogfood operators converge on the same root as before. When `PIPELINE_USE_LOCAL_PLUGIN=true`, the snippet anchors on the current checkout's `git rev-parse --show-toplevel` first, so a `--plugin-dir` session with no plugin cache still finds the resolver; the knob defaults false, so consumer installs are unchanged.
 
-`PIPELINE_PLUGIN_ROOT_PIN` keeps an agent on the plugin version whose `SKILL.md` it is following (#1679). The agent substitutes the placeholder with the absolute dir that contains the `skills/` dir holding this `SKILL.md`; dispatch prompts already name an absolute `SKILL.md` path built from the orchestrator's root, so a dispatched agent pins to the orchestrator's version even when a newer copy is cached. The resolver honors the pin only when `<pin>/scripts/_resolve-plugin-root.sh` exists, so an unsubstituted placeholder or a typo falls through to today's behavior; when the pin sits in the published cache below its highest version, it prints `NOTE: plugin root pinned to <v>; newer cached version <v'> present` to stderr. Resolution order: `PIPELINE_USE_LOCAL_PLUGIN` > pre-set `CLAUDE_PLUGIN_ROOT` > pin > dogfood local-marketplace tie-break > active-project > highest cached.
+`PIPELINE_PLUGIN_ROOT_PIN` can keep an agent on the plugin version whose `SKILL.md` it is following (#1679). The fence defaults it to empty (`${PIPELINE_PLUGIN_ROOT_PIN:-}`), so a value pre-set in the env or `pipeline.config` survives. Set it to the absolute dir holding `skills/` to pin. Unset, no pin applies; the fence runs correctly as-is. The resolver honors the pin only when `<pin>/scripts/_resolve-plugin-root.sh` exists, so an empty value or a typo falls through to today's behavior; when the pin sits in the published cache below its highest version, it prints `NOTE: plugin root pinned to <v>; newer cached version <v'> present` to stderr, which the fence's `2>&1` routes to the agent's stdout. Resolution order: `PIPELINE_USE_LOCAL_PLUGIN` > pre-set `CLAUDE_PLUGIN_ROOT` > pin > dogfood local-marketplace tie-break > active-project > highest cached.
 
 Why every skill needs it: `CLAUDE_PLUGIN_ROOT` only lives for the Bash tool's subshell. Each subsequent Bash tool call spawns a fresh subshell with no inherited env — so the orchestrator's session-start export does not propagate. Without the in-skill resolver, `bash "${CLAUDE_PLUGIN_ROOT}/scripts/foo.sh"` collapses to `bash "/scripts/foo.sh"` or `bash "./scripts/foo.sh"`, 404'ing the plugin helper. The resolver is idempotent: a no-op when `CLAUDE_PLUGIN_ROOT` is already a valid path.
 

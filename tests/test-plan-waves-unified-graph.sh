@@ -103,9 +103,9 @@ if OUT=$(run_helper --stage=execute 1 2 2>"$S/stderr1"); then
   W1=$(echo "$OUT" | grep -nE '^Wave [0-9]+: .*#1( |,|$)' | head -1 | cut -d: -f1 || true)
   W2=$(echo "$OUT" | grep -nE '^Wave [0-9]+: .*#2( |,|$)' | head -1 | cut -d: -f1 || true)
   # #1 must be in Wave 1; #2 must NOT share Wave 1 (it is deferred to Wave 2+).
-  if echo "$OUT" | grep -qE '^Wave 1: execute #1' \
-     && echo "$OUT" | grep -qE '^Wave 2: execute #2.*shares.*scripts/shared\.sh.*#1' \
-     && ! echo "$OUT" | grep -qE '^Wave 1:.*#2'; then
+  if grep -qE '^Wave 1: execute #1' <<<"$OUT" \
+     && grep -qE '^Wave 2: execute #2.*shares.*scripts/shared\.sh.*#1' <<<"$OUT" \
+     && ! grep -qE '^Wave 1:.*#2' <<<"$OUT"; then
     pass_msg "Case 1: #2 (D) deferred to Wave 2 sharing scripts/shared.sh with #1 (B)"
   else
     fail_msg "Case 1: D issue NOT serialized after B issue (path-label exemption regression?)"
@@ -121,7 +121,7 @@ fi
 echo "Case 2: --emit-edges emits 'EDGE #2 ... files=...shared...' for the D issue"
 inc
 if OUT=$(run_helper --stage=execute --emit-edges 1 2 2>"$S/stderr2"); then
-  if echo "$OUT" | grep -qE '^EDGE #2 .* files=.*scripts/shared\.sh'; then
+  if grep -qE '^EDGE #2 .* files=.*scripts/shared\.sh' <<<"$OUT"; then
     pass_msg "Case 2: D issue's EDGE line carries the shared file path"
   else
     fail_msg "Case 2: missing 'EDGE #2 ... files=...scripts/shared.sh'"

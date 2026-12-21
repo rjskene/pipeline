@@ -123,8 +123,8 @@ select_from "$(mk_json "$EVAL_ROUND1" "$EVAL_ROUND2")"
 ok=0
 if [ "$RC" -eq 0 ] \
    && [ "$(first_line)" = "## Plan Evaluation" ] \
-   && printf '%s\n' "$OUT" | grep -qF 'ROUND-TWO-BODY' \
-   && ! printf '%s\n' "$OUT" | grep -qF 'ROUND-ONE-BODY'; then ok=1; fi
+   && grep -qF 'ROUND-TWO-BODY' <<<"$OUT" \
+   && ! grep -qF 'ROUND-ONE-BODY' <<<"$OUT"; then ok=1; fi
 check "Case A: newest-evaluation-wins" "$ok"
 
 # ---- Case B (b): the plan comment is NEVER selected ----
@@ -133,8 +133,8 @@ inc
 select_from "$(mk_json "$EVAL_ROUND1" "$PLAN_ALPHA")"
 ok=0
 if [ "$RC" -eq 0 ] \
-   && printf '%s\n' "$OUT" | grep -qF 'ROUND-ONE-BODY' \
-   && ! printf '%s\n' "$OUT" | grep -qF 'PLAN-BODY'; then ok=1; fi
+   && grep -qF 'ROUND-ONE-BODY' <<<"$OUT" \
+   && ! grep -qF 'PLAN-BODY' <<<"$OUT"; then ok=1; fi
 check "Case B: later plan comment rejected; the evaluation is selected" "$ok"
 
 echo "Case B2: a plan-ONLY slate selects nothing (empty stdout, rc 0)"
@@ -243,8 +243,8 @@ e_ok=1
 for body in "$E_INLINE" "$E_FENCED" "$E_BLOCKQUOTE"; do
   select_from "$(mk_json "$EVAL_ROUND1" "$body")"
   if [ "$RC" -ne 0 ] \
-     || ! printf '%s\n' "$OUT" | grep -qF 'ROUND-ONE-BODY' \
-     || printf '%s\n' "$OUT" | grep -qF 'QUOTE-BODY'; then e_ok=0; fi
+     || ! grep -qF 'ROUND-ONE-BODY' <<<"$OUT" \
+     || grep -qF 'QUOTE-BODY' <<<"$OUT"; then e_ok=0; fi
 done
 check "Case E: inline / fenced / blockquoted heading quotes all suppressed" "$e_ok"
 
@@ -268,9 +268,9 @@ EOF
 select_from "$(mk_json "$E3_BODY")"
 ok=0
 if [ "$RC" -eq 0 ] \
-   && printf '%s\n' "$OUT" | grep -qF '$(date)' \
-   && printf '%s\n' "$OUT" | grep -qF '${HOME}' \
-   && printf '%s\n' "$OUT" | grep -qF '"double quote"'; then ok=1; fi
+   && grep -qF '$(date)' <<<"$OUT" \
+   && grep -qF '${HOME}' <<<"$OUT" \
+   && grep -qF '"double quote"' <<<"$OUT"; then ok=1; fi
 check "Case E3: body emitted byte-verbatim; \$(date) / \${HOME} unexpanded" "$ok"
 
 # ---------------------------------------------------------------------------
@@ -367,7 +367,7 @@ echo "Case G2: it reuses \$COMMENTS_JSON — no second trust fetch, no gh call"
 inc
 FTC_CALLS=$(grep -cE 'filter-trusted-comments\.sh' <<<"$NONCOMMENT" || true)
 if grep -qE 'select-plan-eval-comment\.sh' <<<"$NONCOMMENT" \
-   && grep -E 'select-plan-eval-comment\.sh' <<<"$NONCOMMENT" | grep -qF '"$COMMENTS_JSON"' \
+   && _gq="$(grep -E 'select-plan-eval-comment\.sh' <<<"$NONCOMMENT")" && grep -qF '"$COMMENTS_JSON"' <<<"$_gq" \
    && [ "$FTC_CALLS" = "1" ] \
    && ! grep -qE '(^|[^[:alnum:]_-])gh[[:space:]]' <<<"$NONCOMMENT"; then
   pass_msg "Case G2: same \$COMMENTS_JSON reused (filter-trusted-comments.sh called once, no gh call)"

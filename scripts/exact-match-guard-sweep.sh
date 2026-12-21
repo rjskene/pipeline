@@ -28,7 +28,7 @@
 #
 # CONTRACT
 # --------
-#   Usage: exact-match-guard-sweep.sh [--against <file>]... [<test-path>...]
+#   Usage: exact-match-guard-sweep.sh [--all] [--against <file>]... [<test-path>...]
 #   NEVER sources pipeline.config — the caller exports env.
 #
 #   Scope resolution, three tiers:
@@ -76,6 +76,34 @@
 #   Deduped on FILE+LINE+needle+IN; a test file that is itself a subject is
 #   skipped. `--against` with no value or a non-file argument exits 2.
 #
+#   Narrowing (#1710) — with `--against` and WITHOUT `--all`:
+#     - Subject reference key: last two path components of the `./`-stripped
+#       path when it contains a `/` (`plan-issue/SKILL.md`,
+#       `scripts/post-plan.sh`), else the basename. A test file "references" a
+#       subject when its text contains that key (case-sensitive `grep -F`).
+#     - A needle for subject q prints only when its test file references q AND
+#       the raw literal is not a bare single word (`^[A-Za-z]+$`) shorter than 8
+#       chars — even in a subject-referencing test.
+#     - A keyset/literal line prints only when its FILE references at least one
+#       subject key.
+#     - Every hit dropped by these rules is counted; when the count is nonzero
+#       ONE stderr line is printed:
+#         EXACT_MATCH_SUPPRESSED=<n> (rerun with --all for the full list)
+#       Stdout line formats and the terminal summary are unchanged; GUARDS counts
+#       emitted lines only.
+#   `--all` disables narrowing (no-op without `--against`, so the no-arg output
+#   is unchanged).
+#
+#   Consumer interface (e.g. plan-time phrase-pin coverage, #1735):
+#   `--against <file>` yields needle lines (carrying `IN=<subject>`) and
+#   keyset/literal lines (carrying NO `IN=`) from tests whose text contains the
+#   subject key. `SUBJECT` is the original-case literal with whitespace runs
+#   collapsed to `_` and truncated to 60 chars, while needle matching is
+#   case-insensitive — so match a removed phrase case-insensitively on that
+#   prefix, not by exact equality. A nonzero `EXACT_MATCH_SUPPRESSED=` on stderr
+#   means bare words < 8 chars or non-referencing tests were hidden: rerun with
+#   `--all` before concluding that no pin breaks.
+#
 #   Exit codes (fail loud — the #1182 lesson):
 #     0  swept (GUARDS=0 is a real clean result)
 #     2  usage
@@ -106,18 +134,33 @@
 #     sweep reports hits from the plugin's own fixtures (e.g.
 #     `tests/test_command_mask.py` and the heredoc fixtures inside
 #     `tests/test-exact-match-guard-sweep.sh`). Those are fixtures, not real
-#     guards — do not read them as consumer findings.
+#     guards — do not read them as consumer findings. This holds for every form,
+#     narrowed `--against` included: `tests/test-exact-match-guard-sweep.sh`
+#     names `plan-issue/SKILL.md`, `evaluate-issue-plan/SKILL.md`,
+#     `fullsend/SKILL.md`, `scripts/post-plan.sh` and the sweep itself, so its
+#     24 heredoc-fixture keyset/literal lines still print under narrowed
+#     `--against` for those subjects.
+#   - Narrowing is a text match on the reference key: a test that reads a subject
+#     through a computed path (`"$SKILLS/$name/SKILL.md"`) is hidden by default,
+#     and a real single-word pin (`grep -qF -- 'Flagged'`) is dropped by the
+#     bare-word rule. Both are counted in EXACT_MATCH_SUPPRESSED=; `--all` shows
+#     them. Measured on this repo (#1710), default vs `--all`: plan-issue
+#     114 vs 324, fullsend 113 vs 419, evaluate-issue-plan 77 vs 285,
+#     scripts/post-plan.sh 27 vs 64.
 
 set -uo pipefail
 
 usage() {
   cat >&2 <<'EOF'
-Usage: exact-match-guard-sweep.sh [--against <file>]... [<test-path>...]
+Usage: exact-match-guard-sweep.sh [--all] [--against <file>]... [<test-path>...]
 
 Scans the resolved test roots for exact-match assertEqual guards and emits one
 EXACT_MATCH_GUARD= line per hit plus a trailing EXACT_MATCH_SWEEP= summary.
 --against <file> (repeatable) also reports bash literal pins (needles) whose
-text occurs in <file>.
+text occurs in <file>. With --against, hits are narrowed to tests that name a
+subject (its last two path components, else its basename) and bare single-word
+needles under 8 chars are dropped; the dropped count goes to stderr as
+EXACT_MATCH_SUPPRESSED=<n>. --all disables both filters (no-op without --against).
 
 Scope: positional <test-path>... > $PIPELINE_TEST_ROOTS (glob-expanded) > tests/
 Exit:  0 swept | 2 usage | 3 vacuous scope (no-test-root / no-test-files)
@@ -126,11 +169,16 @@ EOF
 
 ARGS=()
 AGAINST=()
+ALL=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help)
       usage
       exit 2
+      ;;
+    --all)
+      ALL=1
+      shift
       ;;
     --against)
       if [ $# -lt 2 ] || [ -z "$2" ]; then
@@ -405,9 +453,12 @@ function defname(line,   s) {
   }
   return ""
 }
-function load_funcs(path,   l, d) {
-  split("", funcs)
-  while ((getline l < path) > 0) { d = defname(l); if (d != "") funcs[d] = 1 }
+function load_funcs(path,   l, d, q) {
+  split("", funcs); split("", refs)
+  while ((getline l < path) > 0) {
+    d = defname(l); if (d != "") funcs[d] = 1
+    for (q = 1; q <= ns; q++) if (skey[q] != "" && index(l, skey[q])) refs[q] = 1
+  }
   close(path)
 }
 function triggered(line,   t, g, rest, w) {
@@ -431,6 +482,9 @@ function triggered(line,   t, g, rest, w) {
 }
 BEGIN {
   ns = split(ENVIRON["EMG_SUBJECTS"], sname, "\n")
+  split(ENVIRON["EMG_KEYS"], skey, "\n")
+  allmode = (ENVIRON["EMG_ALL"] == "1")
+  supp = 0
   for (i = 1; i <= ns; i++) {
     txt = ""
     while ((getline l < sname[i]) > 0) txt = txt " " l
@@ -473,15 +527,54 @@ BEGIN {
       key = FILENAME SUBSEP FNR SUBSEP lit SUBSEP sname[q]
       if (key in seen) continue
       seen[key] = 1
+      if (!allmode && (!(q in refs) || (lit ~ /^[A-Za-z]+$/ && length(lit) < 8))) { supp++; continue }
       printf "EXACT_MATCH_GUARD=needle FILE=%s LINE=%d SYMBOL=%s SUBJECT=%s IN=%s\n", \
         FILENAME, FNR, (fn == "" ? "-" : fn), norm(lit), sname[q]
     }
   }
   if (fnclose) fn = ""
 }
+END { printf "EMG_SUPPRESSED=%d\n", supp }
 '
 
+SUPPRESSED=0
 if [ "${#AGAINST[@]}" -gt 0 ]; then
+  # Subject reference key: last two path components of the `./`-stripped path
+  # when it contains a `/` (`plan-issue/SKILL.md`, `scripts/post-plan.sh`), else
+  # the basename. A test "references" a subject when its text contains the key.
+  KEYS=()
+  for a in "${AGAINST[@]}"; do
+    k="${a#./}"
+    case "$k" in
+      */*) k="$(basename -- "$(dirname -- "$k")")/$(basename -- "$k")" ;;
+      *) k="$(basename -- "$k")" ;;
+    esac
+    KEYS+=("$k")
+  done
+
+  # Keyset/literal narrowing: keep a line only when its FILE references at least
+  # one subject key (unless --all).
+  if [ "$ALL" -ne 1 ] && [ -n "$GUARD_OUT" ]; then
+    declare -A REF_FILE=()
+    KEY_ARGS=()
+    for k in "${KEYS[@]}"; do KEY_ARGS+=(-e "$k"); done
+    while IFS= read -r f; do
+      [ -n "$f" ] && REF_FILE[$f]=1
+    done < <(printf '%s\0' "${TEXT_FILES[@]}" | LC_ALL=C xargs -0 grep -lF "${KEY_ARGS[@]}" -- 2>/dev/null)
+    KEPT=""
+    while IFS= read -r gl; do
+      [ -n "$gl" ] || continue
+      gf="${gl#* FILE=}"; gf="${gf%% LINE=*}"
+      if [ -n "${REF_FILE[$gf]:-}" ]; then
+        KEPT="${KEPT:+$KEPT
+}$gl"
+      else
+        SUPPRESSED=$((SUPPRESSED + 1))
+      fi
+    done <<< "$GUARD_OUT"
+    GUARD_OUT="$KEPT"
+  fi
+
   declare -A SUBJ_REAL=()
   for a in "${AGAINST[@]}"; do
     SUBJ_REAL[$(realpath -- "$a")]=1
@@ -491,12 +584,18 @@ if [ "${#AGAINST[@]}" -gt 0 ]; then
     [ -z "${SUBJ_REAL[$(realpath -- "$f")]:-}" ] || continue
     case "$f" in
       *.sh) NEEDLE_FILES+=("$f") ;;
-      *) head -1 -- "$f" 2>/dev/null | grep -qE '^#!.*[/ ](ba)?sh([[:space:]]|$)' && NEEDLE_FILES+=("$f") ;;
+      *) _gq="$(head -1 -- "$f" 2>/dev/null)" && grep -qE '^#!.*[/ ](ba)?sh([[:space:]]|$)' <<<"$_gq" && NEEDLE_FILES+=("$f") ;;
     esac
   done
   if [ "${#NEEDLE_FILES[@]}" -gt 0 ]; then
     NEEDLE_OUT=$(printf '%s\0' "${NEEDLE_FILES[@]}" \
-      | EMG_SUBJECTS="$(printf '%s\n' "${AGAINST[@]}")" xargs -0 awk "$NEEDLE_PROG" 2>/dev/null)
+      | EMG_SUBJECTS="$(printf '%s\n' "${AGAINST[@]}")" EMG_KEYS="$(printf '%s\n' "${KEYS[@]}")" \
+        EMG_ALL="$ALL" xargs -0 awk "$NEEDLE_PROG" 2>/dev/null)
+    # xargs may run several awk processes: sum every EMG_SUPPRESSED= line.
+    while IFS= read -r sl; do
+      SUPPRESSED=$((SUPPRESSED + ${sl#EMG_SUPPRESSED=}))
+    done < <(printf '%s\n' "$NEEDLE_OUT" | grep '^EMG_SUPPRESSED=' || true)
+    NEEDLE_OUT=$(printf '%s\n' "$NEEDLE_OUT" | grep -v '^EMG_SUPPRESSED=' || true)
     if [ -n "$NEEDLE_OUT" ]; then
       GUARD_OUT="${GUARD_OUT:+$GUARD_OUT
 }$NEEDLE_OUT"
@@ -508,6 +607,10 @@ GUARDS=0
 if [ -n "$GUARD_OUT" ]; then
   printf '%s\n' "$GUARD_OUT"
   GUARDS=$(printf '%s\n' "$GUARD_OUT" | grep -c '^EXACT_MATCH_GUARD=')
+fi
+
+if [ "$SUPPRESSED" -gt 0 ]; then
+  echo "EXACT_MATCH_SUPPRESSED=$SUPPRESSED (rerun with --all for the full list)" >&2
 fi
 
 emit_summary ok "$ROOTS_RESOLVED" "${#TEXT_FILES[@]}" "$GUARDS" swept

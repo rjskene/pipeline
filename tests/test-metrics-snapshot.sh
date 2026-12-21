@@ -50,13 +50,13 @@ fi
 
 HELP_OUT=$(bash "$HELPER" --help 2>&1)
 HELP_RC=$?
-if [ "$HELP_RC" -eq 0 ] && echo "$HELP_OUT" | grep -q "metrics-snapshot.sh"; then
+if [ "$HELP_RC" -eq 0 ] && grep -q "metrics-snapshot.sh" <<<"$HELP_OUT"; then
   pass_msg "--help exits 0 and prints banner"
 else
   fail_msg "--help rc=$HELP_RC banner missing"
 fi
 
-if echo "$HELP_OUT" | grep -qi "DOGFOOD"; then
+if grep -qi "DOGFOOD" <<<"$HELP_OUT"; then
   pass_msg "--help banner mentions DOGFOOD"
 else
   fail_msg "--help banner missing DOGFOOD callout"
@@ -129,7 +129,7 @@ else
 fi
 
 # ISO YYYY-MM-DD date
-if [ -f "$OUT_FILE" ] && jq -re '.date' "$OUT_FILE" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+if [ -f "$OUT_FILE" ] && _gq="$(jq -re '.date' "$OUT_FILE")" && grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' <<<"$_gq"; then
   pass_msg "date is ISO YYYY-MM-DD"
 else
   fail_msg "date is not ISO YYYY-MM-DD"

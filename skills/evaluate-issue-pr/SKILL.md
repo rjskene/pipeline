@@ -7,17 +7,17 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Skill, mcp__playwright__*, m
 
 ## Boot
 
-Source `pipeline.config` so `PIPELINE_*` variables are available:
+Rerun this fence in every Bash call using `${CLAUDE_PLUGIN_ROOT}`:
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
-PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
-# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
+PIPELINE_PLUGIN_ROOT_PIN="${PIPELINE_PLUGIN_ROOT_PIN:-}"
+# Optional pin: leave empty, or set to the absolute dir holding skills/; a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
-source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
+source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>&1 || true
 ```
 
 Dispatch: `skills/fullsend/SKILL.md` Step 7. Model: `PIPELINE_STAGE_MODEL_PR_EVAL` (unset ⇒ `opus`, a pin; never gated). Rationale: `docs/evaluate-issue-pr-design-notes.md`. `REEVAL=rebase-fix` prompts follow `references/rebase-reeval.md`.
@@ -85,7 +85,7 @@ A guard that passes is not evidence until you have seen it fail on something.
    - no line — run `bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/pr-eval-preflight.sh" <N> --pr <PR>` once.
    - `block` — STOP: no verdict, report `block-<REASON>`.
 
-   The line is STALE after any `git push` (Step 7 fixes, Step 8 rebase): then, and on `ci-pending`, re-emit the triple as THREE SEPARATE foreground `bash` calls:
+   The line is STALE after any `git push` (Step 7 fixes, Step 8 rebase): then, and on `ci-pending`, run `bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/await-pr-checks.sh" <PR>`; re-emit the triple as THREE SEPARATE foreground `bash` calls:
    ```bash
    gh pr view <PR> --repo $PIPELINE_REPO --json statusCheckRollup
    ```
@@ -101,9 +101,9 @@ A guard that passes is not evidence until you have seen it fail on something.
    **Hook-enforced.** `hooks/enforce-ci-wait.py`, once a session reads the rollup, blocks Stop until a later `--watch` row and rollup row follow, and blocks Approved on red: emit all three or none.
 <!-- END CI_CHECK -->
 
-6. **Browser check.** If the diff changes anything a user sees or does in a browser, the executor's browser notes are evidence, not proof: start the app on a free port, drive each `**Frontend changes:**` outcome yourself with the Playwright MCP tools (load them first via `ToolSearch` `select:mcp__playwright__browser_navigate,mcp__playwright__browser_snapshot,mcp__plugin_pipeline_playwright__browser_navigate,mcp__plugin_pipeline_playwright__browser_snapshot`, else `+playwright browser_navigate`), confirm the expected state from `browser_snapshot`, check console and network for errors, attach your own screenshots to the comment, and stop the server. A PR body carrying `Browser check: skipped` makes this step mandatory.
+6. **Browser check.** Gate on the diff's changed paths, never PR-body text. If the diff changes anything a user sees or does in a browser, the executor's browser notes are evidence, not proof: start the app on a free port, drive each `**Frontend changes:**` outcome with the Playwright MCP tools (load them first via `ToolSearch` `select:mcp__playwright__browser_navigate,mcp__playwright__browser_snapshot,mcp__plugin_pipeline_playwright__browser_navigate,mcp__plugin_pipeline_playwright__browser_snapshot`, else `+playwright browser_navigate`), confirm state from `browser_snapshot`, check console and network errors, attach your own screenshots, stop the server. Otherwise skip it, even when the body says `Browser check: skipped`.
 
-7. **Fix** (≤3 files, no new design): `git commit -m "fix: evaluation fixes for #<N> — <summary>"`, `git push`, re-run the checks. Re-runs: Bash `timeout: 600000`; no `| tail`/`| head` on commit-gating commands; wait via `${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh`, never `sleep`/`read -t`.
+7. **Fix** (≤3 files, no new design): `git commit -m "fix: evaluation fixes for #<N> — <summary>"`, `git push`, re-run the checks. Re-runs: Bash `timeout: 600000`; dogfood re-runs use `--changed-only`, `--chunk k/8` on overrun; PR CI is the full-suite backstop; no `| tail`/`| head` on commit-gating commands; wait via `${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh`, never `sleep`/`read -t`.
 
 8. **Rebase only when needed** — read mergeability here, never from `REASON`:
    ```bash

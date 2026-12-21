@@ -1,8 +1,10 @@
 # shellcheck shell=bash
 # _fullsend-resolve-pr.sh — sourced by scripts/fullsend-*.sh. Defines:
 #
-#   fullsend_resolve_pr <N>          sets WT, BR, PR_NUM (+ PR_CANDIDATES) for
-#                                    issue <N>'s OPEN PR
+#   fullsend_resolve_pr <N>          sets WT, BR, PR_NUM (+ PR_CANDIDATES,
+#                                    PR_REFUSED) for issue <N>'s OPEN PR;
+#                                    PR_REFUSED=1 on a refusal (below), else
+#                                    empty — tells "refused" from "no PR"
 #   fullsend_resolve_merged_pr <N>   sets WT, BR, PR_NUM for issue <N>'s latest
 #                                    MERGED round PR (closed-issue re-entry)
 #
@@ -14,12 +16,12 @@
 # round, and the older rounds' branches are already merged. The resolver keys on
 # "which round's branch has an OPEN PR", not on glob order:
 #   exactly one open PR  -> WT/BR/PR_NUM from that round;
-#   more than one        -> REFUSE: PR_NUM, WT and BR empty, PR_CANDIDATES lists
+#   more than one        -> REFUSE (PR_REFUSED=1): PR_NUM, WT and BR empty, PR_CANDIDATES lists
 #                           them, stderr names every candidate (callers emit their
 #                           existing block-no-pr line, never a merge);
 #   none                 -> WT/BR = newest worktree (diagnostics), PR_NUM empty.
 # With more than one worktree, a failed `gh pr list` read is also a refusal: a
-# missed open PR could otherwise make a different round look unique.
+# missed open PR could otherwise make a different round look unique (PR_REFUSED=1).
 # A single worktree issues exactly the pre-#1680 calls and yields the same values.
 #
 # FAIL-CLOSED: the `[ -n … ]` tests are the guards, not the commands' exit
@@ -35,11 +37,11 @@ _fullsend_round_worktrees() {
   ls -dt "${PIPELINE_PROJECT_ROOT:-$(pwd)}/.claude/worktrees/${PIPELINE_WORKTREE_PREFIX:-wt}-$1-"* 2>/dev/null
 }
 
-# shellcheck disable=SC2034  # WT/BR/PR_NUM/PR_CANDIDATES are this function's outputs
+# shellcheck disable=SC2034  # WT/BR/PR_NUM/PR_CANDIDATES/PR_REFUSED are this function's outputs
 fullsend_resolve_pr() {
   local w b p rc n=0 err=0 first_wt="" first_br=""
   local -a hit_pr=() hit_wt=() hit_br=()
-  WT=""; BR=""; PR_NUM=""; PR_CANDIDATES=""
+  WT=""; BR=""; PR_NUM=""; PR_CANDIDATES=""; PR_REFUSED=""
   while IFS= read -r w; do
     [ -n "$w" ] || continue
     n=$((n + 1))
@@ -56,6 +58,7 @@ fullsend_resolve_pr() {
 
   if [ "$n" -gt 1 ] && [ "$err" -ne 0 ]; then
     echo "fullsend_resolve_pr: issue #$1 has $n round worktrees and a gh pr list read failed — refusing to pick" >&2
+    PR_REFUSED=1
     return 0
   fi
   case "${#hit_pr[@]}" in
@@ -67,6 +70,7 @@ fullsend_resolve_pr() {
         PR_CANDIDATES="${PR_CANDIDATES:+$PR_CANDIDATES }#${hit_pr[$i]} (${hit_br[$i]})"
       done
       echo "fullsend_resolve_pr: issue #$1 has multiple open PRs: $PR_CANDIDATES — refusing to pick" >&2
+      PR_REFUSED=1
       ;;
   esac
   return 0

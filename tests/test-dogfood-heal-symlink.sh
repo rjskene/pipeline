@@ -59,7 +59,7 @@ esac
 #    Strip comment lines first: we care about executed commands, not the prose
 #    that documents WHY this path skips fetch/merge.
 code_only="$(grep -vE '^[[:space:]]*#' "$TARGET")"
-if printf '%s\n' "$code_only" | grep -Eq 'git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?(fetch|merge)\b'; then
+if grep -Eq 'git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?(fetch|merge)\b' <<<"$code_only"; then
   fail_msg "wrapper must NOT run git fetch/merge (cheap per-prompt path)"
 else
   pass_msg "wrapper does not run git fetch/merge"

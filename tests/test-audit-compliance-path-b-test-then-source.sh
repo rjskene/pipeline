@@ -44,13 +44,13 @@ OUT="$(bash "$SCRIPT" 999 999 --dry-run \
   --commits-json "$COMMITS_JSON" \
   --labels-json "$LABELS_JSON" 2>&1)"
 
-if echo "$OUT" | grep -qF "| TDD   | yes (PATH B) | test committed before/with source (test-first) | PASS |"; then
+if grep -qF "| TDD   | yes (PATH B) | test committed before/with source (test-first) | PASS |" <<<"$OUT"; then
   pass_msg "stdout contains PATH B PASS TDD row"
 else
   fail_msg "stdout contains PATH B PASS TDD row (got: $OUT)"
 fi
 
-if echo "$OUT" | grep -qF "Aggregate: Compliant"; then
+if grep -qF "Aggregate: Compliant" <<<"$OUT"; then
   pass_msg "stdout contains 'Aggregate: Compliant'"
 else
   fail_msg "stdout contains 'Aggregate: Compliant' (got: $OUT)"

@@ -15,19 +15,19 @@ bad() { echo "FAIL: $1"; FAIL=$((FAIL + 1)); }
 line="$(grep -F 'conflict FILES=<csv>' "$GATE" | head -1)"
 [ -n "$line" ] || bad "R0: no 'conflict FILES=<csv>' line in auto-merge-gate.md"
 
-if printf '%s\n' "$line" | grep -qF 'cd <worktree-abs-path>'; then
+if grep -qF 'cd <worktree-abs-path>' <<<"$line"; then
   ok "R1: rebase-fix prompt starts with cd <worktree-abs-path>"
 else
   bad "R1: rebase-fix prompt lacks 'cd <worktree-abs-path>'"
 fi
 
-if printf '%s\n' "$line" | grep -qF 'No stage SKILL.md — this prompt is the whole procedure.'; then
+if grep -qF 'No stage SKILL.md — this prompt is the whole procedure.' <<<"$line"; then
   ok "R2: rebase-fix prompt declares no stage SKILL.md"
 else
   bad "R2: rebase-fix prompt lacks the no-stage-SKILL.md declaration"
 fi
 
-if printf '%s\n' "$line" | grep -qF 'FLAKY=<test>'; then
+if grep -qF 'FLAKY=<test>' <<<"$line"; then
   ok "R5: rebase-fix prompt caps a flake at one re-run (FLAKY=<test>)"
 else
   bad "R5: rebase-fix prompt lacks the one re-run cap (FLAKY=<test>)"

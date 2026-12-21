@@ -37,7 +37,11 @@ set -uo pipefail
 #      token at all (negative control — green before and after the impl).
 #  10. Step 6b of skills/execute-issue-plan/SKILL.md names `--changed-only` as
 #      the primary form (`When base CI is green …`), reads the `CHANGED-ONLY:`
-#      summary, and keeps `--chunk 1/4` as the fallback.
+#      summary, and keeps `--chunk 1/8` as the fallback, also when the call
+#      overruns the 600s cap (#1708).
+#  13. Step 7 of skills/evaluate-issue-pr/SKILL.md re-runs the dogfood suite
+#      with `--changed-only`, `--chunk k/8` on overrun, and names PR CI as the
+#      full-suite backstop (#1708).
 #
 # The runner exercises use a THROWAWAY git repo (with a bare `origin` so
 # `origin/main` resolves) under `mktemp -d` — NEVER the real tests/ dir. The
@@ -291,7 +295,8 @@ verdict "default-mode: no --changed-only ⇒ all four run, exit 0, and NO CHANGE
 
 # ---------------------------------------------------------------------------
 # 10. Step 6b prose pin — the region between `**6b. Run tests` and `**6c.`
-#     names --changed-only as the primary form and keeps the 4-chunk fallback.
+#     names --changed-only as the primary form and keeps the 8-chunk fallback
+#     (base CI red, base unresolved, or a 600s-cap overrun — #1708).
 #     Same extractor as tests/test-dispatch-no-background-test-run.sh.
 # ---------------------------------------------------------------------------
 
@@ -306,8 +311,9 @@ has6b() { case "$STEP6B" in *"$1"*) ;; *) WHY="$WHY 6b-missing:[$1];" ;; esac; }
 has6b '--changed-only'
 has6b 'When base CI is green'
 has6b 'CHANGED-ONLY:'
-has6b '--chunk 1/4'
-verdict "step-6b-prose: Step 6b names --changed-only as the primary form ('When base CI is green'), reads the CHANGED-ONLY: summary, and keeps --chunk 1/4 as the fallback"
+has6b '--chunk 1/8'
+has6b 'overruns'
+verdict "step-6b-prose: Step 6b names --changed-only as the primary form ('When base CI is green'), reads the CHANGED-ONLY: summary, and keeps --chunk 1/8 as the fallback, also when it overruns the 600s cap"
 
 # ---------------------------------------------------------------------------
 # Fixture extension (#1339, backlog #65) — add a SCANNER-shaped test that
@@ -368,6 +374,24 @@ lacks 'RANFILE:test-scanner.sh'
 has   'touched=1 selected=1/5 scanners=0 RESULT=pass'
 verdict "changed-only/scanner-control: a diff touching only scripts/a.sh (no tests/ path) does not select the scanner (touched=1 selected=1/5 scanners=0 RESULT=pass)"
 revert
+
+# ---------------------------------------------------------------------------
+# 13. evaluate-issue-pr Step 7 prose pin (#1708) — the `7. **Fix**` line
+#     re-runs the dogfood suite with --changed-only, falls back to
+#     --chunk k/8 on overrun, and names PR CI as the full-suite backstop.
+# ---------------------------------------------------------------------------
+
+EVAL_SKILL="$ROOT/skills/evaluate-issue-pr/SKILL.md"
+STEP7="$(grep -F '7. **Fix**' "$EVAL_SKILL" || true)"
+if [ -z "$STEP7" ]; then
+  echo "FAIL: could not extract the Step 7 line from $EVAL_SKILL (marker '7. **Fix**' moved?)" >&2
+  exit 1
+fi
+has7() { case "$STEP7" in *"$1"*) ;; *) WHY="$WHY step7-missing:[$1];" ;; esac; }
+has7 '--changed-only'
+has7 '--chunk k/8'
+has7 'full-suite backstop'
+verdict "eval-step-7-prose: evaluate-issue-pr Step 7 re-runs use --changed-only, --chunk k/8 on overrun, and PR CI as the full-suite backstop"
 
 echo ""
 echo "================================"

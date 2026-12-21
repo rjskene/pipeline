@@ -82,7 +82,7 @@ n="$(printf '%s\n' "$out" | grep -c '^calib: removed 2 untracked file(s)$')"
 # (b) clean tree: no message; .claude/settings.local.json must not count.
 out="$(clean_untracked 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && pass_msg "(b) rc 0 on clean tree" || fail_msg "(b) rc=$rc"
-if printf '%s\n' "$out" | grep -q 'calib: removed'; then
+if grep -q 'calib: removed' <<<"$out"; then
   fail_msg "(b) unexpected removal message: $out"
 else
   pass_msg "(b) no removal message on clean tree"

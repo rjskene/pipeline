@@ -27,7 +27,7 @@ echo "Case a: --help exits 0 and prints usage"
 inc
 rc=0
 out=$(bash "$HELPER" --help 2>&1 </dev/null) || rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -qi 'usage'; then
+if [ "$rc" -eq 0 ] && grep -qi 'usage' <<<"$out"; then
   pass_msg "Case a: --help rc=0 with usage"
 else
   fail_msg "Case a: rc=$rc out='$out'"

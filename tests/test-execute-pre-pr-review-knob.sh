@@ -35,13 +35,13 @@ done
 # The Step 8 paragraph is the line starting `8. **Pre-PR code review loop.**`.
 STEP8="$(grep -E '^8\. \*\*Pre-PR code review loop\.\*\*' "$SKILL")"
 inc
-if printf '%s\n' "$STEP8" | grep -qF 'PIPELINE_PRE_PR_REVIEW'; then
+if grep -qF 'PIPELINE_PRE_PR_REVIEW' <<<"$STEP8"; then
   pass_msg "SKILL.md Step 8 names PIPELINE_PRE_PR_REVIEW"
 else
   fail_msg "SKILL.md Step 8 must name PIPELINE_PRE_PR_REVIEW"
 fi
 inc
-if printf '%s\n' "$STEP8" | grep -qF 'PRE-PR-REVIEW: skipped reason=knob'; then
+if grep -qF 'PRE-PR-REVIEW: skipped reason=knob' <<<"$STEP8"; then
   pass_msg "SKILL.md Step 8 names the 'PRE-PR-REVIEW: skipped reason=knob' line"
 else
   fail_msg "SKILL.md Step 8 must name 'PRE-PR-REVIEW: skipped reason=knob'"
@@ -49,7 +49,7 @@ fi
 
 # --- (2) reference names the knob near the top -----------------------------
 inc
-if head -n 10 "$REF" | grep -qF 'PIPELINE_PRE_PR_REVIEW'; then
+if _gq="$(head -n 10 "$REF")" && grep -qF 'PIPELINE_PRE_PR_REVIEW' <<<"$_gq"; then
   pass_msg "pre-pr-review-loop.md names PIPELINE_PRE_PR_REVIEW in its first 10 lines"
 else
   fail_msg "pre-pr-review-loop.md must name PIPELINE_PRE_PR_REVIEW in its first 10 lines"
@@ -105,7 +105,7 @@ else
   fail_msg "dispatch-routing.md: expected exactly 2 PATH A/B prompt lines both carrying PRE_PR_REVIEW= (lines=$AB_COUNT, with-token=$AB_TOK)"
 fi
 inc
-if grep -F "(PATH D collapsed inline tdd)" "$ROUTING" | grep -qF 'PRE_PR_REVIEW='; then
+if _gq="$(grep -F "(PATH D collapsed inline tdd)" "$ROUTING")" && grep -qF 'PRE_PR_REVIEW=' <<<"$_gq"; then
   fail_msg "dispatch-routing.md: PATH D prompt must NOT carry PRE_PR_REVIEW= (D skips Step 8 regardless)"
 else
   pass_msg "dispatch-routing.md: PATH D prompt carries no PRE_PR_REVIEW="
@@ -113,7 +113,7 @@ fi
 
 # --- (6) #1468: PATH C bullet tells the orchestrator to honor the token -----
 inc
-if grep -E '^   - \*\*PATH C\*\* \(`multi-task`\): dispatch inline' "$ROUTING" | grep -qF 'PRE_PR_REVIEW'; then
+if _gq="$(grep -E '^   - \*\*PATH C\*\* \(`multi-task`\): dispatch inline' "$ROUTING")" && grep -qF 'PRE_PR_REVIEW' <<<"$_gq"; then
   pass_msg "dispatch-routing.md: PATH C bullet names PRE_PR_REVIEW"
 else
   fail_msg "dispatch-routing.md: PATH C bullet must name PRE_PR_REVIEW"
@@ -121,7 +121,7 @@ fi
 
 # --- (7) #1468: reference names the prompt token near the top --------------
 inc
-if head -n 10 "$REF" | grep -qF 'PRE_PR_REVIEW=off'; then
+if _gq="$(head -n 10 "$REF")" && grep -qF 'PRE_PR_REVIEW=off' <<<"$_gq"; then
   pass_msg "pre-pr-review-loop.md names PRE_PR_REVIEW=off in its first 10 lines"
 else
   fail_msg "pre-pr-review-loop.md must name PRE_PR_REVIEW=off in its first 10 lines"
@@ -129,7 +129,7 @@ fi
 
 # --- (8) #1468: SKILL.md Step 8 keys off the dispatch-prompt token ----------
 inc
-if printf '%s\n' "$STEP8" | grep -qF 'PRE_PR_REVIEW=off'; then
+if grep -qF 'PRE_PR_REVIEW=off' <<<"$STEP8"; then
   pass_msg "SKILL.md Step 8 names the PRE_PR_REVIEW=off prompt token"
 else
   fail_msg "SKILL.md Step 8 must name the PRE_PR_REVIEW=off prompt token"

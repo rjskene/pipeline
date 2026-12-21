@@ -42,7 +42,7 @@ EOF
 
   # Non-vacuity guard — the seam MUST inject a CR. od -c renders a CR byte as
   # the two-character token backslash-r; grep for it as a fixed string.
-  if ! printf '[1]' | PATH="$bindir:$PATH" jq -r '.[]' | od -c | grep -qF '\r'; then
+  if ! { _gq="$(printf '[1]' | PATH="$bindir:$PATH" jq -r '.[]' | od -c)" && grep -qF '\r' <<<"$_gq"; }; then
     echo "crlf-jq-seam: NON-VACUITY GUARD FAILED — fake jq did not emit CR" >&2
     return 1
   fi

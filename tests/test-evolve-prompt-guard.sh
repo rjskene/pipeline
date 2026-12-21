@@ -61,10 +61,10 @@ refute_rc() { # <label> <forbidden>
   if [ "$RC" -eq "$2" ]; then fail_msg "$1 (rc is $2)"; else pass_msg "$1 (rc=$RC != $2)"; fi
 }
 expect_sub() { # <label> <text> <substring>
-  if printf '%s\n' "$2" | grep -qF -- "$3"; then pass_msg "$1"; else fail_msg "$1 (missing: $3 | got: ${2:-<empty>})"; fi
+  if grep -qF -- "$3" <<<"$2"; then pass_msg "$1"; else fail_msg "$1 (missing: $3 | got: ${2:-<empty>})"; fi
 }
 refute_sub() { # <label> <text> <substring>
-  if printf '%s\n' "$2" | grep -qF -- "$3"; then fail_msg "$1 (unexpectedly present: $3)"; else pass_msg "$1"; fi
+  if grep -qF -- "$3" <<<"$2"; then fail_msg "$1 (unexpectedly present: $3)"; else pass_msg "$1"; fi
 }
 expect_empty() { # <label> <text>
   if [ -z "$2" ]; then pass_msg "$1"; else fail_msg "$1 (expected empty, got: $2)"; fi

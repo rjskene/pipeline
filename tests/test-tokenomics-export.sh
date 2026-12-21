@@ -65,7 +65,7 @@ approx() { awk -v a="$1" -v b="$2" 'BEGIN { d = a - b; if (d < 0) d = -d; exit !
 inc_case "(1) PIPELINE_LOGS_ENABLED=false -> SKIP_LOGGING_DISABLED, exit 0, no writes"
 OUT1="$(run_export PIPELINE_LOGS_ENABLED=false bash "$EXPORT" 2>/dev/null)"
 RC1=$?
-if [ "$RC1" -eq 0 ] && printf '%s\n' "$OUT1" | grep -F 'SKIP_LOGGING_DISABLED' | grep -qF "PIPELINE_LOGS_ENABLED='false'"; then
+if [ "$RC1" -eq 0 ] && _gq="$(printf '%s\n' "$OUT1" | grep -F 'SKIP_LOGGING_DISABLED')" && grep -qF "PIPELINE_LOGS_ENABLED='false'" <<<"$_gq"; then
   pass_msg "gated-off prints SKIP_LOGGING_DISABLED (PIPELINE_LOGS_ENABLED='false') and exits 0"
 else
   fail_msg "gated-off should print the skip marker and exit 0 (rc=$RC1 out=$OUT1)"
@@ -123,7 +123,7 @@ else
   fail_msg "repo_id should be $RID, got $(jq -r '.repo_id' "$JSON" 2>/dev/null)"
 fi
 if [ "$(jq -r '"\(.window.since) \(.window.until)"' "$JSON" 2>/dev/null)" = "2026-10-01 2026-10-07" ] \
-   && jq -r '.exported_at' "$JSON" 2>/dev/null | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'; then
+   && _gq="$(jq -r '.exported_at' "$JSON" 2>/dev/null)" && grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' <<<"$_gq"; then
   pass_msg "window {since, until} + exported_at UTC ISO-8601 Z"
 else
   fail_msg "window / exported_at malformed: $(jq -c '{window, exported_at}' "$JSON" 2>/dev/null)"
@@ -187,9 +187,9 @@ done
 # --- (6) markdown shape ---
 inc_case "(6) md header line + stages table + days table"
 L1="$(head -1 "$MD")"
-if printf '%s' "$L1" | grep -qF "plugin $PV" && printf '%s' "$L1" | grep -qF '2026-10-01' \
-   && printf '%s' "$L1" | grep -qF '2026-10-07' && printf '%s' "$L1" | grep -qF "repo_id $RID" \
-   && printf '%s' "$L1" | grep -qF 'records 4'; then
+if grep -qF "plugin $PV" <<<"$L1" && grep -qF '2026-10-01' <<<"$L1" \
+   && grep -qF '2026-10-07' <<<"$L1" && grep -qF "repo_id $RID" <<<"$L1" \
+   && grep -qF 'records 4' <<<"$L1"; then
   pass_msg "md first line names plugin version, window, repo_id, records"
 else
   fail_msg "md first line malformed: [$L1]"
@@ -217,7 +217,7 @@ fi
 MD_LN7="$(printf '%s\n' "$OUT7" | grep -n '^plugin ' | head -1 | cut -d: -f1)"
 FENCE_LN7="$(printf '%s\n' "$OUT7" | grep -n '^```json$' | head -1 | cut -d: -f1)"
 if [ -n "$MD_LN7" ] && [ -n "$FENCE_LN7" ] && [ "$MD_LN7" -lt "$FENCE_LN7" ] \
-   && printf '%s\n' "$OUT7" | grep -q '"schema_version"'; then
+   && grep -q '"schema_version"' <<<"$OUT7"; then
   pass_msg "dry-run prints the body: md, then a \`\`\`json fenced block holding the JSON"
 else
   fail_msg "dry-run body should be md then a json fence: $OUT7"
@@ -238,7 +238,7 @@ if grep -qE '^issue comment 1615 --repo rjskene/pipeline --body-file [^ ]+\.body
 else
   fail_msg "--post should call gh issue comment 1615 --repo rjskene/pipeline --body-file <path> (argv: $(cat "$TMP/gh.argv"))"
 fi
-if [ "$RC8" -eq 0 ] && printf '%s\n' "$OUT8" | grep -qxF 'POSTED url=https://github.com/rjskene/pipeline/issues/1615#issuecomment-1'; then
+if [ "$RC8" -eq 0 ] && grep -qxF 'POSTED url=https://github.com/rjskene/pipeline/issues/1615#issuecomment-1' <<<"$OUT8"; then
   pass_msg "stdout carries POSTED url=<comment url>"
 else
   fail_msg "expected POSTED url=... (rc=$RC8 out=$OUT8)"
@@ -250,12 +250,12 @@ OUT9="$(run_export PIPELINE_LOGS_ENABLED=true GH_SHIM_RC=1 bash "$EXPORT" --sinc
 RC9=$?
 J9="$(printf '%s\n' "$OUT9" | grep '^EXPORT ' | sed -E 's/.*json=([^ ]+).*/\1/')"
 M9="$(printf '%s\n' "$OUT9" | grep '^EXPORT ' | sed -E 's/.* md=([^ ]+).*/\1/')"
-if [ "$RC9" -eq 0 ] && printf '%s\n' "$OUT9" | grep -qxF 'POST-FAILED rc=1' && [ -f "$J9" ] && [ -f "$M9" ]; then
+if [ "$RC9" -eq 0 ] && grep -qxF 'POST-FAILED rc=1' <<<"$OUT9" && [ -f "$J9" ] && [ -f "$M9" ]; then
   pass_msg "POST-FAILED rc=1, exit 0, json/md still exist"
 else
   fail_msg "expected POST-FAILED rc=1 + exit 0 + files kept (rc=$RC9 out=$OUT9)"
 fi
-if printf '%s\n' "$OUT9" | grep -q '^POSTED'; then
+if grep -q '^POSTED' <<<"$OUT9"; then
   fail_msg "a failed post must not print POSTED"
 else
   pass_msg "a failed post prints no POSTED line"
@@ -292,8 +292,8 @@ else
   fail_msg "example must carry #PIPELINE_TELEMETRY_REPO=\"rjskene/pipeline\" and #PIPELINE_TELEMETRY_ISSUE=1615"
 fi
 BLOCK12="$(sed -n '/^# --- Telemetry export (#1617) ---/,/^#PIPELINE_TELEMETRY_ISSUE=/p' "$EXAMPLE")"
-if printf '%s' "$BLOCK12" | grep -qF -- '--post' && printf '%s' "$BLOCK12" | grep -qiF 'public' \
-   && printf '%s' "$BLOCK12" | grep -qF 'gh identity'; then
+if grep -qF -- '--post' <<<"$BLOCK12" && grep -qiF 'public' <<<"$BLOCK12" \
+   && grep -qF 'gh identity' <<<"$BLOCK12"; then
   pass_msg "the telemetry comment block mentions --post, public and gh identity"
 else
   fail_msg "the '# --- Telemetry export (#1617) ---' block must mention --post, public and gh identity"
@@ -309,7 +309,7 @@ fi
 inc_case "(13) skills/tokenomics/SKILL.md documents --export"
 SKILL13="$REPO_ROOT/skills/tokenomics/SKILL.md"
 DESC13="$(awk 'NR==1 && /^---$/ {fm=1; next} fm && /^---$/ {exit} fm && /^description:/ {print}' "$SKILL13")"
-if printf '%s' "$DESC13" | grep -qF -- '--export'; then
+if grep -qF -- '--export' <<<"$DESC13"; then
   pass_msg "frontmatter description names --export"
 else
   fail_msg "frontmatter description must name --export (got: $DESC13)"

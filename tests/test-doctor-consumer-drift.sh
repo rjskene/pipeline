@@ -68,7 +68,7 @@ F
 cp "$ROOT/plugin/scripts/foo.sh" "$ROOT/proj/.claude/scripts/foo.sh"
 
 out="$(run_helper "$ROOT")"
-echo "$out" | grep -qE '^\.claude/scripts/foo\.sh	A	' \
+grep -qE '^\.claude/scripts/foo\.sh	A	' <<<"$out" \
   && pass_msg "bucket A: row emitted for foo.sh" \
   || { fail_msg "bucket A: missing row"; echo "$out" | sed 's/^/    /'; }
 
@@ -82,7 +82,7 @@ print("consumer-owned only")
 F
 
 out="$(run_helper "$ROOT")"
-echo "$out" | grep -qE '^\.claude/hooks/project-specific-hook\.py	F	' \
+grep -qE '^\.claude/hooks/project-specific-hook\.py	F	' <<<"$out" \
   && pass_msg "bucket F: row emitted for consumer-only file" \
   || { fail_msg "bucket F: missing row"; echo "$out" | sed 's/^/    /'; }
 
@@ -102,7 +102,7 @@ cat > "$ROOT/proj/.claude/hooks/log-tool-use.sh" <<'F'
 F
 
 out="$(run_helper "$ROOT")"
-echo "$out" | grep -qE '^\.claude/hooks/log-tool-use\.sh	D	' \
+grep -qE '^\.claude/hooks/log-tool-use\.sh	D	' <<<"$out" \
   && pass_msg "bucket D: row emitted for dogfood-only basename" \
   || { fail_msg "bucket D: missing row"; echo "$out" | sed 's/^/    /'; }
 
@@ -157,7 +157,7 @@ print(PIPELINE_REPO)
 F
 
 out="$(run_helper "$ROOT")"
-echo "$out" | grep -qE '^\.claude/hooks/enforce-base-branch\.py	B	' \
+grep -qE '^\.claude/hooks/enforce-base-branch\.py	B	' <<<"$out" \
   && pass_msg "bucket B: row emitted when plugin sources config and local doesn't" \
   || { fail_msg "bucket B: missing/wrong row"; echo "$out" | sed 's/^/    /'; }
 
@@ -179,7 +179,7 @@ print(PIPELINE_REPO)
 F
 
 out="$(run_helper "$ROOT")"
-echo "$out" | grep -qE '^\.claude/hooks/enforce-base-branch\.py	B\.bug	.*fail-active-bug$' \
+grep -qE '^\.claude/hooks/enforce-base-branch\.py	B\.bug	.*fail-active-bug$' <<<"$out" \
   && pass_msg "B.bug: row emitted with action=fail-active-bug" \
   || { fail_msg "B.bug: missing/wrong row"; echo "$out" | sed 's/^/    /'; }
 
@@ -206,7 +206,7 @@ esac
 F
 
 out="$(run_helper "$ROOT")"
-echo "$out" | grep -qE '^\.claude/scripts/review-logs\.sh	C	' \
+grep -qE '^\.claude/scripts/review-logs\.sh	C	' <<<"$out" \
   && pass_msg "bucket C: row emitted when local has token absent from plugin" \
   || { fail_msg "bucket C: missing/wrong row"; echo "$out" | sed 's/^/    /'; }
 
@@ -221,7 +221,7 @@ cat > "$ROOT/proj/.claude/scripts/check-subtree-drift.sh" <<'F'
 F
 
 out="$(run_helper "$ROOT")"
-echo "$out" | grep -qE '^\.claude/scripts/check-subtree-drift\.sh	E	' \
+grep -qE '^\.claude/scripts/check-subtree-drift\.sh	E	' <<<"$out" \
   && pass_msg "bucket E: row emitted for retired basename" \
   || { fail_msg "bucket E: missing/wrong row"; echo "$out" | sed 's/^/    /'; }
 
@@ -262,10 +262,10 @@ F
 ) > "$ROOT/out" 2>&1
 rc=$?
 out="$(cat "$ROOT/out")"
-echo "$out" | grep -qE '^CHECK: consumer_drift status=fail' \
+grep -qE '^CHECK: consumer_drift status=fail' <<<"$out" \
   && pass_msg "doctor: consumer_drift status=fail on B.bug row" \
   || { fail_msg "doctor: missing consumer_drift fail"; echo "$out" | sed 's/^/    /'; }
-echo "$out" | grep -qE '=== consumer_drift summary ===' \
+grep -qE '=== consumer_drift summary ===' <<<"$out" \
   && pass_msg "doctor: consumer_drift summary header present" \
   || { fail_msg "doctor: missing summary header"; echo "$out" | sed 's/^/    /'; }
 [ "$rc" != "0" ] && pass_msg "doctor: non-zero exit on B.bug" \
@@ -281,7 +281,7 @@ ROOT=$(fresh_fx fx-doctor-clean)
   PATH="$TMP/bin:$PATH" CLAUDE_PLUGIN_ROOT="$ROOT/plugin" bash "$DOCTOR"
 ) > "$ROOT/out" 2>&1
 out="$(cat "$ROOT/out")"
-echo "$out" | grep -qE '^CHECK: consumer_drift status=pass' \
+grep -qE '^CHECK: consumer_drift status=pass' <<<"$out" \
   && pass_msg "doctor: consumer_drift status=pass on clean tree" \
   || { fail_msg "doctor: missing consumer_drift pass"; echo "$out" | sed 's/^/    /'; }
 
@@ -363,7 +363,7 @@ else
 fi
 
 # Post-fix expectation: detail line surfaces the active-project root.
-if echo "$out" | grep -qE 'consumer_drift.*against.*'"$(basename "$PLUGIN_ACTIVE")"; then
+if grep -qE 'consumer_drift.*against.*'"$(basename "$PLUGIN_ACTIVE")" <<<"$out"; then
   pass_msg "doctor: consumer_drift detail surfaces active plugin root"
 else
   fail_msg "doctor: consumer_drift detail missing 'against <active-root>'"

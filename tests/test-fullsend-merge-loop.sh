@@ -105,6 +105,12 @@ case "$1 $2" in
         sleep "$ws"
         [ -n "${GH_WATCH_FLIP:-}" ] && echo green > "$FAKE_GATE_DIR/$(( $3 - 35 ))"
         ;;
+      *" --json name "*)
+        # scripts/await-pr-checks.sh registration read (#1709): the first
+        # GH_CHECKS_UNREG_<P> reads answer [] (counter under ${GH_LOG%/*}).
+        un="GH_CHECKS_UNREG_$3"; k="${!un:-0}"; uf="${GH_LOG%/*}/unreg-$3"
+        c=$(cat "$uf" 2>/dev/null); c=$(( ${c:-0} + 1 )); echo "$c" > "$uf"
+        if [ "$c" -le "$k" ]; then echo '[]'; else echo '[{"name":"t"}]'; fi ;;
       *) v="GH_CHECKS_$3"; echo "${!v:-[]}" ;;
     esac ;;
 esac
@@ -124,17 +130,17 @@ done
 export GH_LOG="$TMP/gh.log" FAKE_GATE_DIR="$TMP/gate" PATH="$TMP/bin:$PATH"
 export PIPELINE_REPO=o/r PIPELINE_BASE_BRANCH=evolve PIPELINE_PROJECT_ROOT="$PROJ"
 export PIPELINE_WORKTREE_PREFIX=wt PIPELINE_SCREENSHOT_REWRITE_ENABLED=false
-export PIPELINE_MERGE_LOOP_CI_WAIT_SECS=2 PIPELINE_MERGEABILITY_POLL_SECS=0
+export PIPELINE_MERGE_LOOP_CI_WAIT_SECS=2 PIPELINE_MERGEABILITY_POLL_SECS=0 PIPELINE_CI_REGISTER_POLL_SECS=0
 unset CLAUDE_PLUGIN_ROOT MANUAL_MERGE PIPELINE_MERGE_LOOP_WALL_SECS PIPELINE_MERGE_LOOP_CI_RERUN 2>/dev/null || true
 
 # run <issues...> — OUT/RC/ERR set; the gh log is reset per run.
 run() {
-  : > "$GH_LOG"; : > "$TMP/watchn"; : > "$TMP/watch-slept"; rm -f "$TMP"/pushed-*
+  : > "$GH_LOG"; : > "$TMP/watchn"; : > "$TMP/watch-slept"; rm -f "$TMP"/pushed-* "$TMP"/unreg-*
   OUT="$(cd "$PROJ" && bash "$TMP/scripts/fullsend-merge-loop.sh" "$@" 2>"$TMP/err")"; RC=$?
   ERR="$(cat "$TMP/err")"
 }
 reset_gate() { rm -rf "$FAKE_GATE_DIR" "$PROJ/.claude/scratch/merge-loop"; mkdir -p "$FAKE_GATE_DIR"; }
-has_line() { printf '%s\n' "$OUT" | grep -qx -- "$1"; }
+has_line() { grep -qx -- "$1" <<<"$OUT"; }
 rc0() { if [ "$RC" -eq 0 ]; then pass_msg "$1: rc 0"; else fail_msg "$1: rc=$RC err=$ERR"; fi; }
 
 # ---------------------------------------------------------------------------
@@ -153,7 +159,7 @@ else
   fail_msg "(a) merged LOOP lines missing/out of order: $OUT"
 fi
 [ "$(printf '%s\n' "$OUT" | tail -1)" = "LOOP: done" ] && pass_msg "(a) trailer LOOP: done is the last line" || fail_msg "(a) no trailing LOOP: done: $OUT"
-printf '%s\n' "$OUT" | grep -q '^MERGE: issue=#8 pr=#43 reason=green sha=abc43' \
+grep -q '^MERGE: issue=#8 pr=#43 reason=green sha=abc43' <<<"$OUT" \
   && pass_msg "(a) relays the fullsend-merge-green.sh MERGE: line" || fail_msg "(a) MERGE: line not relayed"
 unset GH_FILES_42 GH_FILES_43 GH_FILES_44
 
@@ -163,7 +169,7 @@ reset_gate
 export GH_STATE_7=CLOSED
 run 7
 rc0 "(e)"
-printf '%s\n' "$OUT" | grep -qE '^LOOP: issue=#7 pr=#[0-9a-z]+ outcome=already-merged$' \
+grep -qE '^LOOP: issue=#7 pr=#[0-9a-z]+ outcome=already-merged$' <<<"$OUT" \
   && pass_msg "(e) outcome=already-merged" || fail_msg "(e) no already-merged line: $OUT"
 grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(e) gh pr merge called" || pass_msg "(e) zero gh pr merge calls"
 has_line 'LOOP: done' && pass_msg "(e) LOOP: done" || fail_msg "(e) no LOOP: done: $OUT"
@@ -207,7 +213,7 @@ PIPELINE_MERGE_LOOP_WALL_SECS=0 run 7 8
 rc0 "(h)"
 has_line 'LOOP: issue=#7 pr=#42 outcome=deferred' && pass_msg "(h) issue 7 deferred" || fail_msg "(h) issue 7 not deferred: $OUT"
 has_line 'LOOP: issue=#8 pr=#43 outcome=deferred' && pass_msg "(h) issue 8 deferred" || fail_msg "(h) issue 8 not deferred: $OUT"
-printf '%s\n' "$OUT" | grep -qxE 'LOOP: pending issues=(7,8|8,7)' && pass_msg "(h) pending lists both" || fail_msg "(h) pending trailer wrong: $OUT"
+grep -qxE 'LOOP: pending issues=(7,8|8,7)' <<<"$OUT" && pass_msg "(h) pending lists both" || fail_msg "(h) pending trailer wrong: $OUT"
 grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(h) gh pr merge called" || pass_msg "(h) no gh pr merge"
 
 # ---------------------------------------------------------------------------
@@ -242,7 +248,7 @@ export FAKE_REBASE_42='error REASON=fatal: simulated refusal'
 run 7
 rc0 "(c3)"
 has_line 'LOOP: issue=#7 pr=#42 outcome=block-rebase-error' && pass_msg "(c3) outcome=block-rebase-error" || fail_msg "(c3) outcome wrong: $OUT"
-printf '%s\n' "$OUT" | grep -q '^BLOCK: issue=#7 pr=#42 reason=block-rebase-error' && pass_msg "(c3) BLOCK: line relayed" || fail_msg "(c3) no BLOCK: line: $OUT"
+grep -q '^BLOCK: issue=#7 pr=#42 reason=block-rebase-error' <<<"$OUT" && pass_msg "(c3) BLOCK: line relayed" || fail_msg "(c3) no BLOCK: line: $OUT"
 [ "$(grep -c '^gh issue edit 7 .*--add-label manual-merge' "$GH_LOG")" = 1 ] \
   && pass_msg "(c3) exactly one manual-merge label call" || fail_msg "(c3) manual-merge label calls != 1"
 has_line 'LOOP: done' && pass_msg "(c3) LOOP: done" || fail_msg "(c3) trailer wrong: $OUT"
@@ -279,12 +285,12 @@ export FAKE_REBASE_42='conflict FILES=bin/calibctl HEAD=aaa'
 run 7
 run 7
 rc0 "(ix)"
-printf '%s\n' "$OUT" | grep -q 'outcome=needs-fix' && fail_msg "(ix) second run still needs-fix: $OUT" || pass_msg "(ix) no needs-fix on the repeat"
+grep -q 'outcome=needs-fix' <<<"$OUT" && fail_msg "(ix) second run still needs-fix: $OUT" || pass_msg "(ix) no needs-fix on the repeat"
 has_line 'LOOP: issue=#7 pr=#42 outcome=block-mergeable' && pass_msg "(ix) outcome=block-mergeable" || fail_msg "(ix) outcome wrong: $OUT"
-printf '%s\n' "$OUT" | grep -q '^BLOCK: issue=#7 pr=#42 reason=block-mergeable' && pass_msg "(ix) BLOCK: line relayed" || fail_msg "(ix) no BLOCK: line: $OUT"
+grep -q '^BLOCK: issue=#7 pr=#42 reason=block-mergeable' <<<"$OUT" && pass_msg "(ix) BLOCK: line relayed" || fail_msg "(ix) no BLOCK: line: $OUT"
 [ "$(grep -c '^gh issue edit 7 .*--add-label manual-merge' "$GH_LOG")" = 1 ] \
   && pass_msg "(ix) exactly one manual-merge label call" || fail_msg "(ix) manual-merge label calls != 1"
-printf '%s\n' "$ERR" | grep -qF 'REBASE: pr=#42 repeat=same-head' && pass_msg "(ix) stderr names repeat=same-head" || fail_msg "(ix) repeat=same-head missing: $ERR"
+grep -qF 'REBASE: pr=#42 repeat=same-head' <<<"$ERR" && pass_msg "(ix) stderr names repeat=same-head" || fail_msg "(ix) repeat=same-head missing: $ERR"
 has_line 'LOOP: done' && pass_msg "(ix) LOOP: done" || fail_msg "(ix) trailer wrong: $OUT"
 unset FAKE_REBASE_42
 
@@ -299,8 +305,8 @@ export FAKE_REBASE_42='conflict FILES=bin/calibctl HEAD=ccc'
 PIPELINE_REBASE_FIX_MAX=2 run 7
 rc0 "(xi)"
 has_line 'LOOP: issue=#7 pr=#42 outcome=block-mergeable' && pass_msg "(xi) outcome=block-mergeable" || fail_msg "(xi) outcome wrong: $OUT"
-printf '%s\n' "$OUT" | grep -q 'outcome=needs-fix' && fail_msg "(xi) still needs-fix past the cap: $OUT" || pass_msg "(xi) no needs-fix past the cap"
-printf '%s\n' "$ERR" | grep -qF 'repeat=max' && pass_msg "(xi) stderr names repeat=max" || fail_msg "(xi) repeat=max missing: $ERR"
+grep -q 'outcome=needs-fix' <<<"$OUT" && fail_msg "(xi) still needs-fix past the cap: $OUT" || pass_msg "(xi) no needs-fix past the cap"
+grep -qF 'repeat=max' <<<"$ERR" && pass_msg "(xi) stderr names repeat=max" || fail_msg "(xi) repeat=max missing: $ERR"
 [ "$(grep -c '^gh issue edit 7 .*--add-label manual-merge' "$GH_LOG")" = 1 ] \
   && pass_msg "(xi) exactly one manual-merge label call" || fail_msg "(xi) manual-merge label calls != 1"
 unset FAKE_REBASE_42
@@ -326,7 +332,7 @@ rc0 "(d)"
 [ "$(grep -c '^gh issue edit 7 .*--add-label manual-merge' "$GH_LOG")" = 1 ] \
   && pass_msg "(d) exactly one manual-merge label call" || fail_msg "(d) manual-merge label calls != 1"
 has_line 'LOOP: issue=#7 pr=#42 outcome=block-verdict' && pass_msg "(d) outcome=block-verdict" || fail_msg "(d) outcome wrong: $OUT"
-printf '%s\n' "$OUT" | grep -q '^BLOCK: issue=#7 pr=#42 reason=block-verdict' && pass_msg "(d) BLOCK: line relayed" || fail_msg "(d) no BLOCK: line: $OUT"
+grep -q '^BLOCK: issue=#7 pr=#42 reason=block-verdict' <<<"$OUT" && pass_msg "(d) BLOCK: line relayed" || fail_msg "(d) no BLOCK: line: $OUT"
 has_line 'LOOP: done' && pass_msg "(d) a routed block is not pending" || fail_msg "(d) trailer wrong: $OUT"
 grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(d) gh pr merge called" || pass_msg "(d) no gh pr merge"
 [ -e "$PROJ/.claude/scratch/merge-loop/42.deferred" ] && fail_msg "(d) terminal block-verdict wrote 42.deferred" || pass_msg "(d) terminal token never touches the deferral counter"
@@ -338,13 +344,13 @@ echo no-verdict > "$FAKE_GATE_DIR/7"
 run 7
 rc0 "(d2)"
 has_line 'LOOP: issue=#7 pr=#42 outcome=no-verdict' && pass_msg "(d2) outcome=no-verdict" || fail_msg "(d2) outcome wrong: $OUT"
-printf '%s\n' "$OUT" | grep -q '^BLOCK: issue=#7 pr=#42 reason=no-verdict .*label=skipped' && pass_msg "(d2) BLOCK: line relayed, label=skipped" || fail_msg "(d2) BLOCK: line: $OUT"
+grep -q '^BLOCK: issue=#7 pr=#42 reason=no-verdict .*label=skipped' <<<"$OUT" && pass_msg "(d2) BLOCK: line relayed, label=skipped" || fail_msg "(d2) BLOCK: line: $OUT"
 [ "$(grep -c -- '--add-label manual-merge' "$GH_LOG")" = 0 ] && pass_msg "(d2) zero manual-merge label calls" || fail_msg "(d2) manual-merge label applied"
 has_line 'LOOP: done' && pass_msg "(d2) no-verdict is not pending" || fail_msg "(d2) trailer wrong: $OUT"
 grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(d2) gh pr merge called" || pass_msg "(d2) no gh pr merge"
 [ -e "$PROJ/.claude/scratch/merge-loop/42.deferred" ] && fail_msg "(d2) no-verdict wrote 42.deferred" || pass_msg "(d2) no-verdict never touches the deferral counter"
-bash "$ROOT/scripts/fullsend-merge-loop.sh" --help | grep -q no-verdict && pass_msg "(d2) merge-loop --help lists no-verdict" || fail_msg "(d2) merge-loop --help lacks no-verdict"
-bash "$ROOT/scripts/fullsend-gate.sh" --help | grep -q no-verdict && pass_msg "(d2) gate --help lists no-verdict" || fail_msg "(d2) gate --help lacks no-verdict"
+_gq="$(bash "$ROOT/scripts/fullsend-merge-loop.sh" --help)" && grep -q no-verdict <<<"$_gq" && pass_msg "(d2) merge-loop --help lists no-verdict" || fail_msg "(d2) merge-loop --help lacks no-verdict"
+_gq="$(bash "$ROOT/scripts/fullsend-gate.sh" --help)" && grep -q no-verdict <<<"$_gq" && pass_msg "(d2) gate --help lists no-verdict" || fail_msg "(d2) gate --help lacks no-verdict"
 
 # ---------------------------------------------------------------------------
 scenario "(g) failed check: exactly one rerun of the run id, then block-ci"
@@ -370,6 +376,19 @@ rc0 "(i)"
 has_line 'LOOP: issue=#7 pr=#42 outcome=merged sha=abc42' && pass_msg "(i) outcome=merged" || fail_msg "(i) not merged: $OUT"
 [ "$(grep -c '^gh pr checks 42 .*--watch' "$GH_LOG")" = 2 ] && pass_msg "(i) exactly two watches (empty one not counted)" || fail_msg "(i) watch count != 2: $(grep -c '^gh pr checks 42 .*--watch' "$GH_LOG")"
 unset FAKE_REBASE_42 GH_ROLLUP_42 GH_WATCH_FLIP GH_WATCH_NOCHECKS_FIRST
+
+# ---------------------------------------------------------------------------
+scenario "(w) checks not yet registered: the loop polls registration before the one --watch (#1709)"
+reset_gate
+export FAKE_REBASE_42=done GH_CHECKS_UNREG_42=2
+run 7
+rc0 "(w)"
+has_line 'LOOP: issue=#7 pr=#42 outcome=merged sha=abc42' && pass_msg "(w) outcome=merged" || fail_msg "(w) not merged: $OUT"
+REG_READS=$(awk '/^gh pr checks 42 .*--watch/ { exit } /^gh pr checks 42 .*--json name/ { c++ } END { print c + 0 }' "$GH_LOG")
+[ "$REG_READS" -ge 3 ] && pass_msg "(w) $REG_READS registration reads precede the first watch" || fail_msg "(w) registration reads before the first watch=$REG_READS (want >= 3)"
+[ "$(grep -c '^gh pr checks 42 .*--watch' "$GH_LOG")" = 1 ] && pass_msg "(w) exactly one watch" || fail_msg "(w) watch count != 1: $(grep -c '^gh pr checks 42 .*--watch' "$GH_LOG")"
+grep -qx 'CHECKS=registered count=1 reads=3' <<<"$ERR" && pass_msg "(w) stderr relays CHECKS=registered ... reads=3" || fail_msg "(w) CHECKS= line missing: $ERR"
+unset FAKE_REBASE_42 GH_CHECKS_UNREG_42
 
 # ---------------------------------------------------------------------------
 scenario "(v) completed watch, rollup lags: block-ci twice then green => merged, one watch"
@@ -429,7 +448,7 @@ run 7
 rc0 "(ii)"
 has_line 'LOOP: issue=#7 pr=#42 outcome=merged sha=abc42' && pass_msg "(ii) outcome=merged" || fail_msg "(ii) not merged: $OUT"
 grep -q -- '--add-label manual-merge' "$GH_LOG" && fail_msg "(ii) manual-merge label applied" || pass_msg "(ii) no manual-merge label"
-printf '%s\n' "$OUT" | grep -q '^BLOCK:' && fail_msg "(ii) BLOCK: line emitted" || pass_msg "(ii) no BLOCK: line"
+grep -q '^BLOCK:' <<<"$OUT" && fail_msg "(ii) BLOCK: line emitted" || pass_msg "(ii) no BLOCK: line"
 [ -e "$DEFER_F" ] && fail_msg "(ii) 42.deferred survives the merge" || pass_msg "(ii) merge removes 42.deferred"
 
 # ---------------------------------------------------------------------------
@@ -453,7 +472,7 @@ rc0 "(iv)"
 [ "$(grep -c '^gh issue edit 7 .*--add-label manual-merge' "$GH_LOG")" = 1 ] \
   && pass_msg "(iv) exactly one manual-merge label call" || fail_msg "(iv) manual-merge label calls != 1"
 has_line 'LOOP: issue=#7 pr=#42 outcome=block-mergestate' && pass_msg "(iv) outcome=block-mergestate" || fail_msg "(iv) outcome wrong: $OUT"
-printf '%s\n' "$OUT" | grep -q '^BLOCK: issue=#7 pr=#42 reason=block-mergestate' && pass_msg "(iv) BLOCK: line relayed" || fail_msg "(iv) no BLOCK: line: $OUT"
+grep -q '^BLOCK: issue=#7 pr=#42 reason=block-mergestate' <<<"$OUT" && pass_msg "(iv) BLOCK: line relayed" || fail_msg "(iv) no BLOCK: line: $OUT"
 has_line 'LOOP: done' && pass_msg "(iv) LOOP: done" || fail_msg "(iv) trailer wrong: $OUT"
 
 # ---------------------------------------------------------------------------
@@ -484,6 +503,9 @@ seed_stack() {
   H44=$(git -C "$PROJ/.claude/worktrees/wt-9-c" rev-parse HEAD)
 }
 first_line() { grep -n -- "$1" "$GH_LOG" | head -1 | cut -d: -f1; }
+# stub_sleep_total <watch-slept-file> — sum of the --watch stub's recorded sleeps
+# (deterministic: host load only shrinks each recorded sleep, never grows it).
+stub_sleep_total() { awk '{s+=$2} END{print s+0}' "$1"; }
 no_stack_left() {
   if ls "$PROJ/.claude/scratch/merge-loop/"*.stack >/dev/null 2>&1; then
     fail_msg "$1: .stack record(s) left: $(ls "$PROJ/.claude/scratch/merge-loop/"*.stack)"
@@ -497,9 +519,7 @@ export_shared() { export GH_FILES_42='bin/calibctl' GH_FILES_43='bin/calibctl' G
 scenario "(s1) three PRs share a file, all clean: stacked, one blocking wait, merged in order"
 reset_gate; seed_stack; export_shared
 export FAKE_REBASE_42=done FAKE_REBASE_43=done FAKE_REBASE_44=done GH_WATCH_SLEEP=3
-T0=$SECONDS
 PIPELINE_MERGE_LOOP_CI_WAIT_SECS=5 run 7 8 9
-ELAPSED=$((SECONDS - T0))
 rc0 "(s1)"
 has_line 'ORDER: 42 43 44' && pass_msg "(s1) ORDER: 42 43 44" || fail_msg "(s1) ORDER wrong: $OUT"
 R42=$(first_line "^rebase pr=42 onto=$BASE_SHA from=-$"); R43=$(first_line "^rebase pr=43 onto=$H42 from=-$"); R44=$(first_line "^rebase pr=44 onto=$H43 from=-$")
@@ -510,10 +530,14 @@ else
 fi
 LASTRB=$(grep -n '^rebase ' "$GH_LOG" | tail -1 | cut -d: -f1); FW=$(first_line ' --watch')
 [ -n "$LASTRB" ] && [ -n "$FW" ] && [ "$LASTRB" -lt "$FW" ] && pass_msg "(s1) every rebase push precedes the first --watch" || fail_msg "(s1) a rebase follows a watch (last rebase=${LASTRB:-none} first watch=${FW:-none})"
-printf '%s\n' "$ERR" | grep -qxF "STACK: pr=#43 onto=$H42" && pass_msg "(s1) stderr STACK: pr=#43 onto=<42-head>" || fail_msg "(s1) STACK line missing: $ERR"
+grep -qxF "STACK: pr=#43 onto=$H42" <<<"$ERR" && pass_msg "(s1) stderr STACK: pr=#43 onto=<42-head>" || fail_msg "(s1) STACK line missing: $ERR"
 [ "$(grep -c ' --watch' "$GH_LOG")" = 3 ] && pass_msg "(s1) three watches" || fail_msg "(s1) watch count=$(grep -c ' --watch' "$GH_LOG")"
 [ "$(awk '$2 >= 2' "$TMP/watch-slept" | wc -l | tr -d ' ')" = 1 ] && pass_msg "(s1) exactly one watch blocks for the full sleep" || fail_msg "(s1) blocking watches: $(tr '\n' ';' < "$TMP/watch-slept")"
-[ "$ELAPSED" -lt 6 ] && pass_msg "(s1) elapsed ${ELAPSED}s < two full sleeps" || fail_msg "(s1) elapsed ${ELAPSED}s >= 6 (serial waits)"
+SLEPT=$(stub_sleep_total "$TMP/watch-slept"); [ "$SLEPT" -lt 6 ] && pass_msg "(s1) stub sleeps total ${SLEPT}s < two full sleeps" || fail_msg "(s1) stub sleeps total ${SLEPT}s >= 6 (serial waits): $(tr '\n' ';' < "$TMP/watch-slept")"
+# Negative control: a serial loop (each watch waits its full sleep) must total >= 6.
+printf '%s\n' '42 3' '43 3' '44 3' > "$TMP/serial-slept-1702"
+[ "$(stub_sleep_total "$TMP/serial-slept-1702")" -ge 6 ] 2>/dev/null && pass_msg "(s1) negative control: serial waits total >= 6" || fail_msg "(s1) negative control: serial fixture total=$(stub_sleep_total "$TMP/serial-slept-1702" 2>&1)"
+rm -f "$TMP/serial-slept-1702"
 L7=$(printf '%s\n' "$OUT" | grep -nx 'LOOP: issue=#7 pr=#42 outcome=merged sha=abc42' | cut -d: -f1)
 L8=$(printf '%s\n' "$OUT" | grep -nx 'LOOP: issue=#8 pr=#43 outcome=merged sha=abc43' | cut -d: -f1)
 L9=$(printf '%s\n' "$OUT" | grep -nx 'LOOP: issue=#9 pr=#44 outcome=merged sha=abc44' | cut -d: -f1)
@@ -545,7 +569,7 @@ rc0 "(s3)"
 has_line 'LOOP: issue=#7 pr=#42 outcome=merged sha=abc42' && pass_msg "(s3) 42 merged" || fail_msg "(s3) 42 not merged: $OUT"
 has_line 'LOOP: issue=#8 pr=#43 outcome=block-ci' && pass_msg "(s3) 43 block-ci" || fail_msg "(s3) 43 outcome wrong: $OUT"
 grep -qx "rebase pr=44 onto=$BASE_SHA from=$H43" "$GH_LOG" && pass_msg "(s3) 44 un-stacked: --onto <base> --from <43-head>" || fail_msg "(s3) no un-stack rebase: $(grep '^rebase' "$GH_LOG" | tr '\n' ';')"
-printf '%s\n' "$ERR" | grep -qxF "UNSTACK: pr=#44 onto=$BASE_SHA from=$H43" && pass_msg "(s3) stderr UNSTACK: pr=#44" || fail_msg "(s3) UNSTACK line missing: $ERR"
+grep -qxF "UNSTACK: pr=#44 onto=$BASE_SHA from=$H43" <<<"$ERR" && pass_msg "(s3) stderr UNSTACK: pr=#44" || fail_msg "(s3) UNSTACK line missing: $ERR"
 has_line 'LOOP: issue=#9 pr=#44 outcome=deferred' && pass_msg "(s3) 44 deferred" || fail_msg "(s3) 44 not deferred: $OUT"
 grep -q '^gh pr merge 44' "$GH_LOG" && fail_msg "(s3) gh pr merge 44 called" || pass_msg "(s3) no gh pr merge 44"
 has_line 'LOOP: pending issues=8,9' && pass_msg "(s3) LOOP: pending issues=8,9" || fail_msg "(s3) trailer wrong: $OUT"
@@ -560,7 +584,7 @@ run 7 8 9
 rc0 "(s4)"
 grep -qx 'rebase pr=42 onto=- from=-' "$GH_LOG" && pass_msg "(s4) 42 takes the independent rebase (onto=-)" || fail_msg "(s4) 42 rebase line wrong: $(grep '^rebase' "$GH_LOG" | tr '\n' ';')"
 grep -q '^gh pr checks 42 .*--watch' "$GH_LOG" && fail_msg "(s4) watched 42" || pass_msg "(s4) no --watch for 42"
-printf '%s\n' "$ERR" | grep -q '^STACK: pr=#42 ' && fail_msg "(s4) 42 stacked" || pass_msg "(s4) no STACK line for 42"
+grep -q '^STACK: pr=#42 ' <<<"$ERR" && fail_msg "(s4) 42 stacked" || pass_msg "(s4) no STACK line for 42"
 has_line 'LOOP: issue=#7 pr=#42 outcome=merged sha=abc42' && pass_msg "(s4) 42 merged" || fail_msg "(s4) 42 not merged: $OUT"
 no_stack_left "(s4)"
 
@@ -573,7 +597,7 @@ rc0 "(s5)"
 has_line 'LOOP: issue=#7 pr=#42 outcome=deferred' && pass_msg "(s5) 42 deferred" || fail_msg "(s5) 42 not deferred: $OUT"
 grep -qx "rebase pr=43 onto=$BASE_SHA from=$H42" "$GH_LOG" && pass_msg "(s5) 43 un-stacked from 42's head" || fail_msg "(s5) 43 un-stack missing: $(grep '^rebase' "$GH_LOG" | tr '\n' ';')"
 grep -qx "rebase pr=44 onto=$BASE_SHA from=$H43" "$GH_LOG" && pass_msg "(s5) 44 un-stacked from 43's head" || fail_msg "(s5) 44 un-stack missing: $(grep '^rebase' "$GH_LOG" | tr '\n' ';')"
-printf '%s\n' "$ERR" | grep -q '^UNSTACK: pr=#43 ' && printf '%s\n' "$ERR" | grep -q '^UNSTACK: pr=#44 ' && pass_msg "(s5) stderr UNSTACK for 43 and 44" || fail_msg "(s5) UNSTACK lines missing: $ERR"
+grep -q '^UNSTACK: pr=#43 ' <<<"$ERR" && grep -q '^UNSTACK: pr=#44 ' <<<"$ERR" && pass_msg "(s5) stderr UNSTACK for 43 and 44" || fail_msg "(s5) UNSTACK lines missing: $ERR"
 has_line 'LOOP: issue=#8 pr=#43 outcome=deferred' && has_line 'LOOP: issue=#9 pr=#44 outcome=deferred' && pass_msg "(s5) 43 and 44 deferred" || fail_msg "(s5) not deferred: $OUT"
 grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(s5) gh pr merge called" || pass_msg "(s5) no gh pr merge"
 no_stack_left "(s5)"

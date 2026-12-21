@@ -215,7 +215,7 @@ run_stage_err() {
 assert_tok() {
   local desc="$1" tok="$2" out="$3"
   inc
-  if printf '%s\n' "$out" | grep -qxF "$tok"; then
+  if grep -qxF "$tok" <<<"$out"; then
     pass_msg "$desc -> has '$tok'"
   else
     fail_msg "$desc: expected line '$tok', got:
@@ -229,7 +229,7 @@ $out"
 assert_no_key() {
   local desc="$1" key="$2" out="$3"
   inc
-  if printf '%s\n' "$out" | grep -qE "^${key}="; then
+  if grep -qE "^${key}=" <<<"$out"; then
     fail_msg "$desc: expected NO '${key}=' line, got:
 $out"
   else
@@ -274,7 +274,7 @@ assert_tok "(2) pr-eval explicit sonnet knob" "MODEL=sonnet" "$OUT2"
 assert_tok "(2) pr-eval explicit sonnet knob" "REASON=explicit-knob" "$OUT2"
 ERR2=$(run_stage_err "$FIX2" "$CFG2" pr-eval)
 inc
-if printf '%s' "$ERR2" | grep -q "WARN"; then
+if grep -q "WARN" <<<"$ERR2"; then
   pass_msg "(2) pr-eval knob below execute tier -> stderr WARN (override honored, never silent)"
 else
   fail_msg "(2) pr-eval knob below execute tier: expected a stderr WARN, got err='$ERR2'"
@@ -514,7 +514,7 @@ run_usage_case() {
             -u PIPELINE_TRUST_PROFILE \
         bash "$HELPER" "$@" 2>&1 >/dev/null)
   rc=$?
-  if [ "$rc" -eq 2 ] && printf '%s' "$err" | grep -qiE 'usage'; then
+  if [ "$rc" -eq 2 ] && grep -qiE 'usage' <<<"$err"; then
     pass_msg "(12) $label -> exit 2 + usage on stderr"
   else
     fail_msg "(12) $label: expected exit 2 + usage, got rc=$rc err='$err'"
@@ -699,7 +699,7 @@ OUT25L=$(run_stage "$FIX25" "$CFG25L" plan-eval)
 assert_tok "(25) lean + PATH A + plan-gate none" "GATE=none" "$OUT25L"
 assert_tok "(25) lean + PATH A + plan-gate none" "SKIP=true" "$OUT25L"
 inc
-if printf '%s\n' "$OUT25L" | grep -A1 '^GATE=none$' | grep -qxF 'SKIP=true'; then
+if _gq="$(printf '%s\n' "$OUT25L" | grep -A1 '^GATE=none$')" && grep -qxF 'SKIP=true' <<<"$_gq"; then
   pass_msg "(25) GATE= is printed BEFORE the conditional SKIP=true"
 else
   fail_msg "(25) expected 'SKIP=true' on the line directly after 'GATE=none', got:
@@ -780,7 +780,7 @@ fi
 #      is asserted above and must still hold).
 for _o in "$OUT27P" "$OUT27E" "$OUT27R"; do
   inc
-  if printf '%s\n' "$_o" | grep -A1 '^REASON=' | sed -n 2p | grep -q '^EFFORT='; then
+  if _gq="$(printf '%s\n' "$_o" | grep -A1 '^REASON=' | sed -n 2p)" && grep -q '^EFFORT=' <<<"$_gq"; then
     pass_msg "(31) EFFORT= directly follows REASON= ($(printf '%s\n' "$_o" | grep '^STAGE='))"
   else
     fail_msg "(31) expected EFFORT= on the line after REASON=, got:
@@ -788,7 +788,7 @@ $_o"
   fi
 done
 inc
-if printf '%s\n' "$OUT27E" | grep -A1 '^EFFORT=' | sed -n 2p | grep -q '^GATE='; then
+if _gq="$(printf '%s\n' "$OUT27E" | grep -A1 '^EFFORT=' | sed -n 2p)" && grep -q '^GATE=' <<<"$_gq"; then
   pass_msg "(31) plan-eval: GATE= directly follows EFFORT="
 else
   fail_msg "(31) expected GATE= on the line after EFFORT= (plan-eval), got:

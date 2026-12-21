@@ -100,7 +100,7 @@ OLD=$(git -C "$TMP/b/wt" rev-parse HEAD)
 resolve_conflict "$TMP/b/wt"
 run "$TMP/b/wt" "$OLD"
 if [ "$RC" -eq 0 ] && [ "$(first_line)" = "INTERDIFF=files=f.txt" ] \
-   && tail -n +2 "$TMP/out" | grep -qF 'resolved-five'; then
+   && _gq="$(tail -n +2 "$TMP/out")" && grep -qF 'resolved-five' <<<"$_gq"; then
   pass_msg "INTERDIFF=files=f.txt, resolved line in the interdiff"
 else
   fail_msg "(b) rc=$RC out=[$(tr '\n' ' ' < "$TMP/out")] err=[$(tr '\n' ' ' < "$TMP/err")]"

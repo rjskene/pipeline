@@ -31,7 +31,7 @@ if [ -z "$section" ]; then
 fi
 
 # (a) Quoted form must appear; unquoted form must not.
-if ! printf '%s\n' "$section" | grep -qF -- '--base "$PIPELINE_BASE_BRANCH"'; then
+if ! grep -qF -- '--base "$PIPELINE_BASE_BRANCH"' <<<"$section"; then
   echo "FAIL: Step 9b missing quoted form: --base \"\$PIPELINE_BASE_BRANCH\""
   exit 1
 fi
@@ -50,8 +50,8 @@ fi
 # (b) Non-empty guard must appear on its own line immediately above `gh pr create \`
 # Within 4 lines of context. Use grep -B 4 on the file (not the awk-extracted slice
 # so we keep accurate line context for -B).
-if ! grep -B 4 -E '^[[:space:]]+gh pr create \\' "$F" \
-     | grep -qF 'if [ -z "$PIPELINE_BASE_BRANCH" ]; then'; then
+if ! { _gq="$(grep -B 4 -E '^[[:space:]]+gh pr create \\' "$F")" \
+     && grep -qF 'if [ -z "$PIPELINE_BASE_BRANCH" ]; then' <<<"$_gq"; }; then
   echo "FAIL: Step 9b missing non-empty guard line preceding 'gh pr create \\'"
   echo "Expected (on its own line, within 4 lines above gh pr create):"
   echo '  if [ -z "$PIPELINE_BASE_BRANCH" ]; then echo "FATAL: ..." >&2; exit 1; fi'
@@ -61,19 +61,19 @@ fi
 # (c) Prose cross-reference: the surrounding prose mentions enforce-base-branch.py absence
 # AND references the orchestrator's auto-merge-gate reference in the same general
 # paragraph block.
-if ! printf '%s\n' "$section" | grep -qF 'even when `enforce-base-branch.py` is absent'; then
-  if ! printf '%s\n' "$section" | grep -qF 'even when enforce-base-branch.py is absent'; then
+if ! grep -qF 'even when `enforce-base-branch.py` is absent' <<<"$section"; then
+  if ! grep -qF 'even when enforce-base-branch.py is absent' <<<"$section"; then
     echo "FAIL: Step 9b prose missing 'even when enforce-base-branch.py is absent' rationale"
     exit 1
   fi
 fi
 
-if ! printf '%s\n' "$section" | grep -qF 'auto-merge-gate.sh'; then
+if ! grep -qF 'auto-merge-gate.sh' <<<"$section"; then
   echo "FAIL: Step 9b prose missing cross-reference to 'auto-merge-gate.sh'"
   exit 1
 fi
 
-if ! printf '%s\n' "$section" | grep -qF 'references/auto-merge-gate.md'; then
+if ! grep -qF 'references/auto-merge-gate.md' <<<"$section"; then
   echo "FAIL: Step 9b prose missing cross-reference to 'references/auto-merge-gate.md'"
   exit 1
 fi

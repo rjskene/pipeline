@@ -38,8 +38,8 @@ if [ ! -f "$SETTINGS" ]; then
   exit 1
 fi
 
-if jq -r '.hooks.SessionStart // [] | .[].hooks[]?.command' "$SETTINGS" 2>/dev/null \
-     | grep -F -q 'dev/hooks/dogfood-refresh.sh'; then
+if _gq="$(jq -r '.hooks.SessionStart // [] | .[].hooks[]?.command' "$SETTINGS" 2>/dev/null)" \
+     && grep -F -q 'dev/hooks/dogfood-refresh.sh' <<<"$_gq"; then
   pass_msg ".claude/settings.json registers SessionStart -> dev/hooks/dogfood-refresh.sh"
 else
   fail_msg ".claude/settings.json registers SessionStart -> dev/hooks/dogfood-refresh.sh"
@@ -53,8 +53,8 @@ if [ ! -f "$MANIFEST" ]; then
   exit 1
 fi
 
-if jq -r '.hooks.SessionStart // [] | .[].hooks[]?.command' "$MANIFEST" 2>/dev/null \
-     | grep -F -q 'dev/hooks/'; then
+if _gq="$(jq -r '.hooks.SessionStart // [] | .[].hooks[]?.command' "$MANIFEST" 2>/dev/null)" \
+     && grep -F -q 'dev/hooks/' <<<"$_gq"; then
   fail_msg "published manifest SessionStart entry references dogfood dev/hooks/"
 else
   pass_msg "published manifest SessionStart entry has no dogfood dev/hooks/ leak"

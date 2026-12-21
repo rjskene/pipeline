@@ -233,12 +233,12 @@ grep -qE '^CHECK: skill_files_residual status=warn detail=1 duplicate' <<<"$out"
 grep -qE 'classify-issue/SKILL\.md' <<<"$out" \
   && pass_msg "relpath-skill: classify-issue listed as duplicate" \
   || fail_msg "relpath-skill: classify-issue not flagged"
-awk '/Duplicates of plugin-owned files/{flag=1; next} /Required — rendered from plugin templates:|Preserved — consumer-owned:/{flag=0} flag' <<<"$out" \
-  | grep -qE 'todo/SKILL\.md' \
+_gq="$(awk '/Duplicates of plugin-owned files/{flag=1; next} /Required — rendered from plugin templates:|Preserved — consumer-owned:/{flag=0} flag' <<<"$out")" \
+  && grep -qE 'todo/SKILL\.md' <<<"$_gq" \
   && fail_msg "relpath-skill: todo/SKILL.md WRONGLY flagged as duplicate" \
   || pass_msg "relpath-skill: todo/SKILL.md NOT flagged (preserved)"
-awk '/Preserved — consumer-owned:/{flag=1; next} flag' <<<"$out" \
-  | grep -qE 'todo/SKILL\.md' \
+_gq="$(awk '/Preserved — consumer-owned:/{flag=1; next} flag' <<<"$out")" \
+  && grep -qE 'todo/SKILL\.md' <<<"$_gq" \
   && pass_msg "relpath-skill: todo/SKILL.md appears under Preserved" \
   || { fail_msg "relpath-skill: todo/SKILL.md missing from Preserved"; echo "$out" | sed 's/^/    /'; }
 

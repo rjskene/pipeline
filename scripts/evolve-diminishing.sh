@@ -102,8 +102,8 @@ NEWER_CYCLE="$(sed -n '2p' <<<"$RECORDS" | cut -f1)"
 OLDER_LINE="$(sed -n '1p' <<<"$RECORDS" | cut -f2-)"
 NEWER_LINE="$(sed -n '2p' <<<"$RECORDS" | cut -f2-)"
 
-if printf '%s' "$OLDER_LINE" | grep -qF 'confirmed'; then exit 0; fi
-if printf '%s' "$NEWER_LINE" | grep -qF 'confirmed'; then exit 0; fi
+if grep -qF 'confirmed' <<<"$OLDER_LINE"; then exit 0; fi
+if grep -qF 'confirmed' <<<"$NEWER_LINE"; then exit 0; fi
 
 echo "DIMINISHING cycles=${OLDER_CYCLE},${NEWER_CYCLE}"
 exit 3

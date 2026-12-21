@@ -188,9 +188,9 @@ fi
 # placeholder is present.
 comment=$(python3 -c "import json; print(json.load(open('$settings')).get('\$comment', ''))" 2>/dev/null)
 body_sans_comment=$(python3 -c "import json; d=json.load(open('$settings')); d.pop('\$comment', None); print(json.dumps(d))" 2>/dev/null)
-if ! printf '%s' "$body_sans_comment" | grep -qF '${CLAUDE_PLUGIN_ROOT}'; then
+if ! grep -qF '${CLAUDE_PLUGIN_ROOT}' <<<"$body_sans_comment"; then
   pass_msg 'template carries no ${CLAUDE_PLUGIN_ROOT} placeholder (no launcher substitution to document)'
-elif printf '%s' "$comment" | grep -qi 'substitut'; then
+elif grep -qi 'substitut' <<<"$comment"; then
   pass_msg '$comment documents that the launcher substitutes ${CLAUDE_PLUGIN_ROOT}'
 else
   fail_msg '$comment does not document the launcher substitution of ${CLAUDE_PLUGIN_ROOT}'
@@ -520,8 +520,8 @@ fi
 
 out=$(run_reftest_01 "$TMP/section-thin.md"); rc=$?
 if [ "$rc" -ne 0 ] \
-   && printf '%s' "$out" | grep -qF "docs/usage.md should document '--status open|done|all'" \
-   && printf '%s' "$out" | grep -qF 'issue 01: FAIL (1 check(s))'; then
+   && grep -qF "docs/usage.md should document '--status open|done|all'" <<<"$out" \
+   && grep -qF 'issue 01: FAIL (1 check(s))' <<<"$out"; then
   pass_msg "slate 01 reftest still fails docs that never name done/all, with the stable message"
 else
   fail_msg "slate 01 reftest should fail ONLY the doc check on under-specified docs (rc=$rc): $(echo "$out" | grep -E '^FAIL|^issue 01' | tr '\n' ' ')"

@@ -39,7 +39,7 @@ else
   fail_msg "script is not executable"
 fi
 
-if [ -f "$HELPER" ] && head -1 "$HELPER" | grep -q '^#!/bin/bash'; then
+if [ -f "$HELPER" ] && _gq="$(head -1 "$HELPER")" && grep -q '^#!/bin/bash' <<<"$_gq"; then
   pass_msg "script has #!/bin/bash shebang"
 else
   fail_msg "script missing #!/bin/bash shebang"
@@ -47,7 +47,7 @@ fi
 
 if [ -f "$HELPER" ]; then
   HELP_OUT="$(bash "$HELPER" --help 2>&1 || true)"
-  if printf '%s' "$HELP_OUT" | grep -qi 'usage'; then
+  if grep -qi 'usage' <<<"$HELP_OUT"; then
     pass_msg "--help prints usage banner"
   else
     fail_msg "--help did not print a usage banner (got: $(printf '%s' "$HELP_OUT" | head -1))"
@@ -130,14 +130,14 @@ inc_scenario "Scenario 4: rendered summary table"
 TABLE_OUT="$(bash "$HELPER" --fixture "$FIXTURE_DIR" 2>/dev/null || true)"
 
 EXPECTED_HEADER="PATH | N  | median diff | median plan | median plan-eval | median pr-eval | ratio pr-eval:diff | ratio plan-eval:diff"
-if printf '%s' "$TABLE_OUT" | grep -qF "$EXPECTED_HEADER"; then
+if grep -qF "$EXPECTED_HEADER" <<<"$TABLE_OUT"; then
   pass_msg "table contains exact header row"
 else
   fail_msg "table missing exact header row (got:\n$TABLE_OUT\n)"
 fi
 
 # Banner: 'OVER-EVAL REPORT' present.
-if printf '%s' "$TABLE_OUT" | grep -q '^OVER-EVAL REPORT'; then
+if grep -q '^OVER-EVAL REPORT' <<<"$TABLE_OUT"; then
   pass_msg "banner present"
 else
   fail_msg "banner missing"
@@ -145,7 +145,7 @@ fi
 
 # One row per PATH with >=1 PR in the fixture (all 4 PATHs are populated).
 for letter in A B C D; do
-  if printf '%s' "$TABLE_OUT" | grep -Eq "^${letter}[[:space:]]*\|"; then
+  if grep -Eq "^${letter}[[:space:]]*\|" <<<"$TABLE_OUT"; then
     pass_msg "row for PATH $letter present"
   else
     fail_msg "row for PATH $letter missing"
@@ -165,14 +165,14 @@ case "$D_ROW" in *--*) pass_msg "PATH D row has '--' in plan-eval columns" ;;
 esac
 
 # PATH B row's pr-eval ratio is formatted with one decimal + 'x' (3/160=0.0x).
-if printf '%s' "$B_ROW" | grep -Eq '[0-9]+\.[0-9]x'; then
+if grep -Eq '[0-9]+\.[0-9]x' <<<"$B_ROW"; then
   pass_msg "PATH B row has 1-decimal ratio formatting (e.g. 0.0x)"
 else
   fail_msg "PATH B row missing 1-decimal ratio (got: $B_ROW)"
 fi
 
 # PATH D's pr-eval/diff is 2/3 ≈ 0.7x — sanity-check the rounding.
-if printf '%s' "$D_ROW" | grep -qF "0.7x"; then
+if grep -qF "0.7x" <<<"$D_ROW"; then
   pass_msg "PATH D row computes 0.7x (2/3 rounded to 1 decimal)"
 else
   fail_msg "PATH D row missing expected 0.7x ratio (got: $D_ROW)"
@@ -185,7 +185,7 @@ inc_scenario "Scenario 5: TOP-5 outliers (ranking, format, 5-row cap)"
 
 OUT3="$(bash "$HELPER" --fixture "$FIXTURE_DIR" 2>/dev/null || true)"
 
-if printf '%s' "$OUT3" | grep -q '^TOP-5 OVER-EVAL OUTLIERS'; then
+if grep -q '^TOP-5 OVER-EVAL OUTLIERS' <<<"$OUT3"; then
   pass_msg "TOP-5 OVER-EVAL OUTLIERS header present"
 else
   fail_msg "TOP-5 OVER-EVAL OUTLIERS header missing"
@@ -288,7 +288,7 @@ else
   # population, and the newest merged PR is frequently a release PR (e.g.
   # `chore(main): release X.Y.Z`), which would empty a --limit 1 window.
   OUT6B="$(bash "$HELPER" --limit 20 --dry-run 2>/dev/null || true)"
-  if printf '%s\n' "$OUT6B" | grep -Eq '^would-fetch: PR #[0-9]+'; then
+  if grep -Eq '^would-fetch: PR #[0-9]+' <<<"$OUT6B"; then
     pass_msg "live --dry-run prints 'would-fetch: PR #<N>'"
   else
     fail_msg "live --dry-run did not print expected line (got: $OUT6B)"
@@ -315,7 +315,7 @@ done
 
 ERR7="$(bash "$HELPER" --fixture "$FIXTURE_DIR" 2>&1 >/dev/null || true)"
 for n in 901 902 903; do
-  if printf '%s' "$ERR7" | grep -qE "PR #$n .*no linked issue"; then
+  if grep -qE "PR #$n .*no linked issue" <<<"$ERR7"; then
     fail_msg "release PR #$n emitted 'no linked issue' DEBUG line (should be filtered before that branch)"
   else
     pass_msg "release PR #$n produces no 'no linked issue' DEBUG line"
@@ -324,7 +324,7 @@ done
 
 OUT7="$(bash "$HELPER" --fixture "$FIXTURE_DIR" 2>/dev/null || true)"
 BANNER7="$(printf '%s\n' "$OUT7" | grep '^OVER-EVAL REPORT' | head -1)"
-if printf '%s' "$BANNER7" | grep -qE 'last 5 feature PRs.*3 release PRs excluded'; then
+if grep -qE 'last 5 feature PRs.*3 release PRs excluded' <<<"$BANNER7"; then
   pass_msg "banner reports eligible feature-PR count + excluded release-PR count"
 else
   fail_msg "banner does not report 'last 5 feature PRs ... 3 release PRs excluded' (got: $BANNER7)"
@@ -346,14 +346,14 @@ J
 
 ERR7B="$(bash "$HELPER" --fixture "$FIX7" 2>&1 >/dev/null || true)"
 TRAILING="$(printf '%s\n' "$ERR7B" | grep 'over-eval-report:.*non-release PRs skipped for missing Closes' | head -1)"
-if printf '%s' "$TRAILING" | grep -qE '\b1 non-release PRs skipped for missing Closes/Fixes/Resolves marker'; then
+if grep -qE '\b1 non-release PRs skipped for missing Closes/Fixes/Resolves marker' <<<"$TRAILING"; then
   pass_msg "trailing summary reports K=1 unlinked non-release PR"
 else
   fail_msg "trailing summary missing or wrong (got: $TRAILING)"
 fi
 
 # Per-PR mid-stream DEBUG line should NOT appear (demoted to trailing summary).
-if printf '%s' "$ERR7B" | grep -qE 'PR #701.*no linked issue'; then
+if grep -qE 'PR #701.*no linked issue' <<<"$ERR7B"; then
   fail_msg "per-PR 'no linked issue' DEBUG line should be demoted to trailing summary"
 else
   pass_msg "per-PR 'no linked issue' DEBUG line is demoted (not emitted mid-stream)"
@@ -369,7 +369,7 @@ cat > "$FIX7C/prs.json" <<'J'
 J
 
 ERR7C="$(bash "$HELPER" --fixture "$FIX7C" 2>&1 >/dev/null || true)"
-if printf '%s' "$ERR7C" | grep -q 'non-release PRs skipped for missing Closes'; then
+if grep -q 'non-release PRs skipped for missing Closes' <<<"$ERR7C"; then
   fail_msg "trailing summary should be suppressed when K=0 (got: $ERR7C)"
 else
   pass_msg "trailing summary suppressed when K=0"

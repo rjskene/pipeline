@@ -26,10 +26,10 @@ fail_msg() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
 
 echo "== Scenario 1: scaffolding + --help + arg parse =="
 [ -x "$HELPER" ] && pass_msg "executable" || fail_msg "not executable"
-head -1 "$HELPER" 2>/dev/null | grep -q '^#!/bin/bash' && pass_msg "shebang" || fail_msg "no shebang"
+_gq="$(head -1 "$HELPER" 2>/dev/null)" && grep -q '^#!/bin/bash' <<<"$_gq" && pass_msg "shebang" || fail_msg "no shebang"
 H="$(bash "$HELPER" --help 2>&1 || true)"
-printf '%s' "$H" | grep -qi 'usage' && pass_msg "usage banner" || fail_msg "no usage"
-printf '%s' "$H" | grep -qi 'DOGFOOD' && pass_msg "DOGFOOD callout" || fail_msg "no DOGFOOD"
+grep -qi 'usage' <<<"$H" && pass_msg "usage banner" || fail_msg "no usage"
+grep -qi 'DOGFOOD' <<<"$H" && pass_msg "DOGFOOD callout" || fail_msg "no DOGFOOD"
 bash "$HELPER" --badflag >/dev/null 2>&1
 [ $? -ne 0 ] && pass_msg "unknown flag rejects" || fail_msg "unknown flag accepted"
 
@@ -105,32 +105,32 @@ echo "== Scenario 8: min-N verdict gate + recommendation =="
 OUT="$(bash "$HELPER" --fixture "$FIXTURE_DIR" 2>/dev/null)"
 rc=$?
 [ "$rc" -eq 0 ] && pass_msg "default render exit 0" || fail_msg "default render exit $rc"
-printf '%s' "$OUT" | grep -q 'INSUFFICIENT DATA' && pass_msg "renders INSUFFICIENT DATA" || fail_msg "no INSUFFICIENT DATA"
-printf '%s' "$OUT" | grep -Eq 'N=[0-9]+' && pass_msg "INSUFFICIENT line carries N=<n>" || fail_msg "no N=<n>"
-printf '%s' "$OUT" | grep -qE '\b(Keep|Revert-candidate)\b' && fail_msg "leaked a recommendation under insufficient data" || pass_msg "no Keep/Revert under insufficient data"
+grep -q 'INSUFFICIENT DATA' <<<"$OUT" && pass_msg "renders INSUFFICIENT DATA" || fail_msg "no INSUFFICIENT DATA"
+grep -Eq 'N=[0-9]+' <<<"$OUT" && pass_msg "INSUFFICIENT line carries N=<n>" || fail_msg "no N=<n>"
+grep -qE '\b(Keep|Revert-candidate)\b' <<<"$OUT" && fail_msg "leaked a recommendation under insufficient data" || pass_msg "no Keep/Revert under insufficient data"
 
 # 8b. LIVE real-data guard: real agent-costs.jsonl, today's ~empty post cohort.
 LIVE="$(bash "$HELPER" 2>/dev/null)"
 rc=$?
 [ "$rc" -eq 0 ] && pass_msg "live real-data run exits 0" || fail_msg "live run exit $rc"
-printf '%s' "$LIVE" | grep -q 'INSUFFICIENT DATA' \
+grep -q 'INSUFFICIENT DATA' <<<"$LIVE" \
   && pass_msg "live run prints INSUFFICIENT DATA (build-only guard)" || fail_msg "live run did not print INSUFFICIENT DATA"
 # Hermeticity (#1501): the live run must not read the caller's real repo, so its
 # post cohort is empty regardless of a sourced pipeline.config or capture log.
-printf '%s' "$LIVE" | grep -q 'N=0,' \
+grep -q 'N=0,' <<<"$LIVE" \
   && pass_msg "live run sees an empty post cohort (PIPELINE_REPO not leaked)" || fail_msg "live run read a real post cohort (PIPELINE_REPO leaked)"
 
 # 8c. Sufficient — Keep (post cost down, accuracy not worse)
 KOUT="$(bash "$HELPER" --fixture "$KEEP_DIR" 2>/dev/null)"
-printf '%s' "$KOUT" | grep -q 'INSUFFICIENT DATA' && fail_msg "keep fixture wrongly insufficient" || pass_msg "keep fixture clears min-N"
-printf '%s' "$KOUT" | grep -qw 'Keep' && pass_msg "keep fixture → Keep" || fail_msg "keep fixture not Keep"
+grep -q 'INSUFFICIENT DATA' <<<"$KOUT" && fail_msg "keep fixture wrongly insufficient" || pass_msg "keep fixture clears min-N"
+grep -qw 'Keep' <<<"$KOUT" && pass_msg "keep fixture → Keep" || fail_msg "keep fixture not Keep"
 KVERD="$(bash "$HELPER" --fixture "$KEEP_DIR" --emit-verdict-json 2>/dev/null)"
 printf '%s' "$KVERD" | jq -e '.recommendation == "Keep"' >/dev/null 2>&1 \
   && pass_msg "keep verdict-json recommendation=Keep" || fail_msg "keep verdict-json not Keep"
 
 # 8d. Sufficient — Revert-candidate (post cost up)
 ROUT="$(bash "$HELPER" --fixture "$REVERT_DIR" 2>/dev/null)"
-printf '%s' "$ROUT" | grep -q 'Revert-candidate' && pass_msg "revert fixture → Revert-candidate" || fail_msg "revert fixture not Revert-candidate"
+grep -q 'Revert-candidate' <<<"$ROUT" && pass_msg "revert fixture → Revert-candidate" || fail_msg "revert fixture not Revert-candidate"
 RVERD="$(bash "$HELPER" --fixture "$REVERT_DIR" --emit-verdict-json 2>/dev/null)"
 printf '%s' "$RVERD" | jq -e '.recommendation == "Revert-candidate"' >/dev/null 2>&1 \
   && pass_msg "revert verdict-json recommendation=Revert-candidate" || fail_msg "revert verdict-json not Revert-candidate"
@@ -143,9 +143,9 @@ echo "== Scenario 9: cost-coverage gate (sufficient N, zero cost coverage) =="
 HOUT="$(bash "$HELPER" --fixture "$HOLLOW_DIR" 2>/dev/null)"
 rc=$?
 [ "$rc" -eq 0 ] && pass_msg "hollow-cost render exit 0" || fail_msg "hollow-cost render exit $rc"
-printf '%s' "$HOUT" | grep -q 'INSUFFICIENT DATA' \
+grep -q 'INSUFFICIENT DATA' <<<"$HOUT" \
   && pass_msg "hollow-cost (no cost coverage) → INSUFFICIENT DATA" || fail_msg "hollow-cost did not emit INSUFFICIENT DATA"
-printf '%s' "$HOUT" | grep -qE '\b(Keep|Revert-candidate)\b' \
+grep -qE '\b(Keep|Revert-candidate)\b' <<<"$HOUT" \
   && fail_msg "hollow-cost leaked a recommendation despite zero cost coverage" \
   || pass_msg "hollow-cost emits no Keep/Revert"
 HVERD="$(bash "$HELPER" --fixture "$HOLLOW_DIR" --emit-verdict-json 2>/dev/null)"

@@ -177,7 +177,7 @@ A_AFTER_ORIGIN="$(origin_evolve "$A")"
 
 # Non-vacuity guards FIRST: if the gate STOPped or the merge did nothing, the
 # push assertion below would hold trivially (origin == an unmoved HEAD).
-if printf '%s\n' "$A_OUT" | grep -q '^STOP:'; then
+if grep -q '^STOP:' <<<"$A_OUT"; then
   fail_msg "non-vacuity: the gate STOPped on a well-formed sandbox (got: $(printf '%s\n' "$A_OUT" | head -1))"
 else
   pass_msg "non-vacuity: the gate passed (no STOP: line)"
@@ -219,7 +219,7 @@ B_OUT="$(run_fence "$B" "$(git -C "$B/clone" rev-parse --show-toplevel)")"
 B_AFTER_ORIGIN="$(origin_evolve "$B")"
 B_AFTER_HEAD="$(clone_head "$B")"
 
-if printf '%s\n' "$B_OUT" | grep -q '^STOP:'; then
+if grep -q '^STOP:' <<<"$B_OUT"; then
   fail_msg "non-vacuity: the gate STOPped on a well-formed sandbox (got: $(printf '%s\n' "$B_OUT" | head -1))"
 else
   pass_msg "non-vacuity: the gate passed (no STOP: line)"
@@ -250,7 +250,7 @@ C_OUT="$(run_fence "$C" "$UNRELATED")"
 C_AFTER_ORIGIN="$(origin_evolve "$C")"
 C_AFTER_HEAD="$(clone_head "$C")"
 
-if printf '%s\n' "$C_OUT" | grep -q '^STOP:'; then
+if grep -q '^STOP:' <<<"$C_OUT"; then
   pass_msg "an unrelated HARNESS_ROOT prints a STOP: line on stdout"
 else
   fail_msg "an unrelated HARNESS_ROOT printed no STOP: line (got: ${C_OUT:-<no output>})"

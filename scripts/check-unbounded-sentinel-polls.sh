@@ -50,7 +50,7 @@ while IFS= read -r skill; do
     # excuse the wedge. We isolate the prefix up to the opener keyword and look
     # for a `timeout ` command token there.
     prefix=$(printf '%s' "$content" | sed -E 's/(^|[[:space:]])(until|while[[:space:]]+!).*$//')
-    if printf '%s' "$prefix" | grep -qE '(^|[[:space:]]|[|;&])timeout[[:space:]]'; then
+    if grep -qE '(^|[[:space:]]|[|;&])timeout[[:space:]]' <<<"$prefix"; then
       continue
     fi
 
@@ -60,8 +60,8 @@ while IFS= read -r skill; do
     window=$(sed -n "${lineno},${end}p" "$skill")
 
     # The wedge shape is a busy-wait: a loop body that sleeps, closed by done.
-    if printf '%s' "$window" | grep -q 'sleep' \
-       && printf '%s' "$window" | grep -q 'done'; then
+    if grep -q 'sleep' <<<"$window" \
+       && grep -q 'done' <<<"$window"; then
       echo "$skill:$lineno: unbounded sentinel poll (use scripts/wait-for-sentinel.sh)" >&2
       violations=$((violations + 1))
     fi

@@ -96,9 +96,9 @@ inc
 if [ -z "$RULEPARA" ]; then
   fail_msg "no 'Executor-capability rule' paragraph in skills/plan-issue/SKILL.md"
 elif grep -qF "Executor-capability rule" "$PLAN" \
-   && printf '%s' "$RULEPARA" | grep -qF "tdd-implementer" \
-   && printf '%s' "$RULEPARA" | grep -qF "Skill" \
-   && printf '%s' "$RULEPARA" | grep -qF "Agent"; then
+   && grep -qF "tdd-implementer" <<<"$RULEPARA" \
+   && grep -qF "Skill" <<<"$RULEPARA" \
+   && grep -qF "Agent" <<<"$RULEPARA"; then
   pass_msg "rule paragraph names tdd-implementer and both missing tools (Skill, Agent)"
 else
   fail_msg "rule paragraph must name 'tdd-implementer', 'Skill' and 'Agent'"
@@ -124,10 +124,10 @@ inc
 if [ -z "$TASKN" ]; then
   fail_msg "no '- Task N:' bullet found in skills/plan-issue/SKILL.md"
 elif grep -qF -- "Task N: PATH A/B —" "$PLAN" \
-   && printf '%s' "$TASKN" | grep -qF -- "Task N: PATH A/B —" \
-   && printf '%s' "$TASKN" | grep -qF "self-check" \
-   && printf '%s' "$TASKN" | grep -qF "inline" \
-   && ! printf '%s' "$TASKN" | grep -qF "superpowers:"; then
+   && grep -qF -- "Task N: PATH A/B —" <<<"$TASKN" \
+   && grep -qF "self-check" <<<"$TASKN" \
+   && grep -qF "inline" <<<"$TASKN" \
+   && ! grep -qF "superpowers:" <<<"$TASKN"; then
   pass_msg "Task N bullet is anchored to 'Task N: PATH A/B —' and runs the self-check inline"
 else
   fail_msg "Task N bullet must carry the literal 'Task N: PATH A/B —' (space + em dash) plus an inline 'self-check', and NO 'superpowers:' invocation"
@@ -138,9 +138,9 @@ echo "A4: closing task assigns PATH C ownership away from the leaf executor"
 inc
 if [ -z "$TASKN" ]; then
   fail_msg "no '- Task N:' bullet found in skills/plan-issue/SKILL.md"
-elif printf '%s' "$TASKN" | grep -qF "PATH C" \
-   && printf '%s' "$TASKN" | grep -qi "orchestrator" \
-   && printf '%s' "$TASKN" | grep -qi "leaf"; then
+elif grep -qF "PATH C" <<<"$TASKN" \
+   && grep -qi "orchestrator" <<<"$TASKN" \
+   && grep -qi "leaf" <<<"$TASKN"; then
   pass_msg "Task N bullet names PATH C, the orchestrator owner, and the leaf exclusion"
 else
   fail_msg "Task N bullet must name the literal 'PATH C', an 'orchestrator' owner, and the 'leaf' exclusion"
@@ -158,7 +158,7 @@ if [ -z "$TOOLS_LINE" ]; then
 else
   BAD=""
   for t in Agent Skill; do
-    if printf '%s' "$TOOLS_LINE" | grep -qE "(^|[^A-Za-z])${t}([^A-Za-z]|$)"; then
+    if grep -qE "(^|[^A-Za-z])${t}([^A-Za-z]|$)" <<<"$TOOLS_LINE"; then
       BAD="$BAD $t"
     fi
   done
@@ -173,7 +173,7 @@ fi
 # --- A6: the loud-refusal sentinel exists in the agent body -----------------
 echo "A6: tdd-implementer declares the CAPABILITY-REFUSED sentinel"
 inc
-if printf '%s' "$AGENT_BODY" | grep -qF "CAPABILITY-REFUSED"; then
+if grep -qF "CAPABILITY-REFUSED" <<<"$AGENT_BODY"; then
   pass_msg "agent body carries the literal CAPABILITY-REFUSED token"
 else
   fail_msg "agents/tdd-implementer.md body must carry the literal sentinel 'CAPABILITY-REFUSED'"
@@ -184,7 +184,7 @@ echo "A7: '## Forbidden' bans substituting for a mandated Skill invocation"
 inc
 if [ -z "$FORBIDDEN" ]; then
   fail_msg "no '## Forbidden' section body in agents/tdd-implementer.md"
-elif printf '%s' "$FORBIDDEN" | grep -i "substitut" | grep -qF "Skill"; then
+elif _gq="$(printf '%s' "$FORBIDDEN" | grep -i "substitut")" && grep -qF "Skill" <<<"$_gq"; then
   pass_msg "a single Forbidden bullet bans substituting for a mandated Skill invocation"
 else
   fail_msg "'## Forbidden' needs ONE line containing BOTH 'substitut' and 'Skill' (silent substitution = self-grading)"
@@ -195,9 +195,9 @@ echo "A8: execute-issue-plan Step 8 names the PR-opening owner role"
 inc
 if [ -z "$STEP8" ]; then
   fail_msg "could not extract Step 8 from skills/execute-issue-plan/SKILL.md"
-elif printf '%s' "$STEP8" | grep -qF "Step 8 owner" \
-   && printf '%s' "$STEP8" | grep -qF "CAPABILITY-REFUSED" \
-   && printf '%s' "$STEP8" | grep -qi "orchestrator"; then
+elif grep -qF "Step 8 owner" <<<"$STEP8" \
+   && grep -qF "CAPABILITY-REFUSED" <<<"$STEP8" \
+   && grep -qi "orchestrator" <<<"$STEP8"; then
   pass_msg "Step 8 declares its owner, the orchestrator on PATH C, and the refusal sentinel"
 else
   fail_msg "Step 8 must contain the literal 'Step 8 owner', 'CAPABILITY-REFUSED', and an 'orchestrator' owner"
@@ -210,8 +210,8 @@ echo "A10: fullsend PATH C runbook line states the Step 8 ownership rule (refere
 inc
 if [ -z "$FSC" ]; then
   fail_msg "could not find the PATH C execute-routing bullet in skills/fullsend/references/dispatch-routing.md"
-elif printf '%s' "$FSC" | grep -qF "Step 8" \
-   && printf '%s' "$FSC" | grep -qF '`Skill` tool'; then
+elif grep -qF "Step 8" <<<"$FSC" \
+   && grep -qF '`Skill` tool' <<<"$FSC"; then
   pass_msg "PATH C runbook line names Step 8 and the missing \`Skill\` tool"
 else
   fail_msg "PATH C runbook bullet must name 'Step 8' and the missing '\`Skill\` tool' so the orchestrator runs the review itself"

@@ -7,6 +7,7 @@
 #   (c) every deleted browser-eval path is absent.
 #   (d) no residual reference to the removed surface in live sources.
 #   (e) plan-issue template's `**Frontend changes:**` line names user-visible outcomes.
+#   (f) evaluate Step 6 gates on changed paths; body text never forces it (#1712).
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -71,6 +72,15 @@ fi
 for needle in '**Frontend changes:**' 'one line per user-visible outcome'; do
   grep -qF -- "$needle" "$PLAN" || FAIL "(e) $PLAN missing: $needle"
 done
+
+# (f) evaluate Step 6 gates on changed paths, not PR-body text
+STEP6=$(grep -F '6. **Browser check.**' "$EVAL" || true)
+for needle in "Gate on the diff's changed paths, never PR-body text" \
+  'Otherwise skip it, even when the body says `Browser check: skipped`'; do
+  grep -qF -- "$needle" <<<"$STEP6" || FAIL "(f) $EVAL Step 6 missing: $needle"
+done
+grep -qF -- 'makes this step mandatory' <<<"$STEP6" \
+  && FAIL "(f) $EVAL Step 6 still forces the browser step from body text"
 
 [ "$fail" -eq 0 ] || exit 1
 echo "PASS: browser directive pinned; browser-eval structure removed"

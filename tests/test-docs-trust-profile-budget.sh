@@ -44,7 +44,7 @@ s9_text=""
 if [ -n "$s9_line" ]; then s9_text="$(sed -n "${s9_line}p" "$COST")"; fi
 for needle in 'PIPELINE_TRUST_PROFILE' 'SKIP=true' 'plan-eval skipped: lean profile'; do
   inc
-  if printf '%s' "$s9_text" | grep -qF -- "$needle"; then
+  if grep -qF -- "$needle" <<<"$s9_text"; then
     pass_msg "paragraph names '$needle'"
   else
     fail_msg "paragraph does not name '$needle'"

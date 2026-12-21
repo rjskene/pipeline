@@ -236,6 +236,18 @@ check "(b) eval comment without Verdict line" "no-verdict" "$(run_gate)"
 # (b2) unrecognized verdict token => no-verdict.
 export GH_EVAL_BODY="$(make_eval Approve)"
 check "(b2) unrecognized verdict token" "no-verdict" "$(run_gate)"
+# (b3) unedited template line 'Approved|Flagged' => no-verdict (#1706).
+export GH_EVAL_BODY="$(make_eval 'Approved|Flagged')"
+check "(b3) unedited template 'Approved|Flagged'" "no-verdict" "$(run_gate)"
+# (b4) reversed template 'Flagged|Approved' => no-verdict (#1706).
+export GH_EVAL_BODY="$(make_eval 'Flagged|Approved')"
+check "(b4) 'Flagged|Approved'" "no-verdict" "$(run_gate)"
+# (b5) no token boundary 'Approvedx' => no-verdict (#1706).
+export GH_EVAL_BODY="$(make_eval Approvedx)"
+check "(b5) 'Approvedx' (no token boundary)" "no-verdict" "$(run_gate)"
+# (b6) CRLF body with a bare Approved => green (regression guard for the anchor).
+export GH_EVAL_BODY="$(printf '## Evaluation\r\n\r\n**Verdict:** Approved\r\n')"
+check "(b6) CRLF 'Approved'" "green" "$(run_gate)"
 # (c) ## PR Evaluation + Approved => green.
 export GH_EVAL_BODY="$(printf '## PR Evaluation\n\n**Verdict:** Approved\n')"
 check "(c) ## PR Evaluation Approved" "green" "$(run_gate)"

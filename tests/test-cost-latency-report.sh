@@ -41,7 +41,7 @@ else
   fail_msg "script is not executable"
 fi
 
-if [ -f "$HELPER" ] && head -1 "$HELPER" | grep -q '^#!/bin/bash'; then
+if [ -f "$HELPER" ] && _gq="$(head -1 "$HELPER")" && grep -q '^#!/bin/bash' <<<"$_gq"; then
   pass_msg "script has #!/bin/bash shebang"
 else
   fail_msg "script missing #!/bin/bash shebang"
@@ -49,12 +49,12 @@ fi
 
 if [ -f "$HELPER" ]; then
   HELP_OUT="$(bash "$HELPER" --help 2>&1 || true)"
-  if printf '%s' "$HELP_OUT" | grep -qi 'usage'; then
+  if grep -qi 'usage' <<<"$HELP_OUT"; then
     pass_msg "--help prints usage banner"
   else
     fail_msg "--help did not print a usage banner (got: $(printf '%s' "$HELP_OUT" | head -1))"
   fi
-  if printf '%s' "$HELP_OUT" | grep -qi 'DOGFOOD'; then
+  if grep -qi 'DOGFOOD' <<<"$HELP_OUT"; then
     pass_msg "--help banner mentions DOGFOOD"
   else
     fail_msg "--help banner missing DOGFOOD callout"
@@ -148,26 +148,26 @@ inc_scenario "Scenario 4: rendered tables + over-served outliers"
 
 TABLE4="$(bash "$HELPER" --fixture "$FIXTURE_DIR" 2>/dev/null)"
 
-if printf '%s' "$TABLE4" | grep -q 'COST/LATENCY REPORT'; then
+if grep -q 'COST/LATENCY REPORT' <<<"$TABLE4"; then
   pass_msg "banner present"
 else
   fail_msg "banner missing"
 fi
 
-if printf '%s' "$TABLE4" | grep -q 'PATH | N'; then
+if grep -q 'PATH | N' <<<"$TABLE4"; then
   pass_msg "per-PATH aggregate header present"
 else
   fail_msg "per-PATH aggregate header missing"
 fi
 
-if printf '%s' "$TABLE4" | grep -q 'STAGE | N'; then
+if grep -q 'STAGE | N' <<<"$TABLE4"; then
   pass_msg "per-stage aggregate header present"
 else
   fail_msg "per-stage aggregate header missing"
 fi
 
-if printf '%s' "$TABLE4" | grep -q 'issue #402' \
-   && printf '%s' "$TABLE4" | grep -qF "should've been TDD/hotfix"; then
+if grep -q 'issue #402' <<<"$TABLE4" \
+   && grep -qF "should've been TDD/hotfix" <<<"$TABLE4"; then
   pass_msg "over-served section flags issue #402 with literal 'should've been TDD/hotfix'"
 else
   fail_msg "over-served section missing issue #402 / flag string"
@@ -184,7 +184,7 @@ esac
 inc_scenario "Scenario 5: --over-served-loc 4 reclassifies issue 402 out"
 
 TABLE5="$(bash "$HELPER" --fixture "$FIXTURE_DIR" --over-served-loc 4 2>/dev/null)"
-if printf '%s' "$TABLE5" | grep -qE "issue #402.*should've been"; then
+if grep -qE "issue #402.*should've been" <<<"$TABLE5"; then
   fail_msg "issue 402 should NOT be over-served when threshold=4 (loc 8 > 4)"
 else
   pass_msg "issue 402 reclassified out of over-served list at threshold 4"
@@ -233,14 +233,14 @@ else
 fi
 
 # Release PR #901 must NOT appear in the dry-run list.
-if printf '%s' "$DRY7" | grep -qE '^would-fetch: PR #901$'; then
+if grep -qE '^would-fetch: PR #901$' <<<"$DRY7"; then
   fail_msg "release PR #901 leaked into --dry-run output"
 else
   pass_msg "release PR #901 excluded from --dry-run output"
 fi
 
 # --dry-run does NOT render the table.
-if printf '%s' "$DRY7" | grep -q 'COST/LATENCY REPORT'; then
+if grep -q 'COST/LATENCY REPORT' <<<"$DRY7"; then
   fail_msg "--dry-run should not render the report banner/table"
 else
   pass_msg "--dry-run does not render the table"
@@ -302,7 +302,7 @@ cp "$FIXTURE_DIR"/*.json "$TMP9/" 2>/dev/null
 } > "$TMP9/capture.jsonl"
 
 TABLE9="$(bash "$HELPER" --fixture "$TMP9" 2>/dev/null)"
-if printf '%s\n' "$TABLE9" | grep -qE '^orchestrator:other[[:space:]]*\|'; then
+if grep -qE '^orchestrator:other[[:space:]]*\|' <<<"$TABLE9"; then
   pass_msg "per-stage table renders an 'orchestrator:other' row (no skill → other, #1637)"
 else
   fail_msg "per-stage table missing 'orchestrator:other' row"
@@ -518,13 +518,13 @@ XTAB13B="$(printf '%s\n' "$TOK13B" | awk '/^STAGE x STRUCTURE/{f=1; next} f && /
 for blk in STAGE13B COST13B XTAB13B; do
   body="${!blk}"
   for b in fullsend campaign other; do
-    if printf '%s\n' "$body" | grep -qE "^orchestrator:$b[[:space:]]*\|"; then
+    if grep -qE "^orchestrator:$b[[:space:]]*\|" <<<"$body"; then
       pass_msg "$blk renders an 'orchestrator:$b' row"
     else
       fail_msg "$blk missing 'orchestrator:$b' row (got: $body)"
     fi
   done
-  if printf '%s\n' "$body" | grep -qE '^orchestrator[[:space:]]*\|'; then
+  if grep -qE '^orchestrator[[:space:]]*\|' <<<"$body"; then
     fail_msg "$blk still renders a bare 'orchestrator' row"
   else
     pass_msg "$blk renders NO bare 'orchestrator' row"
@@ -778,7 +778,7 @@ if make_crlf_jq_bin "$CRLF_BIN16/bin"; then
   fi
 
   # No msvcrt CR bytes must survive into the emitted pricing JSON.
-  if ! printf '%s' "$PRICING16C" | grep -q $'\r'; then
+  if ! grep -q $'\r' <<<"$PRICING16C"; then
     pass_msg "CRLF-seam: no stray CR in --emit-pricing-json output"
   else
     fail_msg "CRLF-seam: no stray CR in --emit-pricing-json output (trailing CR from msvcrt jq)"
@@ -814,7 +814,7 @@ printf '%s\n' '{"number":217,"labels":[],"comments":[]}' > "$TMP17/issue-217.jso
 
 # Default (no --tokenomics): NO bucket table.
 DEF17="$(bash "$HELPER" --fixture "$TMP17" 2>/dev/null)"
-if printf '%s' "$DEF17" | grep -qi 'BUCKET'; then
+if grep -qi 'BUCKET' <<<"$DEF17"; then
   fail_msg "default output (no --tokenomics) leaked a BUCKET table"
 else
   pass_msg "default output has no bucket table (gated behind --tokenomics)"
@@ -823,7 +823,7 @@ fi
 TOK17="$(bash "$HELPER" --fixture "$TMP17" --tokenomics 2>/dev/null)"
 
 # Bucket table header present under --tokenomics.
-if printf '%s' "$TOK17" | grep -qiE 'BUCKET.*cost'; then
+if grep -qiE 'BUCKET.*cost' <<<"$TOK17"; then
   pass_msg "--tokenomics renders a per-bucket cost table"
 else
   fail_msg "--tokenomics missing per-bucket cost table header"
@@ -928,14 +928,14 @@ printf '%s\n' '{"number":218,"labels":[],"comments":[]}' > "$TMP18/issue-218.jso
 # Default (no --tokenomics): NO per-stage COST table (the legacy 'STAGE | N' table
 # is unaffected; this is a new header).
 DEF18="$(bash "$HELPER" --fixture "$TMP18" 2>/dev/null)"
-if printf '%s' "$DEF18" | grep -qiE 'STAGE COST'; then
+if grep -qiE 'STAGE COST' <<<"$DEF18"; then
   fail_msg "default output leaked a STAGE COST table"
 else
   pass_msg "default output has no per-stage cost table (gated behind --tokenomics)"
 fi
 
 TOK18="$(bash "$HELPER" --fixture "$TMP18" --tokenomics 2>/dev/null)"
-if printf '%s' "$TOK18" | grep -qiE 'STAGE COST'; then
+if grep -qiE 'STAGE COST' <<<"$TOK18"; then
   pass_msg "--tokenomics renders a per-stage cost table"
 else
   fail_msg "--tokenomics missing per-stage cost table header"
@@ -995,14 +995,14 @@ printf '%s\n' '{"number":219,"labels":[],"comments":[]}' > "$TMP19/issue-219.jso
 } > "$TMP19/capture.jsonl"
 
 DEF19="$(bash "$HELPER" --fixture "$TMP19" 2>/dev/null)"
-if printf '%s' "$DEF19" | grep -qiE 'STRUCTURE'; then
+if grep -qiE 'STRUCTURE' <<<"$DEF19"; then
   fail_msg "default output leaked a STRUCTURE table"
 else
   pass_msg "default output has no structure table (gated behind --tokenomics)"
 fi
 
 TOK19="$(bash "$HELPER" --fixture "$TMP19" --tokenomics 2>/dev/null)"
-if printf '%s' "$TOK19" | grep -qiE 'STRUCTURE'; then
+if grep -qiE 'STRUCTURE' <<<"$TOK19"; then
   pass_msg "--tokenomics renders a structure table"
 else
   fail_msg "--tokenomics missing structure table header"
@@ -1084,7 +1084,7 @@ case "$PATH_ROW20" in
   *) fail_msg "default per-PATH table should show all-in 51000000 (got: $PATH_ROW20)" ;;
 esac
 # Default output must NOT carry a net-of-cache size section.
-if printf '%s' "$DEF20" | grep -qiE 'SIZE.*net|net.*cache_read'; then
+if grep -qiE 'SIZE.*net|net.*cache_read' <<<"$DEF20"; then
   fail_msg "default output leaked a net-of-cache SIZE view"
 else
   pass_msg "default output has no net-of-cache size view (gated behind --tokenomics)"
@@ -1161,8 +1161,8 @@ printf '%s\n' '{"number":221,"labels":[],"comments":[]}' > "$TMP21/issue-221.jso
 
 # Default (no --tokenomics): NO breakeven table.
 DEF21="$(bash "$HELPER" --fixture "$TMP21" 2>/dev/null)"
-if printf '%s' "$DEF21" | grep -qiE 'BREAKEVEN|B.*D'; then
-  if printf '%s' "$DEF21" | grep -qi 'BREAKEVEN'; then
+if grep -qiE 'BREAKEVEN|B.*D' <<<"$DEF21"; then
+  if grep -qi 'BREAKEVEN' <<<"$DEF21"; then
     fail_msg "default output (no --tokenomics) leaked a BREAKEVEN table"
   else
     pass_msg "default output has no breakeven table (gated behind --tokenomics)"
@@ -1172,7 +1172,7 @@ else
 fi
 
 TOK21="$(bash "$HELPER" --fixture "$TMP21" --tokenomics 2>/dev/null)"
-if printf '%s' "$TOK21" | grep -qi 'BREAKEVEN'; then
+if grep -qi 'BREAKEVEN' <<<"$TOK21"; then
   pass_msg "--tokenomics renders a B→D breakeven table"
 else
   fail_msg "--tokenomics missing B→D breakeven table header"
@@ -1226,7 +1226,7 @@ printf '%s\n' '{"number":222,"labels":[],"comments":[]}' > "$TMP22/issue-222.jso
 
 # Default (no --tokenomics): NO coverage-health block.
 DEF22="$(bash "$HELPER" --fixture "$TMP22" 2>/dev/null)"
-if printf '%s' "$DEF22" | grep -qi 'COVERAGE'; then
+if grep -qi 'COVERAGE' <<<"$DEF22"; then
   fail_msg "default output (no --tokenomics) leaked a COVERAGE block"
 else
   pass_msg "default output has no coverage-health block (gated behind --tokenomics)"
@@ -1247,14 +1247,14 @@ case "$COV_BLOCK22" in
 esac
 
 # Coverage block no longer surfaces a missing-transcript skipped row (#746).
-if printf '%s' "$COV_BLOCK22" | grep -qi 'missing transcript'; then
+if grep -qi 'missing transcript' <<<"$COV_BLOCK22"; then
   fail_msg "coverage block should no longer surface a missing-transcript skipped line (got: $COV_BLOCK22)"
 else
   pass_msg "coverage block no longer surfaces missing-transcript skipped line (#746)"
 fi
 
 # % feature PRs joined == 100.0% (joined 1 / eligible 1).
-if printf '%s' "$COV_BLOCK22" | grep -qiE 'join'; then
+if grep -qiE 'join' <<<"$COV_BLOCK22"; then
   pass_msg "coverage block reports % feature PRs joined"
 else
   fail_msg "coverage block missing % feature PRs joined (got: $COV_BLOCK22)"
@@ -1265,7 +1265,7 @@ case "$COV_BLOCK22" in
 esac
 
 # model-attribution coverage % == 50.0% (priced 1 / total 2).
-if printf '%s' "$COV_BLOCK22" | grep -qiE 'attribution|model'; then
+if grep -qiE 'attribution|model' <<<"$COV_BLOCK22"; then
   pass_msg "coverage block reports model-attribution coverage"
 else
   fail_msg "coverage block missing model-attribution coverage (got: $COV_BLOCK22)"
@@ -1308,7 +1308,7 @@ printf '%s\n' '{"number":223,"labels":[],"comments":[]}' > "$TMP23/issue-223.jso
 
 # Default (no --tokenomics): NO trend block.
 DEF23="$(bash "$HELPER" --fixture "$TMP23" 2>/dev/null)"
-if printf '%s' "$DEF23" | grep -qiE 'TREND|PER-DAY'; then
+if grep -qiE 'TREND|PER-DAY' <<<"$DEF23"; then
   fail_msg "default output (no --tokenomics) leaked a trend block"
 else
   pass_msg "default output has no trend block (gated behind --tokenomics)"
@@ -1324,7 +1324,7 @@ fi
 
 # Per-day rows for all four days.
 for day in 2026-05-10 2026-05-11 2026-05-12 2026-05-13; do
-  if printf '%s' "$TREND_BLOCK23" | grep -qF "$day"; then
+  if grep -qF "$day" <<<"$TREND_BLOCK23"; then
     pass_msg "trend block has a row for $day"
   else
     fail_msg "trend block missing row for $day"
@@ -1338,7 +1338,7 @@ case "$DAY12_ROW23" in
   *40.00*) pass_msg "05-12 day total \$ == 40.00" ;;
   *) fail_msg "05-12 day total \$ should be 40.00 (got: $DAY12_ROW23)" ;;
 esac
-if printf '%s' "$DAY12_ROW23" | grep -qiE 'outlier|\*|FLAG'; then
+if grep -qiE 'outlier|\*|FLAG' <<<"$DAY12_ROW23"; then
   pass_msg "05-12 outlier day is flagged"
 else
   fail_msg "05-12 outlier day should be flagged (got: $DAY12_ROW23)"
@@ -1347,7 +1347,7 @@ case "$DAY10_ROW23" in
   *5.00*) pass_msg "05-10 day total \$ == 5.00" ;;
   *) fail_msg "05-10 day total \$ should be 5.00 (got: $DAY10_ROW23)" ;;
 esac
-if printf '%s' "$DAY10_ROW23" | grep -qiE 'outlier|FLAG'; then
+if grep -qiE 'outlier|FLAG' <<<"$DAY10_ROW23"; then
   fail_msg "05-10 normal day should NOT be flagged (got: $DAY10_ROW23)"
 else
   pass_msg "05-10 normal day is not flagged"
@@ -1400,7 +1400,7 @@ case "$DAY13_ROW23" in
   *10.00*) pass_msg "05-13 day total \$ == 10.00 (cache_read priced)" ;;
   *) fail_msg "05-13 day total \$ should be 10.00 (got: $DAY13_ROW23)" ;;
 esac
-if printf '%s' "$DAY13_ROW23" | grep -qiE 'outlier|FLAG'; then
+if grep -qiE 'outlier|FLAG' <<<"$DAY13_ROW23"; then
   fail_msg "05-13 normal day should NOT be flagged (got: $DAY13_ROW23)"
 else
   pass_msg "05-13 normal day is not flagged"
@@ -1408,7 +1408,7 @@ fi
 
 # Per-PR $ section: PR #123 costs $60.00 (all four records join to issue 223).
 PERPR_BLOCK23="$(printf '%s\n' "$TOK23" | awk '/PER-PR|PR \$|per-PR/{f=1} f')"
-if printf '%s' "$PERPR_BLOCK23" | grep -qE '123'; then
+if grep -qE '123' <<<"$PERPR_BLOCK23"; then
   pass_msg "per-PR \$ section references PR #123"
 else
   fail_msg "per-PR \$ section missing PR #123 (got: $PERPR_BLOCK23)"
@@ -1474,7 +1474,7 @@ printf '%s\n' '{"number":224,"labels":[],"comments":[]}' > "$TMP24/issue-224.jso
 TOK24="$(bash "$HELPER" --fixture "$TMP24" --tokenomics 2>/dev/null)"
 
 # (a) Headless/spawn duration is annotated "(session-lifetime, not task-latency)".
-if printf '%s' "$TOK24" | grep -qF '(session-lifetime, not task-latency)'; then
+if grep -qF '(session-lifetime, not task-latency)' <<<"$TOK24"; then
   pass_msg "spawn duration annotated '(session-lifetime, not task-latency)'"
 else
   fail_msg "spawn duration should be annotated '(session-lifetime, not task-latency)'"
@@ -1547,7 +1547,7 @@ printf '%s\n' '{"number":225,"labels":[],"comments":[]}' > "$TMP25/issue-225.jso
 
 # Default (no --tokenomics): NO concurrency assessment.
 DEF25="$(bash "$HELPER" --fixture "$TMP25" 2>/dev/null)"
-if printf '%s' "$DEF25" | grep -qi 'CONCURRENCY'; then
+if grep -qi 'CONCURRENCY' <<<"$DEF25"; then
   fail_msg "default output (no --tokenomics) leaked a concurrency assessment"
 else
   pass_msg "default output has no concurrency assessment (gated behind --tokenomics)"
@@ -1562,29 +1562,29 @@ else
 fi
 
 # Max observed concurrency == 3.
-if printf '%s' "$CONC_BLOCK25" | grep -qE '(max|observed).*3|3.*concurren'; then
+if grep -qE '(max|observed).*3|3.*concurren' <<<"$CONC_BLOCK25"; then
   pass_msg "concurrency assessment reports max observed concurrency == 3"
 else
   fail_msg "concurrency assessment should report max observed concurrency 3 (got: $CONC_BLOCK25)"
 fi
 
 # Assessment text references the §8 ceiling = min(rate-limit, cwd-isolation-safe).
-if printf '%s' "$CONC_BLOCK25" | grep -qiE 'ceiling'; then
+if grep -qiE 'ceiling' <<<"$CONC_BLOCK25"; then
   pass_msg "concurrency assessment surfaces the ceiling framing"
 else
   fail_msg "concurrency assessment missing ceiling framing (got: $CONC_BLOCK25)"
 fi
-if printf '%s' "$CONC_BLOCK25" | grep -qiE '§8|section 8|cost-architecture'; then
+if grep -qiE '§8|section 8|cost-architecture' <<<"$CONC_BLOCK25"; then
   pass_msg "concurrency assessment references docs/cost-architecture.md §8"
 else
   fail_msg "concurrency assessment should reference §8 (got: $CONC_BLOCK25)"
 fi
-if printf '%s' "$CONC_BLOCK25" | grep -qiE 'rate.?limit'; then
+if grep -qiE 'rate.?limit' <<<"$CONC_BLOCK25"; then
   pass_msg "concurrency ceiling references rate-limit"
 else
   fail_msg "concurrency ceiling should mention rate-limit (got: $CONC_BLOCK25)"
 fi
-if printf '%s' "$CONC_BLOCK25" | grep -qiE 'cwd|isolation'; then
+if grep -qiE 'cwd|isolation' <<<"$CONC_BLOCK25"; then
   pass_msg "concurrency ceiling references cwd-isolation"
 else
   fail_msg "concurrency ceiling should mention cwd-isolation (got: $CONC_BLOCK25)"
@@ -1627,7 +1627,7 @@ TOK26="$(env -u PIPELINE_PRICE_CLAUDE_OPUS_4_8_INPUT \
 # (a) every table SECTION header present.
 for hdr in 'BUCKET' 'STAGE COST' 'STRUCTURE' 'STAGE x STRUCTURE' 'B→D BREAKEVEN' \
            'COVERAGE HEALTH' 'TREND (per-day)' 'CONCURRENCY ASSESSMENT'; do
-  if printf '%s' "$TOK26" | grep -qF "$hdr"; then
+  if grep -qF "$hdr" <<<"$TOK26"; then
     pass_msg "tokenomics-report: section header present: $hdr"
   else
     fail_msg "tokenomics-report: missing section header: $hdr"
@@ -1676,7 +1676,7 @@ fi
 
 # (d) model-attribution coverage == 11/12 (91.7%) — one empty-model record
 # present; the three orchestrator deltas each count (summed, not collapsed, #1637).
-if printf '%s' "$TOK26" | grep -qE 'model-attribution coverage: 11/12 \(91\.7%\)'; then
+if grep -qE 'model-attribution coverage: 11/12 \(91\.7%\)' <<<"$TOK26"; then
   pass_msg "tokenomics-report: model-attribution coverage == 11/12 (91.7%)"
 else
   fail_msg "tokenomics-report: coverage should be 11/12 (91.7%), got: $(printf '%s' "$TOK26" | grep -i 'model-attribution')"
@@ -1698,7 +1698,7 @@ fi
 
 # (f) concurrency observed-max == 3 (three overlapping execute intervals).
 CONC_BLOCK26="$(printf '%s\n' "$TOK26" | awk '/CONCURRENCY/{f=1} f')"
-if printf '%s' "$CONC_BLOCK26" | grep -qE 'max observed concurrent execute workers: 3'; then
+if grep -qE 'max observed concurrent execute workers: 3' <<<"$CONC_BLOCK26"; then
   pass_msg "tokenomics-report: concurrency observed-max == 3"
 else
   fail_msg "tokenomics-report: concurrency observed-max should be 3 (got: $CONC_BLOCK26)"
@@ -1709,7 +1709,7 @@ fi
 # 5400000 value appears in the HEADLESS DURATIONS block and on the spawn row, but
 # never folded into the inline row's median.
 HEADLESS_DUR_BLOCK26="$(printf '%s\n' "$TOK26" | awk '/HEADLESS DURATIONS/{f=1} /TASK LATENCY/{f=0} f')"
-if printf '%s' "$HEADLESS_DUR_BLOCK26" | grep -qE '5400000.*session-lifetime'; then
+if grep -qE '5400000.*session-lifetime' <<<"$HEADLESS_DUR_BLOCK26"; then
   pass_msg "tokenomics-report: 5.4M ms headless duration annotated session-lifetime"
 else
   fail_msg "tokenomics-report: 5400000 should be annotated session-lifetime (got: $HEADLESS_DUR_BLOCK26)"
@@ -1730,7 +1730,7 @@ case "$INLINE_LAT26" in
 esac
 
 # (h) breakeven has real PATH B rows (301, 302) and a positive TOTAL savings.
-if printf '%s' "$TOK26" | grep -qE 'issue #301' && printf '%s' "$TOK26" | grep -qE 'issue #302'; then
+if grep -qE 'issue #301' <<<"$TOK26" && grep -qE 'issue #302' <<<"$TOK26"; then
   pass_msg "tokenomics-report: breakeven lists PATH B issues 301 and 302"
 else
   fail_msg "tokenomics-report: breakeven should list PATH B issues 301 and 302"
@@ -1947,12 +1947,12 @@ printf '%s\n' '{"number":231,"labels":[],"comments":[]}' > "$TMP29/issue-231.jso
 TABLE29="$(bash "$HELPER" --fixture "$TMP29" 2>/dev/null)"
 
 # (a) per-PATH table duration header reads (min), not (ms).
-if printf '%s' "$TABLE29" | grep -qE 'median dur\(min\)'; then
+if grep -qE 'median dur\(min\)' <<<"$TABLE29"; then
   pass_msg "per-PATH/stage table duration header reads (min)"
 else
   fail_msg "duration header should read median dur(min) (got: $(printf '%s\n' "$TABLE29" | grep -i 'PATH | N'))"
 fi
-if printf '%s' "$TABLE29" | grep -qE 'median dur\(ms\)'; then
+if grep -qE 'median dur\(ms\)' <<<"$TABLE29"; then
   fail_msg "duration header still reads (ms) — minutes switch incomplete"
 else
   pass_msg "no duration header reads (ms) any more"
@@ -2007,26 +2007,26 @@ TOK32="$(bash "$HELPER" --fixture "$TMP32" --tokenomics 2>/dev/null)"
 CONC_BLOCK32="$(printf '%s\n' "$TOK32" | awk '/CONCURRENCY/{f=1} f')"
 
 # (a) headless interval peak is 2 — UNCHANGED by the inline point-interval record.
-if printf '%s' "$CONC_BLOCK32" | grep -qE 'max observed concurrent execute workers: 2'; then
+if grep -qE 'max observed concurrent execute workers: 2' <<<"$CONC_BLOCK32"; then
   pass_msg "headless interval peak == 2 (unchanged by inline record)"
 else
   fail_msg "headless interval peak should be 2 (got: $CONC_BLOCK32)"
 fi
 
 # (b) the block carries a LOWER BOUND / not-interval-measurable annotation.
-if printf '%s' "$CONC_BLOCK32" | grep -qiE 'lower bound'; then
+if grep -qiE 'lower bound' <<<"$CONC_BLOCK32"; then
   pass_msg "concurrency block annotates the peak as a LOWER BOUND"
 else
   fail_msg "concurrency block should annotate the peak as a LOWER BOUND (got: $CONC_BLOCK32)"
 fi
-if printf '%s' "$CONC_BLOCK32" | grep -qiE 'not interval-measurable|point-in-time'; then
+if grep -qiE 'not interval-measurable|point-in-time' <<<"$CONC_BLOCK32"; then
   pass_msg "concurrency block notes inline is point-in-time / not interval-measurable"
 else
   fail_msg "concurrency block should note inline is point-in-time (got: $CONC_BLOCK32)"
 fi
 
 # (c) the ONE inline record is counted.
-if printf '%s' "$CONC_BLOCK32" | grep -qE '1 inline record'; then
+if grep -qE '1 inline record' <<<"$CONC_BLOCK32"; then
   pass_msg "concurrency block counts 1 inline record present"
 else
   fail_msg "concurrency block should count 1 inline record (got: $CONC_BLOCK32)"
@@ -2250,9 +2250,9 @@ printf '%s\n' '{"number":240,"labels":[],"comments":[]}' > "$TMP40/issue-240.jso
 PD40="$(bash "$HELPER" --fixture "$TMP40" --per-day --since 2026-05-20 --until 2026-05-22 2>/dev/null)"
 DAYHDRS40="$(printf '%s\n' "$PD40" | grep -cE '^=== DAY 2026-05-2[0-2] ===$')"
 if [ "$DAYHDRS40" = "3" ]; then pass_msg "--per-day emits 3 day-blocks for a 3-day window (05-20..05-22)"; else fail_msg "expected 3 day-block headers, got $DAYHDRS40"; fi
-if printf '%s\n' "$PD40" | grep -qE '^=== DAY 2026-05-20 ===$' \
-   && printf '%s\n' "$PD40" | grep -qE '^=== DAY 2026-05-21 ===$' \
-   && printf '%s\n' "$PD40" | grep -qE '^=== DAY 2026-05-22 ===$'; then
+if grep -qE '^=== DAY 2026-05-20 ===$' <<<"$PD40" \
+   && grep -qE '^=== DAY 2026-05-21 ===$' <<<"$PD40" \
+   && grep -qE '^=== DAY 2026-05-22 ===$' <<<"$PD40"; then
   pass_msg "--per-day day headers cover each day in [since,until] inclusive"
 else
   fail_msg "--per-day missing one of the expected day headers"
@@ -2264,8 +2264,8 @@ inc_scenario "Scenario 41: unknown-arg guard intact + --help documents --until/-
 bash "$HELPER" --bogus-flag >/dev/null 2>&1
 if [ "$?" -ne 0 ]; then pass_msg "unknown arg --bogus-flag still exits non-zero"; else fail_msg "unknown arg should exit non-zero (guard regressed)"; fi
 HELP41="$(bash "$HELPER" --help 2>&1 || true)"
-if printf '%s' "$HELP41" | grep -q -- '--until'; then pass_msg "--help documents --until"; else fail_msg "--help missing --until"; fi
-if printf '%s' "$HELP41" | grep -q -- '--per-day'; then pass_msg "--help documents --per-day"; else fail_msg "--help missing --per-day"; fi
+if grep -q -- '--until' <<<"$HELP41"; then pass_msg "--help documents --until"; else fail_msg "--help missing --until"; fi
+if grep -q -- '--per-day' <<<"$HELP41"; then pass_msg "--help documents --per-day"; else fail_msg "--help missing --per-day"; fi
 
 # --- Scenario 42: --emit-day-json per-day aggregate mode (#832) ---
 # Builds a 2-day fixture window. Day 2026-05-31 has two PRICED opus records
@@ -2340,22 +2340,22 @@ STORE43="$TMP43/tokenomics-history.jsonl"
 HIST43="$(bash "$HELPER" --history "$STORE43" 2>/dev/null)"
 HIST43_RC=$?
 if [ "$HIST43_RC" -eq 0 ]; then pass_msg "--history exits 0"; else fail_msg "--history exited non-zero (rc=$HIST43_RC)"; fi
-if printf '%s' "$HIST43" | grep -qi 'HISTORY (persisted per-day)'; then pass_msg "--history prints the HISTORY table header"; else fail_msg "--history missing HISTORY header"; fi
-if printf '%s' "$HIST43" | grep -q '2026-05-30' && printf '%s' "$HIST43" | grep -q '2026-05-31'; then pass_msg "--history renders one row per stored day"; else fail_msg "--history missing a stored day row"; fi
+if grep -qi 'HISTORY (persisted per-day)' <<<"$HIST43"; then pass_msg "--history prints the HISTORY table header"; else fail_msg "--history missing HISTORY header"; fi
+if grep -q '2026-05-30' <<<"$HIST43" && grep -q '2026-05-31' <<<"$HIST43"; then pass_msg "--history renders one row per stored day"; else fail_msg "--history missing a stored day row"; fi
 # null per_loc / cost_per_loc render as --
-if printf '%s' "$HIST43" | grep -E '2026-05-31' | grep -q -- '--'; then pass_msg "--history renders null per-LOC as --"; else fail_msg "--history did not render null per-LOC as --"; fi
+if _gq="$(printf '%s' "$HIST43" | grep -E '2026-05-31')" && grep -q -- '--' <<<"$_gq"; then pass_msg "--history renders null per-LOC as --"; else fail_msg "--history did not render null per-LOC as --"; fi
 # Absent store → graceful empty notice, exit 0, no gh.
 HIST43B="$(bash "$HELPER" --history "$TMP43/does-not-exist.jsonl" 2>/dev/null)"
 HIST43B_RC=$?
 if [ "$HIST43B_RC" -eq 0 ]; then pass_msg "--history absent store exits 0 (graceful)"; else fail_msg "--history absent store exited non-zero (rc=$HIST43B_RC)"; fi
-if printf '%s' "$HIST43B" | grep -qi 'no persisted store'; then pass_msg "--history absent store prints empty notice"; else fail_msg "--history absent store missing empty notice (got: $HIST43B)"; fi
+if grep -qi 'no persisted store' <<<"$HIST43B"; then pass_msg "--history absent store prints empty notice"; else fail_msg "--history absent store missing empty notice (got: $HIST43B)"; fi
 rm -rf "$TMP43"
 
 # --- Scenario 44: --help documents --emit-day-json + --history (#832) ---
 inc_scenario "Scenario 44: --help documents --emit-day-json + --history (#832)"
 HELP44="$(bash "$HELPER" --help 2>&1 || true)"
-if printf '%s' "$HELP44" | grep -q -- '--emit-day-json'; then pass_msg "--help documents --emit-day-json"; else fail_msg "--help missing --emit-day-json"; fi
-if printf '%s' "$HELP44" | grep -q -- '--history'; then pass_msg "--help documents --history"; else fail_msg "--help missing --history"; fi
+if grep -q -- '--emit-day-json' <<<"$HELP44"; then pass_msg "--help documents --emit-day-json"; else fail_msg "--help missing --emit-day-json"; fi
+if grep -q -- '--history' <<<"$HELP44"; then pass_msg "--help documents --history"; else fail_msg "--help missing --history"; fi
 
 # --- Scenario 45: --tokenomics split-role red/green cost split (#1098) ---
 # Under --tokenomics, emit a role-split table (red vs green vs single) reading
@@ -2382,7 +2382,7 @@ printf '%s\n' '{"number":245,"labels":[],"comments":[]}' > "$TMP45/issue-245.jso
 
 # Default (no --tokenomics): NO role-split table.
 DEF45="$(bash "$HELPER" --fixture "$TMP45" 2>/dev/null)"
-if printf '%s' "$DEF45" | grep -qiE 'ROLE.*(SPLIT|cost)'; then
+if grep -qiE 'ROLE.*(SPLIT|cost)' <<<"$DEF45"; then
   fail_msg "default output (no --tokenomics) leaked a ROLE split table"
 else
   pass_msg "default output has no role-split table (gated behind --tokenomics)"
@@ -2391,7 +2391,7 @@ fi
 TOK45="$(bash "$HELPER" --fixture "$TMP45" --tokenomics 2>/dev/null)"
 
 # Role-split section header present under --tokenomics.
-if printf '%s' "$TOK45" | grep -qiE 'ROLE.*(SPLIT|cost)'; then
+if grep -qiE 'ROLE.*(SPLIT|cost)' <<<"$TOK45"; then
   pass_msg "--tokenomics renders a split-role cost table"
 else
   fail_msg "--tokenomics missing split-role cost table header"
@@ -2443,12 +2443,12 @@ printf '%s\n' '{"schema_version":1,"issue":"246","stage":"execute","session_id":
 
 TOK45B="$(bash "$HELPER" --fixture "$TMP45B" --tokenomics 2>/dev/null)"
 ROLE_BLOCK45B="$(printf '%s\n' "$TOK45B" | awk 'BEGIN{IGNORECASE=1} /ROLE/{f=1} f')"
-if printf '%s\n' "$ROLE_BLOCK45B" | grep -qE '^red[[:space:]]*\|'; then
+if grep -qE '^red[[:space:]]*\|' <<<"$ROLE_BLOCK45B"; then
   fail_msg "role-split table rendered a 'red' row for a no-role record (block: $ROLE_BLOCK45B)"
 else
   pass_msg "no 'red' row when records carry no role (absent role → single)"
 fi
-if printf '%s\n' "$ROLE_BLOCK45B" | grep -qE '^green[[:space:]]*\|'; then
+if grep -qE '^green[[:space:]]*\|' <<<"$ROLE_BLOCK45B"; then
   fail_msg "role-split table rendered a 'green' row for a no-role record (block: $ROLE_BLOCK45B)"
 else
   pass_msg "no 'green' row when records carry no role (absent role → single)"
@@ -2581,7 +2581,7 @@ fi
 # The per-line jq spawn lives inside a `while ... read ... line` loop reading
 # from `< <(load_capture)`. The bulk fix has no such per-line read loop over
 # load_capture.
-if printf '%s\n' "$LCA_BODY" | grep -Eq 'while[[:space:]].*read[[:space:]].*line'; then
+if grep -Eq 'while[[:space:]].*read[[:space:]].*line' <<<"$LCA_BODY"; then
   fail_msg "load_capture_array() still uses a per-line 'while read line' loop — the load-amplified slow leg is present (#1125)"
 else
   pass_msg "load_capture_array() has no per-line 'while read line' validation loop (slow leg removed)"
@@ -2589,7 +2589,7 @@ fi
 # The bulk validation must use jq's raw-input mode (`jq -R`) to fromjson each
 # line in a single process, sliced into an array (`jq -cs`/`-s`). Require the
 # raw-input form to be present (the structural shape the fix introduces).
-if printf '%s\n' "$LCA_BODY" | grep -Eq 'jq[[:space:]]+-R|jq[[:space:]]+-[a-zA-Z]*R'; then
+if grep -Eq 'jq[[:space:]]+-R|jq[[:space:]]+-[a-zA-Z]*R' <<<"$LCA_BODY"; then
   pass_msg "load_capture_array() validates with a bulk 'jq -R' raw-input pass"
 else
   fail_msg "load_capture_array() does not use a bulk 'jq -R' raw-input validation pass (#1125)"
@@ -2970,7 +2970,7 @@ else
 fi
 sed -i 's/"output_complete":false,//' "$TMP50/capture.jsonl"
 TXT50B="$(bash "$HELPER" --fixture "$TMP50" --tokenomics 2>&1)"
-if printf '%s\n' "$TXT50B" | grep -q 'NOTE: output tokens under-measured'; then
+if grep -q 'NOTE: output tokens under-measured' <<<"$TXT50B"; then
   fail_msg "zero output_complete=false rows must print no NOTE"
 else
   pass_msg "zero output_complete=false rows print no NOTE"
@@ -3057,7 +3057,7 @@ else
   fail_msg "(f) model \"\" row should carry cost_usd null, got [$NULL51]"
 fi
 # (g) --help names the flag
-if bash "$HELPER" --help 2>&1 | grep -q -- '--emit-priced-records-json'; then
+if _gq="$(bash "$HELPER" --help 2>&1)" && grep -q -- '--emit-priced-records-json' <<<"$_gq"; then
   pass_msg "(g) --help mentions --emit-priced-records-json"
 else
   fail_msg "(g) --help must mention --emit-priced-records-json"
@@ -3164,8 +3164,8 @@ fi
 
 # --top-n caps the list and reports the remainder.
 TOPN53="$(run53 --fixture "$TMP53" --by-session --top-n 2 | by_session_block)"
-if printf '%s\n' "$TOPN53" | grep -qF '(+1 more sessions)' \
-   && ! printf '%s\n' "$TOPN53" | grep -qE '^small-se'; then
+if grep -qF '(+1 more sessions)' <<<"$TOPN53" \
+   && ! grep -qE '^small-se' <<<"$TOPN53"; then
   pass_msg "--top-n 2 caps BY SESSION and prints '(+1 more sessions)'"
 else
   fail_msg "--top-n 2 should cap BY SESSION with '(+1 more sessions)' (got: $TOPN53)"
@@ -3190,7 +3190,7 @@ for fx in "$TMP53" "$REPO_ROOT/tests/fixtures/tokenomics-report"; do
     else
       fail_msg "--by-session changed output beyond the BY SESSION block ($(basename "$fx") ${mode:-default}): $(diff <(printf '%s\n' "$A53") <(printf '%s\n' "$B53") | head -5)"
     fi
-    if printf '%s\n' "$A53" | grep -q '^BY SESSION'; then
+    if grep -q '^BY SESSION' <<<"$A53"; then
       fail_msg "BY SESSION rendered WITHOUT --by-session ($(basename "$fx") ${mode:-default})"
     else
       pass_msg "no BY SESSION block without the flag ($(basename "$fx") ${mode:-default})"
@@ -3199,13 +3199,13 @@ for fx in "$TMP53" "$REPO_ROOT/tests/fixtures/tokenomics-report"; do
 done
 
 # --help documents the flag; --per-day forwards it to each day's run.
-if bash "$HELPER" --help 2>&1 | grep -q -- '--by-session'; then
+if _gq="$(bash "$HELPER" --help 2>&1)" && grep -q -- '--by-session' <<<"$_gq"; then
   pass_msg "--help documents --by-session"
 else
   fail_msg "--help missing --by-session"
 fi
 PD53="$(run53 --fixture "$TMP53" --per-day --since 2026-05-11 --until 2026-05-11 --by-session)"
-if printf '%s\n' "$PD53" | grep -q '^=== DAY 2026-05-11' && printf '%s\n' "$PD53" | grep -q '^BY SESSION'; then
+if grep -q '^=== DAY 2026-05-11' <<<"$PD53" && grep -q '^BY SESSION' <<<"$PD53"; then
   pass_msg "--per-day --by-session forwards the flag to the day run"
 else
   fail_msg "--per-day --by-session should render BY SESSION inside the day block"

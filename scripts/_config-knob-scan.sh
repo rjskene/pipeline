@@ -52,8 +52,8 @@ ckscan_stale_keys() {
   while IFS=: read -r lineno rest; do
     [ -n "$lineno" ] || continue
     key="$(printf '%s' "$rest" | sed -E 's/^[[:space:]]*([A-Z][A-Z0-9_]*)=.*/\1/')"
-    printf '%s\n' "$declared" | grep -qxF -- "$key" && continue
-    printf '%s\n' "$referenced" | grep -qxF -- "$key" && continue
+    grep -qxF -- "$key" <<<"$declared" && continue
+    grep -qxF -- "$key" <<<"$referenced" && continue
     covered=0
     while IFS= read -r p; do
       [ -n "$p" ] || continue

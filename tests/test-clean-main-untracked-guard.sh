@@ -43,7 +43,7 @@ fi
 assert_region_contains() {
   local label="$1" needle="$2"
   inc
-  if printf '%s' "$REGION" | grep -F -q -- "$needle"; then
+  if grep -F -q -- "$needle" <<<"$REGION"; then
     pass_msg "$label: Step 6 region contains \"$needle\""
   else
     fail_msg "$label: Step 6 region missing \"$needle\""
@@ -57,8 +57,8 @@ assert_region_contains "token-dirty"     "CLEAN=dirty"
 
 # 2) The untracked-only branch carries an explicit do-NOT-stash directive.
 inc
-if printf '%s' "$REGION" | grep -E -q -- 'CLEAN=untracked-only' \
-   && printf '%s' "$REGION" | grep -E -q -- '(D|d)o NOT stash|[Nn]ever run .git stash'; then
+if grep -E -q -- 'CLEAN=untracked-only' <<<"$REGION" \
+   && grep -E -q -- '(D|d)o NOT stash|[Nn]ever run .git stash' <<<"$REGION"; then
   pass_msg "no-stash-directive: untracked-only branch states do NOT stash"
 else
   fail_msg "no-stash-directive: Step 6 region missing a do-NOT-stash directive for untracked-only"
@@ -68,7 +68,7 @@ fi
 #    in the Step 6 region — not in a recovery command, not inside a prohibition.
 #    That flag sweeps untracked files; this is the #1207 data-loss hazard.
 inc
-if printf '%s' "$REGION" | grep -F -q -- 'stash push -u'; then
+if grep -F -q -- 'stash push -u' <<<"$REGION"; then
   fail_msg "no-stash-u: Step 6 region still contains the untracked-sweeping stash form (#1207 data-loss hazard)"
 else
   pass_msg "no-stash-u: Step 6 region contains no untracked-sweeping stash form"

@@ -348,8 +348,8 @@ SKILL_MD="$REPO_ROOT/skills/fullsend/references/auto-merge-gate.md"
 finalize_line="$(grep -F 'finalize-issue-labels.sh' "$SKILL_MD" | grep -F '"$ISSUE"' | head -1)"
 if grep -qF 'finalize-issue-labels.sh' "$SKILL_MD" \
    && ! grep -qF -- '--add-label "merged" --remove-label "pr-open"' "$SKILL_MD" \
-   && printf '%s' "$finalize_line" | grep -qF -- '--repo "$PIPELINE_REPO"' \
-   && ! printf '%s' "$finalize_line" | grep -qF -- '2>/dev/null || true'; then
+   && grep -qF -- '--repo "$PIPELINE_REPO"' <<<"$finalize_line" \
+   && ! grep -qF -- '2>/dev/null || true' <<<"$finalize_line"; then
   pass_msg "evaluate-issue-pr SKILL.md Step 11.3 passes --repo and dropped the silent 2>/dev/null || true swallow"
 else
   fail_msg "evaluate-issue-pr SKILL.md Step 11.3 must pass --repo \"\$PIPELINE_REPO\" to finalize-issue-labels.sh and drop the bare 2>/dev/null || true swallow (#888)"

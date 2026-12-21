@@ -152,7 +152,7 @@ else
   fail_msg "scanner reported $SELF_N hits on the mktemp fixture (expected 1) — the sweep below is not trustworthy"
 fi
 
-if printf '%s\n' "$SELF_HITS" | grep -qxF "$(printf '%s\t$2' "$FENCE_LN")"; then
+if grep -qxF "$(printf '%s\t$2' "$FENCE_LN")" <<<"$SELF_HITS"; then
   pass_msg "scanner reports the in-fence token \$2 at fixture line $FENCE_LN"
 else
   fail_msg "scanner did NOT report \$2 at fixture line $FENCE_LN (got: ${SELF_HITS:-<none>})"

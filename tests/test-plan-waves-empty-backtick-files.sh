@@ -105,7 +105,7 @@ write_plan_comment "$S" 1 "## Implementation Plan
 echo "Case 1: empty-backtick **Files to change:** block does not kill the script"
 inc
 if OUT=$(run_helper --stage=execute 1 2>"$S/stderr1"); then
-  if echo "$OUT" | grep -qE '^Wave 1: execute #1'; then
+  if grep -qE '^Wave 1: execute #1' <<<"$OUT"; then
     pass_msg "Case 1: helper exited 0 with a coherent Wave line"
   else
     fail_msg "Case 1: helper exited 0 but emitted no coherent Wave line"
@@ -121,7 +121,7 @@ fi
 echo "Case 2: --emit-edges survives empty-backtick plan and emits an EDGE line"
 inc
 if OUT=$(run_helper --stage=execute --emit-edges 1 2>"$S/stderr2"); then
-  if echo "$OUT" | grep -qE '^EDGE #1 '; then
+  if grep -qE '^EDGE #1 ' <<<"$OUT"; then
     pass_msg "Case 2: --emit-edges emitted an EDGE line (no empty map)"
   else
     fail_msg "Case 2: --emit-edges emitted no EDGE line"

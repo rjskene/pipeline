@@ -36,10 +36,10 @@ CONSTRAINTS="$(awk '/^## Constraints/{f=1} f' "$SKILL")"
 
 echo "Case A: Step 6b runs \$PIPELINE_TEST_CMD and forbids an unbounded for-t sweep"
 inc
-if echo "$SIXB" | grep -q 'PIPELINE_TEST_CMD' \
-   && echo "$SIXB" | grep -qiE 'targeted|relevant' \
-   && echo "$SIXB" | grep -qiE 'do NOT|never' \
-   && echo "$SIXB" | grep -qiE 'unbounded|for t in'; then
+if grep -q 'PIPELINE_TEST_CMD' <<<"$SIXB" \
+   && grep -qiE 'targeted|relevant' <<<"$SIXB" \
+   && grep -qiE 'do NOT|never' <<<"$SIXB" \
+   && grep -qiE 'unbounded|for t in' <<<"$SIXB"; then
   pass_msg "6b scopes verification to \$PIPELINE_TEST_CMD (targeted/relevant) and bans the for-t sweep"
 else
   fail_msg "6b must run \$PIPELINE_TEST_CMD (targeted/relevant) AND forbid an unbounded 'for t in' sweep"
@@ -47,8 +47,8 @@ fi
 
 echo "Case B: Step 6b mandates stdin redirection and a timeout guard"
 inc
-if echo "$SIXB" | grep -q '</dev/null' \
-   && echo "$SIXB" | grep -qi 'timeout'; then
+if grep -q '</dev/null' <<<"$SIXB" \
+   && grep -qi 'timeout' <<<"$SIXB"; then
   pass_msg "6b mandates </dev/null AND timeout"
 else
   fail_msg "6b must contain the literal </dev/null AND the word timeout"
@@ -66,9 +66,9 @@ fi
 
 echo "Case D: a Constraint restates the no-unguarded-sweep / no-concurrent rule"
 inc
-if echo "$CONSTRAINTS" | grep -qiE 'for t in tests/test' \
-   && echo "$CONSTRAINTS" | grep -qi 'concurrent' \
-   && echo "$CONSTRAINTS" | grep -qE '</dev/null|timeout'; then
+if grep -qiE 'for t in tests/test' <<<"$CONSTRAINTS" \
+   && grep -qi 'concurrent' <<<"$CONSTRAINTS" \
+   && grep -qE '</dev/null|timeout' <<<"$CONSTRAINTS"; then
   pass_msg "Constraint pins single-pass \$PIPELINE_TEST_CMD + no for-t sweep + no concurrent runs"
 else
   fail_msg "Constraints must restate: no unbounded 'for t in tests/test' sweep, no concurrent runs, </dev/null+timeout"
@@ -76,9 +76,9 @@ fi
 
 echo "Case E: Step 6b reinforces the red->green->commit gate (own targeted test must be green)"
 inc
-if echo "$SIXB" | grep -qi 'targeted test' \
-   && echo "$SIXB" | grep -qi 'green' \
-   && echo "$SIXB" | grep -qiE 'never commit past a red|red.*targeted|targeted test.*red'; then
+if grep -qi 'targeted test' <<<"$SIXB" \
+   && grep -qi 'green' <<<"$SIXB" \
+   && grep -qiE 'never commit past a red|red.*targeted|targeted test.*red' <<<"$SIXB"; then
   pass_msg "6b pins the issue's own targeted test must be green before verification"
 else
   fail_msg "6b must reinforce: the issue's OWN targeted test must be green; never commit past a red targeted test"

@@ -163,7 +163,7 @@ else
 
   inc
   # next was auto-created from PIPELINE_BASE_BRANCH (staging) → it exists on origin.
-  if git -C "$PROJ2" ls-remote --heads origin next | grep -q "next"; then
+  if _gq="$(git -C "$PROJ2" ls-remote --heads origin next)" && grep -q "next" <<<"$_gq"; then
     pass_msg "C: next auto-created and pushed to origin"
   else
     fail_msg "C: next NOT created on origin after auto-create path"

@@ -36,7 +36,7 @@ BODY=$(awk '/^---$/{c++; next} c>=2' "$AGENT_FILE")
 
 echo "Test 2: frontmatter has name: tdd-implementer"
 inc
-if echo "$FM" | grep -qE '^name:[[:space:]]*tdd-implementer$'; then
+if grep -qE '^name:[[:space:]]*tdd-implementer$' <<<"$FM"; then
   pass_msg "name correct"
 else
   fail_msg "frontmatter name not 'tdd-implementer'"
@@ -45,7 +45,7 @@ fi
 
 echo "Test 3: frontmatter has model: inherit"
 inc
-if echo "$FM" | grep -qE '^model:[[:space:]]*inherit$'; then
+if grep -qE '^model:[[:space:]]*inherit$' <<<"$FM"; then
   pass_msg "model: inherit present"
 else
   fail_msg "expected 'model: inherit' in frontmatter"
@@ -53,7 +53,7 @@ fi
 
 echo "Test 4: frontmatter has tools list"
 inc
-if echo "$FM" | grep -qE '^tools:'; then
+if grep -qE '^tools:' <<<"$FM"; then
   pass_msg "tools key present"
 else
   fail_msg "expected 'tools:' key in frontmatter"
@@ -64,7 +64,7 @@ inc
 TOOLS_LINE=$(echo "$FM" | grep -E '^tools:' | head -1)
 MISSING=""
 for t in Read Write Edit Bash Grep Glob; do
-  if ! echo "$TOOLS_LINE" | grep -q "$t"; then
+  if ! grep -q "$t" <<<"$TOOLS_LINE"; then
     MISSING="$MISSING $t"
   fi
 done
@@ -80,7 +80,7 @@ inc
 BAD=""
 for t in Agent Skill; do
   # Use word boundary check so a tool named "AgentX" wouldn't fool us
-  if echo "$TOOLS_LINE" | grep -qE "(^|[^A-Za-z])${t}([^A-Za-z]|$)"; then
+  if grep -qE "(^|[^A-Za-z])${t}([^A-Za-z]|$)" <<<"$TOOLS_LINE"; then
     BAD="$BAD $t"
   fi
 done
@@ -93,7 +93,7 @@ fi
 
 echo "Test 7: frontmatter has description"
 inc
-if echo "$FM" | grep -qE '^description:'; then
+if grep -qE '^description:' <<<"$FM"; then
   pass_msg "description present"
 else
   fail_msg "expected 'description:' in frontmatter"
@@ -101,7 +101,7 @@ fi
 
 echo "Test 8: body mentions failing test first"
 inc
-if echo "$BODY" | grep -iqE 'failing test first|test.*first|red[- ]green'; then
+if grep -iqE 'failing test first|test.*first|red[- ]green' <<<"$BODY"; then
   pass_msg "body mandates test-first"
 else
   fail_msg "body does not mandate test-first"
@@ -109,7 +109,7 @@ fi
 
 echo "Test 9: body forbids --no-verify"
 inc
-if echo "$BODY" | grep -q -- '--no-verify'; then
+if grep -q -- '--no-verify' <<<"$BODY"; then
   pass_msg "body references --no-verify (forbidden)"
 else
   fail_msg "body must reference --no-verify as forbidden"
@@ -117,7 +117,7 @@ fi
 
 echo "Test 10: body forbids dispatching subagents (no Agent tool use)"
 inc
-if echo "$BODY" | grep -iqE 'do not dispatch|never dispatch|no agent|never invoke.*subagent|leaf'; then
+if grep -iqE 'do not dispatch|never dispatch|no agent|never invoke.*subagent|leaf' <<<"$BODY"; then
   pass_msg "body forbids subagent dispatch"
 else
   fail_msg "body must forbid subagent dispatch (it is a leaf executor)"

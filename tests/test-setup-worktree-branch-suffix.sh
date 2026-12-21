@@ -117,7 +117,7 @@ fi
 if ! grep -q -- "-b feature/foo\( \|$\)" "$PROJ/git-calls.log" 2>/dev/null; then
   fail_msg "case 1 expected git call with '-b feature/foo'"; ok=0
 fi
-if ! echo "$OUT" | grep -qxF "  Branch:      feature/foo"; then
+if ! grep -qxF "  Branch:      feature/foo" <<<"$OUT"; then
   fail_msg "case 1 expected output line 'Branch:      feature/foo'"; ok=0
 fi
 [ "$ok" = "1" ] && pass_msg "case 1 knob unset keeps feature/foo and prints Branch: line"
@@ -141,7 +141,7 @@ fi
 if ! grep -q -- "-b feature/foo-r221900\( \|$\)" "$PROJ/git-calls.log" 2>/dev/null; then
   fail_msg "case 2 expected git call with '-b feature/foo-r221900'"; ok=0
 fi
-if ! echo "$OUT" | grep -qxF "  Branch:      feature/foo-r221900"; then
+if ! grep -qxF "  Branch:      feature/foo-r221900" <<<"$OUT"; then
   fail_msg "case 2 expected output line 'Branch:      feature/foo-r221900'"; ok=0
 fi
 [ "$ok" = "1" ] && pass_msg "case 2 knob appends -r221900 to branch and worktree"
@@ -162,12 +162,12 @@ fi
 if ! grep -q -- "-b feature/foo-r221900\( \|$\)" "$PROJ/git-calls.log" 2>/dev/null; then
   fail_msg "case 3 expected git call with '-b feature/foo-r221900'"; ok=0
 fi
-if ! echo "$OUT" | grep -qxF "  Branch:      feature/foo-r221900"; then
+if ! grep -qxF "  Branch:      feature/foo-r221900" <<<"$OUT"; then
   fail_msg "case 3 expected output line 'Branch:      feature/foo-r221900'"; ok=0
 fi
-if echo "$OUT" | grep -q "r221900-r221900" \
+if grep -q "r221900-r221900" <<<"$OUT" \
    || grep -q "r221900-r221900" "$PROJ/git-calls.log" 2>/dev/null \
-   || ls "$PROJ/.claude/worktrees" | grep -q "r221900-r221900"; then
+   || { _gq="$(ls "$PROJ/.claude/worktrees")" && grep -q "r221900-r221900" <<<"$_gq"; }; then
   fail_msg "case 3 found a doubled suffix 'r221900-r221900'"; ok=0
 fi
 [ "$ok" = "1" ] && pass_msg "case 3 already-suffixed branch is not doubled"
@@ -186,7 +186,7 @@ if ! grep -qF "PIPELINE_BRANCH_SUFFIX must be lowercase letters and digits — g
   fail_msg "case 4 expected the lowercase-letters-and-digits ERROR on stderr"
   sed 's/^/    /' "$PROJ/stderr.log"; ok=0
 fi
-if find "$PROJ/.claude/worktrees" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null | grep -q .; then
+if _gq="$(find "$PROJ/.claude/worktrees" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" && grep -q . <<<"$_gq"; then
   fail_msg "case 4 expected NO worktree dir under .claude/worktrees"; ok=0
 fi
 if [ -s "$PROJ/git-calls.log" ]; then

@@ -232,7 +232,7 @@ else
   fail_msg "shapes: block yields only $SHAPE_COUNT canonical descriptions (need >= 7, one per live dispatch stage). Extracted: $(printf '%s' "$SHAPES" | tr '\n' '|')"
 fi
 
-shape_present() { printf '%s\n' "$SHAPES" | grep -qxF -- "$1"; }
+shape_present() { grep -qxF -- "$1" <<<"$SHAPES"; }
 
 # The canonical table. Every triple below was verified against BOTH producers by
 # direct execution, not inference.

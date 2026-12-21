@@ -7,30 +7,22 @@ allowed-tools: Read, Write, Edit, Bash, Glob, Grep, Skill, mcp__playwright__*, m
 
 ## Boot
 
-Subagent invocations run in fresh shells, so source `pipeline.config` first:
+Rerun this fence in every Bash call using `${CLAUDE_PLUGIN_ROOT}`:
 
 ```bash
 source "$(pwd)/pipeline.config" 2>/dev/null || source ./pipeline.config
 _cpr_dir="${CLAUDE_PLUGIN_ROOT:+${CLAUDE_PLUGIN_ROOT}/}"
-PIPELINE_PLUGIN_ROOT_PIN="<plugin-root-of-this-SKILL.md>"
-# Replace the placeholder with the absolute dir holding skills/ (two levels above this SKILL.md); a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
+PIPELINE_PLUGIN_ROOT_PIN="${PIPELINE_PLUGIN_ROOT_PIN:-}"
+# Optional pin: leave empty, or set to the absolute dir holding skills/; a pre-set CLAUDE_PLUGIN_ROOT wins over the pin.
 _cpr_dir="${_cpr_dir:-$([ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = true ] && git rev-parse --show-toplevel 2>/dev/null | sed 's|$|/|')}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline-local/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
 _cpr_dir="${_cpr_dir:-$(ls -d ${HOME}/.claude/plugins/cache/claude-pipeline/pipeline/*/ 2>/dev/null | sort -V | tail -1)}"
-source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>/dev/null || true
+source "${_cpr_dir}scripts/_resolve-plugin-root.sh" 2>&1 || true
 ```
 
 State (slate, base branch, repo) is inherited from `/pipeline:fullsend`; if these variables fail to resolve, **STOP** — preconditions live in `skills/fullsend/SKILL.md`.
 
-## Lifecycle
-
-```
-worktree spawn → inline Agent (PATH A/B, PATH C default, PATH D tdd) | inline orchestrator-owned Agent(tdd-implementer) fan-out (PATH C, `PIPELINE_PATH_C_FANOUT=true`) → push → PR
-```
-
 ## Invocation mode
-
-Only the CWD setup differs across modes:
 
 | # | Mode | CWD setup | Used by |
 |---|------|-----------|---------|
@@ -104,7 +96,7 @@ Argument: issue number. CWD: the feature worktree (table above).
      && timeout 600 bash -c "$PIPELINE_TEST_CMD" </dev/null
    ```
    The issue's targeted test must already be green; never commit past a red targeted test. Write every test log under the prompt's `OUTDIR=` (absent: `mktemp -d`).
-   **Run the suite in the foreground and read its exit code directly**; never `Read` a backgrounded `/tmp/...` output or narrate "I'll wait" and stop. **Monitor-yield ban:** never yield on a background `Monitor`; if async is unavoidable, poll `BashOutput` to a sentinel under `.claude/logs/` or `.claude/scratch/`. **Never `run_in_background` a test run.** Run `$PIPELINE_TEST_CMD` in the FOREGROUND; split slices into sequential foreground calls, each green before `gh pr create`. **Dogfood split (this repo only):** `$PIPELINE_TEST_CMD` is `bash scripts/run-test-suite.sh`. When base CI is green, run ONE foreground call, exporting no `PIPELINE_*` — `bash scripts/run-test-suite.sh --changed-only --base origin/<base>` — and read `RESULT=` from its `CHANGED-ONLY:` summary line; it must report `RESULT=pass`. ONLY when base CI is red, or that call prints `CHANGED-ONLY: base … unresolved`, run `--chunk 1/4` … `--chunk 4/4`, one foreground call each; every chunk must report `RESULT=pass` (or fail only on `PRE-EXISTING:` files). Chunk it instead of backgrounding it. **CI is the oracle for untouched failures:** a failing file the diff leaves untouched (`git diff --name-only origin/<base>...HEAD` names neither it nor its subject script) while base CI is green is skipped with ONE line `PRE-EXISTING: <file> (untouched; base CI green)`. **Subject:** a test that reads, greps, sources or execs a touched path by path, basename, or containing glob/directory (`hooks/*.py`); check: `grep -rlF -e <basename> -e <dir>/ tests/` per touched path. A failing subject test is never `PRE-EXISTING:`; make it green locally. The PR body carries every `PRE-EXISTING:` line under `## Pre-existing failures`, or `PRE-EXISTING: none`.
+   **Run the suite in the foreground and read its exit code directly**; never `Read` a backgrounded `/tmp/...` output or narrate "I'll wait" and stop. **Monitor-yield ban:** never yield on a background `Monitor`; if async is unavoidable, poll `BashOutput` to a sentinel under `.claude/logs/` or `.claude/scratch/`. **Never `run_in_background` a test run.** Run `$PIPELINE_TEST_CMD` in the FOREGROUND; split slices into sequential foreground calls, each green before `gh pr create`. **Dogfood split (this repo only):** `$PIPELINE_TEST_CMD` is `bash scripts/run-test-suite.sh`. When base CI is green, run ONE foreground call, exporting no `PIPELINE_*` — `bash scripts/run-test-suite.sh --changed-only --base origin/<base>` — and read `RESULT=` from its `CHANGED-ONLY:` summary line; it must report `RESULT=pass`. ONLY when base CI is red, that call prints `CHANGED-ONLY: base … unresolved`, or it overruns the 600s cap (no summary line), run `--chunk 1/8` … `--chunk 8/8`, one foreground call each; every chunk must report `RESULT=pass` (or fail only on `PRE-EXISTING:` files). Chunk it instead of backgrounding it. **CI is the oracle for untouched failures:** a failing file the diff leaves untouched (`git diff --name-only origin/<base>...HEAD` names neither it nor its subject script) while base CI is green is skipped with ONE line `PRE-EXISTING: <file> (untouched; base CI green)`. **Subject:** a test that reads, greps, sources or execs a touched path by path, basename, or containing glob/directory (`hooks/*.py`); check: `grep -rlF -e <basename> -e <dir>/ tests/` per touched path. A failing subject test is never `PRE-EXISTING:`; make it green locally. The PR body carries every `PRE-EXISTING:` line under `## Pre-existing failures`, or `PRE-EXISTING: none`.
    **6c. Browser check.** If the diff changes anything a user sees or does in a browser, prove the behaviour, not the rendering: start the app on a free port, drive each `**Frontend changes:**` outcome with the Playwright MCP tools (navigate, click, fill, submit), confirm the expected state from `browser_snapshot`, check console and network for errors, fix what you find, add a case to the project's browser test suite when it has one, record each outcome's observed state in the PR body (screenshots stay local; never commit them, `gh` cannot attach images), and stop the server. Load deferred Playwright tools via `ToolSearch` (`select:mcp__playwright__browser_navigate,mcp__playwright__browser_snapshot,mcp__plugin_pipeline_playwright__browser_navigate,mcp__plugin_pipeline_playwright__browser_snapshot`, else `+playwright browser_navigate`); none found: write `Browser check: skipped (no Playwright MCP)` in the PR body; the evaluator runs it.
 
    **Cross-cutting guards always run:** even when 6b verified only a subset, `scripts/check-cross-cutting-guards.sh` runs pre-PR (Step 9a).
@@ -123,7 +115,7 @@ Argument: issue number. CWD: the feature worktree (table above).
    PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/execute-issue-plan-pre-pr.sh" <N>
    ```
 
-   **9b. Open the PR.** Quote `--base` and guard an unset base: even when `enforce-base-branch.py` is absent, `auto-merge-gate.sh` (`skills/fullsend/references/auto-merge-gate.md`) needs a real base. Pass the 9a title literally:
+   **9b. Open the PR.** Quote `--base` and guard an unset base: even when `enforce-base-branch.py` is absent, `auto-merge-gate.sh` (`skills/fullsend/references/auto-merge-gate.md`) needs a real base. Pass the 9a `PR_TITLE` (normalized by `scripts/derive-pr-title.sh`); if its summary misstates the delivered scope, rewrite only the summary and re-check with `scripts/check-conventional-title.sh`:
 
    ```bash
    if [ -z "$PIPELINE_BASE_BRANCH" ]; then echo "FATAL: PIPELINE_BASE_BRANCH unset; refusing to call gh pr create" >&2; exit 1; else \
@@ -147,8 +139,6 @@ Argument: issue number. CWD: the feature worktree (table above).
    )"; fi
    ```
 
-   `PR_TITLE` is normalized by `scripts/derive-pr-title.sh` (any `../` becomes `..⁄`, U+2044).
-
 10. **Mark as pr-open:**
     ```bash
     gh issue edit <N> --repo $PIPELINE_REPO --add-label "pr-open" --remove-label "in-progress"
@@ -158,16 +148,10 @@ Argument: issue number. CWD: the feature worktree (table above).
 
 12. **Terminal state — STOP (Step 12).** This is the agent's terminal state — STOP once the `pr-open` label is applied: no re-check, cleanup, or wait/poll loop.
 
-## Handling evaluation feedback
-
-- If `evaluate-issue-pr` flags the PR while you are still active, verify each claim against the code, fix what is right, push back with evidence on the rest.
-
 ## Constraints
-- Implement ONLY what the approved plan says.
 - Stage ONLY the explicit plan-related paths with `git add <path> [<path>...]`. NEVER `git add -A`, `git add .`, or `git add -u` (they sweep in cruft; `scripts/check-branch-cruft.sh` backstops).
 - **Git-anchoring + branch-assert.** Anchor every git command `git -C <worktree-abs-path>`. Before ANY commit, ASSERT `git -C <worktree-abs-path> symbolic-ref --short HEAD` equals the branch `setup-worktree.sh` printed; prompt branch lacks its `-<suffix>` ⇒ note, continue; else **STOP and report**. Every `git add` is `git -C <worktree-abs-path> add <paths>` — never a bare or main-repo `git add`.
 - **No hypothesised concurrent writer.** If your changes turn up somewhere you did not expect (main checkout, another branch or worktree, or reset), report the OBSERVED facts and STOP: `git -C <dir> status --short`, `git -C <dir> log --oneline -5`, and the exact git commands you ran. Never blame a concurrent writer you have not directly observed; the likely cause is your own unanchored `git` command.
-- All PRs target `PIPELINE_BASE_BRANCH`, never `main`: always `--base "$PIPELINE_BASE_BRANCH"` (quoted).
 - Verification (Step 6b) is a single sequential `$PIPELINE_TEST_CMD` pass with `</dev/null` + `timeout`; never an unbounded `for t in tests/test*.sh` sweep, never concurrent suite runs.
 - Never inline unbounded sentinel-file polls; use `scripts/wait-for-sentinel.sh <file> <token> [--timeout N]`.
 - The executor never merges PRs.

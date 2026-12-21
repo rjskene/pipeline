@@ -44,7 +44,7 @@ for HELPER in "${HELPERS[@]}"; do
     prefix="${content%%bash *}"
     for V in "${REQUIRED_VARS[@]}"; do
       inc
-      if printf '%s' "$prefix" | grep -qF "$V"; then
+      if grep -qF "$V" <<<"$prefix"; then
         pass_msg "$HELPER:$lineno prefix carries $V"
       else
         fail_msg "$HELPER:$lineno invokes without $V prefix"
@@ -71,7 +71,7 @@ fi
 # --- capture-agent-costs.sh emits the distinct stdout skip-marker on gate-skip ---
 inc
 OUT="$(env PIPELINE_LOGS_ENABLED=false bash "$CAPTURE" 2>/dev/null)"
-if printf '%s' "$OUT" | grep -qF 'SKIP_LOGGING_DISABLED'; then
+if grep -qF 'SKIP_LOGGING_DISABLED' <<<"$OUT"; then
   pass_msg "capture-agent-costs.sh prints SKIP_LOGGING_DISABLED to stdout when gated off"
 else
   fail_msg "capture-agent-costs.sh did not print SKIP_LOGGING_DISABLED to stdout when gated off"

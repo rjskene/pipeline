@@ -62,8 +62,8 @@ fi
 echo "=== (c) control: the pattern ignores docs/superpowers/ PATH references ==="
 # Out-of-scope by #1419's Notes. A colonless scan would red on the spec path
 # skills/fullsend/SKILL.md cites, which is a filename, not an invocation.
-if printf '%s\n' 'see docs/superpowers/specs/2026-09-05-harness-evolve-loop-design.md' \
-   | grep -q -- 'superpowers:'; then
+if grep -q -- 'superpowers:' \
+   <<<'see docs/superpowers/specs/2026-09-05-harness-evolve-loop-design.md'; then
   fail_msg "the scan pattern matches a docs/superpowers/ path — it must stay colon-scoped"
 else
   pass_msg "the scan pattern is colon-scoped: docs/superpowers/ paths are not invocations"

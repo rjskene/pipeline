@@ -41,19 +41,19 @@ OUT="$(bash "$SCRIPT" 999 999 --dry-run \
   --commits-json "$COMMITS_JSON" \
   --labels-json "$LABELS_JSON" 2>&1)"
 
-if echo "$OUT" | grep -q "## Compliance Audit"; then
+if grep -q "## Compliance Audit" <<<"$OUT"; then
   pass_msg "stdout contains '## Compliance Audit' heading"
 else
   fail_msg "stdout contains '## Compliance Audit' heading (got: $OUT)"
 fi
 
-if echo "$OUT" | grep -qE '^\| TDD'; then
+if grep -qE '^\| TDD' <<<"$OUT"; then
   fail_msg "stdout MUST NOT contain a '| TDD' row (PATH A omits TDD)"
 else
   pass_msg "stdout omits '| TDD' row for PATH A"
 fi
 
-if echo "$OUT" | grep -qF "Aggregate: Compliant"; then
+if grep -qF "Aggregate: Compliant" <<<"$OUT"; then
   pass_msg "stdout contains 'Aggregate: Compliant'"
 else
   fail_msg "stdout contains 'Aggregate: Compliant' (got: $OUT)"

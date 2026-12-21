@@ -210,7 +210,7 @@ else
 fi
 
 inc
-if summary_line "$TMP/b.out" | grep -q 'mode=dry-run'; then
+if _gq="$(summary_line "$TMP/b.out")" && grep -q 'mode=dry-run' <<<"$_gq"; then
   pass_msg "gate-blocked --apply reports mode=dry-run"
 else
   fail_msg "gate-blocked summary was '$(summary_line "$TMP/b.out")'; expected mode=dry-run"

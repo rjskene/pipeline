@@ -88,7 +88,7 @@ TRACKER_LINE=$(grep '^TRACKER=' "$RESULTS" 2>/dev/null | sed 's/^TRACKER=//' || 
 # --- Test 1: tracker (#100) NOT in READY_ISSUES ---
 echo "Test 1: tracker issue (#100) is NOT in READY_ISSUES"
 inc
-if [ "$RC" -eq 0 ] && ! echo " $READY_LINE " | grep -q ' 100 '; then
+if [ "$RC" -eq 0 ] && ! grep -q ' 100 ' <<<" $READY_LINE "; then
   pass_msg "tracker not in ready set"
 else
   fail_msg "tracker leaked into READY (rc=$RC, READY='$READY_LINE', err=$(cat "$WORKDIR/err.txt"))"
@@ -97,7 +97,7 @@ fi
 # --- Test 2: tracker (#100) IS in TRACKER_ISSUES ---
 echo "Test 2: tracker issue (#100) IS in TRACKER_ISSUES"
 inc
-if [ "$RC" -eq 0 ] && echo " $TRACKER_LINE " | grep -q ' 100 '; then
+if [ "$RC" -eq 0 ] && grep -q ' 100 ' <<<" $TRACKER_LINE "; then
   pass_msg "tracker present in TRACKER set"
 else
   fail_msg "tracker missing from TRACKER (rc=$RC, TRACKER='$TRACKER_LINE')"
@@ -106,7 +106,7 @@ fi
 # --- Test 3: non-tracker no-label issue (#101) IS in READY ---
 echo "Test 3: #101 (no labels, non-tracker) IS in READY_ISSUES"
 inc
-if [ "$RC" -eq 0 ] && echo " $READY_LINE " | grep -q ' 101 '; then
+if [ "$RC" -eq 0 ] && grep -q ' 101 ' <<<" $READY_LINE "; then
   pass_msg "#101 present in READY"
 else
   fail_msg "#101 missing from READY (READY='$READY_LINE')"
@@ -115,7 +115,7 @@ fi
 # --- Test 4: non-tracker no-label issue (#103) IS in READY ---
 echo "Test 4: #103 (no labels, non-tracker) IS in READY_ISSUES"
 inc
-if [ "$RC" -eq 0 ] && echo " $READY_LINE " | grep -q ' 103 '; then
+if [ "$RC" -eq 0 ] && grep -q ' 103 ' <<<" $READY_LINE "; then
   pass_msg "#103 present in READY"
 else
   fail_msg "#103 missing from READY (READY='$READY_LINE')"
@@ -124,7 +124,7 @@ fi
 # --- Test 5: plan-pending stage label (#102) NOT in READY ---
 echo "Test 5: #102 (plan-pending) is NOT in READY_ISSUES"
 inc
-if [ "$RC" -eq 0 ] && ! echo " $READY_LINE " | grep -q ' 102 '; then
+if [ "$RC" -eq 0 ] && ! grep -q ' 102 ' <<<" $READY_LINE "; then
   pass_msg "staged issue not in ready set"
 else
   fail_msg "staged issue leaked into READY (READY='$READY_LINE')"
@@ -133,7 +133,7 @@ fi
 # --- Test 6: create-issues tracker block contains --label tracker ---
 echo "Test 6: skills/create-issues/SKILL.md tracker block applies --label tracker"
 inc
-if grep -A 30 'Tracker issue body template' "$CREATE_SKILL" | grep -q -- '--label tracker'; then
+if _gq="$(grep -A 30 'Tracker issue body template' "$CREATE_SKILL")" && grep -q -- '--label tracker' <<<"$_gq"; then
   pass_msg "create-issues tracker block wires --label tracker"
 else
   fail_msg "create-issues tracker block missing --label tracker"

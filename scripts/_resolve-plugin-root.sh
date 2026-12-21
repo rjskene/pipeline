@@ -35,8 +35,8 @@
 # check), so the default mode's behavior is byte-stable.
 #
 # Resolution order: PIPELINE_USE_LOCAL_PLUGIN > pre-set CLAUDE_PLUGIN_ROOT >
-# PIPELINE_PLUGIN_ROOT_PIN (validated; NOTE on stderr when a newer cached
-# version exists) > dogfood tie-break > active-project > highest cached.
+# PIPELINE_PLUGIN_ROOT_PIN (optional; empty = unpinned; NOTE on stderr, which
+# Boot fences surface via 2>&1) > dogfood tie-break > active-project > highest cached.
 #
 # Idempotent. Silent on success. No-op when already set or when no cache exists.
 #
@@ -62,7 +62,7 @@ if [ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = "true" ] && command -v git >/dev/null 2>
   if [ -n "$_rpr_top" ] && [ -f "$_rpr_top/.claude-plugin/plugin.json" ]; then
     _rpr_origin="$(git -C "$_rpr_top" remote get-url origin 2>/dev/null)"
     # Match rjskene/pipeline with optional .git suffix and either https or ssh form.
-    if printf '%s' "$_rpr_origin" | grep -Eq '(^|[:/])rjskene/pipeline(\.git)?$'; then
+    if grep -Eq '(^|[:/])rjskene/pipeline(\.git)?$' <<<"$_rpr_origin"; then
       export CLAUDE_PLUGIN_ROOT="$_rpr_top"
       unset _rpr_top _rpr_origin
       return 0 2>/dev/null || exit 0
@@ -109,12 +109,12 @@ _rpr_pick() {
     | cut -f2
 }
 
-# Plugin-root pin: SKILL.md Boot fences set PIPELINE_PLUGIN_ROOT_PIN to the root
-# that holds the skills/ dir of the SKILL.md being followed, so a dispatched
-# agent stays on the orchestrator's version even when a newer copy is cached.
-# Valid only when absolute and carrying this resolver; an unsubstituted
-# placeholder, a relative path or a typo falls through. NOTE on stderr when a
-# newer cached version exists.
+# Plugin-root pin: SKILL.md Boot fences default PIPELINE_PLUGIN_ROOT_PIN to
+# empty (unpinned); set it (env or pipeline.config) to the absolute dir holding
+# skills/ to pin that version even when a newer copy is cached. Valid only when
+# absolute and carrying this resolver; an empty value, a leftover placeholder,
+# a relative path or a typo falls through. NOTE on stderr (kept off stdout so
+# $(…) captures stay clean) when a newer cached version exists.
 _rpr_pin="${PIPELINE_PLUGIN_ROOT_PIN:-}"
 _rpr_pin="${_rpr_pin%/}"
 case "$_rpr_pin" in /*) ;; *) _rpr_pin="" ;; esac

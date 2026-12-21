@@ -33,7 +33,7 @@ STUB
 chmod +x "$STUB_DIR/gh"
 
 OUT=$(PATH="$STUB_DIR:$PATH" bash scripts/list-release-prs.sh)
-echo "$OUT" | grep -q '^pr=201 ci=pass title=' || { echo "FAIL: expected pass row for 201"; echo "$OUT"; exit 1; }
-echo "$OUT" | grep -q '^pr=202 ci=fail title=' || { echo "FAIL: expected fail row for 202"; echo "$OUT"; exit 1; }
-echo "$OUT" | grep -q '^pr=203 ci=pending title=' || { echo "FAIL: expected pending row for 203"; echo "$OUT"; exit 1; }
+grep -q '^pr=201 ci=pass title=' <<<"$OUT" || { echo "FAIL: expected pass row for 201"; echo "$OUT"; exit 1; }
+grep -q '^pr=202 ci=fail title=' <<<"$OUT" || { echo "FAIL: expected fail row for 202"; echo "$OUT"; exit 1; }
+grep -q '^pr=203 ci=pending title=' <<<"$OUT" || { echo "FAIL: expected pending row for 203"; echo "$OUT"; exit 1; }
 echo "PASS test_release_pr_helper"

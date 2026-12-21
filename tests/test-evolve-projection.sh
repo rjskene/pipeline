@@ -157,15 +157,15 @@ for probe in "6:$OUT6" "7:$OUT7" "1:$OUT1"; do
   else
     fail_msg "(8) case ($label) emitted $n lines, expected 1"
   fi
-  if printf '%s\n' "$line" | grep -qE "$GRAMMAR"; then
+  if grep -qE "$GRAMMAR" <<<"$line"; then
     pass_msg "(8) case ($label) matches the PROJECTION grammar"
   else
     fail_msg "(8) case ($label) does not match the PROJECTION grammar: $line"
   fi
 done
 # Negative control: the anchor must reject a trailing token, else (8) is vacuous.
-if printf '%s\n' "PROJECTION decision=proceed est5=30 est7=8 five=70 seven=10 resume_at=-- extra=1" \
-  | grep -qE "$GRAMMAR"; then
+if grep -qE "$GRAMMAR" \
+  <<<"PROJECTION decision=proceed est5=30 est7=8 five=70 seven=10 resume_at=-- extra=1"; then
   fail_msg "(8) negative control: the grammar is not anchored — trailing garbage matched"
 else
   pass_msg "(8) negative control: trailing garbage is rejected by the anchored grammar"
@@ -190,7 +190,7 @@ assert_field "(10) -- sentinel round-trip" "$OUT10" five "--"
 assert_field "(10) -- sentinel round-trip" "$OUT10" seven "--"
 assert_field "(10) -- sentinel round-trip" "$OUT10" resume_at "--"
 assert_field "(10) -- sentinel leaves the decision alone" "$OUT10" decision skip
-if printf '%s\n' "$OUT10" | grep -qE "$GRAMMAR"; then
+if grep -qE "$GRAMMAR" <<<"$OUT10"; then
   pass_msg "(10) the all-sentinel line still satisfies the grammar"
 else
   fail_msg "(10) the all-sentinel line breaks the grammar: $OUT10"
@@ -207,7 +207,7 @@ if [ "$rc" = "0" ]; then
 else
   fail_msg "(11) must exit 0 when the comment read fails (fail-open); got rc=$rc"
 fi
-if printf '%s\n' "$OUT11" | grep -qE "$GRAMMAR"; then
+if grep -qE "$GRAMMAR" <<<"$OUT11"; then
   pass_msg "(11) a failed read still emits a well-formed PROJECTION line"
 else
   fail_msg "(11) a failed read did not emit a well-formed PROJECTION line: $OUT11"

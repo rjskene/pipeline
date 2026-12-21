@@ -35,6 +35,34 @@ EOF
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 WAVES="$SCRIPT_DIR/plan-waves.sh"
 
+# SIGNAL field codec (#1715): quoted fields are key="..." with \" and \\
+# escapes. sig_field decodes (any other \x -> x; unterminated -> rest of line);
+# sig_esc re-escapes for output so emitted lines parse by the same rule.
+sig_field() {
+  local line="$1" key="$2" rest out="" c i
+  case "$line" in *"$key=\""*) ;; *) printf ''; return 0 ;; esac
+  rest="${line#*"$key"=\"}"
+  for ((i = 0; i < ${#rest}; i++)); do
+    c="${rest:i:1}"
+    if [ "$c" = "\\" ]; then
+      i=$((i + 1)); out+="${rest:i:1}"
+    elif [ "$c" = '"' ]; then
+      break
+    else
+      out+="$c"
+    fi
+  done
+  printf '%s' "$out"
+  return 0
+}
+sig_esc() {
+  local v="$1"
+  v="${v//\\/\\\\}"
+  v="${v//\"/\\\"}"
+  printf '%s' "$v"
+  return 0
+}
+
 MAX_BC="${PIPELINE_CAMPAIGN_MAX_BC:-2}"
 MAX_AD="${PIPELINE_CAMPAIGN_MAX_AD:-5}"
 CLOSURE_TARGET=""
@@ -46,6 +74,7 @@ CLOSURE_TARGET=""
 # conventional-commit <scope>, and emits one
 #   CANDIDATE scope=<scope> issues=#a,#b title="<derived title>" kinds=<csv>
 # line per surviving group. Pure read/stdout: no `gh`, no edits.
+# Titles are key="..." with \" / \\ escapes: decoded on input, re-escaped on output.
 if [ "${1:-}" = "aggregate-signals" ]; then
   shift
   OPEN_CSV=""
@@ -87,7 +116,7 @@ if [ "${1:-}" = "aggregate-signals" ]; then
     # Parse fields. issue=#N kind=K title="..." detail="..."
     issue="${line#*issue=}"; issue="${issue%% *}"; issue="${issue#\#}"
     kind="${line#*kind=}"; kind="${kind%% *}"
-    title="${line#*title=\"}"; title="${title%%\"*}"
+    title="$(sig_field "$line" title)"
 
     # Dedup against open ∪ filed sets (issue #0 / empty = "no number yet", never dropped).
     if [ -n "$issue" ] && [ "$issue" != "0" ] && [ -n "${DROP[$issue]+x}" ]; then
@@ -115,7 +144,7 @@ if [ "${1:-}" = "aggregate-signals" ]; then
     # De-dup + join kinds with commas (preserve first-seen order).
     kinds=$(printf '%s\n' ${SC_KINDS[$scope]} | awk 'NF' | awk '!seen[$0]++' | paste -sd, -)
     printf 'CANDIDATE scope=%s issues=%s title="%s" kinds=%s\n' \
-      "$scope" "$issues" "${SC_TITLE[$scope]}" "$kinds"
+      "$scope" "$issues" "$(sig_esc "${SC_TITLE[$scope]}")" "$kinds"
   done
   exit 0
 fi
@@ -129,6 +158,7 @@ fi
 # Mechanical only: FIFO + ceiling + high-uncertainty TITLE-keyword skip. The
 # classify-clean (human/brainstorm/excluded) decision is model judgment in
 # skills/fullsend/SKILL.md, NOT here. Pure read/stdout: no gh, no edits.
+# Titles are key="..." with \" / \\ escapes: decoded on input, re-escaped on output.
 if [ "${1:-}" = "fold-select" ]; then
   shift
   FOLD_MAX="${PIPELINE_CAMPAIGN_MAX_FOLD:-3}"
@@ -148,16 +178,16 @@ if [ "${1:-}" = "fold-select" ]; then
     [ -z "$line" ] && continue
     case "$line" in "SIGNAL "*) ;; *) continue ;; esac
     issue="${line#*issue=}"; issue="${issue%% *}"; issue="${issue#\#}"
-    title="${line#*title=\"}"; title="${title%%\"*}"
-    if printf '%s' "$title" | grep -qiE "$HIGH_UNCERTAINTY_RE"; then
-      printf 'SKIP issue=#%s reason=high-uncertainty title="%s"\n' "$issue" "$title"
+    title="$(sig_field "$line" title)"
+    if grep -qiE "$HIGH_UNCERTAINTY_RE" <<<"$title"; then
+      printf 'SKIP issue=#%s reason=high-uncertainty title="%s"\n' "$issue" "$(sig_esc "$title")"
       continue
     fi
     if [ "$taken" -lt "$FOLD_MAX" ]; then
-      printf 'FOLD issue=#%s title="%s"\n' "$issue" "$title"
+      printf 'FOLD issue=#%s title="%s"\n' "$issue" "$(sig_esc "$title")"
       taken=$((taken + 1))
     else
-      printf 'OVERFLOW issue=#%s title="%s"\n' "$issue" "$title"
+      printf 'OVERFLOW issue=#%s title="%s"\n' "$issue" "$(sig_esc "$title")"
     fi
   done
   exit 0

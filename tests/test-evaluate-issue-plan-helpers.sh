@@ -83,8 +83,8 @@ fi
 
 scenario "G3: negative control — untrusted opener refused with one triage comment"
 ENVS=(STUB_ASSOC=NONE); run "$GATE" 42
-if [ "$RC" -eq 0 ] && head -1 "$TMP/out" | grep -qF 'REFUSED: untrusted opener (assoc=NONE) for #42' \
-   && [ "$(comment_calls)" = 1 ] && grep '^issue comment' "$TMP/gh.log" | grep -qF 'Untrusted opener (authorAssociation=NONE'; then
+if [ "$RC" -eq 0 ] && _gq="$(head -1 "$TMP/out")" && grep -qF 'REFUSED: untrusted opener (assoc=NONE) for #42' <<<"$_gq" \
+   && [ "$(comment_calls)" = 1 ] && _gq="$(grep '^issue comment' "$TMP/gh.log")" && grep -qF 'Untrusted opener (authorAssociation=NONE' <<<"$_gq"; then
   pass_msg "NONE -> REFUSED line, rc 0, one triage comment"
 else
   fail_msg "NONE: rc=$RC out=$(tr '\n' ' ' < "$TMP/out") log=$(tr '\n' ' ' < "$TMP/gh.log")"

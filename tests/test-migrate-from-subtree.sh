@@ -1280,7 +1280,7 @@ else
 fi
 
 inc
-if grep -F 'CLAUDE.md:' "$STDOUT_LOG" | grep -qF 'bash .claude/scripts/spawn-claude.sh'; then
+if _gq="$(grep -F 'CLAUDE.md:' "$STDOUT_LOG")" && grep -qF 'bash .claude/scripts/spawn-claude.sh' <<<"$_gq"; then
   pass_msg "refscan: CLAUDE.md:<line> snippet includes referencing command"
 else
   fail_msg "refscan: missing CLAUDE.md path + snippet"

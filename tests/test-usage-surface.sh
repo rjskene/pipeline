@@ -46,7 +46,7 @@ if [ "$HELP_RC" -eq 0 ]; then
 else
   fail_msg "--help exited non-zero (rc=$HELP_RC)"
 fi
-if printf '%s' "$HELP_OUT" | grep -q 'usage-surface'; then
+if grep -q 'usage-surface' <<<"$HELP_OUT"; then
   pass_msg "--help prints usage-surface"
 else
   fail_msg "--help missing usage-surface banner"
@@ -58,22 +58,22 @@ inc_scenario "Scenario 2: gating + graceful-degrade"
 # 2a: logs disabled → single SKIP_LOGGING_DISABLED line, exit 0.
 G2A="$(PIPELINE_LOGS_ENABLED=false bash "$HELPER" --cap-tokens 1000000 2>&1)"; G2A_RC=$?
 if [ "$G2A_RC" -eq 0 ]; then pass_msg "logs disabled exits 0"; else fail_msg "logs disabled exited non-zero (rc=$G2A_RC)"; fi
-if printf '%s' "$G2A" | grep -q 'SKIP_LOGGING_DISABLED'; then pass_msg "logs disabled prints SKIP_LOGGING_DISABLED"; else fail_msg "logs disabled missing SKIP_LOGGING_DISABLED (got: $G2A)"; fi
+if grep -q 'SKIP_LOGGING_DISABLED' <<<"$G2A"; then pass_msg "logs disabled prints SKIP_LOGGING_DISABLED"; else fail_msg "logs disabled missing SKIP_LOGGING_DISABLED (got: $G2A)"; fi
 
 # 2b: logs enabled but cap unset → disabled-(unset) line, exit 0.
 G2B="$(PIPELINE_LOGS_ENABLED=true PIPELINE_USAGE_CAP_TOKENS= bash "$HELPER" 2>&1)"; G2B_RC=$?
 if [ "$G2B_RC" -eq 0 ]; then pass_msg "cap unset exits 0"; else fail_msg "cap unset exited non-zero (rc=$G2B_RC)"; fi
-if printf '%s' "$G2B" | grep -q 'disabled (PIPELINE_USAGE_CAP_TOKENS unset)'; then pass_msg "cap unset prints disabled line"; else fail_msg "cap unset missing disabled line (got: $G2B)"; fi
+if grep -q 'disabled (PIPELINE_USAGE_CAP_TOKENS unset)' <<<"$G2B"; then pass_msg "cap unset prints disabled line"; else fail_msg "cap unset missing disabled line (got: $G2B)"; fi
 
 # 2c: cap set but capture log absent → read-out with -- placeholders, exit 0.
 G2C="$(PIPELINE_LOGS_ENABLED=true bash "$HELPER" --cap-tokens 1000000 --capture-log "$FIXTURE_DIR/does-not-exist.jsonl" 2>&1)"; G2C_RC=$?
 if [ "$G2C_RC" -eq 0 ]; then pass_msg "absent log exits 0"; else fail_msg "absent log exited non-zero (rc=$G2C_RC)"; fi
-if printf '%s' "$G2C" | grep -q 'window=--'; then pass_msg "absent log renders window=-- placeholder"; else fail_msg "absent log missing window=-- (got: $G2C)"; fi
+if grep -q 'window=--' <<<"$G2C"; then pass_msg "absent log renders window=-- placeholder"; else fail_msg "absent log missing window=-- (got: $G2C)"; fi
 
 # 2d: cap set but capture log empty → read-out with -- placeholders, exit 0.
 G2D="$(PIPELINE_LOGS_ENABLED=true bash "$HELPER" --cap-tokens 1000000 --capture-log "$FIXTURE_DIR/capture-empty.jsonl" 2>&1)"; G2D_RC=$?
 if [ "$G2D_RC" -eq 0 ]; then pass_msg "empty log exits 0"; else fail_msg "empty log exited non-zero (rc=$G2D_RC)"; fi
-if printf '%s' "$G2D" | grep -q 'window=--'; then pass_msg "empty log renders window=-- placeholder"; else fail_msg "empty log missing window=-- (got: $G2D)"; fi
+if grep -q 'window=--' <<<"$G2D"; then pass_msg "empty log renders window=-- placeholder"; else fail_msg "empty log missing window=-- (got: $G2D)"; fi
 
 # --- Scenario 3: window-usage math + dedup contract ---
 inc_scenario "Scenario 3: window-usage math + dedup contract"
@@ -84,7 +84,7 @@ inc_scenario "Scenario 3: window-usage math + dedup contract"
 W3="$(PIPELINE_LOGS_ENABLED=true bash "$HELPER" \
   --capture-log "$FIXTURE_DIR/capture-window.jsonl" \
   --window-hours 5 --cap-tokens 1000000 --now 2026-06-02T12:00:00Z 2>&1)"
-if printf '%s' "$W3" | grep -q 'window=60000tok'; then pass_msg "window sum excludes out-of-window record (=60000tok)"; else fail_msg "wrong window sum (got: $W3)"; fi
+if grep -q 'window=60000tok' <<<"$W3"; then pass_msg "window sum excludes out-of-window record (=60000tok)"; else fail_msg "wrong window sum (got: $W3)"; fi
 
 # 3b: dedup — recurring record_key counted ONCE (last-write-wins) and a same
 # (session,issue,stage) pair collapses to max_by(total).
@@ -92,7 +92,7 @@ if printf '%s' "$W3" | grep -q 'window=60000tok'; then pass_msg "window sum excl
 WD="$(PIPELINE_LOGS_ENABLED=true bash "$HELPER" \
   --capture-log "$FIXTURE_DIR/capture-dup.jsonl" \
   --window-hours 5 --cap-tokens 1000000 --now 2026-06-02T12:00:00Z 2>&1)"
-if printf '%s' "$WD" | grep -q 'window=30000tok'; then pass_msg "dedup: record_key last-write + (session,issue,stage) max_by (=30000tok)"; else fail_msg "wrong deduped sum (got: $WD)"; fi
+if grep -q 'window=30000tok' <<<"$WD"; then pass_msg "dedup: record_key last-write + (session,issue,stage) max_by (=30000tok)"; else fail_msg "wrong deduped sum (got: $WD)"; fi
 
 # --- Scenario 4: headroom + throttle-ETA ---
 inc_scenario "Scenario 4: headroom + throttle-ETA"
@@ -103,24 +103,24 @@ inc_scenario "Scenario 4: headroom + throttle-ETA"
 H4="$(PIPELINE_LOGS_ENABLED=true bash "$HELPER" \
   --capture-log "$FIXTURE_DIR/capture-window.jsonl" \
   --window-hours 5 --cap-tokens 120000 --now 2026-06-02T12:00:00Z 2>&1)"
-if printf '%s' "$H4" | grep -q 'headroom=60000tok'; then pass_msg "headroom = cap - window_sum (=60000tok)"; else fail_msg "wrong headroom (got: $H4)"; fi
-if printf '%s' "$H4" | grep -q 'throttle-ETA ~4h 0m'; then pass_msg "throttle-ETA ~4h 0m at observed burn"; else fail_msg "wrong throttle-ETA (got: $H4)"; fi
+if grep -q 'headroom=60000tok' <<<"$H4"; then pass_msg "headroom = cap - window_sum (=60000tok)"; else fail_msg "wrong headroom (got: $H4)"; fi
+if grep -q 'throttle-ETA ~4h 0m' <<<"$H4"; then pass_msg "throttle-ETA ~4h 0m at observed burn"; else fail_msg "wrong throttle-ETA (got: $H4)"; fi
 
 # 4b: usage >= cap → headroom 0tok, ETA "now (cap reached)".
 H4B="$(PIPELINE_LOGS_ENABLED=true bash "$HELPER" \
   --capture-log "$FIXTURE_DIR/capture-window.jsonl" \
   --window-hours 5 --cap-tokens 50000 --now 2026-06-02T12:00:00Z 2>&1)"
-if printf '%s' "$H4B" | grep -q 'headroom=0tok'; then pass_msg "cap reached → headroom=0tok"; else fail_msg "cap reached headroom not 0 (got: $H4B)"; fi
-if printf '%s' "$H4B" | grep -q 'throttle-ETA now (cap reached)'; then pass_msg "cap reached → ETA now (cap reached)"; else fail_msg "cap reached ETA wrong (got: $H4B)"; fi
+if grep -q 'headroom=0tok' <<<"$H4B"; then pass_msg "cap reached → headroom=0tok"; else fail_msg "cap reached headroom not 0 (got: $H4B)"; fi
+if grep -q 'throttle-ETA now (cap reached)' <<<"$H4B"; then pass_msg "cap reached → ETA now (cap reached)"; else fail_msg "cap reached ETA wrong (got: $H4B)"; fi
 
 # 4c: zero burn (no in-window records) → ETA "--", headroom = cap (no div0).
 # now far in the future so all fixture records fall outside the window.
 H4C="$(PIPELINE_LOGS_ENABLED=true bash "$HELPER" \
   --capture-log "$FIXTURE_DIR/capture-window.jsonl" \
   --window-hours 5 --cap-tokens 120000 --now 2026-06-09T12:00:00Z 2>&1)"
-if printf '%s' "$H4C" | grep -q 'window=0tok'; then pass_msg "no in-window records → window=0tok"; else fail_msg "expected window=0tok (got: $H4C)"; fi
-if printf '%s' "$H4C" | grep -q 'headroom=120000tok'; then pass_msg "zero burn → headroom = cap"; else fail_msg "zero burn headroom wrong (got: $H4C)"; fi
-if printf '%s' "$H4C" | grep -q 'throttle-ETA --'; then pass_msg "zero burn → ETA -- (no div0)"; else fail_msg "zero burn ETA not -- (got: $H4C)"; fi
+if grep -q 'window=0tok' <<<"$H4C"; then pass_msg "no in-window records → window=0tok"; else fail_msg "expected window=0tok (got: $H4C)"; fi
+if grep -q 'headroom=120000tok' <<<"$H4C"; then pass_msg "zero burn → headroom = cap"; else fail_msg "zero burn headroom wrong (got: $H4C)"; fi
+if grep -q 'throttle-ETA --' <<<"$H4C"; then pass_msg "zero burn → ETA -- (no div0)"; else fail_msg "zero burn ETA not -- (got: $H4C)"; fi
 
 # --- Scenario 5: config keys in pipeline.config.example ---
 inc_scenario "Scenario 5: config keys in pipeline.config.example"

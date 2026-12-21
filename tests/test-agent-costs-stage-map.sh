@@ -144,7 +144,7 @@ done
 # from the new normaliser, i.e. the new normaliser strictly supersedes it.
 OLD_PATTERN='^([a-z-]+)-issue #'
 for task in "Classify #143" "Plan #134" "Evaluate PR #137 for #134"; do
-  if printf '%s' "$task" | grep -qE "$OLD_PATTERN"; then
+  if grep -qE "$OLD_PATTERN" <<<"$task"; then
     fail_msg "negative control: old regex unexpectedly matched [$task]"
   else
     pass_msg "negative control: old regex drops [$task]"

@@ -99,9 +99,9 @@ inc
 if OUT=$(run_helper 1 2 3 2>"$S/err"); then
   L1=$(echo "$OUT" | grep -E '^Leg 1: ' || true)
   L2=$(echo "$OUT" | grep -E '^Leg 2: ' || true)
-  if echo "$L1" | grep -qE '#1, #2' \
-     && ! echo "$L1" | grep -q '#3' \
-     && echo "$L2" | grep -qE '#3'; then
+  if grep -qE '#1, #2' <<<"$L1" \
+     && ! grep -q '#3' <<<"$L1" \
+     && grep -qE '#3' <<<"$L2"; then
     pass_msg "Case 1: leg 1 holds #1,#2; #3 rolls to leg 2 (BC=2 cap)"
   else
     fail_msg "Case 1: BC cap not honored"
@@ -131,10 +131,10 @@ inc
 if OUT=$(run_helper 1 2 3 4 5 6 2>"$S/err"); then
   L1=$(echo "$OUT" | grep -E '^Leg 1: ' || true)
   L2=$(echo "$OUT" | grep -E '^Leg 2: ' || true)
-  if echo "$L1" | grep -qE '\(BC=0 AD=5\)' \
-     && echo "$L1" | grep -qE '#1, #2, #3, #4, #5' \
-     && ! echo "$L1" | grep -q '#6' \
-     && echo "$L2" | grep -qE '#6'; then
+  if grep -qE '\(BC=0 AD=5\)' <<<"$L1" \
+     && grep -qE '#1, #2, #3, #4, #5' <<<"$L1" \
+     && ! grep -q '#6' <<<"$L1" \
+     && grep -qE '#6' <<<"$L2"; then
     pass_msg "Case 2: leg 1 holds 5 A/D issues (AD=5); #6 rolls to leg 2"
   else
     fail_msg "Case 2: AD cap not honored independently"
@@ -161,10 +161,10 @@ inc
 if OUT=$(run_helper 1 2 2>"$S/err"); then
   L1=$(echo "$OUT" | grep -E '^Leg 1: ' || true)
   L2=$(echo "$OUT" | grep -E '^Leg 2: ' || true)
-  if echo "$L1" | grep -qE '^Leg 1: #1 ' \
-     && ! echo "$L1" | grep -q '#2' \
-     && echo "$L2" | grep -qE '^Leg 2: #2 ' \
-     && echo "$L2" | grep -q 'blocked by #1'; then
+  if grep -qE '^Leg 1: #1 ' <<<"$L1" \
+     && ! grep -q '#2' <<<"$L1" \
+     && grep -qE '^Leg 2: #2 ' <<<"$L2" \
+     && grep -q 'blocked by #1' <<<"$L2"; then
     pass_msg "Case 3: #2 deferred to leg 2 with 'blocked by #1' reason"
   else
     fail_msg "Case 3: same-leg blocker did not defer dependent"
@@ -190,10 +190,10 @@ inc
 if OUT=$(run_helper 1 2 2>"$S/err"); then
   L1=$(echo "$OUT" | grep -E '^Leg 1: ' || true)
   L2=$(echo "$OUT" | grep -E '^Leg 2: ' || true)
-  if echo "$L1" | grep -qE '^Leg 1: #1 ' \
-     && ! echo "$L1" | grep -q '#2' \
-     && echo "$L2" | grep -qE '^Leg 2: #2 ' \
-     && echo "$L2" | grep -q 'shares shared.sh with #1'; then
+  if grep -qE '^Leg 1: #1 ' <<<"$L1" \
+     && ! grep -q '#2' <<<"$L1" \
+     && grep -qE '^Leg 2: #2 ' <<<"$L2" \
+     && grep -q 'shares shared.sh with #1' <<<"$L2"; then
     pass_msg "Case 4: #2 serialized to leg 2 with 'shares shared.sh with #1'"
   else
     fail_msg "Case 4: same-leg file conflict did not serialize"
@@ -216,8 +216,8 @@ write_issue "$S" 1 "" "B work. blocked by #99 (out of set)."
 inc
 if OUT=$(run_helper 1 2>"$S/err"); then
   L1=$(echo "$OUT" | grep -E '^Leg 1: ' || true)
-  if echo "$L1" | grep -qE '^Leg 1: #1 ' \
-     && ! echo "$L1" | grep -q 'blocked by'; then
+  if grep -qE '^Leg 1: #1 ' <<<"$L1" \
+     && ! grep -q 'blocked by' <<<"$L1"; then
     pass_msg "Case 5: #1 placed in leg 1; dangling blocker #99 did not defer it"
   else
     fail_msg "Case 5: dangling blocker not treated as satisfied"
@@ -244,8 +244,8 @@ inc
 if OUT=$(PIPELINE_CAMPAIGN_MAX_BC=2 run_helper --max-bc=3 1 2 3 2>"$S/err"); then
   L1=$(echo "$OUT" | grep -E '^Leg 1: ' || true)
   L2=$(echo "$OUT" | grep -E '^Leg 2: ' || true)
-  if echo "$L1" | grep -qE '#1, #2, #3' \
-     && echo "$L1" | grep -qE '\(BC=3 AD=0\)' \
+  if grep -qE '#1, #2, #3' <<<"$L1" \
+     && grep -qE '\(BC=3 AD=0\)' <<<"$L1" \
      && [ -z "$L2" ]; then
     pass_msg "Case 6: --max-bc=3 beat env=2; all three in one leg (BC=3)"
   else
@@ -268,9 +268,9 @@ inc
 if OUT=$(PIPELINE_CAMPAIGN_MAX_AD=5 run_helper --max-ad=2 4 5 6 2>"$S/errb"); then
   L1=$(echo "$OUT" | grep -E '^Leg 1: ' || true)
   L2=$(echo "$OUT" | grep -E '^Leg 2: ' || true)
-  if echo "$L1" | grep -qE '#4, #5' \
-     && echo "$L1" | grep -qE '\(BC=0 AD=2\)' \
-     && echo "$L2" | grep -qE '#6'; then
+  if grep -qE '#4, #5' <<<"$L1" \
+     && grep -qE '\(BC=0 AD=2\)' <<<"$L1" \
+     && grep -qE '#6' <<<"$L2"; then
     pass_msg "Case 6b: --max-ad=2 beat env=5; #4,#5 in leg 1 (AD=2), #6 rolls"
   else
     fail_msg "Case 6b: CLI --max-ad did not override env"
@@ -347,9 +347,9 @@ if OUT=$(printf '%s' "$IN8" | run_helper aggregate-signals 2>"$TMP/err8"); then
   LINES=$(echo "$OUT" | grep -cE '^CANDIDATE ' || true)
   C=$(echo "$OUT" | grep -E '^CANDIDATE ' | head -1)
   if [ "$LINES" = "1" ] \
-     && echo "$C" | grep -q 'scope=fullsend' \
-     && echo "$C" | grep -qE 'kinds=[^ ]*failed' \
-     && echo "$C" | grep -qE 'kinds=[^ ]*off-plan'; then
+     && grep -q 'scope=fullsend' <<<"$C" \
+     && grep -qE 'kinds=[^ ]*failed' <<<"$C" \
+     && grep -qE 'kinds=[^ ]*off-plan' <<<"$C"; then
     pass_msg "Case 8: same-scope signals collapse to one candidate (kinds merged)"
   else
     fail_msg "Case 8: same-scope signals did not collapse"
@@ -369,9 +369,9 @@ IN9=$(printf '%s\n' \
   'SIGNAL issue=#43 kind=failed title="fix(beta): already filed" detail="y"' \
   'SIGNAL issue=#44 kind=failed title="fix(gamma): brand new" detail="z"')
 if OUT=$(printf '%s' "$IN9" | run_helper aggregate-signals --open=42 --filed=43 2>"$TMP/err9"); then
-  if ! echo "$OUT" | grep -q 'scope=alpha' \
-     && ! echo "$OUT" | grep -q 'scope=beta' \
-     && echo "$OUT" | grep -q 'scope=gamma'; then
+  if ! grep -q 'scope=alpha' <<<"$OUT" \
+     && ! grep -q 'scope=beta' <<<"$OUT" \
+     && grep -q 'scope=gamma' <<<"$OUT"; then
     pass_msg "Case 9: #42 (open) and #43 (filed) dropped; #44 (gamma) survives"
   else
     fail_msg "Case 9: open/filed dedup not applied"
@@ -409,8 +409,8 @@ IN11=$(printf '%s\n' \
 if OUT=$(printf '%s' "$IN11" | run_helper aggregate-signals 2>"$TMP/err11"); then
   LINES=$(echo "$OUT" | grep -cE '^CANDIDATE ' || true)
   if [ "$LINES" = "2" ] \
-     && echo "$OUT" | grep -q 'scope=one' \
-     && echo "$OUT" | grep -q 'scope=two'; then
+     && grep -q 'scope=one' <<<"$OUT" \
+     && grep -q 'scope=two' <<<"$OUT"; then
     pass_msg "Case 11: distinct scopes -> two separate candidates"
   else
     fail_msg "Case 11: distinct scopes collapsed or miscounted"
@@ -420,6 +420,27 @@ else
   rc=$?
   fail_msg "Case 11: helper exited $rc"
   echo "    stderr:"; sed 's/^/      /' "$TMP/err11"
+fi
+
+# Case 12 (#1715): escaped quotes in the title field are decoded, not truncated
+# at the first \", and re-escaped in the CANDIDATE output.
+echo "Case 12: aggregate-signals keeps titles with escaped quotes intact"
+inc
+IN12=$(printf '%s\n' \
+  'SIGNAL issue=#0 kind=failed title="evaluate-issue-pr Step 6: literal \"skip\" marker" detail="d"' \
+  'SIGNAL issue=#0 kind=failed title="fix(scope1): a \"b\" c" detail="d"')
+if OUT=$(printf '%s' "$IN12" | run_helper aggregate-signals 2>"$TMP/err12"); then
+  if grep -qxF 'CANDIDATE scope=scope1 issues= title="fix(scope1): a \"b\" c" kinds=failed' <<<"$OUT" \
+     && grep -qxF 'CANDIDATE scope=general issues= title="evaluate-issue-pr Step 6: literal \"skip\" marker" kinds=failed' <<<"$OUT"; then
+    pass_msg "Case 12: escaped-quote titles kept whole (scoped + general)"
+  else
+    fail_msg "Case 12: escaped-quote title truncated or mis-scoped"
+    echo "    stdout:"; echo "$OUT" | sed 's/^/      /'
+  fi
+else
+  rc=$?
+  fail_msg "Case 12: helper exited $rc"
+  echo "    stderr:"; sed 's/^/      /' "$TMP/err12"
 fi
 
 echo ""

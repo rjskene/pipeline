@@ -61,28 +61,28 @@ OUT=$(PATH="$STUB_DIR:$PATH" bash scripts/list-open-prs.sh 2>/dev/null || true)
 # --- Exact line format, per PR (grep -qxF = whole-line fixed-string) --------
 
 exp_501='pr=501 base=staging draft=false ci=pass review=approved issue=1168 title=feat(status): add unmerged PR ledger'
-if printf '%s\n' "$OUT" | grep -qxF "$exp_501"; then
+if grep -qxF "$exp_501" <<<"$OUT"; then
   pass_msg "#501 row: pass/approved/draft=false, branch-slug issue=1168"
 else
   fail_msg "#501 row: pass/approved/draft=false, branch-slug issue=1168" "got: $OUT"
 fi
 
 exp_502='pr=502 base=staging draft=true ci=pending review=none issue=-- title=chore(deps): bump lodash'
-if printf '%s\n' "$OUT" | grep -qxF "$exp_502"; then
+if grep -qxF "$exp_502" <<<"$OUT"; then
   pass_msg "#502 row: pending/none/draft=true, issue-less PR → issue=--"
 else
   fail_msg "#502 row: pending/none/draft=true, issue-less PR → issue=--" "got: $OUT"
 fi
 
 exp_503='pr=503 base=main draft=false ci=fail review=changes issue=77 title=fix(core): handle nil'
-if printf '%s\n' "$OUT" | grep -qxF "$exp_503"; then
+if grep -qxF "$exp_503" <<<"$OUT"; then
   pass_msg "#503 row: fail/changes, body-Fixes issue=77, base=main"
 else
   fail_msg "#503 row: fail/changes, body-Fixes issue=77, base=main" "got: $OUT"
 fi
 
 # --- CRLF discipline (#1165): no stray CR in emitted feed ------------------
-if printf '%s' "$OUT" | grep -q $'\r'; then
+if grep -q $'\r' <<<"$OUT"; then
   fail_msg "no stray CR in emitted feed lines" "$(printf '%s' "$OUT" | grep -n $'\r' | head)"
 else
   pass_msg "no stray CR in emitted feed lines"

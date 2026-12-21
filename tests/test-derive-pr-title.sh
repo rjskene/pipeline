@@ -56,11 +56,11 @@ assert_refusal() {
     fail_msg "$desc" "expected empty stdout, got '$stdout'"
     return
   fi
-  if ! echo "$stderr" | grep -q "is a tracker"; then
+  if ! grep -q "is a tracker" <<<"$stderr"; then
     fail_msg "$desc" "stderr missing 'is a tracker': '$stderr'"
     return
   fi
-  if ! echo "$stderr" | grep -q "Close the issue or rename it"; then
+  if ! grep -q "Close the issue or rename it" <<<"$stderr"; then
     fail_msg "$desc" "stderr missing 'Close the issue or rename it': '$stderr'"
     return
   fi
@@ -178,6 +178,68 @@ assert_stdout \
   "double-prefix unwrap with bang-before-scope inner: chore(general): feat!(a): x -> feat(a)!: x" \
   "feat(a)!: x" \
   999 --title-override 'chore(general): feat!(a): x' --labels-override ''
+
+# #1707: canonical type whose scope fails the strict [a-z0-9_-]+ class keeps
+# its type and gets a normalized scope (no chore(general) double prefix).
+assert_stdout \
+  "canonical type, comma scope: docs(plan-issue,evaluate-issue-plan): surface X -> normalized scope" \
+  "docs(plan-issue-evaluate-issue-plan): surface X" \
+  999 --title-override 'docs(plan-issue,evaluate-issue-plan): surface X' --labels-override ''
+
+assert_stdout \
+  "canonical type, comma+space+dot scope: docs(README, CLAUDE.md): x -> docs(readme-claude-md): x" \
+  "docs(readme-claude-md): x" \
+  999 --title-override 'docs(README, CLAUDE.md): x' --labels-override ''
+
+assert_stdout \
+  "canonical type, uppercase scope + trailing bang: fix(Derive-PR)!: x -> fix(derive-pr)!: x" \
+  "fix(derive-pr)!: x" \
+  999 --title-override 'fix(Derive-PR)!: x' --labels-override ''
+
+assert_stdout \
+  "canonical type, space scope + trailing bang: feat(a b)!: x -> feat(a-b)!: x" \
+  "feat(a-b)!: x" \
+  999 --title-override 'feat(a b)!: x' --labels-override ''
+
+assert_stdout \
+  "prefixed passthrough with bug label: fix(derive-pr-title): x unchanged" \
+  "fix(derive-pr-title): x" \
+  999 --title-override 'fix(derive-pr-title): x' --labels-override 'bug'
+
+assert_stdout \
+  "unprefixed title with bug label -> fix(general): <title>" \
+  "fix(general): random unprefixed title" \
+  999 --title-override 'random unprefixed title' --labels-override 'bug'
+
+# #1707 Task 2: double-prefix unwrap and non-canonical type with a
+# free-form inner scope.
+assert_stdout \
+  "double-prefix unwrap, free-form inner scope: chore(general): docs(README, x): y -> docs(readme-x): y" \
+  "docs(readme-x): y" \
+  999 --title-override 'chore(general): docs(README, x): y' --labels-override ''
+
+assert_stdout \
+  "non-canonical type, free-form scope: dogfood(Mock Web): X -> chore(mock-web): X" \
+  "chore(mock-web): X" \
+  999 --title-override 'dogfood(Mock Web): X' --labels-override ''
+
+# #1754: the double-prefix unwrap fires on a free-form inner scope only when
+# the inner type is a real Conventional-Commits type; a non-CC inner word with
+# a free-form scope is summary text and passes through.
+assert_stdout \
+  "non-CC inner word, free-form scope passes through: docs(readme): see(Section 2): x unchanged" \
+  "docs(readme): see(Section 2): x" \
+  999 --title-override 'docs(readme): see(Section 2): x' --labels-override ''
+
+assert_stdout \
+  "non-CC inner word, free-form scope passes through: fix(a): note(Free Form): y unchanged" \
+  "fix(a): note(Free Form): y" \
+  999 --title-override 'fix(a): note(Free Form): y' --labels-override ''
+
+assert_stdout \
+  "non-CC inner word, free-form scope passes through: chore(general): dogfood(Mock Web): X unchanged" \
+  "chore(general): dogfood(Mock Web): X" \
+  999 --title-override 'chore(general): dogfood(Mock Web): X' --labels-override ''
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]

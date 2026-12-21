@@ -81,7 +81,7 @@ fi
 
 cd "$MAIN_REPO"
 
-if git status --porcelain | grep -v '^??' | grep -q .; then
+if _gq="$(git status --porcelain | grep -v '^??')" && grep -q . <<<"$_gq"; then
   echo "ERROR: working tree has uncommitted tracked changes — refusing to switch branches for tagging" >&2
   git status --short >&2
   exit 1
