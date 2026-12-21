@@ -1,4 +1,4 @@
-# Development structure
+# Agent topology
 
 How work on this repository is split across Claude Code sessions, and what
 enforces it. Dogfood-only: nothing here ships in the published plugin. The
@@ -176,14 +176,14 @@ The lease and the pin:
 
 | Role | Model | Effort | Why |
 |---|---|---|---|
-| `lead` | `claude-opus-5-5` | `medium` | it relays and runs scripts; it can raise a child after the start |
+| `lead` | `claude-sonnet-5-6` | `medium` | it relays and runs scripts; it can raise a child after the start |
 | `plan` | `claude-fable-5-2` | `high` | structure planning |
 | `author` | `claude-fable-5-2` | `high` | writing the work others execute |
-| `build` | `claude-opus-5-5` | `high` | implementation; the model's own default is medium, so effort is always passed |
-| `trunk` | `claude-opus-5-5` | `medium` | it orchestrates; stage agents keep the plugin's own pins |
-| `lab` | `claude-opus-5-5` | `high` | runs scripts and reads numbers |
+| `build` | `claude-opus-5-6` | `high` | implementation; effort is always passed, not left to the model's default |
+| `trunk` | `claude-opus-5-6` | `medium` | it orchestrates; stage agents keep the plugin's own pins |
+| `lab` | `claude-opus-5-6` | `high` | runs scripts and reads numbers |
 | `slice` | its session's | its session's | it does the build session's own work |
-| `deep` | `claude-opus-5-5` | `xhigh` | used only where a brief names it |
+| `deep` | `claude-opus-5-6` | `xhigh` | used only where a brief names it |
 | `review` | `claude-fable-5-2` | `high` | a gate never runs below what it checks |
 | `search` | `claude-haiku-5-5` | `low` | search subagents, in any session |
 
@@ -296,6 +296,7 @@ sessions share one GitHub identity.
 The [drill](superpowers/plans/2026-12-21-dev-structure-drill.md) ran on 2026-12-21.
 Nine rows passed; D1 and D6 passed in part. The structure is in force.
 "Log" is `.claude/logs/hook-denials.jsonl` in the main checkout; times are UTC.
+The quoted lines name the models of that day.
 
 | Row | Result | Evidence |
 |---|---|---|

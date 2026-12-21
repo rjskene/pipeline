@@ -31,6 +31,7 @@ json_table() { # FILE
   jq -r '.roles | to_entries[] | "\(.key) \(if .value.same_as then "its session'"'"'s its session'"'"'s" else "\(.value.model) \(.value.effort)" end)"' "$1" | sort
 }
 
+check "the document is titled Agent topology" '[ "$(head -1 "$DOC")" = "# Agent topology" ]'
 check "roles.json is not empty" '[ "$(json_table "$ROLES" | wc -l)" -ge 9 ]'
 check "the document's model table equals dev/roles.json" 'diff <(doc_table "$DOC") <(json_table "$ROLES")'
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT

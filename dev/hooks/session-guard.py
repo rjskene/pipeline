@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""session-guard.py -- development-structure guard (dogfood-only).
+"""session-guard.py -- agent-topology guard (dogfood-only).
 
 Enforces docs/dev-structure.md for sessions of this repository: rules G1-G9 and
 the SessionStart notice. Registered in .claude/settings.json on PreToolUse,
@@ -579,11 +579,11 @@ def audit_subagent(s, event, dry_run):
 
 def notice(s):
     if s.worktree:
-        lines = ["Development structure: this is a subsession in its own worktree.",
+        lines = ["Agent topology: this is a subsession in its own worktree.",
                  f"Write only inside {s.worktree}; never touch the main checkout or a sibling worktree.",
                  f"Roles, rules and the report format your last message must follow: {DOC}."]
     else:
-        lines = ["Development structure: this is the main checkout, the live plugin. It is read-only.",
+        lines = ["Agent topology: this is the main checkout, the live plugin. It is read-only.",
                  "The lead claims its pin with `dev/scripts/trunk-lease.sh claim-lead`; trunk work "
                  "needs the lease (`trunk-lease.sh acquire --role ...`).",
                  f"Roles and rules: {DOC}."]
