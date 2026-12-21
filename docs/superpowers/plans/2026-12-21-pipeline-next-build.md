@@ -27,6 +27,7 @@ Every build brief's `CONTEXT` names this section. A builder reads it before the 
 - One folder and one branch per package inside the build session's worktree, as the plan's section 13 describes. The brief names the branch `claude/<package>`.
 - **Slice limits** (plan, section 4): 3 slices at once in total across all packages, 2 while a campaign holds the lease, and one full test run at a time.
 - Each brief says which slices may run at the same time. Slices that run together get disjoint files and their own slice worktree; the build session merges their commits.
+- **[Here]** That holds for test files too. Where slices that run together have cases in one test file, the build session writes that file's frame first, and each slice puts its cases in its own fragment, `tests/fixtures/next-wp<n>/cases-<slice>.sh`, which the frame sources.
 - **A slice runs only the test files named in its prompt,** each of them a `tests/test-next-*.sh` file of its package. It never runs `scripts/run-test-suite.sh`.
 - **Only the build session runs the full suite:** `bash scripts/run-test-suite.sh`, once per package on the head it will open the pull request from, never two at once.
 - Every test command needs the Bash tool's `timeout` set to 600000 (`hooks/enforce-test-timeout.py` refuses it otherwise).
@@ -84,11 +85,19 @@ WP5 writes it, WP2 reads it, and WP2 is built first, so the format is fixed here
 
 - `next-run-summary.sh` reads the lines whose `session` is the run's and lists every line with `match` other than `true`.
 
-### 2.7 Settings and the copied usage gate
+### 2.7 Settings and the usage gate
 
-- The copied `usage-gate.sh` reads only its environment, never `pipeline.config`. The plan's section 5 shows what that costs: the same call printed `halt-7d` plain and `proceed reason=seven-day-muted` with the file sourced.
-- **[Here]** `next-step.sh` is the only caller in pipeline-next. Before any call it loads the main checkout's `pipeline.config` with every variable exported (`set -a`, through the copied `_resolve-config.sh` or directly when that helper returns early), then calls the gate. No skill or agent text calls the gate.
-- WP7 has a case for it (its brief, `DONE`). `plugins/next/docs/operations.md` (WP9) shows the gate call only in the sourced form.
+- The root `usage-gate.sh` takes its switches and its threshold from the environment only, never from `pipeline.config`. The plan's section 5 shows what that costs: the same call printed `halt-7d` plain and `proceed reason=seven-day-muted` with the file sourced.
+- **pipeline-next has two call sites.**
+  1. `next-step.sh`, for the `pause-5h` and `halt-7d` rows of the spec's section 5.3.
+  2. The cron prompt that the copied `arm-usage-resume-cron.sh` prints (its line 95). A model runs `bash "${CLAUDE_PLUGIN_ROOT}/scripts/usage-gate.sh"` at every firing, with no config loaded, and on `halt-7d` it deletes the cron and never resumes. No other copied file names the gate.
+- **[Here] So the gate loads the config itself,** replaced at the same name as the spec's section 4.2 does for the merge gate. WP1 copies the root script as `_usage-gate-core.sh` and ships a hand-written `plugins/next/scripts/usage-gate.sh` that:
+  - loads the main checkout's `pipeline.config` with every variable exported, keeping a value that is already set in the environment;
+  - passes its arguments on to the core and prints the core's one line.
+- Both call sites then read the same token, and neither has to load anything first.
+- This departs from the spec's section 4.1, which copies `usage-gate.sh` unchanged and tags that line [Proposed]. WP1 records it under "Departures from the spec".
+- `arm-usage-resume-cron.sh` stays an unchanged copy. Its prompt reaches the gate through `${CLAUDE_PLUGIN_ROOT}`, which the spec's section 6.1 says is absent from the Bash tool's environment. **[Here]** `next-step.sh` (WP7) therefore prints the cron arguments of its `PAUSE` line with that path made absolute.
+- Cases: WP1 has one for the wrapper, WP7 one for each call site (their briefs, `DONE`). `plugins/next/docs/operations.md` (WP9) shows the gate call through the plugin's `usage-gate.sh` only.
 
 ### 2.8 WP1 and the first campaign
 
@@ -222,7 +231,7 @@ No condition changed. The spec forced no change.
       2. #1722: remove what step 1 took and trim Affected areas to match; keep Scope items 1 to 5 and the rest of items 7 and 8; add to Notes the line `Split: the default flip moved to #<A>`. New title: `feat(headless): close the remaining halt paths: plan-stage Stop coverage, campaign entry, requirement-ambiguity default with an Assumptions log, ask-tool block`. It gets no `next` label.
       3. New issue B, titled `docs(usage-gate): show the gate call with pipeline.config loaded`. skills/fullsend/references/usage-gate.md shows the call without loading the file, and scripts/usage-gate.sh reads only its environment. Evidence: section 5 of that plan.
       4. New issue C, titled `fix(evaluate-issue-pr-fetch-plan): an Approve must not print a Revise line as PLAN-AMENDMENTS`. Reproduce it first from scripts/evaluate-issue-pr-fetch-plan.sh and the plan comments on #1768. If it does not reproduce, ask the lead for the drill's trunk report and do not create the issue.
-      5. #1763: add to Notes the line `Observed 2026-12-21 on #1768: the harness moved the executor's foreground suite run to the background at 180s, not at the 600s cap; the executor waited and read the real exit code.`
+      5. #1763: its body has no Notes section; add `## Notes` at the end with the line `Observed 2026-12-21 on #1768: the harness moved the executor's foreground suite run to the background at 180s, not at the 600s cap; the executor waited and read the real exit code.`
     OWNS: no file; the bodies and titles of #1722 and #1763, and the new issues A, B and C
     OFF-LIMITS: every file; every other issue; labels other than `next` on issue A
     DONE: `gh issue list --label next --state open --json title --jq '.[].title'` prints exactly `feat(headless)!: PIPELINE_HEADLESS defaults to true`
@@ -248,7 +257,7 @@ No condition changed. The spec forced no change.
       The report names the pull request of #1722 by number; a later package waits for it.
     OFF-LIMITS: tracked files in the main checkout by hand; the untracked files already there; other issues; pull requests the campaign did not open; every `claude/` branch and its worktree
     DONE: for each of the seven issues, `gh issue view <N> --json state --jq .state` prints `CLOSED` and its pull request was merged by the pipeline's own gate, or the issue is parked with the reason
-      - `gh pr list --state merged --search "1722 in:body" --json number,baseRefName` lists the pull request of #1722 with base `staging`, or #1722 is parked
+      - `gh pr view <the pull request the report names for #1722> --json state,baseRefName --jq '"\(.state) \(.baseRefName)"'` prints `MERGED staging`, or #1722 is parked
       - `git status --porcelain --untracked-files=no` prints nothing, and `git rev-list --left-right --count HEAD...origin/staging` prints two zeros
       - `bash dev/scripts/trunk-lease.sh status` prints `LEASE=free`
     LEASE: campaign, slate "1722 1763 1764 1765 1766 1767 1770"
@@ -257,15 +266,17 @@ No condition changed. The spec forced no change.
 
     ROLE: build
     GOAL: the `pipeline-next` plugin exists as a self-contained folder that CI keeps in step with its sources, with working `init` and `doctor`.
-    CONTEXT: Spec: docs/superpowers/specs/2026-12-20-pipeline-next-design.md, WP1 in section 11, with sections 4.1, 4.2, 6.1, 6.2 and 8. Common rules: docs/superpowers/plans/2026-12-21-pipeline-next-build.md, section 2; read 2.4, 2.5 and 2.8 first. Branch `claude/next-wp1`. Follow the lite precedent: scripts/build-lite-plugin.sh and tests/test-lite-plugin-*.sh.
+    CONTEXT: Spec: docs/superpowers/specs/2026-12-20-pipeline-next-design.md, WP1 in section 11, with sections 4.1, 4.2, 6.1, 6.2 and 8. Common rules: docs/superpowers/plans/2026-12-21-pipeline-next-build.md, section 2; read 2.4, 2.5, 2.7 and 2.8 first. Branch `claude/next-wp1`. Follow the lite precedent: scripts/build-lite-plugin.sh and tests/test-lite-plugin-*.sh.
       - Slices. First, alone: the build script, its ledger, the copies, the closure test, the replacements, plugin.json, the hooks file and the root edits. Then, at the same time: (a) next-doctor.sh and the `doctor` skill, (b) next-init.sh, the `init` skill and contract/labels.psv, (c) the config example with tests/test-next-config-names.sh and tests/test-next-words.sh.
       - Placeholders: plugins/next/scripts/auto-merge-gate.sh and fullsend-block-merge.sh each print `not built yet: WP6` on stderr and exit 2, so the closure test finds them. The build script never writes those two names.
+      - The usage gate is replaced at the same name (2.7): the copy is plugins/next/scripts/_usage-gate-core.sh and usage-gate.sh is hand-written. It goes with the first slice.
       - Spike V9 is this package's: run the copied scripts and hooks in a scratch project outside this repository and record the result under `## Spikes`.
       - The gate files in OWNS are named on purpose: the spec lists them.
     OWNS: plugins/next/**; scripts/build-next-plugin.sh; .claude-plugin/marketplace.json; release-please-config.json; tests/test-plugin-versions-aligned.sh; tests/no-consumer-claude-writes.allow; .github/workflows/ci.yml; tests/lib/next-*.sh; tests/test-next-build.sh; tests/test-next-setup.sh; tests/test-next-config-names.sh; tests/test-next-words.sh; tests/fixtures/next-wp1/**
     OFF-LIMITS: everything else; every other gate file; the root scripts and hooks the copies come from
     DONE: pull request open against staging, titled `feat(next): WP1 packaging, init and doctor`; CI green
       - `for t in build setup config-names words; do bash tests/test-next-$t.sh; done | grep -o 'PASS: WP1-[0-9]*' | sort -u | wc -l` prints `9`, and each of the four scripts exits 0
+      - `bash tests/test-next-build.sh | grep -c 'PASS: usage gate loads the config'` prints `1`: in a scratch project whose pipeline.config has `PIPELINE_USAGE_GATE_SEVEN_DAY_ENABLED="false"`, with a stubbed weekly reading of 100 and no `PIPELINE_*` variable set, `bash plugins/next/scripts/usage-gate.sh` prints `decision=proceed reason=seven-day-muted`
       - `bash scripts/build-next-plugin.sh --check` exits 0
       - `bash tests/test-plugin-versions-aligned.sh` and `bash tests/test-config-drift-clean.sh` exit 0
       - `cat plugins/next/skills/init/SKILL.md plugins/next/skills/doctor/SKILL.md | wc -w` prints at most `600`
@@ -371,7 +382,8 @@ No condition changed. The spec forced no change.
     DONE: pull request open against staging, titled `feat(next): WP7 run orchestration and status`; CI green
       - `for t in run guards; do bash tests/test-next-$t.sh; done | grep -o 'PASS: WP7-[0-9]*' | sort -u | wc -l` prints `10`, and both scripts exit 0
       - `bash tests/test-next-run.sh | grep -c -E 'PASS: WP7-1[a-z]'` prints at least `22`: one lettered case for each row of the table in the spec's section 5.3
-      - `bash tests/test-next-run.sh | grep -c 'PASS: usage gate reads the sourced config'` prints `1`: with `PIPELINE_USAGE_GATE_SEVEN_DAY_ENABLED="false"` in the fixture's pipeline.config and a stubbed weekly reading of 100, next-step.sh does not end the run
+      - `bash tests/test-next-run.sh | grep -c 'PASS: usage gate reads the config at a wave'` prints `1`: with `PIPELINE_USAGE_GATE_SEVEN_DAY_ENABLED="false"` in the fixture's pipeline.config, a stubbed weekly reading of 100 and no `PIPELINE_*` variable set, next-step.sh does not end the run
+      - `bash tests/test-next-run.sh | grep -c 'PASS: usage gate reads the config on resume'` prints `1`: on the same fixture, the gate command inside the cron prompt of the `PAUSE` line, run as printed in a shell with no `PIPELINE_*` and no `CLAUDE_PLUGIN_ROOT` variable, prints `decision=proceed reason=seven-day-muted`
       - `grep -c '^NEXT_REVERSE_CHECK=1' tests/test-next-config-names.sh` prints `1`, and `bash tests/test-next-config-names.sh` exits 0
       - `cat plugins/next/skills/run/SKILL.md plugins/next/skills/status/SKILL.md | wc -w` prints at most `1100`
       - `bash tests/test-next-words.sh`, `bash tests/test-next-build.sh` and `bash scripts/build-next-plugin.sh --check` exit 0
@@ -462,7 +474,7 @@ Stage 2 fills the result columns and adds the incident-rule inventory below the 
 
 - The brief blocks of section 5: each run through `dev/hooks/session-guard.py --dry-run` as a start by the lead at its role's row. All are allowed; each `build` and `plan` block is refused without `OWNS:`.
 - No path is in the `OWNS` of two briefs that section 4 lists as running together: checked by a script over the blocks (path and glob-prefix comparison).
-- Read at `5b3bf96`: the lite precedent (`scripts/build-lite-plugin.sh`, its ledger and `--check`, the `guard` job's freshness step); `release-please-config.json` and the marketplace file, which today hold two plugins; `scripts/usage-gate.sh`, which takes its settings from the environment and has no `source` line; `scripts/_resolve-config.sh`; the title pattern in `scripts/check-conventional-title.sh`; the guard's start check (`GOAL`, `DONE`, and `OWNS` for `build` and `plan`).
+- Read at `5b3bf96`: the lite precedent (`scripts/build-lite-plugin.sh`, its ledger and `--check`, the `guard` job's freshness step); `release-please-config.json` and the marketplace file, which today hold two plugins; `scripts/usage-gate.sh`, which takes its settings from the environment, has no `source` line and takes a canned reading with `--fixture`; `scripts/arm-usage-resume-cron.sh`, whose printed prompt calls the gate at line 95 and which is the only file on the spec's copy list that names the gate; `scripts/_resolve-config.sh`; the title pattern in `scripts/check-conventional-title.sh`; the guard's start check (`GOAL`, `DONE`, and `OWNS` for `build` and `plan`).
 - #1722's body has eight Scope items, item 6 being the default flip; #1763's body does not contain "180s"; no open issue has the `next` label.
 - `bash scripts/check-cross-cutting-guards.sh` prints `check-cross-cutting-guards: ok`.
 
@@ -475,5 +487,6 @@ Stage 2 fills the result columns and adds the incident-rule inventory below the 
 - That a full local run of `scripts/run-test-suite.sh` ends inside the Bash tool's 600-second limit on this host. #1763 is about exactly that.
 - The second campaign's push of `staging` to `next`: that the guard lets the lease holder make it, and that no branch rule on GitHub refuses it.
 - That issue C reproduces; brief 5.1 checks before it creates the issue.
+- That `${CLAUDE_PLUGIN_ROOT}` is absent from the Bash environment of a cron firing. It is the spec's [Docs] statement; the absolute path of 2.7 is harmless if the variable is there.
 - That headless sessions can reach the experiment's "long" and "compacted" conditions (WP8), and which hooks of plugins installed for the user load in them.
 - The author brief's issue texts were not put to the owner one by one; the owner decided the split and where each follow-up belongs.
