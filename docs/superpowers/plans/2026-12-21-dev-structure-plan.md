@@ -1,10 +1,10 @@
 # Development structure plan: owner, lead session, subsessions, subagents
 
-**Date:** 2026-12-21. **Status:** revision 3, after the owner's answers to D1–D9 and the follow-ups on D2 and D3; still for owner approval. Nothing here is implemented.
+**Date:** 2026-12-21. **Status:** revision 4. Every decision is settled by the owner (section 12); the plan waits only for the owner's go-ahead to implement. Nothing here is implemented.
 **Baseline:** `rjskene/pipeline`, `staging` at `ee05966` (plugin 0.26.2).
 **Scope:** how development of this repository is organised across Claude Code sessions, and how that is enforced. It does not design pipeline-next or the simulation suite; section 11 only maps them onto the structure.
 
-Tags: **[V]** verified in this session (command run or file read). **[D]** from the Claude Code docs, read through a summarising fetch, not run here. **[A]** assumed; a spike in step 0 settles it. **[Owner]** settled by the owner on 2026-12-21. **[Open]** still the owner's call (section 12).
+Tags: **[V]** verified in this session (command run or file read). **[D]** from the Claude Code docs, read through a summarising fetch, not run here. **[A]** assumed; a spike in step 0 settles it. **[Owner]** settled by the owner on 2026-12-21.
 
 ## 1. What was read
 
@@ -103,7 +103,7 @@ Standing process is written once (`docs/dev-structure.md`, step 1); a brief carr
 - **File ownership.** Between sessions: `OWNS` in the brief, set by the plan; no two live sessions own the same file; `dev-status.sh` prints overlaps between open PRs. Between slices: the build session's own split, and its own job to integrate.
 - **Trunk lease.** One JSON file in the main checkout's `.claude/scratch/dev/`, taken by the trunk session with its `session_id` and released in its last step. It names the one session allowed to operate on the main checkout, caps trunk sessions at one, and signals "campaign in flight".
 - **Campaigns and development.**
-  - While a `campaign` lease is held, the merge script delays a build PR whose diff touches the live plugin (`skills/ scripts/ hooks/ agents/ shared/ .claude-plugin/`) until the lease is released; every other PR merges at once [Open O6]. `dogfood-refresh.sh` skips its fast-forward during the lease; the campaign advances the checkout itself.
+  - While a `campaign` lease is held, the merge script delays a build PR whose diff touches the live plugin (`skills/ scripts/ hooks/ agents/ shared/ .claude-plugin/`) until the lease is released; every other PR merges at once [Owner]. `dogfood-refresh.sh` skips its fast-forward during the lease; the campaign advances the checkout itself.
   - One campaign is one fresh trunk session, so its skill bodies are never stale (replaces the hand-driving workaround in `docs/operational-notes.md` §3).
   - Lab measurements run against the sandbox with `--harness <lab worktree>`; they never see the main checkout.
 - **Limits:** 3 working subsessions; 1 trunk; 1 lab measurement; no campaign and measurement at the same time (shared usage budget; latency is confounded); at most 2 build sessions beside a campaign. Slices do not count as sessions; a build session runs at most 3 at once by default. The app has no setting for any of this (R9).
@@ -134,9 +134,9 @@ Every row is agreed by the owner, who wants the table enforced: section 8.1.
 | `trunk` release | steps of `docs/release-cadence.md` done; lease released | the trunk session, on the owner's instruction for that release |
 | `lab` | report with the run artifacts and the comparison; proposed issues filed | nothing |
 
-**The merge script** is the whole merge decision. `MERGE=ok` needs all of: base is `staging`; the head has at least one check and every check succeeded; GitHub reports it mergeable and clean; the title passes `scripts/check-conventional-title.sh`; the last `## Review` comment is `**Verdict:** Approved` for the current head, from a review that ran at the table's model (section 8.1) [Open O2]; no campaign delay (section 5). Anything else prints `MERGE=wait` or `MERGE=refused` with a reason token. On `ok` the lead runs it again with `--merge` (merge-commit, per #459), which also posts a one-line comment listing any gate files the PR touched, and tells the owner in one line.
+**The merge script** is the whole merge decision. `MERGE=ok` needs all of: base is `staging`; the head has at least one check and every check succeeded; GitHub reports it mergeable and clean; the title passes `scripts/check-conventional-title.sh`; the last `## Review` comment is `**Verdict:** Approved` for the current head, from a review that ran at the table's model (section 8.1) [Owner]; no campaign delay (section 5). Anything else prints `MERGE=wait` or `MERGE=refused` with a reason token. On `ok` the lead runs it again with `--merge` (merge-commit, per #459), which also posts a one-line comment listing any gate files the PR touched, and tells the owner in one line.
 
-**The review** [Open O2] mirrors the pipeline's own gate, where an independent evaluator's verdict plus CI decides the merge. The lead dispatches one fresh subagent with the fixed prompt in `dev/briefs/review.md`, the PR number and the brief's `DONE`; nothing from the author's report. The subagent posts `## Review` with `**Verdict:** Approved` or `Flagged` and its findings; it changes no code. On `Flagged` the lead sends the comment to the author session unchanged; the author fixes or rebuts in a PR comment, and the review runs again. After two `Flagged` rounds the script prints `reason=review-rounds` and the lead tells the owner. No step needs the lead's opinion or the owner's time while it passes.
+**The review** [Owner] mirrors the pipeline's own gate, where an independent evaluator's verdict plus CI decides the merge. The lead dispatches one fresh subagent with the fixed prompt in `dev/briefs/review.md`, the PR number and the brief's `DONE`; nothing from the author's report. The subagent posts `## Review` with `**Verdict:** Approved` or `Flagged` and its findings; it changes no code. On `Flagged` the lead sends the comment to the author session unchanged; the author fixes or rebuts in a PR comment, and the review runs again. After two `Flagged` rounds the script prints `reason=review-rounds` and the lead tells the owner. No step needs the lead's opinion or the owner's time while it passes.
 
 **Gate files** decide what passes: `.github/`, `.claude/settings.json`, `dev/hooks/`, `tests/*.allow`, the structure's own tests. A session changes one only when its brief names it. They merge under the same rule as everything else; the merge comment and the lead's one-line notice name them, so the owner sees it after the fact.
 
@@ -167,7 +167,7 @@ Can the mechanism tell lead from subsession? Rules marked *path* never need to. 
 |---|---|---|---|
 | `staging` | changes only through a pull request, with zero approvals required [Owner] | yes: the lead's script and the pipeline's gate both merge PRs, and no approval is asked | the release back-sync needs a route (below) |
 | `staging` | no force-push, no deletion | yes | yes |
-| `staging` | `guard` and `tests` must be green before a PR merges; only together with back-sync route A [Open O3] | yes: both run on every PR into `staging`, and the lead merges only after CI anyway | only with route A |
+| `staging` | `guard` and `tests` must be green before a PR merges; only together with back-sync route A [Owner] | yes: both run on every PR into `staging`, and the lead merges only after CI anyway | only with route A |
 | `main` | changes only through a pull request, with zero approvals required | not involved: the lead never merges into `main` | yes: the promotion PR and the Release PR are both PRs |
 | `main` | no force-push, no deletion | not involved | yes |
 
@@ -201,7 +201,7 @@ The `Agent` call takes model aliases (`opus`, `fable`, `haiku`), so a subagent's
 
 | Existing | Effect |
 |---|---|
-| `CLAUDE.md` design principle 1, "Issues are the unit of work … specs get converted to issues" | conflicts with building pipeline-next from its spec without issues [Open O5]. Reword to two lanes: issues are the unit of *pipeline* work; session-built work is driven by an approved spec or plan under `docs/superpowers/` |
+| `CLAUDE.md` design principle 1, "Issues are the unit of work … specs get converted to issues" | conflicts with building pipeline-next from its spec without issues [Owner]. Reword to two lanes: issues are the unit of *pipeline* work; session-built work is driven by an approved spec or plan under `docs/superpowers/` |
 | `CLAUDE.md` design principle 2, "Human gates matter" | consistent for the pipeline lane; for the session lane the human gate is plan approval, and merge is automatic after CI and review [Owner] |
 | `CLAUDE.md` "Branches": "The orchestrator session runs here" | reword to "the run orchestrator (a `trunk` session holding the lease) runs here"; add a three-line pointer to `docs/dev-structure.md`. Net growth at most six lines, since stage agents load this file too |
 | `CLAUDE.md` "Emergency lane" and `skills/hotfix` | unchanged text; hotfix runs in a trunk session with a `hotfix` lease, not in the lead |
@@ -274,7 +274,7 @@ The structure is in force when every row passes. Results go in a PR that adds a 
 
 Two lanes. **Pipeline lane:** issue → campaign in a `trunk` session → the pipeline's own gates. **Session lane:** approved spec or plan → `build` sessions → the lead's merge script.
 
-**pipeline-next** is session-lane work and **needs no issues** [Open O5]:
+**pipeline-next** is session-lane work and **needs no issues** [Owner]:
 
 - The spec is the plan: section 11 already gives each work package its files (`OWNS`), its acceptance bullets (`DONE`) and its order. One short `plan` session turns WP1–WP9 into brief blocks; nothing else is authored. No tracker, no child issues.
 - One `build` session and one PR per package, titled `feat(next): WP<n> …`, merged by the lead after CI and review [Owner]. Progress is the PR list against the spec's order.
@@ -293,7 +293,7 @@ Two lanes. **Pipeline lane:** issue → campaign in a `trunk` session → the pi
 
 ## 12. Decisions
 
-**Settled by the owner, 2026-12-21:**
+**All settled by the owner, 2026-12-21:**
 
 - The lead coordinates and relays only; no analysis, no recommendations (D7 names agreed).
 - D1: the lead merges PRs into `staging` after CI, with no per-PR approval.
@@ -304,15 +304,14 @@ Two lanes. **Pipeline lane:** issue → campaign in a `trunk` session → the pi
 - D6: the proof includes one real single-issue campaign.
 - D9: the leftover `wt-17xx` worktrees are removed in the first trunk session.
 
-**Still open:**
+- O1: the lead runs on Opus 5.5 at medium.
+- O2: an automated review is a merge condition: a fresh Fable 5.2 subagent the lead dispatches with a fixed prompt; the merge script reads its verdict.
+- O3: the release back-sync passes the PR rule by route A (a deploy key the ruleset exempts), with `guard` and `tests` required on `staging`; route B, and no required-checks rule, if a personal repository cannot exempt a deploy key (spike S10).
+- O4: slices are worktree subagents of the build session.
+- O5: pipeline-next is built from its spec with no issues or tracker; principle 1 in `CLAUDE.md` is reworded to two lanes.
+- O6: during a campaign, PRs that touch the live plugin's runtime paths wait for the lease to be released; all others merge at once.
 
-| # | Decision | Recommendation (from this plan session) |
-|---|---|---|
-| O2 | Is an automated review a merge condition | yes: fixed prompt, fresh subagent, verdict read by the script, no owner step. It is what the pipeline's own gate does. Alternative: CI only |
-| O3 | How the release back-sync passes the PR rule, and whether GitHub also requires green CI on `staging` | route A (a deploy key the ruleset exempts) with required `guard` and `tests` on `staging`. If a personal repository cannot exempt a deploy key: route B (the job opens and merges its own PR) and no required-checks rule |
-| O4 | Slices as worktree subagents of the build session | accept. Slices as separate sessions need your click to start each one and your word to merge each back (F6) |
-| O5 | pipeline-next with no issues or tracker, and principle 1 in `CLAUDE.md` reworded to two lanes | yes. Alternative: one issue per work package for the record, still built by sessions |
-| O6 | During a campaign, delay merging PRs that touch the live plugin's runtime paths | keep. It is a delay, not an approval; it stops a campaign running a half-updated harness. Alternative: merge everything at once and accept that risk |
+Nothing is open. Where a spike in step 0 fails, its stated fallback applies; a fallback that changes one of these decisions comes back to the owner.
 
 ## 13. Not verified
 
