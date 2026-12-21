@@ -115,7 +115,7 @@ Every condition is one of six kinds. The lead reads the first four from a comman
 |---|---|---|---|
 | Structure change (section 14) | `build`, sends | this amendment's pull request merged | its first package, alone |
 | Briefs work, stage 1 (section 6) | this session, sends | this amendment's pull request merged; this session idle | no spike, workflow or headless run |
-| #1722 split, and the two pipeline issues of section 13 | `author`, starts once, then standing | the briefs document's pull request merged | done before the first campaign starts |
+| #1722 split, the two pipeline issues and the note on #1763 of section 13 | `author`, starts once, then standing | the briefs document's pull request merged | done before the first campaign starts |
 | WP1 | `build`, sends | the structure-change pull request merged; the briefs document's pull request merged | — |
 | First campaign: #1722, #1763 to #1767, #1770 | `trunk`, starts fresh | WP1 sent; `LEASE=free`; the split done; the usage gate, read with the config sourced, does not print `halt-7d`; **owner's word** if before the weekly reset (section 5) | the build session runs at most 2 slices meanwhile |
 | Briefs work, stage 2 | this session, sends | WP1 sent; **owner's word** if before the weekly reset (section 5) | — |
@@ -195,7 +195,7 @@ How the lead starts it: `get_session` shows Fable 5.2 and high effort, then the 
       - no file is in the OWNS of two briefs that the start table lets run together
       - every condition is one of the six kinds listed in section 4 of that document, and each of the first four kinds has its command under the table
       - stated once each: the config example's owner and when the reverse check turns on; a word budget per package summing to at most 6,000; the dispatch record's path and fields; the slice limits of section 4; which tests a slice runs and that only the build session runs the full suite; how the plugin's settings reach the copied `usage-gate.sh`, which reads only its environment; that every build brief first checks `gh run list --branch staging --workflow ci --limit 1` shows success; that WP1 takes staging in and rebuilds its copies after the campaign releases; where WP8's dispatches run; that departures recorded in merged pull requests override the spec; how a brief is amended
-      - one `author` brief for the split of #1722 (section 3 of that document) and for the two pipeline issues of its section 13; the trunk brief for the second campaign has the fast-forward of `next` to staging as its first step and stops if `next` is not an ancestor of staging
+      - one `author` brief for the split of #1722 (section 3 of that document), for the two pipeline issues of its section 13 and for the note it adds to #1763; the trunk brief for the second campaign has the fast-forward of `next` to staging as its first step and stops if `next` is not an ancestor of staging
       - `bash scripts/check-cross-cutting-guards.sh` prints `check-cross-cutting-guards: ok`
       stage 2: a second pull request against staging, titled `docs(plans): pipeline-next spike results and brief amendments`; CI green
       - one result row for each of the eight spikes: holds yes, no or partial, the evidence, and whether its fallback is needed
@@ -284,7 +284,7 @@ Still open, and blocking nothing here:
 - The dependency rows: quoted from spec sections 6.0 and 11.
 - Which first-campaign issues change copied files: the file paths in each issue body against spec 4.1.
 - Limits as they stood before section 13 (3 working subsessions, 2 builds beside a campaign, no campaign beside a measurement): `docs/dev-structure.md`, "Isolation and limits".
-- For section 13: the guard reads a session's role from its first message only, allows any write inside the session's own worktree, and takes any subagent row of `dev/roles.json` after `DEV-AGENT:` (`dev/hooks/session-guard.py`: `Session.role`, `check_write`, `AGENT_RE` with `agent_row`). The guard's `--role` on each of the four build sessions' transcripts prints `build claude-opus-5-5 high`. Every assistant entry of this session's transcript carries an `effort` field (357 of 357).
+- For section 13: the guard reads a session's role from its first message only, allows any write inside the session's own worktree, and takes any subagent row of `dev/roles.json` after `DEV-AGENT:` (`dev/hooks/session-guard.py`: `Session.role`, `check_write`, `AGENT_RE` with `agent_row`). The guard's `--role` on each of the four build sessions' transcripts prints `build claude-opus-5-5 high`. Every assistant entry of this session's transcript carries an `effort` field.
 - One session taking successive tasks by message, with a branch and a pull request each: this session, for PRs 1773, 1775 and 1778.
 - The section 14 brief passes the guard's start check for a `build` session (dry run); without `OWNS:` it is denied.
 - The guard has no rule for the Workflow tool and skips its level check for any call that carries an `agent_id`: `dev/hooks/session-guard.py`, `decide()` and `check_session_model()`.
@@ -335,7 +335,7 @@ Still open, and blocking nothing here:
 
 | # | Decision | Where it lands |
 |---|---|---|
-| 1a | The drill-proof session (worktree `vibrant-colden-476610`, PR 1780) is the standing build session; the other three build sessions are archived | lead steps below |
+| 1a | The drill-proof session (worktree `vibrant-colden-476610`, PR 1780), now titled `build: pipeline`, is the standing build session; the other three build sessions are archived | done; lead steps below |
 | 1b | Packages may run side by side inside it: 3 slices at once in total, 2 while a campaign holds the lease, one full test run at a time | section 4; section 14 puts it in the doc |
 | 1c | One standing session per role, except `trunk`: one fresh session per campaign | this section; section 14 |
 | 1d | A brief the lead sends by message is checked as G6 checks a start | section 14 |
@@ -371,12 +371,14 @@ Still open, and blocking nothing here:
 | `author` | started when first needed (the #1722 split), then kept |
 | `lab` | started when first needed, then kept |
 
-**Lead steps, once this amendment has merged**
+**Lead steps**
 
-1. Retitle the drill-proof session `build: pipeline`.
-2. Archive the three other build sessions (PRs 1774, 1777 and 1776 are merged).
-3. `get_session` on the standing build session shows Opus 5.5 and high; then send the section 14 brief as one message.
-4. Leave the app's "auto-archive after PR merge" off: turned on, it archives the standing session at its first merge.
+Done on 2026-12-21, as the lead reports: the drill-proof session is titled `build: pipeline` and runs at Opus 5.5 and high; the three other build sessions are archived.
+
+Still to do, once this amendment has merged:
+
+1. `get_session` on the standing build session shows Opus 5.5 and high; then send the section 14 brief as one message.
+2. Leave the app's "auto-archive after PR merge" off: turned on, it would archive the standing session when its pull request merges (the setting's own description; not tried).
 
 **Follow-ups other sessions proposed, and where they belong**
 
@@ -386,9 +388,12 @@ Still open, and blocking nothing here:
 | drill-proof session | add that limit to rule R10's "Does not catch" cell | section 14 |
 | drill's trunk session | `skills/fullsend/references/usage-gate.md` shows the gate call without loading `pipeline.config` | a pipeline issue, written by the `author` session with the #1722 split; second campaign |
 | drill's trunk session | `evaluate-issue-pr-fetch-plan.sh` prints an Approve that quotes the Revise line as `PLAN-AMENDMENTS` | the same: a pipeline issue, second campaign |
+| drill's trunk session | the skill says to run the suite in the foreground with a 600s timeout, but the harness moved the executor's run to the background at 180s | no new issue: evidence for #1763, which is in the first campaign. The `author` session adds it to #1763's body at the #1722 split, before that campaign starts |
 
-- pipeline-next copies `usage-gate.sh` (spec 4.1), so the first of the two also reaches the briefs: section 6 asks them to say how the plugin's settings reach that script.
-- pipeline-next does not port plan evaluation (spec 4.3), so the second touches the current plugin only.
+- The trunk session proposed three follow-ups; the table has all three. The lead's message to this session named two, and the review of this pull request found the third in the trunk session's report.
+- #1763 bounds local suite runs "under the 600s Bash cap" and already records the harness backgrounding a run. A move to the background at 180s changes the bound it has to meet, so it goes into that issue before the campaign plans it. That it fits #1763 is this session's reading of the issue body.
+- pipeline-next copies `usage-gate.sh` (spec 4.1), so the usage-gate follow-up also reaches the briefs: section 6 asks them to say how the plugin's settings reach that script.
+- pipeline-next does not port plan evaluation (spec 4.3), so the `PLAN-AMENDMENTS` follow-up touches the current plugin only.
 
 ## 14. The brief for the structure-change package
 
@@ -400,14 +405,13 @@ The lead sends this block to the standing build session as one message. It is th
     OWNS: docs/dev-structure.md; dev/roles.json; dev/hooks/session-guard.py; dev/scripts/guard-selftest.sh; tests/test-dev-session-guard.sh; tests/test-dev-structure-doc.sh
     OFF-LIMITS: everything else; every other gate file
     DONE: pull request open against staging, titled `chore(dev): one standing session per role`; CI green
-      - `bash tests/test-dev-structure-doc.sh` passes and has a case for each of these in docs/dev-structure.md: the `build` row's count is "1, standing"; a package takes one folder and one branch inside the session's worktree, with the `git worktree add` line of section 13; a brief may arrive by message, after `get_session` shows the row; one standing session per role except `trunk`; the limits are 3 slices at once in total, 2 while a campaign holds the lease, and one full test run at a time, run by the build session; the owner's stuck-builder sentence, quoted
+      - `bash tests/test-dev-structure-doc.sh` passes and has a case for each of these in docs/dev-structure.md: the `build` row's count is "1, standing"; a package takes one folder and one branch inside the session's worktree, with the `git worktree add` line of section 13; a brief may arrive by message, after `get_session` shows the row; one standing session per role except `trunk`; the limits are 3 slices at once in total, 2 while a campaign holds the lease, and one full test run at a time, run by the build session; the owner's stuck-builder sentence, quoted; the `deep` row's "Why" cell reads "used only where a brief names it"; rule R7's "Does not catch" cell contains "a brief sent without a leading `ROLE:` line"; the proof section's D1 and D6 rows each contain "accepted by the owner on 2026-12-21", its D11 row contains "confirmed by the owner on 2026-12-21", and it contains the sentence "The structure is in force."
       - `bash tests/test-dev-session-guard.sh` passes with three new cases: a message from the lead whose text starts with `ROLE:` and lacks GOAL, DONE, or OWNS for a build or plan role prints `BLOCKED (G6)`; the same message complete passes; a message that does not start with `ROLE:` passes
-      - `dev/roles.json` and the doc's table both have a subagent row `deep` at `claude-opus-5-5` and `xhigh`; the guard test has a case where `DEV-AGENT: deep` at that level passes and one where it is denied at another level; the doc says a `deep` worker is used only where a brief names it
-      - one real `deep` dispatch from this session: the report quotes its record from `agent-audit.jsonl` with `"kind": "deep"`, `"effort": "xhigh"`, `"ok": true`. If the record shows another effort, the row is taken out again and the report says so
-      - first confirm in your own turn that a Bash call reading your transcript finds the assistant entry that holds that same call, and quote the result. If it does: G7 compares the `effort` of the latest assistant entry of the session's own turn (not a subagent's), falling back to the hook input, and the guard test has a case where the entry says `medium`, the input says `high`, the row is `high`, and the result is `BLOCKED (G7)`. If it does not: G7 is left alone
-      - rule R10's "Does not catch" cell names what still passes G7 after this change; rule R7's cell names a brief sent without a leading `ROLE:` line
-      - the proof section says the owner accepted the partial rows D1 and D6 on 2026-12-21 and confirmed D11, and that the structure is in force; `grep -n "for the owner to confirm" docs/dev-structure.md` prints nothing
-      - `bash dev/scripts/guard-selftest.sh` prints `SELFTEST=pass` in this session, with an event for the message rule; its output is in the report
+      - `jq -r '.roles.deep | "\(.kind) \(.model) \(.effort)"' dev/roles.json` prints `subagent claude-opus-5-5 xhigh`, and the doc's table has the same row (`bash tests/test-dev-structure-doc.sh` fails when the two differ); `bash tests/test-dev-session-guard.sh` has a case where `DEV-AGENT: deep` at that level passes and one where it is denied at another level
+      - one real `deep` dispatch from this session: the report quotes its record from `agent-audit.jsonl` with `"kind": "deep"`, `"effort": "xhigh"`, `"ok": true`. If the record shows another effort, the row and the cases that name it are taken out again and the report says so
+      - first confirm in your own turn that a Bash call reading your transcript finds the assistant entry that holds that same call, and quote the result. If it does: G7 compares the `effort` of the latest assistant entry of the session's own turn (not a subagent's), falling back to the hook input, and the guard test has a case where the entry says `medium`, the input says `high`, the row is `high`, and the result is `BLOCKED (G7)`. If it does not: G7 is left alone, and `bash tests/test-dev-structure-doc.sh` has a case that rule R10's "Does not catch" cell contains "the rest of the turn in which the effort setting changed"
+      - `grep -n "for the owner to confirm" docs/dev-structure.md` prints nothing
+      - `bash dev/scripts/guard-selftest.sh` prints `SELFTEST=pass` in this session; its output, quoted in the report, has a line for the message rule
       - `bash scripts/check-cross-cutting-guards.sh` prints `check-cross-cutting-guards: ok`
 
 - The block passes the guard's start check for a `build` session (dry run).
@@ -423,4 +427,6 @@ The lead sends this block to the standing build session as one message. It is th
 | 5 | the drill's campaign ran with the mute in |
 | 6 | the brief: build briefs are written for the standing session; six kinds; the slice limits; the `author` brief covers the two pipeline issues; how settings reach the copied gate script |
 | 8, 10, 11 | one risk, four verified facts and four unverified ones added |
+| 13, after the first review | the trunk session's third follow-up placed; the lead's steps recorded as done |
+| 14, after the first review | every `DONE` line is a command, a named test or a quoted record |
 | 13, 14 | new |
