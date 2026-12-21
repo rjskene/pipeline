@@ -320,7 +320,7 @@ per-wave batched helper calls (#1455). The Sonnet opt-in remains the host-flag k
 direction (`=sonnet` = instant −80% execute on that path, zero code change) for a consumer who accepts the
 #950 §5 monitoring bar (first-pass approval <75%, eval re-runs >0.5/PR, any tier-traceable post-merge defect).
 
-**Trust profile (#1291) — `PIPELINE_TRUST_PROFILE=strict|lean`, default `strict`.** Under `lean`, `scripts/resolve-stage-model.sh` adds `SKIP=true` to non-W2 PATH A/D `plan-eval`, which fullsend honours by flipping `plan-pending → plan-approved` with the audit comment `plan-eval skipped: lean profile`; that skip is the profile's only effect, because the split-role RED/GREEN lane was removed by #1420 (calibration runs #11–#13: no cost or latency return). `strict` is byte-identical to pre-#1291 behaviour; pr-eval depth (W3) is untouched.
+**Trust profile (#1291) — `PIPELINE_TRUST_PROFILE=strict|lean`, default `strict`.** Under `lean`, `scripts/resolve-stage-model.sh` adds `SKIP=true` to non-W2 PATH A/D `plan-eval`, which fullsend honors by flipping `plan-pending → plan-approved` with the audit comment `plan-eval skipped: lean profile`; that skip is the profile's only effect, because the split-role RED/GREEN lane was removed by #1420 (calibration runs #11–#13: no cost or latency return). `strict` is byte-identical to pre-#1291 behaviour; pr-eval depth (W3) is untouched.
 
 ## Issue map
 
