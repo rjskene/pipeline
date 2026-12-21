@@ -1,14 +1,14 @@
 # Acceleration plan: order of work after the drill, the start table, and the brief for the pipeline-next briefs
 
 **Date:** 2026-12-21. **Status:** the owner approved the plan ("Approve everything", nine decisions, section 2) and then answered the three later decisions (section 9). Nothing in it waits for the owner; two spends before the weekly reset still need the owner's word (section 5).
-**Baseline:** `staging` at `72a9937` (PR 1775 merged).
+**Baseline:** `staging` at `72a9937` (PR 1775 merged) for the counts; the state in sections 1 and 3 was read at `8ed9df1` (PR 1777 merged).
 **Scope:** what runs after the proof drill, in what order, and on what condition the lead starts each piece, through WP9 of the [pipeline-next spec](../specs/2026-12-20-pipeline-next-design.md). The WP1 to WP9 briefs are not here: section 6 holds the brief for the work that writes them. Standing rules are in [docs/dev-structure.md](../../dev-structure.md) and are not repeated.
 **Source:** a draft made by read-only workflow agents inside the lead. This session checked it against the repository; section 12 lists what changed.
 
 ## 1. Where things stand
 
 - The structure is merged (PR 1774) and the guard is on. The drill document is merged (PR 1775).
-- Drill: step A is PR 1777 and step B is PR 1776. Step T's trunk session has started (the lead's report); step P has not.
+- Drill: step A's PR 1777 is merged; step B's PR 1776 is open. Step T's campaign holds the lease and #1768 is at `in-progress`; step P has not started.
 - pipeline-next: the spec is merged, no code exists. Simulation suite: nothing started.
 - The weekly limit is used up. The owner muted the gate's weekly window, so campaigns can run on credits (section 5).
 
@@ -78,7 +78,7 @@
 **The `next` branch** (owner: "is "next" going to be a branch now?")
 
 - It is one already: `origin/next` exists. Nobody has to create it.
-- It is stale. Its head is `f151a11` of 2026-10-31, 308 commits behind `staging` and none ahead; it is an ancestor of `staging`. The last pull request into it merged on 2026-06-10.
+- It is stale. Its head is `f151a11` of 2026-10-31, 308 commits behind `staging` at `8ed9df1` and none ahead; it is an ancestor of `staging`. The last pull request into it merged on 2026-06-10.
 - The `next` label exists; no open issue carries it. The host's `pipeline.config` leaves both `next` settings at their defaults.
 - How the pipeline uses it: for an issue with the label, fullsend cuts the worktree from the tip of `origin/next` and opens the pull request against `next`; the preflight and the merge gate accept that base only for a labelled issue. CI runs on any pull request, whatever its base.
 
@@ -92,39 +92,51 @@ What has to be in place before the new issue can use it:
 
 - The new issue runs in the second campaign, never the first: a worktree cut from today's `next` would lack everything merged since 2026-10-31.
 - Not written anywhere in the repository: how `next` is kept current after its first merge (it is then ahead of `staging`), and how it is promoted to `main`. Until the owner settles that, the flip sits on `next` and reaches no consumer. Nothing in this plan waits for it.
-- The guard treats only `staging` and `main` as trunks, so it does not hold a push to `next` to the lease holder. The trunk brief is what puts that push in the trunk session.
+- The guard treats only `staging` and `main` as trunks. From the main checkout it denies every `git push` by a session without the lease (G3), `next` included; from a worktree a push to `next` passes. The trunk brief is what puts that push in the trunk session.
 
 ## 4. Start table
 
-The lead reads every condition from a command; the commands are under the table.
+Every start condition is one of seven kinds. The lead reads the first five from a command under the table.
+
+1. A pull request or an issue, read with `gh`: its state, its body or its checks.
+2. `LEASE=free`.
+3. A session count: the sessions the lead started that have not reported. "A slot free" is fewer than 3.
+4. The usage-gate token, read with the config sourced (section 5).
+5. A git ancestry check.
+6. A start the lead made itself, or a report it received: "WP1 started", "this session idle", "WP8 not measuring".
+7. **Owner's word**, marked so in the table: the owner's own words in the lead's conversation.
 
 | Start | Condition | Limit that binds |
 |---|---|---|
 | Briefs work, stage 1 (this session, section 6) | this document merged; this session idle | one of 3 working subsessions; no spike, workflow or headless run |
-| WP1 (`build`) | the drill's Proof pull request merged and the owner confirmed its one row; the briefs document approved and merged | — |
-| #1722 split (`author`) | the briefs document approved and merged | done before the first campaign starts |
-| First campaign (`trunk`): #1722, #1763 to #1767, #1770 | as WP1; `LEASE=free`; the split done; the usage gate does not print `halt-7d`; before the weekly reset, the owner's word (section 5) | at most 2 builds beside a campaign |
-| Briefs work, stage 2 (this session) | WP1 started; before the weekly reset, the owner's word for the workflows (section 5) | one of 3 |
-| WP1's merge | the campaign released the lease; WP1 took `staging` in and rebuilt its copies | — |
+| WP1 (`build`) | the drill's Proof pull request merged; **owner's word**: its one row confirmed; the briefs document's pull request merged | — |
+| #1722 split (`author`) | the briefs document's pull request merged | done before the first campaign starts |
+| First campaign (`trunk`): #1722, #1763 to #1767, #1770 | as WP1; `LEASE=free`; the split done; the usage gate, read with the config sourced, does not print `halt-7d`; **owner's word** if before the weekly reset (section 5) | at most 2 builds beside a campaign |
+| Briefs work, stage 2 (this session) | WP1 started; **owner's word** if before the weekly reset (section 5) | one of 3 |
+| WP1's merge | the first campaign has reported and `LEASE=free`; `staging` is an ancestor of WP1's branch; WP1's `guard` check is green on that head (it runs the build script's `--check`) | — |
 | WP2, WP3, WP4 | WP1's pull request merged; a slot free for each. Priority: WP4, WP2, WP3 | 3 working subsessions, so stage 2 has reported before all three run; no campaign beside 3 builds |
 | WP5 | WP4's pull request merged; a slot free | 3 working subsessions |
 | WP6 | WP4's pull request merged; a slot free. It opens its pull request only after WP5's has merged | 3 working subsessions |
-| WP7 | the pull requests of WP2, WP3, WP5 and WP6 merged; #1722 closed by a pull request merged into `staging` | — |
+| WP7 | the pull requests of WP2, WP3, WP5 and WP6 merged; #1722 closed, and its pull request (named in the first campaign's report) merged with base `staging` | — |
 | WP8 | WP7 started; `LEASE=free`; a slot free | no campaign while it measures |
 | WP9 | WP7 started; a slot free. It opens its pull request only after WP7's has merged | — |
 | Simulation suite design (`plan`) | WP3's pull request merged; a slot free | one of 3 |
 | Second campaign (`trunk`): #1762, #1769 and the new `next` issue | WP1's and #1722's pull requests merged; `LEASE=free`; WP8 not measuring; at most 2 builds working | lowest priority; its first step brings `next` up to `staging` (section 3) |
 
-    gh pr view <N> --json state --jq .state                 # MERGED
+    gh pr view <N> --json state,baseRefName                 # MERGED, and the base
     bash dev/scripts/trunk-lease.sh status                  # LEASE=free
     bash dev/scripts/dev-status.sh                          # sessions and open pull requests
-    bash scripts/usage-gate.sh                              # the decision= token
+    ( source ./pipeline.config && bash scripts/usage-gate.sh )   # the decision= token, read as a campaign reads it
     gh issue view 1722 --json state --jq .state             # CLOSED
+    gh issue view 1722 --json body --jq .body               # the split: no default flip left in it
+    gh issue list --label next --state open                 # the split: lists the new issue
+    git fetch origin && git merge-base --is-ancestor origin/staging origin/<WP1 branch> && echo current
+    gh pr checks <WP1 PR>                                    # guard pass
 
 - Review and merge order inside a group follows the priority given.
 - "A slot" counts every working subsession: builds, this session while it works, and the trunk session.
 - The second campaign waits for WP1's merge: #1762 edits `.github/workflows/ci.yml`, which WP1 also edits.
-- The split is done when `gh issue view 1722 --json body --jq .body` no longer holds the default flip and `gh issue list --label next --state open` lists the new issue.
+- "It opens its pull request only after ..." (WP6, WP9) is a rule in that session's brief, not a start condition.
 
 ## 5. The weekly limit and paid credits
 
@@ -134,20 +146,22 @@ The lead reads every condition from a command; the commands are under the table.
 - A campaign reads the gate before wave 1, at the top of every plan and execute wave, and at each leg boundary. On `halt-7d` it stops, arms no resume and reports (`skills/fullsend/references/usage-gate.md`). Labels are untouched.
 - So until the reset an unmuted gate stops every campaign before its first dispatch: the drill's step T (#1768) and the first campaign here.
 - The lead, the builds, this session and their subagents are not gated. They run on credits now.
-- The gate reads the plan's usage, not credit spend. With the weekly window muted it prints `decision=proceed reason=seven-day-muted` (run here with the setting in the environment only), and then nothing bounds a campaign's spend before the reset.
+- The gate reads the plan's usage, not credit spend. With the weekly window muted nothing bounds a campaign's spend before the reset.
 - The mute is one line in the host's `pipeline.config`, which the owner edits by hand: `PIPELINE_USAGE_GATE_SEVEN_DAY_ENABLED="false"`. Left in after the reset, it stops the next weekly limit from halting a campaign.
+- **Which reading counts.** The script reads only its environment, never `pipeline.config`. A campaign sources the file first (`skills/fullsend/SKILL.md`, "Boot"). So the reading that counts, here and in the start table, is the one with the file sourced: `( source ./pipeline.config && bash scripts/usage-gate.sh )`, run in the main checkout. Both run on this host with the mute in: the plain call prints `decision=halt-7d`; the sourced call prints `decision=proceed reason=seven-day-muted`.
 
 **Decided** (owner: "Yes, mute it")
 
-- The line is in the host's `pipeline.config`; the gate prints `decision=proceed reason=seven-day-muted`; the drill's trunk session has started (the lead's report).
-- The owner has not given the word for the first campaign or the three workflows before the reset. Until 2026-12-24 06:00 UTC each starts only on that word; after it, on the start table alone.
+- The line is in the host's `pipeline.config`; read with the file sourced, the gate prints `decision=proceed reason=seven-day-muted`.
+- The drill's campaign took the lease at 16:42:40Z and #1768 is at `in-progress`, so it passed its gate reads.
+- The owner has not given the word for the first campaign or for stage 2's agents before the reset. Until 2026-12-24 06:00 UTC each starts only on that word; after it, on the start table alone. Recommendations: section 9.
 - After the reset the owner removes the line. The lead says so at the first trunk start after the reset.
 
 **Effect on this plan**
 
 - The path to WP1 is T, then P, then the owner's confirmation. With the mute in, none of it waits for the reset.
 - The first campaign is the large spend: seven issues, #1722 unplanned and large. The three workflows are 16 agents at Fable 5.2 and high effort. No cost estimate exists for either.
-- New lead step, before starting any trunk session: run the gate and give the owner its line. On `halt-7d`, do not start it.
+- New lead step, before starting any trunk session: read the gate with the file sourced, as above, and give the owner its line. On `halt-7d` in that reading, do not start it.
 
 ## 6. The briefs work: this session takes it
 
@@ -159,7 +173,7 @@ The draft named a new `plan` session. The owner prefers reusing sessions and dec
 
 What reuse gives up:
 
-- This session's first message has no `ROLE:` line, so the guard treats it as having no role. G7 (session level), G8 (subagent prefix and level) and G9 (audit record) do not apply to it; G1, G2 and G5 do. It keeps the `plan` row by this brief alone.
+- This session's first message has no `ROLE:` line, so the guard treats it as having no role. G7 (session level) and G8 (subagent prefix and level) do not apply to it, and G9 writes no audit record for its `slice` dispatches (it still records a `review` or `search`); G1, G2 and G5 do apply. It keeps the `plan` row by this brief alone.
 - Its history is long. Everything it needs is in the brief below and the documents it names.
 
 How the lead starts it: `get_session` shows Fable 5.2 and high effort, then the block below goes as one message. No `start_session`.
@@ -173,7 +187,7 @@ How the lead starts it: `get_session` shows Fable 5.2 and high effort, then the 
       - one brief each for WP1 to WP9, one trunk brief each for the first and the second campaign, and one `plan` brief for the simulation suite's design; every brief has ROLE, GOAL, OWNS (not the trunk brief) and DONE
       - every DONE line in every brief is a command or a named test
       - no file is in the OWNS of two briefs that the start table lets run together
-      - every start condition is "pull request merged", `LEASE=free`, a session count or a usage-gate token
+      - every start condition is one of the seven kinds listed in section 4 of that document, and each of the first five kinds has its command under the table
       - stated once each: the config example's owner and when the reverse check turns on; a word budget per package summing to at most 6,000; the dispatch record's path and fields; slice caps for 4 cores; which tests a session runs; that every build brief first checks `gh run list --branch staging --workflow ci --limit 1` shows success; that WP1 takes staging in and rebuilds its copies after the campaign releases; where WP8's dispatches run; that departures recorded in merged pull requests override the spec; how a brief is amended
       - one `author` brief for the split of #1722 (section 3 of that document); the trunk brief for the second campaign has the fast-forward of `next` to staging as its first step and stops if `next` is not an ancestor of staging
       - `bash scripts/check-cross-cutting-guards.sh` prints `check-cross-cutting-guards: ok`
@@ -242,17 +256,19 @@ They run in stage 2 only, in this session. Before the weekly reset they also nee
 
 ## 9. The three later decisions
 
-Put to the owner in PR 1778 and answered there.
+Put to the owner by the lead, from this pull request's description. The owner answered in the lead's session on 2026-12-21 (16:42 UTC), not on the pull request; the lead relayed the words below. This table and the author's comment on PR 1778 are the record.
 
 | # | Decision | Owner, verbatim | Where it lands |
 |---|---|---|---|
 | 1 | Mute the weekly window for the drill's campaign; the first campaign and the workflows wait for the owner's word until the reset | "Yes, mute it" | section 5 |
-| 2 | This session takes the briefs work, with G7, G8 and G9 not applying to it | "planner should plan including writing briefs if so needed." | section 6 |
+| 2 | This session takes the briefs work, with G7 and G8 not applying to it and no audit record for its slices | "planner should plan including writing briefs if so needed." | section 6 |
 | 3 | Split #1722: the default flip to a new `next` issue, the rest into `staging` | "agree with split 1722 as well ... is "next" going to be a branch now?" | section 3, with the answer on the branch |
 
 Still open, and blocking nothing here:
 
-- The owner's word for the first campaign and for the three workflows, if either would start before 2026-12-24 06:00 UTC.
+- The owner's word for the two spends, if either would start before 2026-12-24 06:00 UTC. No cost estimate exists for either.
+  - First campaign. Recommend: yes, at WP1's start. WP1's merge and WP7 both wait on it, and run after WP1's merge it would make WP1's copies stale once per pull request.
+  - Stage 2's agents (the three workflows or their fallback; the spend is the same). Recommend: no, hold them for the reset. Nothing needs their results until WP1 has merged.
 - How `next` is kept current and promoted to `main` (section 3). Recommend: settle it when the flip is ready to ship, not now.
 
 ## 10. Verified
@@ -263,14 +279,14 @@ Still open, and blocking nothing here:
 - Limits (3 working subsessions, 2 builds beside a campaign, no campaign beside a measurement): `docs/dev-structure.md`, "Isolation and limits".
 - The guard has no rule for the Workflow tool and skips its level check for any call that carries an `agent_id`: `dev/hooks/session-guard.py`, `decide()` and `check_session_model()`.
 - A review dispatched by the lead at Opus 5.5 and medium ran at Fable 5.2 and high: two audit records, PR 1775 and PR 1776.
-- The gate's two lines in section 5: run on this host. The campaign's stop on `halt-7d`: read in the fullsend reference.
+- The gate's lines in section 5, plain and with the config sourced: run on this host. The campaign's stop on `halt-7d`: read in the fullsend reference.
+- The mute reaches a campaign: the drill's campaign holds the lease and #1768 is at `in-progress`. Its gate line itself was not read here.
 - This session lists the Workflow tool, and the guard reads it as having no role.
 - CI: six runs read, 3m02s to 4m18s.
 - The `next` branch, its label and how the pipeline routes onto it: `git ls-remote`, `gh label list`, `skills/fullsend/SKILL.md` line 182, `scripts/pr-eval-preflight.sh` and `scripts/auto-merge-gate.sh`, `docs/release-cadence.md` "Next-branch base routing".
 
 ## 11. Not verified
 
-- That the mute reaches the gate inside a campaign. The script reads only its environment; the fullsend skill sources the file at start. The drill's trunk session shows it: its first gate line reads `reason=seven-day-muted`, or it stops on `halt-7d` with nothing changed.
 - A campaign with issues on two bases (`staging` and `next`) in one slate.
 - Whether a workflow agent leaves an audit record.
 - That the owner's typed line is enough for the Workflow tool in this session.
@@ -282,9 +298,9 @@ Still open, and blocking nothing here:
 
 | Change | Reason |
 |---|---|
-| State brought up to date | PR 1775 merged; A and B are open pull requests; the nine decisions are taken |
+| State brought up to date | PRs 1775 and 1777 merged; PR 1776 open; step T running; the nine decisions are taken |
 | No new `plan` session; this session takes the briefs work | the owner prefers reuse; section 6 says what that gives up |
-| Section 5 added, and a gate condition on both campaigns | the weekly limit is used up; the gate prints `halt-7d` |
+| Section 5 added, with a gate condition on the first campaign and the reading that counts | the weekly limit is used up; the plain gate call prints `halt-7d` even with the mute in |
 | The workflow rule needs the owner's own words in this session | the tool's own rule; a relayed decision does not count |
 | "Whether a child session has the Workflow tool": now verified | this session lists it |
 | "Bug bodies (titles only)": now read for the files they name | four bugs change copied files, as the draft said; they are named |
