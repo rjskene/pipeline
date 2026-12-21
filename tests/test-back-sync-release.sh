@@ -332,6 +332,38 @@ if [ -x "$SCRIPT" ]; then
 fi
 
 # ---------------------------------------------------------------------------
+# Group 9: a rejected push fails the job (the PR rule on staging rejects a push
+# by anyone but the workflow's deploy key; it used to be swallowed)
+# ---------------------------------------------------------------------------
+if [ -x "$SCRIPT" ]; then
+  for shape in ff merge conflict; do
+    FIX="$TMP/reject-$shape"
+    make_fixture "$FIX"
+    SHIM="$TMP/shim-reject-$shape"
+    install_shims "$SHIM"
+    (
+      cd "$FIX"
+      case "$shape" in
+        merge) git checkout -q staging; echo x > OTHER.md; git add OTHER.md
+               git commit -q -m "chore: staging ahead"; git push -q origin staging ;;
+        conflict) git checkout -q staging; git rm -q CHANGELOG.md
+               git commit -q -m "staging: delete"; git push -q origin staging ;;
+      esac
+      git checkout -q main
+      printf '#!/bin/bash\necho "GH013: Repository rule violations found" >&2\nexit 1\n' > "$FIX.bare/hooks/pre-receive"
+      chmod +x "$FIX.bare/hooks/pre-receive"
+      SHA=$(git rev-parse main)
+      export SHIM_DIR="$SHIM"
+      PATH="$SHIM:$PATH" bash "$SCRIPT" "$SHA" >"$TMP/reject-$shape.out" 2>&1
+      echo "$?" > "$TMP/reject-$shape.rc"
+    )
+    assert "rejected push ($shape): script exits non-zero" "[ \"\$(cat '$TMP/reject-$shape.rc')\" != '0' ]"
+    assert "rejected push ($shape): says so, claims no success" "grep -q 'back-sync: FAILED' '$TMP/reject-$shape.out' && ! grep -qE 'back-sync: (fast-forwarded|merged|opened)' '$TMP/reject-$shape.out'"
+    assert "rejected push ($shape): opens no PR for an unpushed branch" "! grep -q 'pr create' '$SHIM/gh.log'"
+  done
+fi
+
+# ---------------------------------------------------------------------------
 # Group 5: workflow YAML
 # ---------------------------------------------------------------------------
 assert "workflow file exists" "[ -f '$WORKFLOW' ]"
@@ -342,6 +374,7 @@ if [ -f "$WORKFLOW" ]; then
   assert "workflow grants contents: write" "grep -qE 'contents: write' '$WORKFLOW'"
   assert "workflow grants pull-requests: write" "grep -qE 'pull-requests: write' '$WORKFLOW'"
   assert "workflow invokes back-sync-release.sh" "grep -qE 'bash scripts/back-sync-release.sh' '$WORKFLOW'"
+  assert "workflow pushes with the deploy key the staging ruleset exempts" "grep -qE 'ssh-key: \\$\\{\\{ secrets\\.BACK_SYNC_DEPLOY_KEY \\}\\}' '$WORKFLOW'"
   assert "workflow checks out with fetch-depth: 0" "grep -qE 'fetch-depth: 0' '$WORKFLOW'"
 fi
 

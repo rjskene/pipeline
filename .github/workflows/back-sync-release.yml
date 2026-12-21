@@ -16,6 +16,12 @@ jobs:
         with:
           ref: staging
           fetch-depth: 0
+          # Pushes to staging go out with this write deploy key, the one actor the
+          # staging ruleset exempts from "changes only through a pull request"
+          # (docs/dev-structure.md). Created by dev/scripts/setup-back-sync-key.sh.
+          # While the secret is unset the input is empty and checkout falls back to
+          # the job token, which works until the ruleset is on.
+          ssh-key: ${{ secrets.BACK_SYNC_DEPLOY_KEY }}
       - name: Configure git author
         run: |
           git config user.name  'github-actions[bot]'
