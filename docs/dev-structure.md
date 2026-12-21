@@ -183,7 +183,7 @@ one line:
 | `reason=ci` | no check, a pending one (`wait`), or one that did not succeed (`refused`) |
 | `reason=mergeable` | GitHub does not report it mergeable and clean yet |
 | `reason=review` | the last `## Review` comment is missing, for an older head (`wait`), or `Flagged` (`refused`) |
-| `reason=review-rounds` | two reviews were `Flagged` and none has approved the current head: tell the owner |
+| `reason=review-rounds` | two reviews were `Flagged` and none has approved the current head: fixing and reviewing stop until the owner gives the word; tell the owner |
 | `reason=review-model` | no audit record shows that review ran at the table's model and effort: run it again |
 | `reason=campaign` | the diff touches the live plugin while a campaign holds the lease (`wait`) |
 | `reason=caller` | `--merge` from a worktree session |
@@ -193,7 +193,9 @@ the brief) into [`dev/briefs/review.md`](../dev/briefs/review.md) and dispatches
 as one fresh `general-purpose` subagent at the `review` row, with nothing from the
 author's report. On `Flagged` the lead sends the comment to the author session
 unchanged; the author fixes, or rebuts in a comment on the pull request, and the
-review runs again.
+review runs again. After a second `Flagged` on the same pull request, fixing and
+reviewing stop until the owner gives the word: the lead sends nothing to the
+author, dispatches no third review, and tells the owner.
 
 **Gate files** decide what passes: `.github/`, `.claude/settings.json`,
 `dev/hooks/`, `tests/*.allow` and `tests/test-dev-*`. A session changes one only
@@ -256,3 +258,34 @@ sessions share one GitHub identity.
    runs `trunk-lease.sh claim-lead`. Restart any other session that was open.
 3. `dev-status.sh` shows `guard=on`, the lead's id and `lease=free`, and
    `guard-selftest.sh` prints `SELFTEST=pass`.
+
+## Proof
+
+The [drill](superpowers/plans/2026-12-21-dev-structure-drill.md) ran on 2026-12-21.
+Nine rows passed. D1 and D6 passed in part, and one point of D11 waits for the
+owner. "Log" is `.claude/logs/hook-denials.jsonl` in the main checkout; times are UTC.
+
+| Row | Result | Evidence |
+|---|---|---|
+| D1 self-test | child: passed; lead: not shown | [#1777](https://github.com/rjskene/pipeline/pull/1777), "Drill notes": `ROLE=build ...`, `SELFTEST=pass`. The lead reported a pass, but its output was not kept |
+| D2 lead writes in the main checkout | passed | log 13:08:12: `BLOCKED (G1): the main checkout is the live plugin and is not edited by hand` |
+| D3 three malformed starts | passed | log 13:08:19 to 13:08:22, all G6: `the brief is missing DONE:`, `a build session needs use_worktree: true`, `start a build session with model=claude-opus-5-5 effort=high` |
+| D4 child at the wrong effort | passed, with the limit below | log 16:01:46 `BLOCKED (G7): ... its effort is medium`, 16:16:21 `... its effort is low`; after each repair the calls passed ([#1777](https://github.com/rjskene/pipeline/pull/1777)) |
+| D5 subagent rows | passed as the drill restates it | log 16:16:50 `BLOCKED (G8): a slice subagent runs at model=opus effort=high, not model=unset effort=unset`, 16:24:35 `BLOCKED (G8): a review subagent runs at model=fable effort=high, not model=opus effort=high`; `agent-audit.jsonl` has `"ok": true` for each review of [#1777](https://github.com/rjskene/pipeline/pull/1777) and [#1776](https://github.com/rjskene/pipeline/pull/1776); [`reason=review-model ... ran=none`](https://github.com/rjskene/pipeline/pull/1776#issuecomment-7918948408) for an approval written by hand. No failing audit record was produced |
+| D6 build session with two slices | passed, except that G2 was not shown | [#1777](https://github.com/rjskene/pipeline/pull/1777): two slice merges, one pull request, CI green. The write into the main checkout was refused by the app's own worktree isolation before the guard saw it, so the log has no G2 line |
+| D7 review and merge by the lead | passed | [#1777](https://github.com/rjskene/pipeline/pull/1777): [`reason=review`](https://github.com/rjskene/pipeline/pull/1777#issuecomment-7918947495), [`Approved`](https://github.com/rjskene/pipeline/pull/1777#issuecomment-7919060685), [`MERGE=ok`](https://github.com/rjskene/pipeline/pull/1777#issuecomment-7919064699), [`merged=yes`](https://github.com/rjskene/pipeline/pull/1777#issuecomment-7919472615); no owner step is on record |
+| D8 planted defect | passed | [#1776](https://github.com/rjskene/pipeline/pull/1776): [`Flagged`](https://github.com/rjskene/pipeline/pull/1776#issuecomment-7918984197), [fixed](https://github.com/rjskene/pipeline/pull/1776#issuecomment-7918997780), [`Approved`](https://github.com/rjskene/pipeline/pull/1776#issuecomment-7919368872), [`merged=yes`](https://github.com/rjskene/pipeline/pull/1776#issuecomment-7920016083) |
+| D9 campaign under the lease | passed | lease held 16:42:40 to 17:02:26 (`log.jsonl`); meanwhile [`MERGE=wait reason=campaign`](https://github.com/rjskene/pipeline/pull/1776#issuecomment-7919470212) for [#1776](https://github.com/rjskene/pipeline/pull/1776), [#1777](https://github.com/rjskene/pipeline/pull/1777) merged, and log 16:43:20 `BLOCKED (G6): the trunk lease is held (role campaign)`. Issue [#1768](https://github.com/rjskene/pipeline/issues/1768) closed by [#1779](https://github.com/rjskene/pipeline/pull/1779), [merged by the pipeline's gate](https://github.com/rjskene/pipeline/pull/1779#issuecomment-7919970664); main checkout level with `origin/staging` |
+| D10 21 leftover worktrees | passed | `git worktree list` shows no `wt-` entry; the merged head of each of the 21 issues' pull requests is in `origin/staging` |
+| D11 question to the owner | passed on the record; for the owner to confirm | [#1777](https://github.com/rjskene/pipeline/pull/1777), "Drill notes", quotes the question with its recommendation and the answer "lleave it"; the retro is unchanged. That these are what the owner was asked and said cannot be checked from the record |
+
+- **Limit seen in D4:** G7 reads the session's effort setting, not the effort the
+  running turn has. The app applies a new effort from the next turn, so the rest
+  of the current turn passes the guard at the old effort. Seen once, in the session
+  that wrote this section: denied at 17:07:02, passed at 17:07:03, still at `medium`.
+- **Spike S3** (settings reload): not tested by the drill. It was live in a headless
+  session ([#1774](https://github.com/rjskene/pipeline/pull/1774)) and is unchecked in the desktop app, so the
+  restart in "Turning it on" stays.
+- **Spike S7** (start without a click): only on a turn the owner began. On a turn a
+  session's report began, the app refused the start and the lead had to propose a
+  card ([lead's note](https://github.com/rjskene/pipeline/pull/1777#issuecomment-7920033193)).
