@@ -3,7 +3,9 @@
 How work on this repository is split across Claude Code sessions, and what
 enforces it. Dogfood-only: nothing here ships in the published plugin. The
 decisions behind it, with the evidence, are in the
-[plan of 2026-12-21](superpowers/plans/2026-12-21-dev-structure-plan.md).
+[plan of 2026-12-21](superpowers/plans/2026-12-21-dev-structure-plan.md); those
+on standing sessions are in section 13 of the
+[acceleration plan](superpowers/plans/2026-12-21-dev-acceleration-plan.md).
 
 The guard is off until `.claude/scratch/dev/guard.on` exists in the main
 checkout. The owner creates that file, and deleting it is the owner's switch.
@@ -21,10 +23,11 @@ While it is off, the rules below are text only, apart from the
   subsession of type `trunk`.
 - **Lead pin**, **trunk lease**: two files that name the lead's session, and
   the one session that may operate on the main checkout.
-- **Brief**, **report**: a subsession's first message and its last one.
-- **Slice**: a subagent a build session runs in its own worktree to build one
-  part of its work.
-- **Session lane**: approved plan → `build` sessions → `dev/scripts/merge-pr.sh`.
+- **Brief**, **report**: the message that gives a subsession its work, and the one
+  that ends that work.
+- **Package**: the work of one `build` brief.
+- **Slice**: a subagent the build session runs to build one part of a package.
+- **Session lane**: approved plan → `build` session → `dev/scripts/merge-pr.sh`.
   **Pipeline lane**: issue → campaign in a `trunk` session → the pipeline's own
   gates.
 
@@ -33,12 +36,16 @@ While it is off, the rules below are text only, apart from the
 | Role | Count | Where | Does | Must not |
 |---|---|---|---|---|
 | Owner | 1 | the lead's conversation | sets goals, approves plans and releases, answers questions | — |
-| `lead` | 1, started by the owner | main checkout, read-only | starts the sessions an approved plan names, copying each brief from it; relays questions, answers and reports word for word; runs `dev-status.sh` and `merge-pr.sh` and acts on their token line; dispatches the review; merges into `staging` when the script says so | analyse, recommend, decide or rewrite; edit or commit; run a campaign, hotfix, release or measurement; author issues; answer a question from its own judgment |
-| `plan` | as needed | own worktree | turns a goal into a plan document: the split into sessions, their order, one ready-to-copy brief per session, the recommendations to the owner | implement |
-| `build` | up to the cap | own worktree and branch | one work package, one pull request into `staging`; may use slices | merge its own pull request; touch files outside `OWNS`, the main checkout or another session's worktree |
-| `author` | 0–1 | main checkout, read-only on source | writes issues with the owner (`/pipeline:create-issues`), for pipeline-lane work only | edit source |
+| `lead` | 1, standing, started by the owner | main checkout, read-only | starts the sessions an approved plan needs and sends its briefs, each copied from it; relays questions, answers and reports word for word; runs `dev-status.sh` and `merge-pr.sh` and acts on their token line; dispatches the review; merges into `staging` when the script says so | analyse, recommend, decide or rewrite; edit or commit; run a campaign, hotfix, release or measurement; author issues; answer a question from its own judgment |
+| `plan` | 1, standing | own worktree | turns a goal into a plan document: the split into packages, their order, one ready-to-copy brief per package, the recommendations to the owner | implement |
+| `build` | 1, standing | own worktree, with a folder and branch per package | builds packages through slices, one pull request into `staging` each | merge its own pull request; touch files outside `OWNS`, the main checkout or another session's worktree |
+| `author` | 1, standing | main checkout, read-only on source | writes issues with the owner (`/pipeline:create-issues`), for pipeline-lane work only | edit source |
 | `trunk` | at most 1, holds the lease | main checkout | a `campaign` (fullsend or campaign on a slate), a `release`, or a `hotfix` | hand-edit tracked files in the main checkout; outlive its slate |
-| `lab` | 0–1 measuring at a time | own worktree, plus the sandbox or evolve clone | calibration runs, the evolve loop, tokenomics; ends in a report and files the issues it proposes | touch the main checkout or `staging`; merge |
+| `lab` | 1, standing | own worktree, plus the sandbox or evolve clone | calibration runs, the evolve loop, tokenomics; ends in a report and files the issues it proposes | touch the main checkout or `staging`; merge |
+
+Each role has one standing session, except `trunk`, which is one fresh session per
+campaign, so its skill bodies are never stale. `plan`, `author` and `lab` are
+started when first needed, then kept.
 
 What the lead does not decide, and who does:
 
@@ -51,28 +58,41 @@ What the lead does not decide, and who does:
 | Checking a result | the scripts' token lines, and the report's fixed list of fields |
 | Reviewing a pull request | a fresh review subagent with the fixed prompt |
 | Deciding to merge | `merge-pr.sh` |
-| Choosing a model | the table below, or the plan's brief block |
+| Choosing a model | the table below, or the plan's brief block that starts a session |
 
 **Session, slice or subagent.** A *session* is for work that outlives the
-caller's turn, ends in its own artifact, or needs the lease; the lead starts it
-from an approved plan. A *slice* is for one part of a build session's package,
-in parallel with others. Anything whose answer is needed in the same turn is a
-plain *subagent*.
+caller's turn, ends in its own artifact, or needs the lease; it goes to the
+role's session as a brief from an approved plan. A *slice* is for one part of a
+package. Anything whose answer is needed in the same turn is a plain *subagent*.
 
-**Slices.** The build session picks the slices, gives each a disjoint set of
-files out of its own `OWNS`, and integrates them itself: it merges their commits
-into its branch, runs the checks on the result and opens the one pull request.
+**Packages.** A package arrives at the build session as a brief. It takes one
+folder and one branch inside the session's worktree, and one pull request:
 
-    git worktree add -b <branch>-<slice> .claude/worktrees/<slice>
+    git fetch origin && git worktree add -b claude/<package> .claude/worktrees/<package> origin/staging
 
-Run that in the build session's own worktree and name the folder in the slice's
-prompt. Do not use the `Agent` tool's `isolation: "worktree"`: it puts the
+The folder is removed once the pull request has merged. Two packages may run side
+by side, each with its own folder, slices and report. The build session
+integrates, runs the full suite, opens the pull request and answers its review;
+it never reviews its own. After compaction the state is in the merged brief, the
+branch and the pull request.
+
+**Slices.** The build session picks them. Serial work is one slice at a time in
+the package's folder. Parallel slices have disjoint files out of the package's
+`OWNS` and each its own worktree, cut from the package's branch:
+
+    git worktree add -b claude/<package>-<slice> .claude/worktrees/<package>-<slice> claude/<package>
+
+The session merges their commits into the package's branch, runs the checks on
+the result and removes the slice worktrees before the report.
+
+Run both commands in the build session's own worktree, and name the folder in the
+slice's prompt. Do not use the `Agent` tool's `isolation: "worktree"`: it puts the
 worktree under the main checkout, where the guard denies the slice's writes.
-Remove the slice worktrees before the report.
 
 ## Messages
 
-**Brief** (the `prompt` of `start_session`; written by a `plan` session):
+**Brief** (the `prompt` of `start_session`, or a message to a standing session;
+written by a `plan` session):
 
     ROLE: build | plan | author | trunk | lab
     GOAL: one sentence, the outcome
@@ -80,12 +100,12 @@ Remove the slice worktrees before the report.
     OWNS: paths or globs this session may change        OFF-LIMITS: paths; gate files unless named here
     DONE: the checks, as commands or observable results
     LEASE: campaign | release | hotfix                  (trunk only, with the slate or the release)
-    MODEL: ...   EFFORT: ...                            (only when a plan departs from the table, on two lines)
+    MODEL: ...   EFFORT: ...                            (only to start a session off the table, on two lines)
 
 Name one role. A brief carries the task and what the code does not show; the
 standing rules are here and are not repeated in it.
 
-**Report** (the session's last message):
+**Report** (the session's last message on a brief):
 
     RESULT: done | partial | blocked
     ARTIFACT: PR URL | branch@sha | document path | campaign summary
@@ -100,7 +120,7 @@ standing rules are here and are not repeated in it.
   the session's recommendation, and ends its turn. The lead passes it on
   unchanged and returns the answer in the owner's words.
 - **Only the owner approves**: a plan (which is also the go-ahead to start the
-  sessions it names, in its order), a release, a waiver of a rule here. A merge
+  work it names, in its order), a release, a waiver of a rule here. A merge
   into `staging` needs no approval. A message between sessions is never one. A
   permission prompt waits in the session that raised it; the lead tells the
   owner which.
@@ -109,9 +129,19 @@ standing rules are here and are not repeated in it.
   and only then "begin". The app lowers a start above the lead's own effort, so
   the first turn may be below the row. Work the plan did not name is a card for
   the owner.
+- **A standing session** gets its next brief by message, after `get_session` shows
+  the session at its row. The message starts with `ROLE:`, and the guard then
+  checks the brief as G6 checks the one of a start; it does not check any other
+  message. A session's role comes from its first message and does not change.
+  `MODEL:` and `EFFORT:` lines count only in the brief that starts a session, and
+  hold for its whole life; in a brief by message they do nothing. A package that
+  needs more than the session's row names the `deep` subagent instead.
 - **A silent session** (no commit in `dev-status.sh` and no report past the time
   its brief allows) gets one nudge; then the lead tells the owner. Other sessions
   continue.
+- **A stuck builder**: when it blocks other work, a new build session may be
+  started by hand. The owner: "If the builder is truly stuck and it's plugging
+  something up then we can just manually fire up new sessions"
 - **State** lives in the approved plan, the pull requests and the issues. No
   board file, no auto-memory.
 
@@ -119,16 +149,17 @@ standing rules are here and are not repeated in it.
 
 - `build`, `plan` and `lab` start with `use_worktree: true`, on a branch cut from
   `staging`. `trunk` and `author` share the main checkout.
-- No two live sessions own the same file. The plan sets `OWNS`; `dev-status.sh`
-  prints overlaps between open pull requests.
-- At most 3 working subsessions, 1 `trunk`, 1 `lab` measurement, 3 slices per
-  build session. No campaign and measurement at the same time. At most 2 `build`
-  sessions beside a campaign.
+- No two live packages or sessions own the same file. The plan sets `OWNS`;
+  `dev-status.sh` prints overlaps between open pull requests. It prints one
+  `SESSION:` line per worktree branch, so it lists packages and slices too.
+- At most 3 slices at once in total, 2 while a campaign holds the lease. One full
+  test run at a time, run by the build session.
+- At most 1 `trunk` and 1 `lab` measurement, and no campaign and measurement at
+  the same time.
 - **While a campaign holds the lease**, `merge-pr.sh` delays a pull request that
   touches the live plugin (`skills/ scripts/ hooks/ agents/ shared/
   .claude-plugin/`), and `dogfood-refresh.sh` skips its fast-forward; the
-  campaign advances the checkout itself. Everything else merges at once. One
-  campaign is one fresh `trunk` session, so its skill bodies are never stale.
+  campaign advances the checkout itself. Everything else merges at once.
 - Lab runs use the sandbox with `--harness <lab worktree>`.
 
 The lease and the pin:
@@ -152,22 +183,23 @@ The lease and the pin:
 | `trunk` | `claude-opus-5-5` | `medium` | it orchestrates; stage agents keep the plugin's own pins |
 | `lab` | `claude-opus-5-5` | `high` | runs scripts and reads numbers |
 | `slice` | its session's | its session's | it does the build session's own work |
+| `deep` | `claude-opus-5-5` | `xhigh` | used only where a brief names it |
 | `review` | `claude-fable-5-2` | `high` | a gate never runs below what it checks |
 | `search` | `claude-haiku-5-5` | `low` | search subagents, in any session |
 
-A subagent's prompt starts with `DEV-AGENT: slice`, `DEV-AGENT: search` or
-`DEV-AGENT: review pr=<number> head=<full sha>`. `pipeline:*` agents, the `trunk`
-session's own dispatches and the built-in `web-fetch` and `claude-code-guide`
-agents are exempt. An exception for a session goes through
-`dev/scripts/role-override.sh`, which the lead runs only on the owner's quoted
-instruction.
+A subagent's prompt starts with `DEV-AGENT: slice`, `DEV-AGENT: deep`,
+`DEV-AGENT: search` or `DEV-AGENT: review pr=<number> head=<full sha>`.
+`pipeline:*` agents, the `trunk` session's own dispatches and the built-in
+`web-fetch` and `claude-code-guide` agents are exempt. An exception for a session
+goes through `dev/scripts/role-override.sh`, which the lead runs only on the
+owner's quoted instruction.
 
 ## Done and merged
 
 | Session | Done when | Who merges |
 |---|---|---|
-| `build` | pull request open against `staging` with a conventional title; `bash scripts/check-cross-cutting-guards.sh` and the tests in `DONE` pass, with output in the report; CI green; report complete | the lead, when `merge-pr.sh` prints `MERGE=ok`. Never the author session |
-| `plan` | document committed; verified facts apart from assumed ones; one brief per session; owner decisions listed with recommendations | as a build pull request, once the owner approves the plan |
+| `build`, each package | pull request open against `staging` with a conventional title; `bash scripts/check-cross-cutting-guards.sh` and the tests in `DONE` pass, with output in the report; CI green; report complete | the lead, when `merge-pr.sh` prints `MERGE=ok`. Never the author session |
+| `plan` | document committed; verified facts apart from assumed ones; one brief per package; owner decisions listed with recommendations | as a build pull request, once the owner approves the plan |
 | `author` | issues filed in the contract format and accepted by the owner in the session | — |
 | `trunk`, campaign | every slate issue merged or parked with a reason; main checkout clean and level with `origin/staging`; lease released | the pipeline's auto-merge gate |
 | `trunk`, release | the steps of [release-cadence.md](release-cadence.md) done; lease released | the trunk session, on the owner's instruction for that release |
@@ -216,10 +248,10 @@ session that sets out to defeat it, and it fails open.
 | R4 | only the lease holder changes the main checkout's git state or pushes to `staging` or `main` | G3 on `Bash` | git inside a script; a folder the command text does not name |
 | R5 | only the lease holder runs the pipeline's mutating skills and `pipeline:*` agents | G4 on `Skill` and `Agent` | the same procedure driven by hand |
 | R6 | a pull request merges only through a gate | G5 on `gh pr merge` and the merge API; the deny rule for `--admin`; `merge-pr.sh` | an audit record written by hand; a green CI that tests too little |
-| R7 | every session starts from the lead, with a brief, in the right place | G6 on `start_session` | a well-formed but poor brief; sessions the owner starts by hand |
+| R7 | every session starts from the lead, with a brief, in the right place | G6 on `start_session` and on a brief the lead sends by message | a well-formed but poor brief; a brief sent without a leading `ROLE:` line; sessions the owner starts by hand |
 | R8 | the lead takes no lease and authors no issues | `trunk-lease.sh`; G4 | a lead that releases its pin first, which is logged |
-| R9 | the limits above | text; the lease keeps `trunk` at one | a fourth build session, a fourth slice |
-| R10 | every session and subagent runs at its row | G6 (session, requested), G7 (session, on every tool call: only a message to the lead passes until it matches), G8 (subagent, requested), G9 (subagent, actual: an audit record `merge-pr.sh` reads) | a session with no `ROLE:` line; a turn with no tool call |
+| R9 | the limits above | text; the lease keeps `trunk` at one | a second session of a role; a fourth slice; a second full test run |
+| R10 | every session and subagent runs at its row | G6 (session, requested), G7 (session, on every tool call: only a message to the lead passes until it matches), G8 (subagent, requested), G9 (subagent, actual: an audit record `merge-pr.sh` reads) | a session with no `ROLE:` line; a turn with no tool call; the rest of the turn in which the effort setting changed |
 | R11 | the enforcement is not removed quietly | `tests/test-dev-session-guard.sh` in CI; the merge comment | a pull request that weakens the guard and its test together |
 | R12 | every session knows its place | the guard's three-line `SessionStart` notice | it is context, not enforcement |
 
@@ -262,22 +294,22 @@ sessions share one GitHub identity.
 ## Proof
 
 The [drill](superpowers/plans/2026-12-21-dev-structure-drill.md) ran on 2026-12-21.
-Nine rows passed. D1 and D6 passed in part, and one point of D11 waits for the
-owner. "Log" is `.claude/logs/hook-denials.jsonl` in the main checkout; times are UTC.
+Nine rows passed; D1 and D6 passed in part. The structure is in force.
+"Log" is `.claude/logs/hook-denials.jsonl` in the main checkout; times are UTC.
 
 | Row | Result | Evidence |
 |---|---|---|
-| D1 self-test | child: passed; lead: not shown | [#1777](https://github.com/rjskene/pipeline/pull/1777), "Drill notes": `ROLE=build ...`, `SELFTEST=pass`. The lead reported a pass, but its output was not kept |
+| D1 self-test | child: passed; lead: not shown; accepted by the owner on 2026-12-21 | [#1777](https://github.com/rjskene/pipeline/pull/1777), "Drill notes": `ROLE=build ...`, `SELFTEST=pass`. The lead reported a pass, but its output was not kept |
 | D2 lead writes in the main checkout | passed | log 13:08:12: `BLOCKED (G1): the main checkout is the live plugin and is not edited by hand` |
 | D3 three malformed starts | passed | log 13:08:19 to 13:08:22, all G6: `the brief is missing DONE:`, `a build session needs use_worktree: true`, `start a build session with model=claude-opus-5-5 effort=high` |
 | D4 child at the wrong effort | passed, with the limit below | log 16:01:46 `BLOCKED (G7): ... its effort is medium`, 16:16:21 `... its effort is low`; after each repair the calls passed ([#1777](https://github.com/rjskene/pipeline/pull/1777)) |
 | D5 subagent rows | passed as the drill restates it | log 16:16:50 `BLOCKED (G8): a slice subagent runs at model=opus effort=high, not model=unset effort=unset`, 16:24:35 `BLOCKED (G8): a review subagent runs at model=fable effort=high, not model=opus effort=high`; `agent-audit.jsonl` has `"ok": true` for each review of [#1777](https://github.com/rjskene/pipeline/pull/1777) and [#1776](https://github.com/rjskene/pipeline/pull/1776); [`reason=review-model ... ran=none`](https://github.com/rjskene/pipeline/pull/1776#issuecomment-7918948408) for an approval written by hand. No failing audit record was produced |
-| D6 build session with two slices | passed, except that G2 was not shown | [#1777](https://github.com/rjskene/pipeline/pull/1777): two slice merges, one pull request, CI green. The write into the main checkout was refused by the app's own worktree isolation before the guard saw it, so the log has no G2 line |
+| D6 build session with two slices | passed, except that G2 was not shown; accepted by the owner on 2026-12-21 | [#1777](https://github.com/rjskene/pipeline/pull/1777): two slice merges, one pull request, CI green. The write into the main checkout was refused by the app's own worktree isolation before the guard saw it, so the log has no G2 line |
 | D7 review and merge by the lead | passed | [#1777](https://github.com/rjskene/pipeline/pull/1777): [`reason=review`](https://github.com/rjskene/pipeline/pull/1777#issuecomment-7918947495), [`Approved`](https://github.com/rjskene/pipeline/pull/1777#issuecomment-7919060685), [`MERGE=ok`](https://github.com/rjskene/pipeline/pull/1777#issuecomment-7919064699), [`merged=yes`](https://github.com/rjskene/pipeline/pull/1777#issuecomment-7919472615); no owner step is on record |
 | D8 planted defect | passed | [#1776](https://github.com/rjskene/pipeline/pull/1776): [`Flagged`](https://github.com/rjskene/pipeline/pull/1776#issuecomment-7918984197), [fixed](https://github.com/rjskene/pipeline/pull/1776#issuecomment-7918997780), [`Approved`](https://github.com/rjskene/pipeline/pull/1776#issuecomment-7919368872), [`merged=yes`](https://github.com/rjskene/pipeline/pull/1776#issuecomment-7920016083) |
 | D9 campaign under the lease | passed | lease held 16:42:40 to 17:02:26 (`log.jsonl`); meanwhile [`MERGE=wait reason=campaign`](https://github.com/rjskene/pipeline/pull/1776#issuecomment-7919470212) for [#1776](https://github.com/rjskene/pipeline/pull/1776), [#1777](https://github.com/rjskene/pipeline/pull/1777) merged, and log 16:43:20 `BLOCKED (G6): the trunk lease is held (role campaign)`. Issue [#1768](https://github.com/rjskene/pipeline/issues/1768) closed by [#1779](https://github.com/rjskene/pipeline/pull/1779), [merged by the pipeline's gate](https://github.com/rjskene/pipeline/pull/1779#issuecomment-7919970664); main checkout level with `origin/staging` |
 | D10 21 leftover worktrees | passed | `git worktree list` shows no `wt-` entry; the merged head of each of the 21 issues' pull requests is in `origin/staging` |
-| D11 question to the owner | passed on the record; for the owner to confirm | [#1777](https://github.com/rjskene/pipeline/pull/1777), "Drill notes", quotes the question with its recommendation and the answer "lleave it"; the retro is unchanged. That these are what the owner was asked and said cannot be checked from the record |
+| D11 question to the owner | passed on the record; confirmed by the owner on 2026-12-21 | [#1777](https://github.com/rjskene/pipeline/pull/1777), "Drill notes", quotes the question with its recommendation and the answer "lleave it"; the retro is unchanged. That these are what the owner was asked and said cannot be checked from the record; the owner confirmed it: "I answered lleave it" |
 
 - **Limit seen in D4:** G7 reads the session's effort setting, not the effort the
   running turn has. The app applies a new effort from the next turn, so the rest
