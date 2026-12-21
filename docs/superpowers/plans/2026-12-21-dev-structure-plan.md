@@ -1,6 +1,6 @@
 # Development structure plan: owner, lead session, subsessions, subagents
 
-**Date:** 2026-12-21. **Status:** revision 4. Every decision is settled by the owner (section 12); the plan waits only for the owner's go-ahead to implement. Nothing here is implemented.
+**Date:** 2026-12-21. **Status:** revision 4, **approved by the owner for implementation on 2026-12-21**. Every decision is settled (section 12). Nothing here is implemented yet; section 10 is the work.
 **Baseline:** `rjskene/pipeline`, `staging` at `ee05966` (plugin 0.26.2).
 **Scope:** how development of this repository is organised across Claude Code sessions, and how that is enforced. It does not design pipeline-next or the simulation suite; section 11 only maps them onto the structure.
 
