@@ -1,0 +1,14 @@
+{
+  "_comment": "The one model and effort table of the development structure (docs/dev-structure.md, 'Model and effort'). Read by dev/hooks/session-guard.py, dev/scripts/merge-pr.sh and tests/test-dev-structure-doc.sh. 'kind' is who runs the row: a session started with a brief, or a subagent dispatched with a DEV-AGENT line. A slice takes the row of the session that dispatches it.",
+  "roles": {
+    "lead": {"kind": "session", "model": "claude-opus-5-5", "effort": "medium"},
+    "plan": {"kind": "session", "model": "claude-fable-5-2", "effort": "high"},
+    "author": {"kind": "session", "model": "claude-fable-5-2", "effort": "high"},
+    "build": {"kind": "session", "model": "claude-opus-5-5", "effort": "high"},
+    "trunk": {"kind": "session", "model": "claude-opus-5-5", "effort": "medium"},
+    "lab": {"kind": "session", "model": "claude-opus-5-5", "effort": "high"},
+    "slice": {"kind": "subagent", "same_as": "session"},
+    "review": {"kind": "subagent", "model": "claude-fable-5-2", "effort": "high"},
+    "search": {"kind": "subagent", "model": "claude-haiku-5-5", "effort": "low"}
+  }
+}
