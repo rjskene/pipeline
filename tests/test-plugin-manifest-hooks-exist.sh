@@ -114,12 +114,12 @@ cat > "$FIX/.claude-plugin/plugin.json" <<'JSON'
 JSON
 OUT_C="$(check_manifest "$FIX/.claude-plugin/plugin.json" "$FIX")"
 RC_C=$?
-if [ "$RC_C" -ne 0 ] && printf '%s\n' "$OUT_C" | grep -q '^MISSING: .*hooks/gone\.py'; then
+if [ "$RC_C" -ne 0 ] && grep -q '^MISSING: .*hooks/gone\.py' <<<"$OUT_C"; then
   pass_msg "(c) missing script detected"
 else
   fail_msg "(c) missing script not detected"
 fi
-if printf '%s\n' "$OUT_C" | grep -q '^MISSING: .*hooks/present\.sh'; then
+if grep -q '^MISSING: .*hooks/present\.sh' <<<"$OUT_C"; then
   fail_msg "(c) present script falsely reported missing"
 else
   pass_msg "(c) present script not reported"

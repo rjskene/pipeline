@@ -147,7 +147,7 @@ if [ -z "$OUT2" ]; then
   pass_msg "no-op: empty stdout (no injection on unchanged version)"
 else
   # Allow whitespace-only, but no JSON injection.
-  if printf '%s' "$OUT2" | grep -q 'additionalContext\|systemMessage'; then
+  if grep -q 'additionalContext\|systemMessage' <<<"$OUT2"; then
     fail_msg "no-op: injection emitted on unchanged version"
   else
     pass_msg "no-op: no injection emitted on unchanged version"
@@ -169,7 +169,7 @@ OUT3="$(CLAUDE_PLUGIN_ROOT="$PLUGIN" CLAUDE_PROJECT_DIR="$PROJ" PIPELINE_DOCTOR_
         bash -c 'printf "%s" "{}" | bash "$0"' "$HOOK")"
 RC3=$?
 [ "$RC3" -eq 0 ] && pass_msg "opt-out: exit 0" || fail_msg "opt-out: expected exit 0, got $RC3"
-if printf '%s' "$OUT3" | grep -q 'additionalContext\|systemMessage'; then
+if grep -q 'additionalContext\|systemMessage' <<<"$OUT3"; then
   fail_msg "opt-out: injection emitted despite opt-out"
 else
   pass_msg "opt-out: no injection when disabled"
@@ -187,7 +187,7 @@ fi
 printf 'not-json{' > "$PLUGIN/.claude-plugin/plugin.json"
 OUT4="$(run_hook '{}')"; RC4=$?
 [ "$RC4" -eq 0 ] && pass_msg "fail-open(corrupt json): exit 0" || fail_msg "fail-open(corrupt json): exit $RC4"
-if printf '%s' "$OUT4" | grep -q 'additionalContext\|systemMessage'; then
+if grep -q 'additionalContext\|systemMessage' <<<"$OUT4"; then
   fail_msg "fail-open(corrupt json): emitted injection from unparseable version"
 else
   pass_msg "fail-open(corrupt json): no injection"
@@ -278,18 +278,18 @@ RC8=$?
 [ "$RC8" -eq 0 ] && pass_msg "downgrade: exit 0" || fail_msg "downgrade: expected exit 0, got $RC8"
 
 # (b) No injection whatsoever on a backwards version change.
-if printf '%s' "$OUT8" | grep -q 'additionalContext\|hookSpecificOutput\|systemMessage'; then
+if grep -q 'additionalContext\|hookSpecificOutput\|systemMessage' <<<"$OUT8"; then
   fail_msg "downgrade: injection emitted on a backwards version change (must be a silent no-op)"
 else
   pass_msg "downgrade: no injection emitted on a backwards version change"
 fi
 # (c) Never a reversed `--fix config` (newer,older) or a backwards header.
-if printf '%s' "$OUT8" | grep -q -- '--fix config 0.0.3 0.0.2'; then
+if grep -q -- '--fix config 0.0.3 0.0.2' <<<"$OUT8"; then
   fail_msg "downgrade: reversed '--fix config 0.0.3 0.0.2' (newer,older) emitted"
 else
   pass_msg "downgrade: no reversed '--fix config 0.0.3 0.0.2'"
 fi
-if printf '%s' "$OUT8" | grep -q 'v0.0.3 -> v0.0.2'; then
+if grep -q 'v0.0.3 -> v0.0.2' <<<"$OUT8"; then
   fail_msg "downgrade: backwards 'v0.0.3 -> v0.0.2' header emitted"
 else
   pass_msg "downgrade: no backwards 'v0.0.3 -> v0.0.2' header"
@@ -400,7 +400,7 @@ fi
 # (version marker is 0.0.6 from Case 12)
 write_plugin_manifest "0.0.5" "bash C"
 OUT13="$(run_hook '{"hook_event_name":"UserPromptSubmit","prompt":"hookset-downgrade"}')"
-if printf '%s' "$OUT13" | grep -q 'additionalContext\|hookSpecificOutput'; then
+if grep -q 'additionalContext\|hookSpecificOutput' <<<"$OUT13"; then
   fail_msg "hookset-downgrade: injection emitted on a downgrade"
 else
   pass_msg "hookset-downgrade: no injection on a downgrade"

@@ -82,8 +82,8 @@ run_helper() {
 assert_token() {
   local desc="$1" expect_eligible="$2" expect_reason="$3" line="$4"
   inc
-  if echo "$line" | grep -q "ELIGIBLE=$expect_eligible" \
-     && echo "$line" | grep -q "REASON=$expect_reason"; then
+  if grep -q "ELIGIBLE=$expect_eligible" <<<"$line" \
+     && grep -q "REASON=$expect_reason" <<<"$line"; then
     pass_msg "$desc -> $line"
   else
     fail_msg "$desc: expected ELIGIBLE=$expect_eligible REASON=$expect_reason, got: '$line'"
@@ -185,7 +185,7 @@ assert_token "(nb-rd) real lock contention, no label -> high-uncertainty" \
 inc
 LINE_H="$(PATH="$STUB_DIR:$PATH" GH_FIXTURE="$WORKDIR/does-not-exist.json" PIPELINE_REPO="owner/repo" \
   bash "$HELPER" 999 2>/dev/null | grep -E '^ELIGIBLE=' | head -1)"
-if echo "$LINE_H" | grep -q "ELIGIBLE=high-blast" && echo "$LINE_H" | grep -q "REASON=indeterminate"; then
+if grep -q "ELIGIBLE=high-blast" <<<"$LINE_H" && grep -q "REASON=indeterminate" <<<"$LINE_H"; then
   pass_msg "(h) gh/jq failure -> high-blast indeterminate (fail-closed) -> $LINE_H"
 else
   fail_msg "(h) gh failure: expected high-blast indeterminate, got: '$LINE_H'"

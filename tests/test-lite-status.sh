@@ -43,13 +43,13 @@ OUT=$(cd "$FX" && env -i PATH="$PATH" HOME="$HOME" CLAUDE_PLUGIN_ROOT="$LITE" PI
 printf '%s\n' "$OUT" > "$SB/a.out"
 assert "renderer exits 0 (rc=$RC)" "[ $RC = 0 ]"
 assert "#2 renders as a ready child of tracker #1" \
-  "awk '/#1 — epic\\(x\\)/{t=1;next} t&&/^    [^ ]/{t=0} t' '$SB/a.out' | grep -qF '#2 — feat(x): a  (ready)'"
+  "_gq=\"\$(awk '/#1 — epic\\(x\\)/{t=1;next} t&&/^    [^ ]/{t=0} t' '$SB/a.out')\" && grep -qF '#2 — feat(x): a  (ready)' <<<\"\$_gq\""
 assert "#3 renders with the default later stage" "grep -qF '#3 — fix(y): parked  (later)' '$SB/a.out'"
 assert "NOTES row routes #4 to next (NEXT_* default)" "grep -qF ' #4 | next |' '$SB/a.out'"
 assert "NOTES row uses the lite config base for #2" "grep -qF ' #2 | main | B | #3 |' '$SB/a.out'"
 assert "excluded #5 is dropped" "! grep -qE '#5([^0-9]|\$)' '$SB/a.out'"
 assert "tracker #6 shows the all-children-closed placeholder" \
-  "awk '/#6 — epic\\(v\\)/{getline; print; exit}' '$SB/a.out' | grep -qF 'all children closed'"
+  "_gq=\"\$(awk '/#6 — epic\\(v\\)/{getline; print; exit}' '$SB/a.out')\" && grep -qF 'all children closed' <<<\"\$_gq\""
 
 # ----- (b) assembled filter-issues-by-label.sh: repeated --label is a union -----
 echo "(b) plugins/lite filter-issues-by-label.sh"
@@ -74,7 +74,7 @@ env -i PATH="$SB/c/bin:$PATH" HOME="$HOME" PIPELINE_REPO=o/r \
 RC=$?
 assert "list-release-prs.sh exits 0 without a config (rc=$RC: $(head -c 200 "$SB/c/err"))" "[ $RC = 0 ]"
 assert "gh called with --label 'autorelease: pending'" \
-  "[ -f '$SB/c/gh.argv' ] && grep -A1 -x -- '--label' '$SB/c/gh.argv' | grep -qx 'autorelease: pending'"
+  "[ -f '$SB/c/gh.argv' ] && _gq=\"\$(grep -A1 -x -- '--label' '$SB/c/gh.argv')\" && grep -qx 'autorelease: pending' <<<\"\$_gq\""
 
 # ----- (d) the lite status skill: read-only + lite-namespaced -----
 echo "(d) plugins/lite/skills/status/SKILL.md"
@@ -82,9 +82,9 @@ SKILL="$LITE/skills/status/SKILL.md"
 assert "lite status skill exists" "[ -f '$SKILL' ]"
 if [ -f "$SKILL" ]; then
   FM=$(awk 'NR==1&&/^---$/{f=1;next} f&&/^---$/{exit} f' "$SKILL")
-  assert "frontmatter name: status" "printf '%s\n' \"\$FM\" | grep -qx 'name: status'"
+  assert "frontmatter name: status" "grep -qx 'name: status' <<<\"\$FM\""
   assert "allowed-tools carries neither Write nor Edit" \
-    "printf '%s\n' \"\$FM\" | grep -q '^allowed-tools:' && ! printf '%s\n' \"\$FM\" | grep '^allowed-tools:' | grep -qE 'Write|Edit'"
+    "grep -q '^allowed-tools:' <<<\"\$FM\" && ! { _gq=\"\$(printf '%s\n' \"\$FM\" | grep '^allowed-tools:')\" && grep -qE 'Write|Edit' <<<\"\$_gq\"; }"
   for needle in '/pipeline-lite:status' '--table' '--label' 'filter-issues-by-label.sh' \
                 'render-status-table.sh' 'auto-close-trackers.sh' 'ready to close'; do
     assert "skill names '$needle'" "grep -qF -- '$needle' '$SKILL'"
@@ -97,7 +97,7 @@ if [ -f "$SKILL" ]; then
     "! grep -qE '\\.claude/(skills|hooks|scripts|agents)' '$SKILL'"
 fi
 assert "ASSEMBLY include map carries skills/status/SKILL.md=lite-src/status/SKILL.md.tmpl" \
-  "sed -nE 's/^  \"([^|]+)\\|([^|]+)\\|include\"\$/\\2=\\1/p' '$REPO_ROOT/scripts/build-lite-plugin.sh' | grep -qx 'skills/status/SKILL.md=lite-src/status/SKILL.md.tmpl'"
+  "_gq=\"\$(sed -nE 's/^  \"([^|]+)\\|([^|]+)\\|include\"\$/\\2=\\1/p' '$REPO_ROOT/scripts/build-lite-plugin.sh')\" && grep -qx 'skills/status/SKILL.md=lite-src/status/SKILL.md.tmpl' <<<\"\$_gq\""
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]

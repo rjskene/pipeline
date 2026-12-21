@@ -185,7 +185,7 @@ derive_path() {
 # they can never clear the gate on their own.
 file_count_bucket() {
   local n="${1:-}"
-  if ! printf '%s' "$n" | grep -qE '^[0-9]+$'; then echo "?"; return; fi
+  if ! grep -qE '^[0-9]+$' <<<"$n"; then echo "?"; return; fi
   if [ "$n" -le 0 ]; then echo "?"
   elif [ "$n" -le 1 ]; then echo "1"
   elif [ "$n" -le 3 ]; then echo "2-3"

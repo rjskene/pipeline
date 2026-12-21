@@ -351,7 +351,7 @@ echo "=== (l) Step 11.2 calls the resolver at the auto_merge_should_fire site ==
 if [ ! -f "$EVAL_SKILL" ]; then
   fail "(l) $EVAL_SKILL does not exist"
 else
-  if grep -F -- '--resolve-sources' "$EVAL_SKILL" | grep -qF 'check-capability-refusal.sh'; then
+  if _gq="$(grep -F -- '--resolve-sources' "$EVAL_SKILL")" && grep -qF 'check-capability-refusal.sh' <<<"$_gq"; then
     pass "(l) evaluate-issue-pr invokes check-capability-refusal.sh --resolve-sources"
   else
     fail "(l) no line invokes check-capability-refusal.sh with --resolve-sources"
@@ -375,7 +375,7 @@ else
     fail "(m) the gate helper's resolve-sources block not found in $EVAL_SKILL"
   else
     for tok in resolved no-log-dir unresolvable-root; do
-      if printf '%s' "$M_SLICE" | grep -qF "$tok"; then
+      if grep -qF "$tok" <<<"$M_SLICE"; then
         pass "(m) Step 11.2 names the '$tok' token"
       else
         fail "(m) Step 11.2 does not name the '$tok' token"
@@ -408,7 +408,7 @@ PY
     fail "(n) no '## Subagent log' section found in $OBSERVABILITY"
   else
     for tok in worktree --resolve-sources no-log-dir unresolvable-root; do
-      if printf '%s' "$N_SECTION" | grep -qF -- "$tok"; then
+      if grep -qF -- "$tok" <<<"$N_SECTION"; then
         pass "(n) the '## Subagent log' section documents '$tok'"
       else
         fail "(n) the '## Subagent log' section never documents '$tok'"
@@ -424,7 +424,7 @@ else
   O_HEADER="$(header_comment "$GATE")"
   if [ -z "$O_HEADER" ]; then
     fail "(o) no header comment block found in $GATE"
-  elif printf '%s' "$O_HEADER" | grep -qF -- '--resolve-sources'; then
+  elif grep -qF -- '--resolve-sources' <<<"$O_HEADER"; then
     pass "(o) the gate header names check-capability-refusal.sh --resolve-sources"
   else
     fail "(o) the gate header comment never names --resolve-sources"

@@ -29,14 +29,14 @@ if [ -z "$STEP9" ]; then
 fi
 
 # (a) 'check-config-drift' must appear somewhere in Step 9.
-if ! printf '%s\n' "$STEP9" | grep -q 'check-config-drift'; then
+if ! grep -q 'check-config-drift' <<<"$STEP9"; then
   echo "FAIL: Step 9 does not reference 'check-config-drift'"
   echo "Expected: 'bash scripts/check-config-drift.sh' (exit 0) added to the Step 9 pre-PR block"
   exit 1
 fi
 
 # (b) The full script path 'scripts/check-config-drift.sh' must appear in Step 9.
-if ! printf '%s\n' "$STEP9" | grep -q 'scripts/check-config-drift.sh'; then
+if ! grep -q 'scripts/check-config-drift.sh' <<<"$STEP9"; then
   echo "FAIL: Step 9 references 'check-config-drift' but not 'scripts/check-config-drift.sh'"
   echo "Expected explicit invocation: 'bash scripts/check-config-drift.sh'"
   exit 1
@@ -44,7 +44,7 @@ fi
 
 # (c) Abort guidance must appear near the check-config-drift reference.
 # Accept 'ABORT' or 'undocumented' within the Step 9 block.
-if ! printf '%s\n' "$STEP9" | grep -qiE 'ABORT|undocumented'; then
+if ! grep -qiE 'ABORT|undocumented' <<<"$STEP9"; then
   echo "FAIL: Step 9 check-config-drift entry missing abort guidance"
   echo "Expected: ABORT message indicating undocumented PIPELINE_* drift near the invocation"
   exit 1

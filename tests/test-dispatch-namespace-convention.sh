@@ -131,7 +131,7 @@ fi
 # these fail too — that is the intended RED signal, not a cascade bug.
 for needle in 'general-purpose' '.claude-plugin/plugin.json' 'pipeline:tdd-implementer' 'frontmatter'; do
   inc
-  if printf '%s' "$N1_BLOCK" | grep -Fq -- "$needle"; then
+  if grep -Fq -- "$needle" <<<"$N1_BLOCK"; then
     pass_msg "N1: convention block names \"$needle\""
   else
     fail_msg "N1: convention block missing \"$needle\" (block empty => markers moved?)"
@@ -251,7 +251,7 @@ inc
 N5_FIXTURE="$TMPD/n5-bad-classify.md"
 printf '%s\n' "Agent(subagent_type='tdd-implementer', description='x')" > "$N5_FIXTURE"
 N5_BAD="$(extract_subagent_values "$N5_FIXTURE" | noncompliant_values)"
-if printf '%s' "$N5_BAD" | grep -Fq 'tdd-implementer'; then
+if grep -Fq 'tdd-implementer' <<<"$N5_BAD"; then
   pass_msg "N5: classifier marks the bare plugin-agent value NON-compliant (not vacuous)"
 else
   fail_msg "N5: classifier did NOT flag the bare plugin-agent fixture value — N2 passes vacuously (got '$(printf '%s' "$N5_BAD" | tr '\n' ' ')')"

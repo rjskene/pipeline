@@ -136,7 +136,7 @@ assert_edge() {
     echo "    stderr:"; sed 's/^/      /' "$dir/stderr"
     return 0
   fi
-  if printf '%s\n' "$out" | grep -qx -- "$want"; then
+  if grep -qx -- "$want" <<<"$out"; then
     pass_msg "$label"
   else
     fail_msg "$label"

@@ -45,13 +45,13 @@ OUT="$(bash "$SCRIPT" 999 999 --dry-run \
   --commits-json "$COMMITS_JSON" \
   --labels-json "$LABELS_JSON" 2>&1)"
 
-if echo "$OUT" | grep -qF "| TDD   | yes (PATH B) | test committed after source (test-after) | WEAK |"; then
+if grep -qF "| TDD   | yes (PATH B) | test committed after source (test-after) | WEAK |" <<<"$OUT"; then
   pass_msg "stdout contains PATH B WEAK TDD row"
 else
   fail_msg "stdout contains PATH B WEAK TDD row (got: $OUT)"
 fi
 
-if echo "$OUT" | grep -qF "Aggregate: Compliant (weak: TDD)"; then
+if grep -qF "Aggregate: Compliant (weak: TDD)" <<<"$OUT"; then
   pass_msg "stdout contains 'Aggregate: Compliant (weak: TDD)'"
 else
   fail_msg "stdout contains 'Aggregate: Compliant (weak: TDD)' (got: $OUT)"

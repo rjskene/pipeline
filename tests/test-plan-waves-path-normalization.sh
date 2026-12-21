@@ -105,7 +105,7 @@ run_helper() { ( cd "$R" && bash "$HELPER" "$@" ); }
 # Exact-entry helpers. Substring checks would FALSE-PASS here, because
 # `skills/plan-issue/SKILL.md` CONTAINS `plan-issue/SKILL.md`.
 edge_files() { echo "$1" | grep -E "^EDGE #$2 " | sed -E 's/.* files=//' | head -1 || true; }
-has_entry()  { echo "$1" | tr ',' '\n' | grep -Fxq -- "$2"; }
+has_entry()  { _gq="$(echo "$1" | tr ',' '\n')" && grep -Fxq -- "$2" <<<"$_gq"; }
 
 # ---- Fixture slate (lifted from the real #1224 / #1225 repro) --------------
 S="$TMP/slate"; mkdir -p "$S"; export GH_ISSUE_DIR="$S"
@@ -150,8 +150,8 @@ fi
 # ---- A2: junk tokens are rejected ------------------------------------------
 echo "A2: bolded prose and cross-repo references are not harvested as paths"
 inc
-if ! echo "$F2" | grep -q 'RED/GREEN' \
-   && ! echo "$F2" | grep -q 'work-orchestrator'; then
+if ! grep -q 'RED/GREEN' <<<"$F2" \
+   && ! grep -q 'work-orchestrator' <<<"$F2"; then
   pass_msg "A2: no RED/GREEN prose token and no rjskene/work-orchestrator ref in #2 files"
 else
   fail_msg "A2: junk tokens leaked into #2 files"
@@ -176,7 +176,7 @@ fi
 echo "A4: two issues naming the same file at different prefix depths serialize"
 inc
 OUT12=$(run_helper --stage=execute 1 2 2>"$S/stderr-12" || true)
-if echo "$OUT12" | grep -qE '^Wave 2: .*#2.*shares.*skills/plan-issue/SKILL\.md.*#1'; then
+if grep -qE '^Wave 2: .*#2.*shares.*skills/plan-issue/SKILL\.md.*#1' <<<"$OUT12"; then
   pass_msg "A4: #2 deferred to Wave 2 — shares skills/plan-issue/SKILL.md with #1"
 else
   fail_msg "A4: expected a Wave 2 serialization citing skills/plan-issue/SKILL.md"
@@ -187,8 +187,8 @@ fi
 echo "A5: two unrelated issues filed from the same repo stay in one wave"
 inc
 OUT34=$(run_helper --stage=execute 3 4 2>"$S/stderr-34" || true)
-if echo "$OUT34" | grep -qE '^Wave 1: [a-z]+ #3, #4 in parallel$' \
-   && ! echo "$OUT34" | grep -qE '^Wave 2:'; then
+if grep -qE '^Wave 1: [a-z]+ #3, #4 in parallel$' <<<"$OUT34" \
+   && ! grep -qE '^Wave 2:' <<<"$OUT34"; then
   pass_msg "A5: #3 and #4 share Wave 1; rjskene/work-orchestrator is not a conflict"
 else
   fail_msg "A5: spurious serialization from a non-path token"
@@ -198,7 +198,7 @@ fi
 # ---- A6: the Wave verb reflects --stage=execute -----------------------------
 echo "A6: --stage=execute prints 'Wave 1: execute ...'"
 inc
-if echo "$OUT34" | grep -qE '^Wave 1: execute #3, #4 in parallel$'; then
+if grep -qE '^Wave 1: execute #3, #4 in parallel$' <<<"$OUT34"; then
   pass_msg "A6: execute-stage wave line carries the 'execute' verb"
 else
   fail_msg "A6: expected '^Wave 1: execute #3, #4 in parallel$'"
@@ -209,7 +209,7 @@ fi
 echo "A7: --stage=classify still prints 'Wave 1: classify ...'"
 inc
 OUT34C=$(run_helper --stage=classify 3 4 2>"$S/stderr-34c" || true)
-if echo "$OUT34C" | grep -qE '^Wave 1: classify #3, #4 in parallel$'; then
+if grep -qE '^Wave 1: classify #3, #4 in parallel$' <<<"$OUT34C"; then
   pass_msg "A7: classify-stage wave line unchanged"
 else
   fail_msg "A7: expected '^Wave 1: classify #3, #4 in parallel$'"
@@ -220,7 +220,7 @@ fi
 echo "A8: --stage=plan prints 'Wave 1: plan ...'"
 inc
 OUT34P=$(run_helper --stage=plan 3 4 2>"$S/stderr-34p" || true)
-if echo "$OUT34P" | grep -qE '^Wave 1: plan #3, #4 in parallel$'; then
+if grep -qE '^Wave 1: plan #3, #4 in parallel$' <<<"$OUT34P"; then
   pass_msg "A8: plan-stage wave line carries the 'plan' verb"
 else
   fail_msg "A8: expected '^Wave 1: plan #3, #4 in parallel$'"

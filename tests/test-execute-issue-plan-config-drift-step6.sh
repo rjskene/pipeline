@@ -32,14 +32,14 @@ if [ -z "$STEP6" ]; then
 fi
 
 # (a) No standalone config-drift invocation in Step 6.
-if printf '%s\n' "$STEP6" | grep -qF 'scripts/check-config-drift.sh'; then
+if grep -qF 'scripts/check-config-drift.sh' <<<"$STEP6"; then
   echo "FAIL: Step 6 still invokes 'scripts/check-config-drift.sh'"
   echo "Expected: config drift runs once, via Step 9a check-cross-cutting-guards.sh (#1508)"
   exit 1
 fi
 
 # (b) The always-run cross-cutting guards note survives.
-if ! printf '%s\n' "$STEP6" | grep -qF 'check-cross-cutting-guards'; then
+if ! grep -qF 'check-cross-cutting-guards' <<<"$STEP6"; then
   echo "FAIL: Step 6 lost the always-run 'check-cross-cutting-guards' note"
   exit 1
 fi

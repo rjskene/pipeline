@@ -41,11 +41,11 @@ PRODUCE=$(awk 'index($0,"**Produce (no fresh diagnosis exists)")>0{i=1} i && $0 
 inc
 if [ -z "$PRODUCE" ]; then
   fail_msg "plan-issue carries the inline 4-step diagnosis (no '**Produce (no fresh diagnosis exists)' branch found)"
-elif printf '%s' "$PRODUCE" | grep -qi "reproduce" \
-   && printf '%s' "$PRODUCE" | grep -qi "isolate" \
-   && printf '%s' "$PRODUCE" | grep -qi "hypothes" \
-   && printf '%s' "$PRODUCE" | grep -qi "confirm" \
-   && ! printf '%s' "$PRODUCE" | grep -qF "superpowers:"; then
+elif grep -qi "reproduce" <<<"$PRODUCE" \
+   && grep -qi "isolate" <<<"$PRODUCE" \
+   && grep -qi "hypothes" <<<"$PRODUCE" \
+   && grep -qi "confirm" <<<"$PRODUCE" \
+   && ! grep -qF "superpowers:" <<<"$PRODUCE"; then
   pass_msg "plan-issue Step 4a carries the inline reproduce/isolate/hypothesize/confirm diagnosis"
 else
   fail_msg "plan-issue Step 4a must carry the inline 4-step diagnosis (reproduce -> isolate -> hypothesize -> confirm) and NO 'superpowers:' invocation"

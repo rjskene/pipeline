@@ -44,7 +44,7 @@ assert_guard_fires() {
     fail_msg "$desc — exits non-zero (got rc=$rc, stderr: $out)"
     return
   fi
-  if echo "$out" | grep -qF "v0 requires"; then
+  if grep -qF "v0 requires" <<<"$out"; then
     pass_msg "$desc — stderr mentions v0 requirement"
   else
     fail_msg "$desc — stderr mentions v0 requirement (got: $out)"
@@ -69,7 +69,7 @@ OUT_OK="$(bash "$SCRIPT" 999 999 --dry-run \
   --commits-json "$DUMMY_COMMITS" \
   --labels-json "$DUMMY_LABELS" 2>&1)"
 RC_OK=$?
-if [ "$RC_OK" = "0" ] && echo "$OUT_OK" | grep -q "## Compliance Audit"; then
+if [ "$RC_OK" = "0" ] && grep -q "## Compliance Audit" <<<"$OUT_OK"; then
   pass_msg "all three flags present — script runs normally"
 else
   fail_msg "all three flags present — script runs normally (rc=$RC_OK, out: $OUT_OK)"

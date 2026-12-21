@@ -46,12 +46,12 @@ file_wires_hook() {
   command -v jq >/dev/null 2>&1 || return 1
   # Pull every PreToolUse hook command string, filter for Bash matchers, and
   # grep for the hook script name. A single match is enough.
-  jq -r '
+  _gq="$(jq -r '
     (.hooks.PreToolUse // [])[]
     | select((.matcher // "") == "Bash")
     | (.hooks // [])[]
     | (.command // "")
-  ' "$f" 2>/dev/null | grep -q 'enforce-base-branch\.py' || return 1
+  ' "$f" 2>/dev/null)" && grep -q 'enforce-base-branch\.py' <<<"$_gq" || return 1
   return 0
 }
 

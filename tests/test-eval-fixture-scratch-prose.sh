@@ -27,7 +27,7 @@ assert_bullet_contains() {
   line="$(bullet_line "$file")"
   if [ -z "$line" ]; then
     fail_msg "$label (no '$ANCHOR' bullet found in $file)"
-  elif printf '%s' "$line" | grep -qF -- "$needle"; then
+  elif grep -qF -- "$needle" <<<"$line"; then
     pass_msg "$label"
   else
     fail_msg "$label (bullet missing substring: $needle)"

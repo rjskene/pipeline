@@ -107,13 +107,13 @@ else
   fail_msg "self-test: reported hit lines ($HIT_LNS) are not exactly the FENCE-FIXTURE lines ($FENCE_LNS)"
 fi
 
-if printf '%s\n' "$SELF_HITS" | grep -qxF "$(printf '%s\t$0' "$FENCE_L2")"; then
+if grep -qxF "$(printf '%s\t$0' "$FENCE_L2")" <<<"$SELF_HITS"; then
   pass_msg "self-test: the in-fence token \$0 is reported at fixture line $FENCE_L2"
 else
   fail_msg "self-test: the in-fence token \$0 was NOT reported at fixture line $FENCE_L2 (got: ${SELF_HITS:-<none>})"
 fi
 
-if printf '%s\n' "$SELF_HITS" | cut -f1 | grep -qxE "$PROSE_LNS"; then
+if _gq="$(printf '%s\n' "$SELF_HITS" | cut -f1)" && grep -qxE "$PROSE_LNS" <<<"$_gq"; then
   fail_msg "self-test: a token on a PROSE-FIXTURE line ($PROSE_LNS) was reported (the scanner is not fence-scoped)"
 else
   pass_msg "self-test: tokens on prose lines ($PROSE_LNS) outside every fence are ignored"

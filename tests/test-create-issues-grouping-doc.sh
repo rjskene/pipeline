@@ -46,7 +46,7 @@ section=$(awk '
 ' "$SKILL")
 
 # (3) Section mentions `find-grouping-candidates.sh`.
-if echo "$section" | grep -q 'find-grouping-candidates.sh'; then
+if grep -q 'find-grouping-candidates.sh' <<<"$section"; then
   pass_msg "section references find-grouping-candidates.sh by name"
 else
   fail_msg "section references find-grouping-candidates.sh by name"
@@ -54,9 +54,9 @@ fi
 
 # (4) Section documents all three recommendation shapes.
 shapes_ok=1
-echo "$section" | grep -q 'TRACKER' || shapes_ok=0
-echo "$section" | grep -q 'GROUP' || shapes_ok=0
-echo "$section" | grep -q 'STANDALONE' || shapes_ok=0
+grep -q 'TRACKER' <<<"$section" || shapes_ok=0
+grep -q 'GROUP' <<<"$section" || shapes_ok=0
+grep -q 'STANDALONE' <<<"$section" || shapes_ok=0
 if [ "$shapes_ok" -eq 1 ]; then
   pass_msg "section documents TRACKER / GROUP / STANDALONE recommendation shapes"
 else
@@ -65,14 +65,14 @@ fi
 
 # (5) Section documents the auto-append behavior using `gh issue edit` against the tracker's
 #     `## Rollout sequence` checklist.
-if echo "$section" | grep -q 'gh issue edit' && echo "$section" | grep -q 'Rollout sequence'; then
+if grep -q 'gh issue edit' <<<"$section" && grep -q 'Rollout sequence' <<<"$section"; then
   pass_msg "section documents auto-append via gh issue edit on Rollout sequence"
 else
   fail_msg "section documents auto-append via gh issue edit on Rollout sequence"
 fi
 
 # (6) Section documents the user-confirmation gate (default: accept).
-if echo "$section" | grep -qiE '(default[^.]*accept|accept[^.]*default)'; then
+if grep -qiE '(default[^.]*accept|accept[^.]*default)' <<<"$section"; then
   pass_msg "section documents the user-confirmation gate with default=accept"
 else
   fail_msg "section documents the user-confirmation gate with default=accept"

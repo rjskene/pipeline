@@ -56,11 +56,11 @@ assert_refusal() {
     fail_msg "$desc" "expected empty stdout, got '$stdout'"
     return
   fi
-  if ! echo "$stderr" | grep -q "is a tracker"; then
+  if ! grep -q "is a tracker" <<<"$stderr"; then
     fail_msg "$desc" "stderr missing 'is a tracker': '$stderr'"
     return
   fi
-  if ! echo "$stderr" | grep -q "Close the issue or rename it"; then
+  if ! grep -q "Close the issue or rename it" <<<"$stderr"; then
     fail_msg "$desc" "stderr missing 'Close the issue or rename it': '$stderr'"
     return
   fi

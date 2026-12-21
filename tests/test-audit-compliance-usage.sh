@@ -31,7 +31,7 @@ else
 fi
 
 EXPECTED="Usage: audit-compliance.sh <issue> <pr> [--dry-run] [--files-json F] [--commits-json F] [--labels-json F]"
-if echo "$ERR" | grep -qF "$EXPECTED"; then
+if grep -qF "$EXPECTED" <<<"$ERR"; then
   pass_msg "stderr contains canonical usage line"
 else
   fail_msg "stderr contains canonical usage line (got: $ERR)"

@@ -42,7 +42,7 @@ fi
 echo "== test-high-uncertainty-match (issue #1039) =="
 
 # A candidate is high-uncertainty iff it matches HIGH_UNCERTAINTY_RE (case-insensitive).
-matches() { printf '%s' "$1" | grep -iEq "$HIGH_UNCERTAINTY_RE"; }
+matches() { grep -iEq "$HIGH_UNCERTAINTY_RE" <<<"$1"; }
 
 assert_match() {
   local candidate="$1"
@@ -297,7 +297,7 @@ echo '# concurrency|race|lock|deadlock|security|auth|crypto|migration|data-loss'
 PLANTED_STRAY=$(scan_tracked_stray)
 cleanup_planted
 trap - EXIT
-if printf '%s' "$PLANTED_STRAY" | grep -q "test-high-uncertainty-match-regression"; then
+if grep -q "test-high-uncertainty-match-regression" <<<"$PLANTED_STRAY"; then
   fail_msg "guard scanned the gitignored planted file (scope leak)"
 else
   pass_msg "guard ignored the gitignored planted file"

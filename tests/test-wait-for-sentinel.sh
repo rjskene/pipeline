@@ -40,7 +40,7 @@ set +e
 out=$(bash "$HELPER" "$SENTINEL" "__DONE__" --timeout 5 2>"$WORKDIR/a.err")
 rc=$?
 set -e
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q "work line one" && ! echo "$out" | grep -q "__DONE__"; then
+if [ "$rc" -eq 0 ] && grep -q "work line one" <<<"$out" && ! grep -q "__DONE__" <<<"$out"; then
   pass_msg "exit 0, stdout has content, token line stripped"
 else
   fail_msg "expected rc=0 + filtered stdout, got rc=$rc out=[$out] err=$(cat "$WORKDIR/a.err")"
@@ -113,7 +113,7 @@ set +e
 out=$(bash "$HELPER" "$SENTINEL" "DONE" --timeout 5 2>"$WORKDIR/f.err")
 rc=$?
 set -e
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q "building DONE-ish step"; then
+if [ "$rc" -eq 0 ] && grep -q "building DONE-ish step" <<<"$out"; then
   pass_msg "real content line containing the token as a substring is preserved"
 else
   fail_msg "expected rc=0 + preserved content line, got rc=$rc out=[$out]"

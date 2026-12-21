@@ -77,7 +77,7 @@ assert_gate_line() {
 # assert_field <label> <pattern> — $OUT contains the literal field token.
 assert_field() {
   local label="$1" pattern="$2"
-  if printf '%s' "$OUT" | grep -qF "$pattern"; then
+  if grep -qF "$pattern" <<<"$OUT"; then
     pass_msg "$label: line contains $pattern"
   else
     fail_msg "$label: missing $pattern (got: $OUT)"
@@ -105,7 +105,7 @@ if [ "$HELP_RC" -eq 0 ]; then
 else
   fail_msg "--help exited non-zero (rc=$HELP_RC)"
 fi
-if printf '%s' "$HELP_OUT" | grep -q 'usage-gate'; then
+if grep -q 'usage-gate' <<<"$HELP_OUT"; then
   pass_msg "--help prints usage-gate banner"
 else
   fail_msg "--help missing usage-gate banner"

@@ -107,7 +107,7 @@ if [ "$OUT" = "check-config-drift: ok" ]; then
 else
   fail_msg "stdout is not exactly 'check-config-drift: ok' (got: $OUT)"
 fi
-if printf '%s\n' "$BOTH" | grep -qF 'PIPELINE_SYNTH_RETRO_ONLY'; then
+if grep -qF 'PIPELINE_SYNTH_RETRO_ONLY' <<<"$BOTH"; then
   fail_msg "output names PIPELINE_SYNTH_RETRO_ONLY — retro prose was still counted as a reference"
 else
   pass_msg "output never names PIPELINE_SYNTH_RETRO_ONLY"
@@ -127,7 +127,7 @@ if [ "$RC" -eq 1 ]; then
 else
   fail_msg "expected rc=1, got rc=$RC; out=$(cat "$TMP/c2.out") err=$(cat "$TMP/c2.err")"
 fi
-if printf '%s\n' "$BOTH" | grep -qF 'PIPELINE_SYNTH_UNDOC'; then
+if grep -qF 'PIPELINE_SYNTH_UNDOC' <<<"$BOTH"; then
   pass_msg "the finding names PIPELINE_SYNTH_UNDOC — sub-case 1 is not passing because the whole tree was skipped"
 else
   fail_msg "expected PIPELINE_SYNTH_UNDOC to be named; out=$(cat "$TMP/c2.out") err=$(cat "$TMP/c2.err")"

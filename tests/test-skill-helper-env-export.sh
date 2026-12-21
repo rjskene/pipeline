@@ -69,7 +69,7 @@ for SKILL_FILE in "$STATUS_SKILL" "$RUN_SKILL" "$FULLSEND_SKILL"; do
       # Extract the substring from start of line up to (but not including)
       # the `bash ` token, so we only check the prefix.
       prefix="${content%%bash *}"
-      if echo "$prefix" | grep -qE 'PIPELINE_REPO='; then
+      if grep -qE 'PIPELINE_REPO=' <<<"$prefix"; then
         pass_msg "$(basename "$SKILL_FILE"):$lineno wraps $HELPER with PIPELINE_REPO="
       else
         fail_msg "$(basename "$SKILL_FILE"):$lineno invokes $HELPER WITHOUT PIPELINE_REPO= prefix"

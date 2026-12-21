@@ -86,7 +86,7 @@ ENTRIES="$(
 
 for var in "${DECLARED_VARS[@]}"; do
   inc
-  if printf '%s\n' "$ENTRIES" | grep -qxF "$var"; then
+  if grep -qxF "$var" <<<"$ENTRIES"; then
     fail_msg "allowlist: $var still present in tests/config-drift-allowlist.txt — peel it"
   else
     pass_msg "allowlist: $var peeled from tests/config-drift-allowlist.txt"

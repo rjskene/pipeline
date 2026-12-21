@@ -57,7 +57,7 @@ fi
 assert_region_contains() {
   local label="$1" needle="$2"
   inc
-  if printf '%s' "$REGION" | grep -F -q -- "$needle"; then
+  if grep -F -q -- "$needle" <<<"$REGION"; then
     pass_msg "$label: Step 6b region contains \"$needle\""
   else
     fail_msg "$label: Step 6b region missing \"$needle\""
@@ -71,8 +71,8 @@ assert_region_contains "sync-invocation" 'timeout 600 bash -c "$PIPELINE_TEST_CM
 # 2) The directive names that the suite runs in the foreground / synchronously
 #    and that its exit code is read directly.
 inc
-if printf '%s' "$REGION" | grep -F -q -- 'synchronous' || printf '%s' "$REGION" | grep -F -q -- 'foreground'; then
-  if printf '%s' "$REGION" | grep -F -q -- 'exit code'; then
+if grep -F -q -- 'synchronous' <<<"$REGION" || grep -F -q -- 'foreground' <<<"$REGION"; then
+  if grep -F -q -- 'exit code' <<<"$REGION"; then
     pass_msg "sync-directive: Step 6b region states synchronous/foreground AND exit code"
   else
     fail_msg "sync-directive: Step 6b region has synchronous/foreground but missing \"exit code\""
@@ -87,7 +87,7 @@ assert_region_contains "antipattern-tmp" '/tmp'
 assert_region_contains "antipattern-narrate" 'narrate'
 
 inc
-if printf '%s' "$REGION" | grep -E -q -- 'do NOT|Do NOT|never|Never'; then
+if grep -E -q -- 'do NOT|Do NOT|never|Never' <<<"$REGION"; then
   pass_msg "antipattern-negation: Step 6b region contains a negation token (do NOT/never)"
 else
   fail_msg "antipattern-negation: Step 6b region missing a negation token (do NOT/never)"
@@ -99,8 +99,8 @@ fi
 #    sanctioned async fallback. #838/#904 recurred because the agent narrated
 #    "waiting for the sweep Monitor" then ended its turn.
 inc
-if printf '%s' "$REGION" | grep -F -q -- 'Monitor' \
-   && printf '%s' "$REGION" | grep -E -q -- 'do NOT|Do NOT|never|Never'; then
+if grep -F -q -- 'Monitor' <<<"$REGION" \
+   && grep -E -q -- 'do NOT|Do NOT|never|Never' <<<"$REGION"; then
   pass_msg "monitor-yield-ban: Step 6b region bans yielding on a background Monitor (Monitor + negation)"
 else
   fail_msg "monitor-yield-ban: Step 6b region missing a Monitor-yield ban (Monitor + negation token)"

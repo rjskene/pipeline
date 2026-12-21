@@ -50,7 +50,7 @@ echo "planted reference: test-path-c-args-directive.sh" > "$PLANTED"
 PLANTED_HITS=$(scan_tracked_refs)
 cleanup_planted
 trap - EXIT
-if printf '%s' "$PLANTED_HITS" | grep -q "test-path-c-args-directive-removed-regression"; then
+if grep -q "test-path-c-args-directive-removed-regression" <<<"$PLANTED_HITS"; then
   fail_msg "guard scanned the gitignored planted file (scope leak)"
 else
   pass_msg "guard ignored the gitignored planted file"

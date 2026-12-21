@@ -196,7 +196,7 @@ fi
 assert_action() {
   local label="$1" out="$2" needle="$3"
   inc
-  if printf '%s' "$out" | grep -F -q -- "$needle"; then
+  if grep -F -q -- "$needle" <<<"$out"; then
     pass_msg "$label: emitted \"$needle\""
   else
     fail_msg "$label: expected \"$needle\" in output: $out"
@@ -331,7 +331,7 @@ OUT=$(STUB_WT_ISSUE=912 STUB_WT_SLUG=foo STUB_REMOTE_HAS=1 \
 assert_action "c8" "$OUT" "ACTION=complete"
 # Guard: the line-37 abort message must NOT appear (proves no `set -u` abort).
 inc
-if printf '%s' "$OUT" | grep -qF "PIPELINE_BASE_BRANCH must be set"; then
+if grep -qF "PIPELINE_BASE_BRANCH must be set" <<<"$OUT"; then
   fail_msg "c8: script still aborted on unset PIPELINE_BASE_BRANCH (self-resolve regressed): $OUT"
 else
   pass_msg "c8: no 'PIPELINE_BASE_BRANCH must be set' abort — self-resolved from config"
@@ -357,7 +357,7 @@ OUT=$(STUB_WT_ISSUE=1258 STUB_WT_SLUG=foo STUB_REMOTE_HAS=1 \
       run_helper "$C9" 1258)
 assert_action "c9" "$OUT" "ACTION=recover-push"
 inc
-if printf '%s' "$OUT" | grep -qF "ACTION=recover-label"; then
+if grep -qF "ACTION=recover-label" <<<"$OUT"; then
   fail_msg "c9: emitted recover-label instead of recover-push (the #1258 bug)"
 else
   pass_msg "c9: did not emit recover-label"
@@ -387,7 +387,7 @@ OUT=$(STUB_WT_ISSUE=1260 STUB_WT_SLUG=foo STUB_REMOTE_HAS=1 \
       run_helper "$C10" 1260)
 assert_action "c10" "$OUT" "ACTION=recover-pr"
 inc
-if printf '%s' "$OUT" | grep -qF "ACTION=recover-label"; then
+if grep -qF "ACTION=recover-label" <<<"$OUT"; then
   fail_msg "c10: emitted recover-label instead of recover-pr (the #1260 bug — closed PR ref trusted as open)"
 else
   pass_msg "c10: did not emit recover-label"
@@ -495,7 +495,7 @@ OUT=$(VED_EXPECT_MODEL=sonnet VED_OBSERVED_MODEL=sonnet VED_EXPECT_SPLIT_ROLE=tr
       run_vd "$D3" 1056 B)
 assert_action "d3'-legacy-env" "$OUT" "DISPATCH=match"
 inc
-if printf '%s' "$OUT" | grep -qF "REASON=shape:"; then
+if grep -qF "REASON=shape:" <<<"$OUT"; then
   fail_msg "d3'-legacy-env: a shape REASON survived the #1420 removal: $OUT"
 else
   pass_msg "d3'-legacy-env: no shape REASON emitted (pure model check)"
@@ -509,7 +509,7 @@ OUT=$(VED_EXPECT_MODEL=sonnet VED_OBSERVED_MODEL="" \
       run_vd "$D5" 1056 B)
 assert_action "d5" "$OUT" "DISPATCH=warn"
 inc
-if printf '%s' "$OUT" | grep -qF "DISPATCH=match"; then
+if grep -qF "DISPATCH=match" <<<"$OUT"; then
   fail_msg "d5: emitted a spurious DISPATCH=match on unrecoverable model: $OUT"
 else
   pass_msg "d5: no spurious DISPATCH=match when model unrecoverable"
@@ -541,7 +541,7 @@ OUT=$(STUB_WT_ISSUE=912 STUB_WT_SLUG=foo STUB_REMOTE_HAS=0 \
       run_helper "$D7" 912)
 assert_action "d7" "$OUT" "ACTION=recover-push"
 inc
-if printf '%s' "$OUT" | grep -qF "DISPATCH="; then
+if grep -qF "DISPATCH=" <<<"$OUT"; then
   fail_msg "d7: default mode leaked a DISPATCH= token (additivity broken): $OUT"
 else
   pass_msg "d7: default mode emits ACTION= only (no DISPATCH= leak)"
@@ -560,7 +560,7 @@ OUT=$(VED_EXPECT_MODEL=opus VED_OBSERVED_MODEL=opus \
 assert_action "d10" "$OUT" "DISPATCH=match"
 assert_action "d10-issue" "$OUT" "ISSUE=1186"
 inc
-if printf '%s' "$OUT" | grep -qiF "usage"; then
+if grep -qiF "usage" <<<"$OUT"; then
   fail_msg "d10: PATH A still rejected with a usage error (path guard not widened): $OUT"
 else
   pass_msg "d10: PATH A accepted (no usage error)"
@@ -591,7 +591,7 @@ for bad in E pr-eval; do
              PIPELINE_REPO="fake/repo" PIPELINE_BASE_BRANCH="staging" \
              bash "$SCRIPT_UNDER_TEST" --verify-dispatch 1186 "$bad" ) 2>&1 >/dev/null )
   rc=$?
-  if [ "$rc" -eq 2 ] && printf '%s' "$ERR" | grep -qiF "usage"; then
+  if [ "$rc" -eq 2 ] && grep -qiF "usage" <<<"$ERR"; then
     pass_msg "d12: invalid path '$bad' -> exit 2 + usage"
   else
     fail_msg "d12: invalid path '$bad': expected exit 2 + usage, got rc=$rc err='$ERR'"
@@ -636,7 +636,7 @@ done
 assert_cost_token() {
   local label="$1" out="$2" needle="$3"
   inc
-  if printf '%s' "$out" | grep -F -q -- "$needle"; then
+  if grep -F -q -- "$needle" <<<"$out"; then
     pass_msg "$label: emitted $needle"
   else
     fail_msg "$label: expected $needle in output: $out"
@@ -646,7 +646,7 @@ assert_cost_token() {
 assert_no_cost_token() {
   local label="$1" out="$2" why="$3"
   inc
-  if printf '%s' "$out" | grep -F -q -- "COST="; then
+  if grep -F -q -- "COST=" <<<"$out"; then
     fail_msg "$label: expected NO COST= token ($why), got: $out"
   else
     pass_msg "$label: no COST= token ($why)"
@@ -809,7 +809,7 @@ echo "Case CM5: --clean-main emits CLEAN= only (no ACTION=/DISPATCH= leak)"
 CM5="$ROOT/cm5"; make_clean_repo "$CM5"
 OUT=$(run_clean_main "$CM5")
 inc
-if printf '%s' "$OUT" | grep -qE "ACTION=|DISPATCH="; then
+if grep -qE "ACTION=|DISPATCH=" <<<"$OUT"; then
   fail_msg "cm5: --clean-main leaked an ACTION=/DISPATCH= token (additivity broken): $OUT"
 else
   pass_msg "cm5: --clean-main emits CLEAN= only (no ACTION=/DISPATCH= leak)"
@@ -827,7 +827,7 @@ mkdir -p "$CM6/mock-web" && touch "$CM6/mock-web/index.html"
 OUT=$(run_clean_main "$CM6")
 assert_action "cm6" "$OUT" "CLEAN=untracked-only"
 inc
-if printf '%s' "$OUT" | grep -qF "CLEAN=dirty"; then
+if grep -qF "CLEAN=dirty" <<<"$OUT"; then
   fail_msg "cm6: untracked-only reported CLEAN=dirty (the #1207 false positive)"
 else
   pass_msg "cm6: untracked-only did NOT report CLEAN=dirty"
@@ -953,7 +953,7 @@ paths_field() {
 refute() {
   local label="$1" out="$2" needle="$3"
   inc
-  if printf '%s' "$out" | grep -F -q -- "$needle"; then
+  if grep -F -q -- "$needle" <<<"$out"; then
     fail_msg "$label: output must NOT contain \"$needle\": $out"
   else
     pass_msg "$label: output does not contain \"$needle\""
@@ -1001,7 +1001,7 @@ assert_action "pd3" "$OUT" "CLEAN=leak"
 assert_action "pd3" "$OUT" "ISSUE=1262"
 inc
 PD3_PATHS="$(paths_field "$OUT")"
-if printf '%s' "$PD3_PATHS" | grep -F -q 'b.txt'; then
+if grep -F -q 'b.txt' <<<"$PD3_PATHS"; then
   pass_msg "pd3: PATHS= names the leaked path (b.txt)"
 else
   fail_msg "pd3: PATHS= does not name b.txt (got PATHS='$PD3_PATHS' from: $OUT)"
@@ -1032,13 +1032,13 @@ OUT=$(run_clean_main_since "$PD5" "$PD5_BASE" 1262)
 assert_action "pd5" "$OUT" "CLEAN=leak"
 PD5_PATHS="$(paths_field "$OUT")"
 inc
-if printf '%s' "$PD5_PATHS" | grep -F -q 'b.txt'; then
+if grep -F -q 'b.txt' <<<"$PD5_PATHS"; then
   pass_msg "pd5: PATHS= names the newly-leaked path (b.txt)"
 else
   fail_msg "pd5: PATHS= does not name b.txt (got PATHS='$PD5_PATHS' from: $OUT)"
 fi
 inc
-if printf '%s' "$PD5_PATHS" | grep -F -q 'a.txt'; then
+if grep -F -q 'a.txt' <<<"$PD5_PATHS"; then
   fail_msg "pd5: PATHS= also names the PRE-EXISTING a.txt — the verdict is a snapshot, not a delta, so it misattributes operator-owned dirt to the dispatched agent (PATHS='$PD5_PATHS')"
 else
   pass_msg "pd5: PATHS= excludes the pre-existing a.txt (delta only)"
@@ -1129,7 +1129,7 @@ for form in "one-operand" "no-operand"; do
   fi
   rc=$?
   inc
-  if [ "$rc" -eq 2 ] && printf '%s' "$ERR" | grep -qiF "usage"; then
+  if [ "$rc" -eq 2 ] && grep -qiF "usage" <<<"$ERR"; then
     pass_msg "pd10 ($form): exit 2 + usage on stderr"
   else
     fail_msg "pd10 ($form): expected exit 2 + usage on stderr, got rc=$rc err='$ERR'"
@@ -1143,7 +1143,7 @@ PD11="$ROOT/pd11"; make_clean_repo "$PD11"
 PD11_BASE="$ROOT/pd11.baseline"
 OUT=$(run_baseline "$PD11" "$PD11_BASE")
 inc
-if printf '%s' "$OUT" | grep -qE "ACTION=|DISPATCH=|CLEAN="; then
+if grep -qE "ACTION=|DISPATCH=|CLEAN=" <<<"$OUT"; then
   fail_msg "pd11: --clean-main-baseline leaked an ACTION=/DISPATCH=/CLEAN= token (additivity broken): $OUT"
 else
   pass_msg "pd11: --clean-main-baseline emits BASELINE= only"
@@ -1163,13 +1163,13 @@ OUT=$(run_clean_main_since "$PD12" "$PD12_BASE" 1262)
 assert_action "pd12" "$OUT" "CLEAN=leak"
 PD12_PATHS="$(paths_field "$OUT")"
 inc
-if printf '%s' "$PD12_PATHS" | grep -F -q 'c.txt'; then
+if grep -F -q 'c.txt' <<<"$PD12_PATHS"; then
   pass_msg "pd12: PATHS= names the rename destination (c.txt)"
 else
   fail_msg "pd12: PATHS= does not name c.txt (got PATHS='$PD12_PATHS' from: $OUT)"
 fi
 inc
-if printf '%s' "$PD12_PATHS" | grep -F -q ' -> '; then
+if grep -F -q ' -> ' <<<"$PD12_PATHS"; then
   fail_msg "pd12: PATHS= carries the raw porcelain arrow form (' -> ') instead of the destination path (PATHS='$PD12_PATHS')"
 else
   pass_msg "pd12: PATHS= carries no raw ' -> ' arrow form"

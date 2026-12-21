@@ -59,7 +59,7 @@ done
 echo "(b) plugin manifest names neither retired hook"
 MANIFEST_CMDS="$(jq -r '.hooks | to_entries[] | .value[]? | .hooks[]? | .command' "$MANIFEST")"
 for h in "${RETIRED[@]}"; do
-  if printf '%s\n' "$MANIFEST_CMDS" | grep -qF "$h"; then
+  if grep -qF "$h" <<<"$MANIFEST_CMDS"; then
     fail_msg "(b) plugin.json still registers a command containing $h"
   else
     pass_msg "(b) plugin.json registers no command containing $h"
@@ -97,14 +97,14 @@ if [ -z "$LB_LINE" ]; then
   fail_msg "(d) no LOAD_BEARING_HOOKS= line in scripts/doctor.sh"
 else
   for h in "${RETIRED[@]}"; do
-    if printf '%s' "$LB_LINE" | grep -qF "$h"; then
+    if grep -qF "$h" <<<"$LB_LINE"; then
       fail_msg "(d) LOAD_BEARING_HOOKS still lists $h"
     else
       pass_msg "(d) LOAD_BEARING_HOOKS does not list $h"
     fi
   done
   for h in enforce-base-branch.py; do
-    if printf '%s' "$LB_LINE" | grep -qF "$h"; then
+    if grep -qF "$h" <<<"$LB_LINE"; then
       pass_msg "(d) LOAD_BEARING_HOOKS still lists $h"
     else
       fail_msg "(d) LOAD_BEARING_HOOKS lost $h"
@@ -126,14 +126,14 @@ else
     | tr -d '"' | tr ' ' '\n' | grep -v '^$')"
   while IFS= read -r m; do
     [ -z "$m" ] && continue
-    if printf '%s' "$SKILL_LINE" | grep -qF "$m"; then
+    if grep -qF "$m" <<<"$SKILL_LINE"; then
       pass_msg "(e) SKILL.md names load-bearing hook $m"
     else
       fail_msg "(e) SKILL.md omits load-bearing hook $m"
     fi
   done <<<"$LB_MEMBERS"
   for h in "${RETIRED[@]}"; do
-    if printf '%s' "$SKILL_LINE" | grep -qF "$h"; then
+    if grep -qF "$h" <<<"$SKILL_LINE"; then
       fail_msg "(e) SKILL.md LOAD_BEARING_HOOKS line still names $h"
     else
       pass_msg "(e) SKILL.md LOAD_BEARING_HOOKS line does not name $h"
@@ -263,7 +263,7 @@ mkdir -p "$J_FX/.claude/hooks"
 printf '#!/usr/bin/env python3\nprint(1)\n' > "$J_FX/.claude/hooks/enforce-path-c-delegation.py"
 j_out="$(cd "$J_FX" && CLAUDE_PLUGIN_ROOT="$REPO_ROOT" bash "$REPO_ROOT/scripts/diff-consumer-files.sh" 2>&1)"
 rm -rf "$J_FX"
-if printf '%s\n' "$j_out" | grep -qE '^\.claude/hooks/enforce-path-c-delegation\.py	E	.*delete-local$'; then
+if grep -qE '^\.claude/hooks/enforce-path-c-delegation\.py	E	.*delete-local$' <<<"$j_out"; then
   pass_msg "(j) stale enforce-path-c-delegation.py -> bucket E delete-local"
 else
   fail_msg "(j) expected bucket E delete-local row, got: ${j_out:-<none>}"

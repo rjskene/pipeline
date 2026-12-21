@@ -123,7 +123,7 @@ cat > "$ROOT/proj/.claude/settings.json" <<'JSON'
 {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":".claude/hooks/block.py"}]}]}}
 JSON
 out="$(run_helper "$ROOT")"
-if echo "$out" | grep -qE "^REF	\.claude/hooks/block\.py	\.claude/settings\.json:[0-9]+	active-wiring	"; then
+if grep -qE "^REF	\.claude/hooks/block\.py	\.claude/settings\.json:[0-9]+	active-wiring	" <<<"$out"; then
   pass_msg "active-wiring REF row emitted"
 else
   fail_msg "no active-wiring row"
@@ -140,14 +140,14 @@ cp "$ROOT/plugin/scripts/review-logs.sh" "$ROOT/proj/.claude/scripts/review-logs
 # plugin/skills/pipeline already created by fresh_fx → falls-away applies.
 echo "See .claude/scripts/review-logs.sh for details." > "$ROOT/proj/.claude/skills/pipeline/SKILL.md"
 out="$(run_helper "$ROOT")"
-if echo "$out" | grep -qE "^REF	\.claude/scripts/review-logs\.sh	\.claude/skills/pipeline/SKILL\.md:[0-9]+	falls-away	"; then
+if grep -qE "^REF	\.claude/scripts/review-logs\.sh	\.claude/skills/pipeline/SKILL\.md:[0-9]+	falls-away	" <<<"$out"; then
   pass_msg "falls-away REF row emitted"
 else
   fail_msg "no falls-away row"
   echo "$out" | sed 's/^/    /'
 fi
 # Negative: must NOT bucket as active-wiring.
-if echo "$out" | grep -qE "active-wiring"; then
+if grep -qE "active-wiring" <<<"$out"; then
   fail_msg "spurious active-wiring on SKILL.md ref"
 else
   pass_msg "no spurious active-wiring"
@@ -165,7 +165,7 @@ cat > "$ROOT/proj/.claude/scripts/prune.sh" <<'SH'
 echo prune
 SH
 out="$(run_helper "$ROOT")"
-if echo "$out" | grep -qE "^REF	\.claude/scripts/prune\.sh	\.claude/scripts/prune\.sh:[0-9]+	self-only	"; then
+if grep -qE "^REF	\.claude/scripts/prune\.sh	\.claude/scripts/prune\.sh:[0-9]+	self-only	" <<<"$out"; then
   pass_msg "self-only REF row emitted"
 else
   fail_msg "no self-only row"
@@ -191,7 +191,7 @@ cat > "$ROOT/proj/.claude/settings.json" <<'JSON'
 {"hooks":{"PostToolUse":[{"matcher":"*","hooks":[{"type":"command","command":".claude/scripts/run-queue.sh"}]}]}}
 JSON
 out="$(run_helper "$ROOT")"
-if echo "$out" | grep -qE "^REF	\.claude/scripts/run-queue\.sh	\.claude/settings\.json:[0-9]+	fork	"; then
+if grep -qE "^REF	\.claude/scripts/run-queue\.sh	\.claude/settings\.json:[0-9]+	fork	" <<<"$out"; then
   pass_msg "fork REF row emitted"
 else
   fail_msg "no fork row"
@@ -207,7 +207,7 @@ printf '#!/bin/bash\n# Usage: .claude/scripts/foo.sh\n' > "$ROOT/plugin/scripts/
 cp "$ROOT/plugin/scripts/foo.sh" "$ROOT/proj/.claude/scripts/foo.sh"
 echo "See .claude/scripts/foo.sh" > "$ROOT/proj/.claude/skills/pipeline/SKILL.md"
 out="$(run_helper "$ROOT")"
-if echo "$out" | grep -qE "^VERDICT	\.claude/scripts/foo\.sh	DELETE	"; then
+if grep -qE "^VERDICT	\.claude/scripts/foo\.sh	DELETE	" <<<"$out"; then
   pass_msg "VERDICT DELETE emitted"
 else
   fail_msg "expected DELETE verdict"
@@ -225,7 +225,7 @@ cat > "$ROOT/proj/.claude/settings.json" <<'JSON'
 {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":".claude/hooks/wire.py"}]}]}}
 JSON
 out="$(run_helper "$ROOT")"
-if echo "$out" | grep -qE "^VERDICT	\.claude/hooks/wire\.py	KEEP	"; then
+if grep -qE "^VERDICT	\.claude/hooks/wire\.py	KEEP	" <<<"$out"; then
   pass_msg "VERDICT KEEP emitted"
 else
   fail_msg "expected KEEP verdict"
@@ -251,7 +251,7 @@ else
   fail_msg "expected 2 REF rows, got $ref_count"
   echo "$out" | sed 's/^/    /'
 fi
-if echo "$out" | grep -qE "^VERDICT	\.claude/hooks/mixed\.py	KEEP	"; then
+if grep -qE "^VERDICT	\.claude/hooks/mixed\.py	KEEP	" <<<"$out"; then
   pass_msg "KEEP wins with one concerning ref"
 else
   fail_msg "expected KEEP on mixed"
@@ -265,7 +265,7 @@ ROOT=$(fresh_fx fx-noref)
 printf '#!/bin/bash\necho lonely-plugin\n' > "$ROOT/plugin/scripts/lonely.sh"
 printf '#!/bin/bash\necho lonely-local\n' > "$ROOT/proj/.claude/scripts/lonely.sh"
 out="$(run_helper "$ROOT")"
-if echo "$out" | grep -qE "^VERDICT	\.claude/scripts/lonely\.sh	DELETE	no references"; then
+if grep -qE "^VERDICT	\.claude/scripts/lonely\.sh	DELETE	no references" <<<"$out"; then
   pass_msg "DELETE on zero refs"
 else
   fail_msg "expected DELETE w/ 'no references' hint"
@@ -299,7 +299,7 @@ out=$(
   source ./pipeline.config
   CLAUDE_PLUGIN_ROOT="$ROOT/plugin" bash "$MIGRATE" --keep-referenced --dry-run --assume-yes 2>&1 || true
 )
-if echo "$out" | grep -q "Preserved due to --keep-referenced:.*preserved.sh"; then
+if grep -q "Preserved due to --keep-referenced:.*preserved.sh" <<<"$out"; then
   pass_msg "migrate --keep-referenced preserves on plugin-SKILL.md ref"
 else
   fail_msg "migrate regression: file not preserved"
@@ -322,22 +322,22 @@ out=$(
   source ./pipeline.config
   CLAUDE_PLUGIN_ROOT="$ROOT/plugin" bash "$DOCTOR" 2>&1 || true
 )
-if echo "$out" | grep -q "CHECK: preservation_refs"; then
+if grep -q "CHECK: preservation_refs" <<<"$out"; then
   pass_msg "preservation_refs CHECK line emitted"
 else
   fail_msg "no preservation_refs CHECK line"
 fi
-if echo "$out" | grep -q "\.claude/hooks/enforced\.py"; then
+if grep -q "\.claude/hooks/enforced\.py" <<<"$out"; then
   pass_msg "file path appears in doctor output"
 else
   fail_msg "file path missing"
 fi
-if echo "$out" | grep -qE "Verdict: KEEP"; then
+if grep -qE "Verdict: KEEP" <<<"$out"; then
   pass_msg "KEEP verdict surfaced"
 else
   fail_msg "KEEP verdict missing"
 fi
-if echo "$out" | grep -q "active-wiring"; then
+if grep -q "active-wiring" <<<"$out"; then
   pass_msg "active-wiring annotation surfaced"
 else
   fail_msg "active-wiring annotation missing"
@@ -356,7 +356,7 @@ out=$(
   source ./pipeline.config
   CLAUDE_PLUGIN_ROOT="$ROOT/plugin" bash "$DOCTOR" 2>&1 || true
 )
-if echo "$out" | grep -qE "CHECK: preservation_refs status=pass"; then
+if grep -qE "CHECK: preservation_refs status=pass" <<<"$out"; then
   pass_msg "pure-DELETE → pass status"
 else
   fail_msg "expected pass, got something else"
@@ -431,18 +431,18 @@ echo "Calls .claude/scripts/needed.sh from my custom skill." \
 # fresh_fx only ships 'pipeline'; ensure my-custom is NOT plugin-shipped.
 rm -rf "$ROOT/plugin/skills/my-custom" 2>/dev/null || true
 out="$(run_helper "$ROOT")"
-if echo "$out" | grep -qE "^REF	\.claude/scripts/needed\.sh	\.claude/skills/my-custom/SKILL\.md:[0-9]+	consumer-skill-ref	"; then
+if grep -qE "^REF	\.claude/scripts/needed\.sh	\.claude/skills/my-custom/SKILL\.md:[0-9]+	consumer-skill-ref	" <<<"$out"; then
   pass_msg "consumer-skill-ref REF row emitted"
 else
   fail_msg "expected consumer-skill-ref bucket"
   echo "$out" | sed 's/^/    /'
 fi
-if echo "$out" | grep -q "falls-away"; then
+if grep -q "falls-away" <<<"$out"; then
   fail_msg "spurious falls-away on consumer-authored skill"
 else
   pass_msg "no spurious falls-away"
 fi
-if echo "$out" | grep -qE "^VERDICT	\.claude/scripts/needed\.sh	KEEP	held by consumer-authored skill"; then
+if grep -qE "^VERDICT	\.claude/scripts/needed\.sh	KEEP	held by consumer-authored skill" <<<"$out"; then
   pass_msg "consumer-skill-ref → KEEP with correct hint"
 else
   fail_msg "expected KEEP w/ consumer-authored hint"
@@ -464,23 +464,23 @@ cat > "$ROOT/proj/README.md" <<'MD'
 Run .claude/scripts/logged.sh after install.
 MD
 out="$(run_helper "$ROOT")"
-if echo "$out" | grep -qE "^REF	\.claude/scripts/logged\.sh	CLAUDE\.md:[0-9]+	doc-ref	"; then
+if grep -qE "^REF	\.claude/scripts/logged\.sh	CLAUDE\.md:[0-9]+	doc-ref	" <<<"$out"; then
   pass_msg "doc-ref REF row (CLAUDE.md) emitted"
 else
   fail_msg "expected doc-ref for CLAUDE.md"
   echo "$out" | sed 's/^/    /'
 fi
-if echo "$out" | grep -qE "^REF	\.claude/scripts/logged\.sh	README\.md:[0-9]+	doc-ref	"; then
+if grep -qE "^REF	\.claude/scripts/logged\.sh	README\.md:[0-9]+	doc-ref	" <<<"$out"; then
   pass_msg "doc-ref REF row (README.md) emitted"
 else
   fail_msg "expected doc-ref for README.md"
 fi
-if echo "$out" | grep -q "active-wiring"; then
+if grep -q "active-wiring" <<<"$out"; then
   fail_msg "doc-ref incorrectly classified as active-wiring"
 else
   pass_msg "no spurious active-wiring on doc-ref"
 fi
-if echo "$out" | grep -qE "^VERDICT	\.claude/scripts/logged\.sh	KEEP	documentation reference"; then
+if grep -qE "^VERDICT	\.claude/scripts/logged\.sh	KEEP	documentation reference" <<<"$out"; then
   pass_msg "doc-ref → KEEP w/ 'documentation reference' hint"
 else
   fail_msg "expected KEEP w/ documentation hint"

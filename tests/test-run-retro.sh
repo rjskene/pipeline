@@ -69,11 +69,11 @@ mkfix() {
 }
 
 # has_line <text> <exact line>   — whole-line, fixed-string
-has_line() { printf '%s\n' "$1" | grep -qxF -- "$2"; }
+has_line() { grep -qxF -- "$2" <<<"$1"; }
 # has_re <text> <ERE>
-has_re() { printf '%s\n' "$1" | grep -qE -- "$2"; }
+has_re() { grep -qE -- "$2" <<<"$1"; }
 # has_sub <text> <fixed substring>
-has_sub() { printf '%s\n' "$1" | grep -qF -- "$2"; }
+has_sub() { grep -qF -- "$2" <<<"$1"; }
 # value_of <dump text> <key>  — echoes the RHS of `COMPUTED <key> = `
 value_of() { printf '%s\n' "$1" | sed -n "s|^COMPUTED $2 = ||p" | head -1; }
 
@@ -107,7 +107,7 @@ else
   fail_msg "script is not executable"
 fi
 
-if [ -f "$HELPER" ] && head -1 "$HELPER" | grep -q '^#!/bin/bash'; then
+if [ -f "$HELPER" ] && _gq="$(head -1 "$HELPER")" && grep -q '^#!/bin/bash' <<<"$_gq"; then
   pass_msg "script has #!/bin/bash shebang"
 else
   fail_msg "script missing #!/bin/bash shebang"
@@ -126,14 +126,14 @@ else
   fail_msg "--help exited $HELP_RC (expected 0)"
 fi
 
-if printf '%s' "$HELP_OUT" | grep -qi 'usage'; then
+if grep -qi 'usage' <<<"$HELP_OUT"; then
   pass_msg "--help prints a usage banner"
 else
   fail_msg "--help printed no usage banner (got: $(printf '%s' "$HELP_OUT" | head -1))"
 fi
 
 for flag in --cycle --post --tracker --since --write --fixture --now --rows-moved --index; do
-  if printf '%s' "$HELP_OUT" | grep -qF -- "$flag"; then
+  if grep -qF -- "$flag" <<<"$HELP_OUT"; then
     pass_msg "--help banner names $flag"
   else
     fail_msg "--help banner does not name $flag"
@@ -321,7 +321,7 @@ expect_line "no per-issue \$ in the rows JSON renders a named reason" \
 # Cycle-0 issue #1274 has no row in rows.json.
 WINDOW_LINE="$(printf '%s\n' "$REPORT0" | grep -F 'n/a (outside PR window)' | head -1)"
 if [ -n "$WINDOW_LINE" ]; then
-  if printf '%s' "$WINDOW_LINE" | grep -q '1274'; then
+  if grep -q '1274' <<<"$WINDOW_LINE"; then
     pass_msg "cycle issue with no rows.json row renders n/a (outside PR window) and names #1274"
   else
     fail_msg "n/a (outside PR window) line does not name the missing issue #1274 (got: $WINDOW_LINE)"
@@ -390,7 +390,7 @@ for k in "${MASS_KEYS[@]}"; do
 done
 
 for k in "${MASS_KEYS[@]}"; do
-  if printf '%s\n' "$DUMP_B" | grep -qF "BASELINE $k = "; then
+  if grep -qF "BASELINE $k = " <<<"$DUMP_B"; then
     pass_msg "join coverage: computed key '$k' exists on the baseline side"
   else
     fail_msg "join coverage: computed key '$k' has NO baseline counterpart (key spellings diverged)"
@@ -628,7 +628,7 @@ expect_re "gate yield renders Revise/plans as k/n (1 of 4 plan evals)" \
 
 WEAK_LINE="$(printf '%s\n' "$REPORT0" | grep -F 'weak-model' | head -1)"
 if [ -n "$WEAK_LINE" ]; then
-  if printf '%s' "$WEAK_LINE" | grep -qF 'n/a (no calibration slate; spec §8 cycle-1 deliverable)'; then
+  if grep -qF 'n/a (no calibration slate; spec §8 cycle-1 deliverable)' <<<"$WEAK_LINE"; then
     pass_msg "weak-model pass row renders the named cycle-1 reason"
   else
     fail_msg "weak-model row present but reason wrong (got: $WEAK_LINE)"
@@ -685,7 +685,7 @@ expect_sub "computed key with no baseline row renders a named reason" \
 PASSTHRU_LINE="$(printf '%s\n' "$REPORT0" | grep -F 'stage cost share' | head -1)"
 if [ -n "$PASSTHRU_LINE" ]; then
   pass_msg "baseline-only row 'stage cost share' is carried as a passthrough"
-  if printf '%s' "$PASSTHRU_LINE" | grep -qF 'n/a'; then
+  if grep -qF 'n/a' <<<"$PASSTHRU_LINE"; then
     fail_msg "passthrough row 'stage cost share' emits n/a noise (got: $PASSTHRU_LINE)"
   else
     pass_msg "passthrough row 'stage cost share' emits no n/a noise"
@@ -715,12 +715,12 @@ PENDING="$(printf '%s\n' "$REPORT1" | grep -F 'pending-verdicts:')"
 if [ -n "$PENDING" ]; then
   pass_msg "cycle 1 emits a pending-verdicts: line"
   # Non-vacuity FIRST: an empty RHS satisfies the exclusion below trivially.
-  if printf '%s' "$PENDING" | grep -qE 'pending-verdicts:[[:space:]]*[0-9]'; then
+  if grep -qE 'pending-verdicts:[[:space:]]*[0-9]' <<<"$PENDING"; then
     pass_msg "non-vacuity guard: the pending-verdicts: line names at least one issue"
   else
     fail_msg "non-vacuity guard: the pending-verdicts: line names no issue (got: $PENDING)"
   fi
-  if printf '%s' "$PENDING" | grep -q '1274'; then
+  if grep -q '1274' <<<"$PENDING"; then
     pass_msg "pending verdicts name #1274 (retro (next cycle), still unresolved)"
   else
     fail_msg "pending verdicts missing #1274 (got: $PENDING)"
@@ -729,7 +729,7 @@ if [ -n "$PENDING" ]; then
   # already resolved and must not be re-asked for. (The old "#1272 is excluded"
   # half was deleted as vacuous: verdict_candidates never proposes it — its body
   # says `Measured by: immediate` — so that assertion could not fail.)
-  if printf '%s' "$PENDING" | grep -q '1273'; then
+  if grep -q '1273' <<<"$PENDING"; then
     fail_msg "pending verdicts wrongly include #1273 — the previous cycle comment already records it as no-effect (got: $PENDING)"
   else
     pass_msg "pending verdicts exclude #1273 (resolved by the previous cycle comment)"
@@ -769,12 +769,12 @@ fi
 CAND="$(printf '%s\n' "$POST_OUT" | grep -F 'verdict-candidates:')"
 if [ -n "$CAND" ]; then
   pass_msg "--post emits a verdict-candidates: line"
-  if printf '%s' "$CAND" | grep -q '1273' && printf '%s' "$CAND" | grep -q '1274'; then
+  if grep -q '1273' <<<"$CAND" && grep -q '1274' <<<"$CAND"; then
     pass_msg "verdict candidates name this cycle's retro-next-cycle issues (#1273, #1274)"
   else
     fail_msg "verdict candidates missing #1273/#1274 (got: $CAND)"
   fi
-  if printf '%s' "$CAND" | grep -q '1272'; then
+  if grep -q '1272' <<<"$CAND"; then
     fail_msg "verdict candidates wrongly include #1272 (Measured by: immediate)"
   else
     pass_msg "verdict candidates exclude #1272 (Measured by: immediate)"
@@ -1110,7 +1110,7 @@ expect_sub "the cycle-00 row carries its parsed issue list" "$ROW00" "#1272 #127
 expect_sub "the cycle-00 row carries confirmed/no-effect/regressed counts" "$ROW00" "1/1/1"
 # cycle-00.md carries no `cost: loop-own` line, so its tokens cell — the LAST
 # cell of the row — is the em-dash placeholder, not a fabricated number.
-if printf '%s\n' "$ROW00" | grep -qE '\|[[:space:]]*—[[:space:]]*\|[[:space:]]*$'; then
+if grep -qE '\|[[:space:]]*—[[:space:]]*\|[[:space:]]*$' <<<"$ROW00"; then
   pass_msg "the cycle-00 tokens cell is the em-dash placeholder (no cost: loop-own line in that file)"
 else
   fail_msg "the cycle-00 tokens cell is not the em-dash placeholder (row: ${ROW00:-<absent>})"

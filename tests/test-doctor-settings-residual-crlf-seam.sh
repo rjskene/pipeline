@@ -119,7 +119,7 @@ fi
 
 # (c) no stray CR must survive into the settings_residual CHECK line or entries.
 sr_lines="$(grep -E 'settings_residual|\.claude/hooks/' <<<"$out" || true)"
-if [ -n "$sr_lines" ] && printf '%s' "$sr_lines" | grep -q $'\r'; then
+if [ -n "$sr_lines" ] && grep -q $'\r' <<<"$sr_lines"; then
   fail_msg "CRLF-seam: settings_residual output carries a stray CR under CRLF jq"
 else
   pass_msg "CRLF-seam: no stray CR in settings_residual output"

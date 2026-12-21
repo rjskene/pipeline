@@ -1,59 +1,117 @@
 #!/usr/bin/env bash
-# Regression guard (#1657): no test that sets pipefail may pipe a filtering
-# `grep -v` into `grep -q`.
+# Regression guard (#1657, widened by #1701): no file that runs under pipefail
+# may pipe ANY producer into `grep -q` / `grep --quiet`.
 #
-# `grep -v PAT FILE | grep -q NEEDLE` races under pipefail: grep -q exits on
-# the first match, and when the producer still has writes pending (any input
-# larger than the pipe buffer) it dies on SIGPIPE. The pipeline then exits 141,
-# so a positive assertion fails spuriously and a negative assertion passes
-# when it should fail. The fix is capture-then-here-string:
-#   body="$(grep -vE PAT "$f")"; grep -qF NEEDLE <<<"$body"
+# `PRODUCER | grep -q NEEDLE` races under pipefail: grep -q exits on the first
+# match, and when the producer still has writes pending (more than one write,
+# or input larger than the pipe buffer) it dies on SIGPIPE. The pipeline then
+# exits 141, so a positive assertion fails spuriously and a negative assertion
+# passes when it should fail. The fix is a here-string (no writer process):
+#   grep -qF NEEDLE <<<"$V"                       # was: echo "$V" | grep -qF NEEDLE
+#   out="$(cmd)" && grep -qF NEEDLE <<<"$out"     # was: cmd | grep -qF NEEDLE
+# Pattern table, empty-input caveat and allow-file rules: see
+# docs/operational-notes.md section 18.
 #
-# Files without pipefail are skipped by design: there the pipeline status is
-# grep -q's own, so the SIGPIPE is harmless.
+# Scope: tests/test*.sh, tests/_lib/*.sh, scripts/*.sh, scripts/lib/*.sh. A file
+# is in scope when a non-comment line sets pipefail; sourced libs
+# (tests/_lib/*, scripts/_*.sh, scripts/lib/*) are always in scope because they
+# run under the caller's pipefail. Elsewhere the pipeline status is grep -q's
+# own, so the SIGPIPE is harmless.
 #
-# This file must not contain the idiom it bans (it runs under pipefail and is
-# itself in the Case A scan), so all scanning is done in awk and the decoys
-# build the pipe from parts.
+# Allow file (shrink-only): tests/pipefail-pipe-grep-q.allow, entries
+# `<repo-relative-path>:<fixed substring of the offending line>`, each block
+# opened by a `#` WHY line. Only needle/regex DATA lines qualify, never a live
+# pipeline. An entry matching no hit fails as STALE.
+#
+# Overrides (fixture runs): PIPEFAIL_GREP_Q_ROOT (repo root),
+# PIPEFAIL_GREP_Q_ALLOW (allow file).
+#
+# This file must not contain the idiom it bans (it is itself in the Case A
+# scan), so all scanning is done in awk and the decoys build the pipe from
+# parts.
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="${PIPEFAIL_GREP_Q_ROOT:-$SCRIPT_DIR/..}"
+ALLOW="${PIPEFAIL_GREP_Q_ALLOW:-$SCRIPT_DIR/pipefail-pipe-grep-q.allow}"
+[ -f "$ALLOW" ] || ALLOW=/dev/null
 
 PASS=0; FAIL=0
 pass_msg() { echo "  PASS: $1"; PASS=$((PASS+1)); }
 fail_msg() { echo "  FAIL: $1"; FAIL=$((FAIL+1)); }
 
-# scan_file <f>: print `basename:line` for every non-comment line carrying the
-# banned idiom, but only when a non-comment line of <f> sets pipefail.
-scan_file() {
-  awk -v name="$(basename "$1")" '
+# _scan <f> <name> <always> <withtext>: print `name:line` (plus `:text` when
+# <withtext> is 1) for every non-comment line piping into grep -q / --quiet,
+# but only when a non-comment line of <f> sets pipefail or <always> is 1.
+_scan() {
+  awk -v name="$2" -v always="$3" -v withtext="$4" '
     /^[[:space:]]*#/ { next }
     { lines[NR] = $0 }
     /(^|[[:space:];])set[[:space:]].*pipefail/ { pf = 1 }
     END {
-      if (!pf) exit 0
+      if (!pf && always != 1) exit 0
       for (i = 1; i <= NR; i++) {
-        if ((i in lines) && lines[i] ~ /grep[[:space:]]+-[A-Za-z]*v[A-Za-z]*[^|]*\|[[:space:]]*grep[[:space:]]+-[A-Za-z]*q/)
-          print name ":" i
+        if ((i in lines) && lines[i] ~ /(^|[^|])\|[[:space:]]*grep([[:space:]]+-[A-Za-z-]+)*[[:space:]]+(-[A-Za-z]*q[A-Za-z]*|--quiet)([[:space:]]|$)/)
+          print name ":" i (withtext == 1 ? ":" lines[i] : "")
       }
     }
   ' "$1"
 }
 
-# --- Case A: zero hits across the test corpus ------------------------------
-hits=""
-for f in "$SCRIPT_DIR"/test*.sh; do
-  [ -f "$f" ] || continue
-  out="$(scan_file "$f")"
-  [ -n "$out" ] && hits="${hits}${out}"$'\n'
-done
+# scan_file <f> [<name>]: pipefail-gated scan of one file, `name:line` hits.
+scan_file() { _scan "$1" "${2:-$(basename "$1")}" 0 0; }
 
-if [ -z "$hits" ]; then
-  pass_msg "A: no pipefail test pipes grep -v into grep -q"
+# run_guard <root> <allow>: print every un-allowed hit under <root> and every
+# STALE allow entry; rc 1 on either.
+run_guard() {
+  local root="$1" allow="$2" f rel always out hits=""
+  for f in "$root"/tests/test*.sh "$root"/tests/_lib/*.sh \
+           "$root"/scripts/*.sh "$root"/scripts/lib/*.sh; do
+    [ -f "$f" ] || continue
+    rel="${f#"$root"/}"
+    case "$rel" in
+      tests/_lib/*|scripts/_*|scripts/lib/*) always=1 ;;
+      *) always=0 ;;
+    esac
+    out="$(_scan "$f" "$rel" "$always" 1)"
+    [ -n "$out" ] && hits="${hits}${out}"$'\n'
+  done
+  awk -v allowfile="$allow" '
+    FILENAME == allowfile {
+      line = $0; sub(/[[:space:]]+$/, "", line)
+      if (line == "") { in_block = 0; next }
+      if (line ~ /^[[:space:]]*#/) { in_block = 1; next }
+      if (!in_block) { print "UNJUSTIFIED: " allowfile ":" FNR ": " line " (entry block needs a # WHY line first)"; bad = 1 }
+      i = index(line, ":")
+      ne++; e_raw[ne] = line; e_ln[ne] = FNR
+      e_path[ne] = i ? substr(line, 1, i - 1) : line
+      e_sub[ne] = i ? substr(line, i + 1) : ""
+      next
+    }
+    $0 == "" { next }
+    {
+      i = index($0, ":"); rel = substr($0, 1, i - 1); rest = substr($0, i + 1)
+      j = index(rest, ":"); text = substr(rest, j + 1)
+      hit = 0
+      for (e = 1; e <= ne; e++)
+        if (e_path[e] == rel && e_sub[e] != "" && index(text, e_sub[e]) > 0) { hit = 1; used[e] = 1 }
+      if (!hit) { print $0; bad = 1 }
+    }
+    END {
+      for (e = 1; e <= ne; e++)
+        if (!used[e]) { print "STALE: " allowfile ":" e_ln[e] ": " e_raw[e] " (matches no hit; delete it)"; bad = 1 }
+      exit bad ? 1 : 0
+    }
+  ' "$allow" - <<<"$hits"
+}
+
+# --- Case A: zero hits across the corpus -----------------------------------
+if out="$(run_guard "$ROOT" "$ALLOW")"; then
+  pass_msg "A: no pipefail file pipes a producer into grep -q"
 else
-  fail_msg "A: SIGPIPE-prone grep -v piped into grep -q under pipefail (capture, then here-string):"
-  printf '%s' "$hits" | sed 's/^/        /'
+  fail_msg "A: SIGPIPE-prone pipe into grep -q under pipefail (capture, then here-string; see docs/operational-notes.md section 18):"
+  printf '%s\n' "$out" | sed 's/^/        /'
 fi
 
 # --- Case B: non-vacuity ---------------------------------------------------
@@ -87,6 +145,69 @@ if [ -z "$out" ]; then
   pass_msg "B3: pipe form without pipefail is not flagged"
 else
   fail_msg "B3: pipe form without pipefail wrongly flagged (got: '$out')"
+fi
+
+# expect_flag <case> <want> <body-line>: a pipefail decoy whose line 3 is
+# <body-line> must scan to exactly <want>.
+expect_flag() {
+  local id="$1" want="$2" body="$3" got
+  printf '#!/usr/bin/env bash\nset -uo pipefail\n%s\n' "$body" > "$TMP/test-decoy-$id.sh"
+  got="$(scan_file "$TMP/test-decoy-$id.sh")"
+  if [ "$got" = "$want" ]; then
+    pass_msg "$id: scan of '$body' -> '${want:-<none>}'"
+  else
+    fail_msg "$id: scan of '$body' expected '${want:-<none>}', got '$got'"
+  fi
+}
+
+# B4: echo "$V" producer -> flagged.
+expect_flag B4 "test-decoy-B4.sh:3" "if echo \"\$V\" $bar grep -qF y; then :; fi"
+# B5: printf '%s\n' "$V" producer -> flagged.
+expect_flag B5 "test-decoy-B5.sh:3" "if printf '%s\\n' \"\$V\" $bar grep -qF y; then :; fi"
+# B6: command producer -> flagged.
+expect_flag B6 "test-decoy-B6.sh:3" "if git x $bar grep -qF y; then :; fi"
+# B7: q in a later option, and --quiet -> both flagged.
+expect_flag B7 "test-decoy-B7.sh:3" "a $bar grep -F -q y"
+expect_flag B7q "test-decoy-B7q.sh:3" "a $bar grep --quiet y"
+# B8: `||` is not a pipe -> not flagged.
+expect_flag B8 "" "a $bar$bar grep -q x f"
+# B12: continuation line opening with the pipe -> flagged.
+expect_flag B12 "test-decoy-B12.sh:3" "  $bar grep -qE x \\"
+
+# B9: a sourced lib without its own pipefail is flagged (runs under the
+# caller's pipefail): tests/_lib/*.sh and scripts/_*.sh.
+R9="$TMP/root9"; mkdir -p "$R9/tests/_lib" "$R9/scripts"
+printf '#!/usr/bin/env bash\nlib() { echo "$1" %s grep -qF y; }\n' "$bar" > "$R9/tests/_lib/decoy.sh"
+printf '#!/usr/bin/env bash\nlib2() { echo "$1" %s grep -qF y; }\n' "$bar" > "$R9/scripts/_decoy.sh"
+out="$(run_guard "$R9" /dev/null)"
+if grep -qF 'tests/_lib/decoy.sh:2' <<<"$out" && grep -qF 'scripts/_decoy.sh:2' <<<"$out"; then
+  pass_msg "B9: sourced libs without pipefail are scanned"
+else
+  fail_msg "B9: sourced-lib decoys not flagged (got: '$out')"
+fi
+
+# B10: an allow entry suppresses its line.
+R10="$TMP/root10"; mkdir -p "$R10/tests"
+printf '#!/usr/bin/env bash\nset -uo pipefail\nNEEDLE='"'"'x %s grep -q y'"'"'\n' "$bar" > "$R10/tests/test-needle.sh"
+printf '# WHY: needle data, not a live pipe.\ntests/test-needle.sh:NEEDLE=%sx %s grep -q y\n' "'" "$bar" > "$TMP/allow10"
+if run_guard "$R10" /dev/null >/dev/null; then
+  fail_msg "B10: needle line not flagged without its allow entry (vacuous)"
+elif out="$(run_guard "$R10" "$TMP/allow10")"; then
+  pass_msg "B10: allow-listed needle line is suppressed"
+else
+  fail_msg "B10: allow-listed needle line still reported (got: '$out')"
+fi
+
+# B11: an allow entry matching nothing fails as STALE.
+R11="$TMP/root11"; mkdir -p "$R11/tests"
+printf '#!/usr/bin/env bash\nset -uo pipefail\n:\n' > "$R11/tests/test-clean.sh"
+printf '# WHY: stale.\ntests/test-clean.sh:no such line\n' > "$TMP/allow11"
+if out="$(run_guard "$R11" "$TMP/allow11")"; then
+  fail_msg "B11: unmatched allow entry not reported (rc 0, got: '$out')"
+elif grep -qF 'STALE:' <<<"$out"; then
+  pass_msg "B11: unmatched allow entry fails as STALE"
+else
+  fail_msg "B11: unmatched allow entry failed without STALE (got: '$out')"
 fi
 
 echo "Tests: $((PASS+FAIL))  Pass: $PASS  Fail: $FAIL"

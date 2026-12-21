@@ -40,7 +40,7 @@ if [ -z "$section" ]; then
 fi
 
 # (1) Shared-scope rule is described in the proposal-format section.
-if echo "$section" | grep -qiE '(shared|same) scope' && echo "$section" | grep -qi 'tracker'; then
+if grep -qiE '(shared|same) scope' <<<"$section" && grep -qi 'tracker' <<<"$section"; then
   pass_msg "proposal-format section describes shared-scope-with-tracker rule"
 else
   fail_msg "proposal-format section describes shared-scope-with-tracker rule"

@@ -73,7 +73,7 @@ echo "execute-issue-plan/SKILL.md: D escalation backstop"
 
 # (a) escalate / abort-up phrasing present.
 inc
-if printf '%s' "$EXECUTE_BODY" | grep -qiE 'escalat|abort up'; then
+if grep -qiE 'escalat|abort up' <<<"$EXECUTE_BODY"; then
   pass_msg "(a) escalate / abort-up phrasing present"
 else
   fail_msg "(a) execute-issue-plan/SKILL.md missing 'escalat'/'abort up' phrasing"
@@ -81,7 +81,7 @@ fi
 
 # (b) exceeds D's envelope phrasing.
 inc
-if printf '%s' "$EXECUTE_BODY" | grep -qiE "exceeds (path )?d'?s? envelope|exceeds the (d )?envelope|exceeds .{0,40}envelope"; then
+if grep -qiE "exceeds (path )?d'?s? envelope|exceeds the (d )?envelope|exceeds .{0,40}envelope" <<<"$EXECUTE_BODY"; then
   pass_msg "(b) 'exceeds ... envelope' phrasing present"
 else
   fail_msg "(b) execute-issue-plan/SKILL.md missing 'exceeds ... envelope' phrasing"
@@ -89,7 +89,7 @@ fi
 
 # (c) aborts UP to a spawned B / PATH B run.
 inc
-if printf '%s' "$EXECUTE_BODY" | grep -qiE 'spawned (path )?b|spawned B run|PATH B'; then
+if grep -qiE 'spawned (path )?b|spawned B run|PATH B' <<<"$EXECUTE_BODY"; then
   pass_msg "(c) 'spawned B' / 'PATH B' target named"
 else
   fail_msg "(c) execute-issue-plan/SKILL.md missing 'spawned B'/'PATH B' escalation target"
@@ -117,7 +117,7 @@ echo "classify-issue/SKILL.md: PATH D references backstop as down-route safety n
 
 # (e) backstop reference present (escalat / abort up / backstop).
 inc
-if printf '%s' "$CLASSIFY_BODY" | grep -qiE 'backstop|escalat|abort up'; then
+if grep -qiE 'backstop|escalat|abort up' <<<"$CLASSIFY_BODY"; then
   pass_msg "(e) backstop/escalation reference present"
 else
   fail_msg "(e) classify-issue/SKILL.md missing 'backstop'/'escalat'/'abort up' reference"
@@ -125,8 +125,8 @@ fi
 
 # (f) wrong B->D down-route framing (cheap / recoverable).
 inc
-if printf '%s' "$CLASSIFY_BODY" | grep -qiE 'b *(→|->|to) *d|down-route' \
-   && printf '%s' "$CLASSIFY_BODY" | grep -qiE 'cheap|recoverable'; then
+if grep -qiE 'b *(→|->|to) *d|down-route' <<<"$CLASSIFY_BODY" \
+   && grep -qiE 'cheap|recoverable' <<<"$CLASSIFY_BODY"; then
   pass_msg "(f) wrong B→D down-route framed as cheap/recoverable"
 else
   fail_msg "(f) classify-issue/SKILL.md missing 'B→D down-route ... cheap/recoverable' framing"

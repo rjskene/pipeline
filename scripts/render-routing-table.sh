@@ -50,7 +50,7 @@ exec_out()  { bash "$RED" --path "$1" 2>>"$ERRLOG" || true; }
 # cell_of <block> — model/effort[*] | skip | ?
 cell_of() {
   local out="$1" model effort
-  if printf '%s\n' "$out" | grep -qxF 'SKIP=true'; then
+  if grep -qxF 'SKIP=true' <<<"$out"; then
     printf 'skip'; return
   fi
   model="$(tok "$out" MODEL)"

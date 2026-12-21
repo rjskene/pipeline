@@ -341,7 +341,7 @@ else
   if [ -n "$notes_anchor" ]; then
     notes_section=$(awk -v start="$notes_anchor" 'NR >= start' "$TMP/out")
     # Row shape: #34 | staging | B | -- | yes | 0  (Dbg column = yes)
-    if echo "$notes_section" | grep -qE '#34[[:space:]]*\|[[:space:]]*staging[[:space:]]*\|[[:space:]]*B[[:space:]]*\|[[:space:]]*--[[:space:]]*\|[[:space:]]*yes[[:space:]]*\|'; then
+    if grep -qE '#34[[:space:]]*\|[[:space:]]*staging[[:space:]]*\|[[:space:]]*B[[:space:]]*\|[[:space:]]*--[[:space:]]*\|[[:space:]]*yes[[:space:]]*\|' <<<"$notes_section"; then
       pass_msg "#34 (needs-debug, else all-default) APPEARS in NOTES with Dbg=yes"
     else
       fail_msg "#34 (needs-debug, else all-default) APPEARS in NOTES with Dbg=yes" "$(echo "$notes_section" | grep '#34')"
@@ -350,7 +350,7 @@ else
     inc
     # Non-needs-debug rows (#133, #150) render Dbg = -- in the Dbg column.
     # #133: #133 | staging | B | #99 | -- | 3
-    if echo "$notes_section" | grep -qE '#133[[:space:]]*\|[[:space:]]*staging[[:space:]]*\|[[:space:]]*B[[:space:]]*\|[[:space:]]*#99[[:space:]]*\|[[:space:]]*--[[:space:]]*\|'; then
+    if grep -qE '#133[[:space:]]*\|[[:space:]]*staging[[:space:]]*\|[[:space:]]*B[[:space:]]*\|[[:space:]]*#99[[:space:]]*\|[[:space:]]*--[[:space:]]*\|' <<<"$notes_section"; then
       pass_msg "#133 (not needs-debug) renders Dbg = --"
     else
       fail_msg "#133 (not needs-debug) renders Dbg = --" "$(echo "$notes_section" | grep '#133')"
@@ -358,7 +358,7 @@ else
 
     inc
     # #150: #150 | next | A | -- | -- | 0  — Blocked-by '--' then Dbg '--'.
-    if echo "$notes_section" | grep -qE '#150[[:space:]]*\|[[:space:]]*next[[:space:]]*\|[[:space:]]*A[[:space:]]*\|[[:space:]]*--[[:space:]]*\|[[:space:]]*--[[:space:]]*\|'; then
+    if grep -qE '#150[[:space:]]*\|[[:space:]]*next[[:space:]]*\|[[:space:]]*A[[:space:]]*\|[[:space:]]*--[[:space:]]*\|[[:space:]]*--[[:space:]]*\|' <<<"$notes_section"; then
       pass_msg "#150 (not needs-debug) renders Dbg = --"
     else
       fail_msg "#150 (not needs-debug) renders Dbg = --" "$(echo "$notes_section" | grep '#150')"

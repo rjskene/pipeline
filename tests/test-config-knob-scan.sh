@@ -72,7 +72,7 @@ OUT="$(ckscan_stale_keys "$WORK/host" "$WORK/example" "$ROOT")"
 
 expect_hit() {
   local line="$1" key="$2" why="$3"
-  if printf '%s\n' "$OUT" | grep -qx "$line $key"; then
+  if grep -qx "$line $key" <<<"$OUT"; then
     pass_msg "$why: '$line $key' printed"
   else
     fail_msg "$why: expected '$line $key' in output; got: $(printf '%s' "$OUT" | tr '\n' '|')"
@@ -80,7 +80,7 @@ expect_hit() {
 }
 expect_miss() {
   local key="$1" why="$2"
-  if printf '%s\n' "$OUT" | grep -qE " $key\$"; then
+  if grep -qE " $key\$" <<<"$OUT"; then
     fail_msg "$why: $key was printed but must not be"
   else
     pass_msg "$why: $key not printed"
@@ -113,9 +113,9 @@ fi
 mkdir -p "$ROOT/scripts/retros"
 printf 'echo "$%s_IN_RETRO"\n' "$P" > "$ROOT/scripts/retros/r.sh"
 REF="$(ckscan_referenced --exclude-dir=retros "$ROOT/scripts")"
-if printf '%s\n' "$REF" | grep -qx "${P}_READ_ME" \
-   && printf '%s\n' "$REF" | grep -qx "${P}_DYN_" \
-   && ! printf '%s\n' "$REF" | grep -qx "${P}_IN_RETRO"; then
+if grep -qx "${P}_READ_ME" <<<"$REF" \
+   && grep -qx "${P}_DYN_" <<<"$REF" \
+   && ! grep -qx "${P}_IN_RETRO" <<<"$REF"; then
   pass_msg "ckscan_referenced scans tokens and honors grep excludes"
 else
   fail_msg "ckscan_referenced got: $(printf '%s' "$REF" | tr '\n' '|')"

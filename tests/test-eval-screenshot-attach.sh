@@ -28,7 +28,7 @@ assert "emits branch-pinned raw URL" \
 # Usage check: with no args, must exit non-zero AND print a 'usage:' line.
 if [ -x "$HELPER" ]; then
   OUT="$(bash "$HELPER" </dev/null 2>&1)"; rc=$?
-  if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'usage:'; then
+  if [ "$rc" -ne 0 ] && grep -q 'usage:' <<<"$OUT"; then
     pass_msg "no-args invocation prints usage and exits non-zero"
   else
     fail_msg "no-args invocation prints usage and exits non-zero (rc=$rc, out=$OUT)"
@@ -84,21 +84,21 @@ sealed_e2e() {
   fi
 
   # (a) URL shape: raw.githubusercontent.com/test/repo/<branch>/.eval-screenshots/probe.png
-  if echo "$URL_OUT" | grep -qE 'https://raw\.githubusercontent\.com/test/repo/[^/]+/\.eval-screenshots/probe\.png'; then
+  if grep -qE 'https://raw\.githubusercontent\.com/test/repo/[^/]+/\.eval-screenshots/probe\.png' <<<"$URL_OUT"; then
     pass_msg "sealed e2e: helper printed branch-pinned raw URL"
   else
     fail_msg "sealed e2e: helper printed branch-pinned raw URL (got: $URL_OUT)"
   fi
 
   # (b) A commit exists locally with .eval-screenshots/probe.png in HEAD's tree.
-  if (cd "$TMP/work" && git ls-tree -r HEAD --name-only) | grep -q '^\.eval-screenshots/probe\.png$'; then
+  if _gq="$( (cd "$TMP/work" && git ls-tree -r HEAD --name-only) )" && grep -q '^\.eval-screenshots/probe\.png$' <<<"$_gq"; then
     pass_msg "sealed e2e: local HEAD tree contains .eval-screenshots/probe.png"
   else
     fail_msg "sealed e2e: local HEAD tree contains .eval-screenshots/probe.png"
   fi
 
   # (c) The bare remote received the push — its HEAD tree contains the file.
-  if (cd "$TMP/remote.git" && git ls-tree -r HEAD --name-only 2>/dev/null) | grep -q '^\.eval-screenshots/probe\.png$'; then
+  if _gq="$( (cd "$TMP/remote.git" && git ls-tree -r HEAD --name-only 2>/dev/null) )" && grep -q '^\.eval-screenshots/probe\.png$' <<<"$_gq"; then
     pass_msg "sealed e2e: bare remote received the screenshot commit"
   else
     fail_msg "sealed e2e: bare remote received the screenshot commit"
@@ -147,7 +147,7 @@ fail_soft() {
     fail_msg "fail-soft: helper exits 0 on push failure (rc=$RC)"
   fi
 
-  if echo "$ERR" | grep -qi 'push'; then
+  if grep -qi 'push' <<<"$ERR"; then
     pass_msg "fail-soft: helper prints a push-failure warning to stderr"
   else
     fail_msg "fail-soft: helper prints a push-failure warning to stderr (stderr=$ERR)"
@@ -188,7 +188,7 @@ SHIM
   chmod +x "$TMP/bin/gh"
   local PNG="$TMP/probe.png"; printf '\x89PNG\r\n\x1a\n' > "$PNG"
   local URL_OUT; URL_OUT="$(cd "$TMP/work" && PATH="$TMP/bin:$PATH" PIPELINE_REPO="test/repo" bash "$HELPER" 271 "$PNG" 2>/dev/null)"
-  if echo "$URL_OUT" | grep -qE 'https://github\.com/test/repo/blob/[^/]+/\.eval-screenshots/probe\.png'; then
+  if grep -qE 'https://github\.com/test/repo/blob/[^/]+/\.eval-screenshots/probe\.png' <<<"$URL_OUT"; then
     pass_msg "private: helper printed blob URL"
   else
     fail_msg "private: helper printed blob URL (got: $URL_OUT)"

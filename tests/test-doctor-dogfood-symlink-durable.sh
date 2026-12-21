@@ -118,7 +118,7 @@ else
 fi
 
 # (e) warn cases never record status=fail.
-if run_doctor "$TMP/ip-c.json" | grep -q "status=fail"; then
+if _gq="$(run_doctor "$TMP/ip-c.json")" && grep -q "status=fail" <<<"$_gq"; then
   fail_msg "(e) warn case must NOT record status=fail"
 else
   pass_msg "(e) warn case records warn, never fail (non-fatal on consumer machines)"

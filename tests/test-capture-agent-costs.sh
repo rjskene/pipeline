@@ -273,7 +273,7 @@ pass "tu_role_from_description helper mirrors the split-role regex"
 # ---------------------------------------------------------------------------
 PARSER_DEFS="$(awk '/^STAGE_PATTERNS = \[/{f=1} /^def role_from_description/{f=0} f' "$SCRIPT")"
 [ -n "$PARSER_DEFS" ] || fail "retro parser: extracted STAGE_PATTERNS..issue_from_description block is empty"
-printf '%s\n' "$PARSER_DEFS" | grep -q '^def issue_from_description' \
+grep -q '^def issue_from_description' <<<"$PARSER_DEFS" \
   || fail "retro parser: extracted block lacks def issue_from_description"
 retro_parse() {
   python3 -c "import re

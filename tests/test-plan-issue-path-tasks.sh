@@ -69,7 +69,7 @@ echo "Test 2: PATH A Task 0 omits test-driven-development"
 inc
 if [ -z "$BLOCK_A" ]; then
   fail_msg "no '#### Task 0 — PATH A' section found"
-elif echo "$BLOCK_A" | grep -qi "test-driven-development"; then
+elif grep -qi "test-driven-development" <<<"$BLOCK_A"; then
   fail_msg "PATH A Task 0 references test-driven-development — should be docs-only, no TDD cycle"
 else
   pass_msg "PATH A Task 0 has no TDD directive"
@@ -85,9 +85,9 @@ echo "Test 3: PATH B Task 0 names the inline test-driven-development discipline"
 inc
 if [ -z "$BLOCK_B" ]; then
   fail_msg "no '#### Task 0 — PATH B' section found"
-elif echo "$BLOCK_B" | grep -qF "test-driven-development discipline" \
-   && echo "$BLOCK_B" | grep -qF "agents/tdd-implementer.md" \
-   && ! echo "$BLOCK_B" | grep -qF "superpowers:"; then
+elif grep -qF "test-driven-development discipline" <<<"$BLOCK_B" \
+   && grep -qF "agents/tdd-implementer.md" <<<"$BLOCK_B" \
+   && ! grep -qF "superpowers:" <<<"$BLOCK_B"; then
   pass_msg "PATH B Task 0 names the inline TDD discipline and cites agents/tdd-implementer.md"
 else
   fail_msg "PATH B Task 0 must name 'test-driven-development discipline', cite 'agents/tdd-implementer.md', and carry NO 'superpowers:' invocation"
@@ -98,8 +98,8 @@ echo "Test 4: PATH C Task 0 dispatches tdd-implementer with target=<dir>"
 inc
 if [ -z "$BLOCK_C" ]; then
   fail_msg "no '#### Task 0 — PATH C' section found"
-elif echo "$BLOCK_C" | grep -q "subagent_type='pipeline:tdd-implementer'" \
-   && echo "$BLOCK_C" | grep -qE "target=<"; then
+elif grep -q "subagent_type='pipeline:tdd-implementer'" <<<"$BLOCK_C" \
+   && grep -qE "target=<" <<<"$BLOCK_C"; then
   pass_msg "PATH C Task 0 dispatches tdd-implementer with target=<dir> sentinel"
 else
   fail_msg "PATH C Task 0 missing tdd-implementer dispatch or target=<...> sentinel"
@@ -116,9 +116,9 @@ inc
 TASKN=$(grep -F -- '- Task N:' "$RENDERED" | head -1 || true)
 if [ -z "$TASKN" ]; then
   fail_msg "no '- Task N:' bullet found in the rendered skill"
-elif printf '%s' "$TASKN" | grep -qF "self-check" \
-   && printf '%s' "$TASKN" | grep -qF "inline" \
-   && ! printf '%s' "$TASKN" | grep -qF "superpowers:"; then
+elif grep -qF "self-check" <<<"$TASKN" \
+   && grep -qF "inline" <<<"$TASKN" \
+   && ! grep -qF "superpowers:" <<<"$TASKN"; then
   pass_msg "Task N runs the self-check inline, with no superpowers: invocation"
 else
   fail_msg "Task N bullet must name an inline 'self-check' and carry NO 'superpowers:' invocation"
@@ -136,7 +136,7 @@ fi
 # --- Test 7: PATH B block describes red->green cycle ---
 echo "Test 7: PATH B Task 0 mentions red->green commit cycle"
 inc
-if echo "$BLOCK_B" | grep -qE "red.+green|failing test|watch it fail"; then
+if grep -qE "red.+green|failing test|watch it fail" <<<"$BLOCK_B"; then
   pass_msg "PATH B Task 0 mentions red-green cycle"
 else
   fail_msg "PATH B Task 0 missing red-green cycle language"
@@ -145,7 +145,7 @@ fi
 # --- Test 8: PATH C Task 0 notes orchestrator cannot Write/Edit impl files ---
 echo "Test 8: PATH C Task 0 notes orchestrator Write/Edit restriction"
 inc
-if echo "$BLOCK_C" | grep -qE "orchestrator .* (NOT|must not) .*(Write|Edit)"; then
+if grep -qE "orchestrator .* (NOT|must not) .*(Write|Edit)" <<<"$BLOCK_C"; then
   pass_msg "PATH C Task 0 notes the orchestrator edit restriction"
 else
   fail_msg "PATH C Task 0 missing orchestrator-edit restriction notice"
@@ -156,7 +156,7 @@ echo "Test 9: PATH D Task 0 declares 'you ARE tdd-implementer (single-instance i
 inc
 if [ -z "$BLOCK_D" ]; then
   fail_msg "no '#### Task 0 — PATH D' section found"
-elif echo "$BLOCK_D" | grep -qF "Task 0: you ARE tdd-implementer (single-instance inline)"; then
+elif grep -qF "Task 0: you ARE tdd-implementer (single-instance inline)" <<<"$BLOCK_D"; then
   pass_msg "PATH D Task 0 contains the single-instance inline directive"
 else
   fail_msg "PATH D Task 0 missing the literal 'Task 0: you ARE tdd-implementer (single-instance inline)' string"
@@ -167,7 +167,7 @@ echo "Test 10: PATH D Task 0 does NOT dispatch Agent(subagent_type=..."
 inc
 if [ -z "$BLOCK_D" ]; then
   fail_msg "no '#### Task 0 — PATH D' section found"
-elif echo "$BLOCK_D" | grep -qF "dispatch Agent(subagent_type="; then
+elif grep -qF "dispatch Agent(subagent_type=" <<<"$BLOCK_D"; then
   fail_msg "PATH D Task 0 should be inline — must not contain 'dispatch Agent(subagent_type=' (PATH C wording)"
 else
   pass_msg "PATH D Task 0 omits subagent dispatch — runs inline"
@@ -193,9 +193,9 @@ echo "Test 12: PATH D Task N substitute forbids dispatching a review subagent"
 inc
 if [ -z "$BLOCK_D" ]; then
   fail_msg "no '#### Task 0 — PATH D' section found"
-elif echo "$BLOCK_D" | grep -qiF "do NOT dispatch a review subagent" \
-   && echo "$BLOCK_D" | grep -qi "PATH D envelope forbids" \
-   && ! echo "$BLOCK_D" | grep -qF "superpowers:"; then
+elif grep -qiF "do NOT dispatch a review subagent" <<<"$BLOCK_D" \
+   && grep -qi "PATH D envelope forbids" <<<"$BLOCK_D" \
+   && ! grep -qF "superpowers:" <<<"$BLOCK_D"; then
   pass_msg "PATH D block forbids dispatching a review subagent, with the envelope rationale"
 else
   fail_msg "PATH D block must carry 'do NOT dispatch a review subagent' + the 'PATH D envelope forbids' rationale, and NO 'superpowers:' invocation"

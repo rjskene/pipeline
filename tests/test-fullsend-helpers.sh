@@ -90,7 +90,7 @@ done
 for h in $HELPERS; do
   [ -f "$S/$h" ] || continue
   run bash "$S/$h" --help
-  if [ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^Usage:'; then
+  if [ "$RC" -eq 0 ] && grep -q '^Usage:' <<<"$OUT"; then
     pass_msg "$h --help exits 0 with a Usage: line"
   else
     fail_msg "$h --help rc=$RC or no Usage: line"
@@ -111,7 +111,7 @@ declare -A GRAMMAR=(
 for h in "${!GRAMMAR[@]}"; do
   [ -f "$S/$h" ] || continue
   run bash "$S/$h" --help
-  if printf '%s\n' "$OUT" | grep -qF -- "${GRAMMAR[$h]}"; then
+  if grep -qF -- "${GRAMMAR[$h]}" <<<"$OUT"; then
     pass_msg "$h --help states its line grammar (${GRAMMAR[$h]})"
   else
     fail_msg "$h --help does not state '${GRAMMAR[$h]}'"
@@ -135,7 +135,7 @@ scenario "fullsend-gate.sh: one GATE line per issue; empty worktree => block-*"
 
 if [ -f "$S/fullsend-gate.sh" ]; then
   run bash "$S/fullsend-gate.sh" 9
-  if printf '%s\n' "$OUT" | grep -qE '^GATE: issue=#9 pr=# reason=block-[a-z-]+$'; then
+  if grep -qE '^GATE: issue=#9 pr=# reason=block-[a-z-]+$' <<<"$OUT"; then
     pass_msg "empty worktree => visible GATE line with a block-* token"
   else
     fail_msg "gate empty-WT output: $OUT"
@@ -143,7 +143,7 @@ if [ -f "$S/fullsend-gate.sh" ]; then
   export GH_PR_NUM=42
   run bash "$S/fullsend-gate.sh" 7 9
   if [ "$(printf '%s\n' "$OUT" | grep -c '^GATE: ')" = "2" ]; then pass_msg "two issues => two GATE lines (one call per wave)"; else fail_msg "gate 2-issue output: $OUT"; fi
-  if printf '%s\n' "$OUT" | grep -q '^GATE: issue=#7 pr=#42 reason='; then pass_msg "issue 7 gates its own PR #42"; else fail_msg "gate issue 7 line: $OUT"; fi
+  if grep -q '^GATE: issue=#7 pr=#42 reason=' <<<"$OUT"; then pass_msg "issue 7 gates its own PR #42"; else fail_msg "gate issue 7 line: $OUT"; fi
   unset GH_PR_NUM
 fi
 
@@ -175,12 +175,12 @@ if [ -f "$S/fullsend-merge-green.sh" ]; then
 
   export GH_MERGE_RC=0 GH_CLOSE_MODE=already
   run bash "$TMP/s2/fullsend-merge-green.sh" 7
-  if [ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -qx 'MERGE: issue=#7 pr=#42 reason=green sha=abc123'; then
+  if [ "$RC" -eq 0 ] && grep -qx 'MERGE: issue=#7 pr=#42 reason=green sha=abc123' <<<"$OUT"; then
     pass_msg "green => MERGE reason=green sha=<sha>, rc 0"
   else
     fail_msg "green: rc=$RC out=$OUT"
   fi
-  if printf '%s\n' "$OUT" | grep -q 'already closed'; then pass_msg "already-closed close is reported benign"; else fail_msg "no benign already-closed line: $OUT"; fi
+  if grep -q 'already closed' <<<"$OUT"; then pass_msg "already-closed close is reported benign"; else fail_msg "no benign already-closed line: $OUT"; fi
   m=$(grep -n 'pr merge' "$GH_LOG" | head -1 | cut -d: -f1)
   s=$(grep -n 'mergeCommit' "$GH_LOG" | head -1 | cut -d: -f1)
   c=$(grep -n 'pr comment 42' "$GH_LOG" | head -1 | cut -d: -f1)
@@ -206,7 +206,7 @@ if [ -f "$S/fullsend-block-merge.sh" ]; then
   run bash "$S/fullsend-block-merge.sh" 7:block-ci
   if [ "$RC" -eq 0 ] && grep -q 'pr comment 42 .*Auto-merge skipped: block-ci' "$GH_LOG"; then pass_msg "block-ci => Auto-merge skipped: comment"; else fail_msg "block comment missing (rc=$RC)"; fi
   if grep -q 'issue edit 7 .*--add-label manual-merge' "$GH_LOG"; then pass_msg "manual-merge label applied"; else fail_msg "manual-merge label not applied"; fi
-  if printf '%s\n' "$OUT" | grep -q '^BLOCK: issue=#7 pr=#42 reason=block-ci'; then pass_msg "BLOCK: line emitted"; else fail_msg "BLOCK line: $OUT"; fi
+  if grep -q '^BLOCK: issue=#7 pr=#42 reason=block-ci' <<<"$OUT"; then pass_msg "BLOCK: line emitted"; else fail_msg "BLOCK line: $OUT"; fi
   run bash "$S/fullsend-block-merge.sh" 7:block-base-mismatch
   if grep -q 'retarget-pr.sh 42 evolve' "$GH_LOG" && grep -q 'gh pr edit 42 --base evolve' "$GH_LOG"; then pass_msg "base-mismatch comment carries the retarget suggestion"; else fail_msg "retarget suggestion missing"; fi
   run bash "$S/fullsend-block-merge.sh" 7:no-verdict
@@ -224,7 +224,7 @@ scenario "fullsend-preflight.sh: one PREFLIGHT line per issue"
 
 if [ -f "$S/fullsend-preflight.sh" ]; then
   run bash "$S/fullsend-preflight.sh" 9
-  if printf '%s\n' "$OUT" | grep -qE '^PREFLIGHT issue=#9 PREFLIGHT=block REASON='; then pass_msg "empty worktree => PREFLIGHT=block line"; else fail_msg "preflight out=$OUT"; fi
+  if grep -qE '^PREFLIGHT issue=#9 PREFLIGHT=block REASON=' <<<"$OUT"; then pass_msg "empty worktree => PREFLIGHT=block line"; else fail_msg "preflight out=$OUT"; fi
   if grep -q -- '--head' "$GH_LOG"; then fail_msg "preflight ran gh --head on an empty branch"; else pass_msg "preflight derivation fails closed"; fi
 fi
 
@@ -234,12 +234,12 @@ scenario "fullsend-dispatch-specs.sh: label => PATH, one DISPATCH line each"
 if [ -f "$S/fullsend-dispatch-specs.sh" ]; then
   export GH_LABELS="quick-fix"
   run bash "$S/fullsend-dispatch-specs.sh" 7
-  if printf '%s\n' "$OUT" | grep -q '^DISPATCH issue=#7 .*PATH=D .*MODEL='; then pass_msg "quick-fix => PATH=D with MODEL="; else fail_msg "dispatch D out=$OUT"; fi
+  if grep -q '^DISPATCH issue=#7 .*PATH=D .*MODEL=' <<<"$OUT"; then pass_msg "quick-fix => PATH=D with MODEL="; else fail_msg "dispatch D out=$OUT"; fi
   # #1634: the flattening passes EFFORT= through, directly after MODEL=.
-  if printf '%s\n' "$OUT" | grep -q '^DISPATCH issue=#7 .*MODEL=[a-z]* EFFORT=high '; then pass_msg "DISPATCH line carries EFFORT=high after MODEL="; else fail_msg "dispatch D EFFORT out=$OUT"; fi
+  if grep -q '^DISPATCH issue=#7 .*MODEL=[a-z]* EFFORT=high ' <<<"$OUT"; then pass_msg "DISPATCH line carries EFFORT=high after MODEL="; else fail_msg "dispatch D EFFORT out=$OUT"; fi
   export GH_LABELS="multi-task"
   run bash "$S/fullsend-dispatch-specs.sh" 7 8
-  if [ "$(printf '%s\n' "$OUT" | grep -c '^DISPATCH ')" = "2" ] && printf '%s\n' "$OUT" | grep -q 'PATH=C'; then pass_msg "multi-task => PATH=C, one line per issue"; else fail_msg "dispatch C out=$OUT"; fi
+  if [ "$(printf '%s\n' "$OUT" | grep -c '^DISPATCH ')" = "2" ] && grep -q 'PATH=C' <<<"$OUT"; then pass_msg "multi-task => PATH=C, one line per issue"; else fail_msg "dispatch C out=$OUT"; fi
   # #1662: a per-issue OUTDIR= token ends each DISPATCH line.
   if [ "$(printf '%s\n' "$OUT" | grep -c '^DISPATCH .* OUTDIR=')" = "2" ]; then pass_msg "(a) every DISPATCH line carries OUTDIR="; else fail_msg "(a) OUTDIR= missing out=$OUT"; fi
   OD7="$(printf '%s\n' "$OUT" | sed -n 's/^DISPATCH issue=#7 .*OUTDIR=\([^ ]*\)$/\1/p')"
@@ -250,10 +250,10 @@ if [ -f "$S/fullsend-dispatch-specs.sh" ]; then
   if [ "$(printf '%s\n' "$OUT" | grep -c '  OUTDIR=')" = "0" ]; then pass_msg "(e) single-space separator before OUTDIR="; else fail_msg "(e) double space before OUTDIR= out=$OUT"; fi
   : > "$TMP/notadir"
   run env PIPELINE_PROJECT_ROOT="$TMP/notadir" bash "$S/fullsend-dispatch-specs.sh" 7
-  if [ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^DISPATCH issue=#7 ' && ! printf '%s\n' "$OUT" | grep -q 'OUTDIR=' && grep -q 'NOTE:' "$TMP/err"; then pass_msg "(f) mkdir failure => NOTE:, no OUTDIR=, exit 0"; else fail_msg "(f) mkdir-fail rc=$RC out=$OUT err=$(cat "$TMP/err")"; fi
+  if [ "$RC" -eq 0 ] && grep -q '^DISPATCH issue=#7 ' <<<"$OUT" && ! grep -q 'OUTDIR=' <<<"$OUT" && grep -q 'NOTE:' "$TMP/err"; then pass_msg "(f) mkdir failure => NOTE:, no OUTDIR=, exit 0"; else fail_msg "(f) mkdir-fail rc=$RC out=$OUT err=$(cat "$TMP/err")"; fi
   export GH_LABELS=""
   run bash "$S/fullsend-dispatch-specs.sh" 7
-  if printf '%s\n' "$OUT" | grep -q 'PATH=B'; then pass_msg "no path label => PATH=B"; else fail_msg "dispatch B out=$OUT"; fi
+  if grep -q 'PATH=B' <<<"$OUT"; then pass_msg "no path label => PATH=B"; else fail_msg "dispatch B out=$OUT"; fi
   # #1559: leading INLINE_MAX_CONCURRENT=<n|all> header, knob set per call.
   run env -u PIPELINE_INLINE_MAX_CONCURRENT bash "$S/fullsend-dispatch-specs.sh" 7 8 9
   if [ "$(printf '%s\n' "$OUT" | head -1)" = "INLINE_MAX_CONCURRENT=all" ]; then pass_msg "knob unset => INLINE_MAX_CONCURRENT=all header"; else fail_msg "unset header out=$OUT"; fi
@@ -291,7 +291,7 @@ if [ -f "$S/fullsend-release-prs.sh" ]; then
   export GH_RELEASE_JSON='[{"number":5,"title":"chore: release","headRefName":"r","statusCheckRollup":[{"conclusion":"SUCCESS"}]},{"number":6,"title":"chore: release 2","headRefName":"r2","statusCheckRollup":[]}]'
   run bash "$S/fullsend-release-prs.sh"
   if grep -q 'pr merge 5 .*--merge --delete-branch' "$GH_LOG"; then pass_msg "ci=pass release PR merged (--merge)"; else fail_msg "release PR 5 not merged"; fi
-  if printf '%s\n' "$OUT" | grep -q 'SKIP: release PR #6 ci=pending'; then pass_msg "ci=pending release PR skipped"; else fail_msg "release skip line: $OUT"; fi
+  if grep -q 'SKIP: release PR #6 ci=pending' <<<"$OUT"; then pass_msg "ci=pending release PR skipped"; else fail_msg "release skip line: $OUT"; fi
   unset PIPELINE_RELEASE_PR_AUTO_MERGE PIPELINE_RELEASE_PR_LABEL GH_RELEASE_JSON
 fi
 
@@ -300,7 +300,7 @@ scenario "fullsend-merge-order.sh / fullsend-fetch-attachments.sh: benign empty 
 
 if [ -f "$S/fullsend-merge-order.sh" ]; then
   run bash "$S/fullsend-merge-order.sh"
-  if [ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^ORDER:'; then pass_msg "merge-order emits an ORDER: line"; else fail_msg "merge-order: rc=$RC out=$OUT"; fi
+  if [ "$RC" -eq 0 ] && grep -q '^ORDER:' <<<"$OUT"; then pass_msg "merge-order emits an ORDER: line"; else fail_msg "merge-order: rc=$RC out=$OUT"; fi
 fi
 if [ -f "$S/fullsend-fetch-attachments.sh" ]; then
   run bash "$S/fullsend-fetch-attachments.sh"

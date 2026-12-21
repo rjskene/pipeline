@@ -539,7 +539,7 @@ export STUB_ROLLUP_FAIL=1
 run_pf 1445 --pr 200 --worktree "$TMP/wt"
 expect_line "gh rollup read failed" "PREFLIGHT=block REASON=ci-red PR=200 FIXED=none"
 expect_shape "case 12"
-if printf '%s\n' "$ERR" | grep -qi 'warn'; then
+if grep -qi 'warn' <<<"$ERR"; then
   pass_msg "case 12: the fail-closed path emits a stderr WARN"
 else
   fail_msg "case 12: no stderr WARN on the unreadable rollup: ${ERR:-<none>}"
@@ -636,7 +636,7 @@ inc_scenario "Case 18b: the guards run with cwd set to the WORKTREE"
 # load-bearing, not cosmetic. The stubs echo their own $PWD.
 reset_with_section
 run_pf 1445 --pr 200 --worktree "$TMP/wt"
-if printf '%s\n' "$ERR" | grep -qF "cwd=$TMP/wt"; then
+if grep -qF "cwd=$TMP/wt" <<<"$ERR"; then
   pass_msg "case 18b: both guards ran with cwd=$TMP/wt"
 else
   fail_msg "case 18b: guards did not run from the worktree; stderr: ${ERR:-<none>}"
@@ -654,7 +654,7 @@ RC=$?
 ERR="$(cat "$TMP/err.txt")"
 expect_line "no worktree -> arm skipped" "PREFLIGHT=ok REASON=none PR=200 FIXED=none"
 expect_shape "case 19"
-if printf '%s\n' "$ERR" | grep -q 'INERT'; then
+if grep -q 'INERT' <<<"$ERR"; then
   pass_msg "case 19: the skipped arm announces itself INERT on stderr"
 else
   fail_msg "case 19: the guards arm was skipped SILENTLY (no INERT line): ${ERR:-<none>}"
@@ -801,7 +801,7 @@ reset_with_section
 run_pf_proj STUB_CLOSING_JSON='{"closedByPullRequestsReferences":[{"number":201},{"number":202}]}'
 expect_line "two closing PRs" "PREFLIGHT=block REASON=no-pr PR=0 FIXED=none"
 expect_shape "case 25a"
-if printf '%s\n' "$ERR" | grep -q '201' && printf '%s\n' "$ERR" | grep -q '202'; then
+if grep -q '201' <<<"$ERR" && grep -q '202' <<<"$ERR"; then
   pass_msg "case 25a: stderr names both closing PRs"
 else
   fail_msg "case 25a: stderr does not name 201 and 202: ${ERR:-<none>}"
@@ -828,7 +828,7 @@ reset_with_section
 run_pf_proj STUB_PR_HEAD_b=300
 expect_line "open PR on round b" "PREFLIGHT=ok REASON=none PR=300 FIXED=none"
 expect_shape "case 25c"
-if printf '%s\n' "$ERR" | grep -qF "cwd=$PROJ/.claude/worktrees/wt-1445-b"; then
+if grep -qF "cwd=$PROJ/.claude/worktrees/wt-1445-b" <<<"$ERR"; then
   pass_msg "case 25c: guards ran in the resolved round's worktree (wt-1445-b)"
 else
   fail_msg "case 25c: guards did not run in wt-1445-b; stderr: ${ERR:-<none>}"

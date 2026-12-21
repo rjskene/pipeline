@@ -93,8 +93,8 @@ echo "Group 1: run/SKILL.md collapsed PATH D dispatch"
 # (1a) ONE collapsed inline Agent doing classify+plan+execute — a single
 # carried-forward context, not three separate Agent dispatches.
 inc
-if printf '%s' "$RUN_BODY" | grep -qiE 'one (collapsed )?inline `?Agent`?' \
-   && printf '%s' "$RUN_BODY" | grep -qiE 'classify ?\+ ?plan ?\+ ?execute|classify, plan, (and )?execute'; then
+if grep -qiE 'one (collapsed )?inline `?Agent`?' <<<"$RUN_BODY" \
+   && grep -qiE 'classify ?\+ ?plan ?\+ ?execute|classify, plan, (and )?execute' <<<"$RUN_BODY"; then
   pass_msg "(1a) ONE collapsed inline Agent doing classify+plan+execute described"
 else
   fail_msg "(1a) run/SKILL.md missing 'one collapsed inline Agent' + classify+plan+execute phrasing"
@@ -102,8 +102,8 @@ fi
 
 # (1b) carried-forward context (single context), NOT three separate dispatches.
 inc
-if printf '%s' "$RUN_BODY" | grep -qiE 'carried[- ]forward|single (carried[- ]forward )?context' \
-   && printf '%s' "$RUN_BODY" | grep -qiE 'not three separate|not three Agent|single Agent'; then
+if grep -qiE 'carried[- ]forward|single (carried[- ]forward )?context' <<<"$RUN_BODY" \
+   && grep -qiE 'not three separate|not three Agent|single Agent' <<<"$RUN_BODY"; then
   pass_msg "(1b) single carried-forward context, not three separate Agent dispatches"
 else
   fail_msg "(1b) run/SKILL.md missing 'carried-forward / single context, not three separate dispatches'"
@@ -114,8 +114,8 @@ fi
 inc
 PR_EVAL_NEAR=$(near "$RUN_SKILL" "PATH D" "separate inline agent" 600)
 if [ "$PR_EVAL_NEAR" = "OK" ] \
-   || { printf '%s' "$RUN_BODY" | grep -qiE 'pr-eval (stays|remains) a separate inline agent' \
-        && printf '%s' "$RUN_BODY" | grep -qiE 'evaluator independence'; }; then
+   || { grep -qiE 'pr-eval (stays|remains) a separate inline agent' <<<"$RUN_BODY" \
+        && grep -qiE 'evaluator independence' <<<"$RUN_BODY"; }; then
   pass_msg "(1c) pr-eval stays a SEPARATE inline agent (evaluator independence) in D window"
 else
   fail_msg "(1c) run/SKILL.md missing 'pr-eval separate inline agent / evaluator independence' note in D window"
@@ -124,9 +124,9 @@ fi
 # (1d) #1559: D width obeys the INLINE_MAX_CONCURRENT header, ONE message;
 # the old hardcoded max-3 cap must not survive.
 inc
-if printf '%s' "$RUN_BODY" | grep -qF 'INLINE_MAX_CONCURRENT' \
-   && printf '%s' "$RUN_BODY" | grep -qiE 'ONE message' \
-   && ! printf '%s' "$RUN_BODY" | grep -qiE 'max 3 concurrent inline|max-3 (foreground )?bound'; then
+if grep -qF 'INLINE_MAX_CONCURRENT' <<<"$RUN_BODY" \
+   && grep -qiE 'ONE message' <<<"$RUN_BODY" \
+   && ! grep -qiE 'max 3 concurrent inline|max-3 (foreground )?bound' <<<"$RUN_BODY"; then
   pass_msg "(1d) D width per INLINE_MAX_CONCURRENT header in ONE message; no max-3 cap"
 else
   fail_msg "(1d) fullsend union missing INLINE_MAX_CONCURRENT / ONE message, or still states the max-3 cap"
@@ -136,7 +136,7 @@ fi
 # form is the one the agent registry actually resolves — the bare string
 # hard-fails the dispatch. Repinned from BARE to namespaced.
 inc
-if printf '%s' "$RUN_BODY" | grep -qF "Agent(subagent_type='pipeline:tdd-implementer'"; then
+if grep -qF "Agent(subagent_type='pipeline:tdd-implementer'" <<<"$RUN_BODY"; then
   pass_msg "(1e) namespaced Agent(subagent_type='pipeline:tdd-implementer' present"
 else
   fail_msg "(1e) fullsend/SKILL.md missing namespaced Agent(subagent_type='pipeline:tdd-implementer' (#1238)"
@@ -147,7 +147,7 @@ fi
 # an unpinned dispatch inherits the session model. Anchored on the dispatch
 # tokens up to `(PATH D` (prose-pins lint, #1562), not the description sentence.
 inc
-if printf '%s' "$RUN_BODY" | grep -qF "Agent(subagent_type='pipeline:tdd-implementer', model=\$MODEL, effort=\$EFFORT, description='execute-issue-plan #<N> (PATH D"; then
+if grep -qF "Agent(subagent_type='pipeline:tdd-implementer', model=\$MODEL, effort=\$EFFORT, description='execute-issue-plan #<N> (PATH D" <<<"$RUN_BODY"; then
   pass_msg "(1i) PATH D collapsed dispatch literal carries model=\$MODEL effort=\$EFFORT"
 else
   fail_msg "(1i) PATH D collapsed dispatch literal missing model=\$MODEL effort=\$EFFORT (#1633/#1634 — unpinned dispatch inherits the session model/effort)"
@@ -158,9 +158,9 @@ fi
 # survive anywhere in the whitespace-normalized body — an all-or-nothing
 # guard against a partial edit that flips only some of the sites.
 inc
-if ! printf '%s' "$RUN_BODY" | grep -qF "pipeline:tdd-implementer"; then
+if ! grep -qF "pipeline:tdd-implementer" <<<"$RUN_BODY"; then
   fail_msg "(1f) fullsend/SKILL.md missing the namespaced pipeline:tdd-implementer form (#1238)"
-elif printf '%s' "$RUN_BODY" | grep -qF "Agent(subagent_type='tdd-implementer'"; then
+elif grep -qF "Agent(subagent_type='tdd-implementer'" <<<"$RUN_BODY"; then
   fail_msg "(1f) fullsend/SKILL.md still carries a BARE Agent(subagent_type='tdd-implementer' literal (#1238)"
 else
   pass_msg "(1f) namespaced form present and no BARE dispatch literal left"
@@ -184,8 +184,8 @@ echo "Group 2: fullsend/SKILL.md split-dispatch (D foreground)"
 
 # (2a) split-dispatch: D as concurrent inline Agent batch in the FOREGROUND.
 inc
-if printf '%s' "$FULLSEND_BODY" | grep -qiE 'concurrent inline `?Agent`? batch' \
-   && printf '%s' "$FULLSEND_BODY" | grep -qiE 'foreground'; then
+if grep -qiE 'concurrent inline `?Agent`? batch' <<<"$FULLSEND_BODY" \
+   && grep -qiE 'foreground' <<<"$FULLSEND_BODY"; then
   pass_msg "(2a) D fans out as a concurrent inline Agent batch in the FOREGROUND"
 else
   fail_msg "(2a) fullsend/SKILL.md missing 'concurrent inline Agent batch' + 'foreground' for D"
@@ -196,9 +196,9 @@ fi
 
 # (2d) #1559: width per INLINE_MAX_CONCURRENT header (in fullsend too).
 inc
-if printf '%s' "$FULLSEND_BODY" | grep -qF 'INLINE_MAX_CONCURRENT' \
-   && printf '%s' "$FULLSEND_BODY" | grep -qiE 'ONE message' \
-   && ! printf '%s' "$FULLSEND_BODY" | grep -qiE 'max 3 concurrent inline|max-3 (foreground )?bound'; then
+if grep -qF 'INLINE_MAX_CONCURRENT' <<<"$FULLSEND_BODY" \
+   && grep -qiE 'ONE message' <<<"$FULLSEND_BODY" \
+   && ! grep -qiE 'max 3 concurrent inline|max-3 (foreground )?bound' <<<"$FULLSEND_BODY"; then
   pass_msg "(2d) fullsend width per INLINE_MAX_CONCURRENT header in ONE message; no max-3 cap"
 else
   fail_msg "(2d) fullsend missing INLINE_MAX_CONCURRENT / ONE message, or still states the max-3 cap"
@@ -223,8 +223,8 @@ echo "Group 2 (#748): fullsend PATH B inline foreground"
 
 # (2f) conflict-free PATH B fans out on the inline foreground side alongside A/D.
 inc
-if printf '%s' "$FULLSEND_BODY" | grep -qiE 'conflict-free PATH A/B/D|PATH A/B/D issues fan out' \
-   || printf '%s' "$FULLSEND_BODY" | grep -qiE 'PATH B[^.]*inline `?Agent`? batch[^.]*foreground|foreground[^.]*PATH B'; then
+if grep -qiE 'conflict-free PATH A/B/D|PATH A/B/D issues fan out' <<<"$FULLSEND_BODY" \
+   || grep -qiE 'PATH B[^.]*inline `?Agent`? batch[^.]*foreground|foreground[^.]*PATH B' <<<"$FULLSEND_BODY"; then
   pass_msg "(2f) PATH B joins the inline foreground Agent batch alongside A/D"
 else
   fail_msg "(2f) fullsend/SKILL.md missing PATH B on the inline foreground side"
@@ -243,7 +243,7 @@ echo "Group 3: execute-issue-plan/SKILL.md collapsed-D context carry-forward + c
 
 # (3a) carries classify+plan context forward.
 inc
-if printf '%s' "$EXECUTE_BODY" | grep -qiE 'carr(y|ies|ied)[- ]forward .*classify|classify ?\+ ?plan context (carried )?forward|carries (the )?classify\+plan context'; then
+if grep -qiE 'carr(y|ies|ied)[- ]forward .*classify|classify ?\+ ?plan context (carried )?forward|carries (the )?classify\+plan context' <<<"$EXECUTE_BODY"; then
   pass_msg "(3a) collapsed D agent carries classify+plan context forward"
 else
   fail_msg "(3a) execute-issue-plan/SKILL.md missing 'carries classify+plan context forward'"
@@ -252,8 +252,8 @@ fi
 # (3b) does NOT re-read the plan comment. #1562: anchored on the **PRODUCE**
 # mode label + the `re-read` token, not the sentence.
 inc
-if printf '%s' "$EXECUTE_BODY" | grep -qF '**PRODUCE**' \
-   && printf '%s' "$EXECUTE_BODY" | grep -qiF 're-read'; then
+if grep -qF '**PRODUCE**' <<<"$EXECUTE_BODY" \
+   && grep -qiF 're-read' <<<"$EXECUTE_BODY"; then
   pass_msg "(3b) collapsed D agent PRODUCE mode names the plan re-read skip"
 else
   fail_msg "(3b) collapsed-inline-d.md missing the '**PRODUCE**' mode label or the 're-read' token"
@@ -261,9 +261,9 @@ fi
 
 # (3c) emits a ## Classification checkpoint + path label as an inline side-effect.
 inc
-if printf '%s' "$EXECUTE_BODY" | grep -qiE 'checkpoint' \
-   && printf '%s' "$EXECUTE_BODY" | grep -qF "## Classification" \
-   && printf '%s' "$EXECUTE_BODY" | grep -qiE 'path label'; then
+if grep -qiE 'checkpoint' <<<"$EXECUTE_BODY" \
+   && grep -qF "## Classification" <<<"$EXECUTE_BODY" \
+   && grep -qiE 'path label' <<<"$EXECUTE_BODY"; then
   pass_msg "(3c) emits '## Classification' + path label checkpoint inline"
 else
   fail_msg "(3c) execute-issue-plan/SKILL.md missing '## Classification' + path-label checkpoint"
@@ -271,9 +271,9 @@ fi
 
 # (3d) emits a ## Implementation Plan checkpoint + plan-pending label inline.
 inc
-if printf '%s' "$EXECUTE_BODY" | grep -qiE 'checkpoint' \
-   && printf '%s' "$EXECUTE_BODY" | grep -qF "## Implementation Plan" \
-   && printf '%s' "$EXECUTE_BODY" | grep -qF "plan-pending"; then
+if grep -qiE 'checkpoint' <<<"$EXECUTE_BODY" \
+   && grep -qF "## Implementation Plan" <<<"$EXECUTE_BODY" \
+   && grep -qF "plan-pending" <<<"$EXECUTE_BODY"; then
   pass_msg "(3d) emits '## Implementation Plan' + plan-pending checkpoint inline"
 else
   fail_msg "(3d) execute-issue-plan/SKILL.md missing '## Implementation Plan' + plan-pending checkpoint"

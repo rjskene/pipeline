@@ -297,7 +297,7 @@ if [ "$1" = "--clean-main" ]; then
   if [ "$CM_SINCE_SEEN" -eq 0 ]; then
     if [ -z "$CM_STATUS" ]; then
       echo "CLEAN=ok DIR=$CM_DIR"
-    elif printf '%s\n' "$CM_STATUS" | grep -q -v -e '^??'; then
+    elif grep -q -v -e '^??' <<<"$CM_STATUS"; then
       echo "CLEAN=dirty DIR=$CM_DIR"
     else
       echo "CLEAN=untracked-only DIR=$CM_DIR"
@@ -319,7 +319,7 @@ if [ "$1" = "--clean-main" ]; then
     echo "CLEAN=ok DIR=$CM_DIR${CM_ISSUE_FIELD}"
     exit 0
   fi
-  if ! printf '%s\n' "$CM_STATUS" | grep -q -v -e '^??'; then
+  if ! grep -q -v -e '^??' <<<"$CM_STATUS"; then
     echo "CLEAN=untracked-only DIR=$CM_DIR${CM_ISSUE_FIELD}"
     exit 0
   fi

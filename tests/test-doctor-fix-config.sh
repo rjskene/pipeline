@@ -137,7 +137,7 @@ else
 fi
 
 # Case 8: per-key report line for the added key.
-if printf '%s\n' "$OUT" | grep -Eq 'PIPELINE_BETA=2'; then
+if grep -Eq 'PIPELINE_BETA=2' <<<"$OUT"; then
   pass_msg "report names the added key/value PIPELINE_BETA=2"
 else
   fail_msg "report does not name the added key PIPELINE_BETA"
@@ -161,21 +161,21 @@ if [ "$RC2" -eq 0 ]; then
 else
   fail_msg "version-arg form expected exit 0, got $RC2"
 fi
-if printf '%s\n' "$OUT2" | grep -Eq 'version[[:space:]:]+0\.1\.0[^0-9].*0\.2\.0'; then
+if grep -Eq 'version[[:space:]:]+0\.1\.0[^0-9].*0\.2\.0' <<<"$OUT2"; then
   pass_msg "report shows version 0.1.0 -> 0.2.0 delta"
 else
   fail_msg "report does not show the 0.1.0 -> 0.2.0 version delta"
 fi
 
 # Case 10: report has a labels line (added: ... OR none).
-if printf '%s\n' "$OUT2" | grep -Eqi 'labels'; then
+if grep -Eqi 'labels' <<<"$OUT2"; then
   pass_msg "report includes a labels line"
 else
   fail_msg "report missing a labels line"
 fi
 
 # Case 11: report still names an envvars-added line on this run too.
-if printf '%s\n' "$OUT2" | grep -Eqi 'envvars added'; then
+if grep -Eqi 'envvars added' <<<"$OUT2"; then
   pass_msg "report includes an envvars-added line"
 else
   fail_msg "report missing an envvars-added line"
@@ -226,7 +226,7 @@ cd "$REPO_ROOT"
 # Case 13: no set +a present — reconciled knob appended at EOF.
 HOST3="$WORK3/pipeline.config"
 last_line="$(tail -1 "$HOST3")"
-if printf '%s\n' "$last_line" | grep -Eq '^PIPELINE_DELTA='; then
+if grep -Eq '^PIPELINE_DELTA=' <<<"$last_line"; then
   pass_msg "EOF-append fallback: reconciled knob is last line when no set +a present"
 else
   fail_msg "EOF-append fallback: expected PIPELINE_DELTA at EOF, got: $last_line"
@@ -261,7 +261,7 @@ else
 fi
 
 # Case 15: the report names the commented append with the distinct token.
-if printf '%s\n' "$OUT4" | grep -E 'PIPELINE_TYPECHECK_CMD' | grep -Fq 'added (commented) — enable if applicable'; then
+if _gq="$(printf '%s\n' "$OUT4" | grep -E 'PIPELINE_TYPECHECK_CMD')" && grep -Fq 'added (commented) — enable if applicable' <<<"$_gq"; then
   pass_msg "report names PIPELINE_TYPECHECK_CMD as added (commented)"
 else
   fail_msg "report lacks 'added (commented) — enable if applicable' for PIPELINE_TYPECHECK_CMD"
@@ -286,7 +286,7 @@ fi
 cp "$HOST4" "$WORK4/pipeline.config.run1"
 OUT4B="$(cd "$WORK4" && bash "$DOCTOR" --fix config 2>&1)"
 if cmp -s "$HOST4" "$WORK4/pipeline.config.run1" \
-   && printf '%s\n' "$OUT4B" | grep -Fq 'envvars added: none'; then
+   && grep -Fq 'envvars added: none' <<<"$OUT4B"; then
   pass_msg "second --fix config run is idempotent (byte-identical, envvars added: none)"
 else
   fail_msg "second --fix config run changed the host or reported additions"
@@ -339,13 +339,13 @@ else
   fail_msg "prune: PIPELINE_REPO line or line count changed"
 fi
 # Case 21: the report names the pruned key and its line.
-if printf '%s\n' "$OUT5" | grep -Fxq 'envvars stale (commented out):' \
-   && printf '%s\n' "$OUT5" | grep -Fxq "  ${STALE_KEY} (line 4)"; then
+if grep -Fxq 'envvars stale (commented out):' <<<"$OUT5" \
+   && grep -Fxq "  ${STALE_KEY} (line 4)" <<<"$OUT5"; then
   pass_msg "prune: report lists '${STALE_KEY} (line 4)' under envvars stale (commented out)"
 else
   fail_msg "prune: report lacks the stale section; got: $OUT5"
 fi
-if printf '%s\n' "$OUT5" | grep -qF "$READ_KEY"; then
+if grep -qF "$READ_KEY" <<<"$OUT5"; then
   fail_msg "prune: report names the read key"
 else
   pass_msg "prune: report does not name the read key"
@@ -354,7 +354,7 @@ fi
 cp "$HOST5" "$WORK5/pipeline.config.run1"
 OUT5B="$(cd "$WORK5" && bash "$DOCTOR" --fix config 0.25.6 0.25.7 2>&1)"
 if cmp -s "$HOST5" "$WORK5/pipeline.config.run1" \
-   && printf '%s\n' "$OUT5B" | grep -Fxq 'envvars stale (commented out): none'; then
+   && grep -Fxq 'envvars stale (commented out): none' <<<"$OUT5B"; then
   pass_msg "prune: second run byte-identical, reports envvars stale (commented out): none"
 else
   fail_msg "prune: second run changed the host or did not report none; got: $OUT5B"

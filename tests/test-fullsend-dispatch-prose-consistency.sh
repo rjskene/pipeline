@@ -124,8 +124,8 @@ REQUIRED_DESC='execute-issue-plan #<N>'
 assert_model_pin() {
   local label="$1" flat="$2"
   inc
-  if printf '%s' "$flat" | grep -Fq "model='<resolved-model>'" \
-     || printf '%s' "$flat" | grep -Fq 'model=$MODEL'; then
+  if grep -Fq "model='<resolved-model>'" <<<"$flat" \
+     || grep -Fq 'model=$MODEL' <<<"$flat"; then
     pass_msg "$label: names a resolved model pin (model='<resolved-model>' or model=\$MODEL)"
   else
     fail_msg "$label: no resolved model pin — an unpinned dispatch inherits the session model"
@@ -136,8 +136,8 @@ assert_model_pin() {
 assert_effort_pin() {
   local label="$1" flat="$2"
   inc
-  if printf '%s' "$flat" | grep -Fq "effort='<resolved-effort>'" \
-     || printf '%s' "$flat" | grep -Fq 'effort=$EFFORT'; then
+  if grep -Fq "effort='<resolved-effort>'" <<<"$flat" \
+     || grep -Fq 'effort=$EFFORT' <<<"$flat"; then
     pass_msg "$label: names a resolved effort pin (effort='<resolved-effort>' or effort=\$EFFORT)"
   else
     fail_msg "$label: no resolved effort pin — an unpinned dispatch runs at the session effort (#1634)"
@@ -147,7 +147,7 @@ assert_effort_pin() {
 assert_desc() {
   local label="$1" flat="$2"
   inc
-  if printf '%s' "$flat" | grep -Fq "$REQUIRED_DESC"; then
+  if grep -Fq "$REQUIRED_DESC" <<<"$flat"; then
     pass_msg "$label: names the canonical '$REQUIRED_DESC' dispatch description"
   else
     fail_msg "$label: missing the canonical '$REQUIRED_DESC' dispatch description (cost attribution key)"
@@ -186,7 +186,7 @@ assert_no_banned() {
   local label="$1" flat="$2" needle
   for needle in "${BANNED[@]}"; do
     inc
-    if printf '%s' "$flat" | grep -Fiq -- "$needle"; then
+    if grep -Fiq -- "$needle" <<<"$flat"; then
       fail_msg "$label: still carries the retired split-role token '$needle' (#1420 collapsed PATH B to one execute agent)"
     else
       pass_msg "$label: free of the retired split-role token '$needle'"
@@ -305,7 +305,7 @@ assert_test_run_rules() {
   fi
   for needle in "${TEST_RUN_NEEDLES[@]}"; do
     inc
-    if printf '%s' "$flat" | grep -Fq -- "$needle"; then
+    if grep -Fq -- "$needle" <<<"$flat"; then
       pass_msg "(6) $label: carries '$needle'"
     else
       fail_msg "(6) $label: missing '$needle' (test-run rule: Bash timeout, no rc piping, sentinel waits)"
@@ -347,14 +347,14 @@ assert_verdict_set() {
     return
   fi
   inc
-  if printf '%s' "$flat" | grep -qF -- "$VERDICT_SET"; then
+  if grep -qF -- "$VERDICT_SET" <<<"$flat"; then
     pass_msg "(7b) $label: names the verdict set '$VERDICT_SET'"
   else
     fail_msg "(7b) $label: does not name the verdict set '$VERDICT_SET'"
   fi
   for bad in 'Blocked' 'Revise' 'for user review'; do
     inc
-    if printf '%s' "$flat" | grep -qF -- "$bad"; then
+    if grep -qF -- "$bad" <<<"$flat"; then
       fail_msg "(7c) $label: carries stray verdict token '$bad'"
     else
       pass_msg "(7c) $label: no stray '$bad'"

@@ -49,7 +49,7 @@ SECTION_BETWEEN=$(sed -n "${FS_START_LINE},${STEP1_LINE}p" "$SKILL_PATH")
 # 1. Wave-plan marker between Full Send heading and step 1.
 #    Accepts the new H2 section header (#396) OR the legacy Step 0a literal.
 inc
-if echo "$SECTION_BETWEEN" | grep -qE '(^##[[:space:]]+Wave plan|^###[[:space:]].*Step 0a|^0a\.|^\*\*0a\.)'; then
+if grep -qE '(^##[[:space:]]+Wave plan|^###[[:space:]].*Step 0a|^0a\.|^\*\*0a\.)' <<<"$SECTION_BETWEEN"; then
   pass_msg "wave-plan marker appears between 'Full Send' heading and '1. **Plan**'"
 else
   fail_msg "wave-plan marker (## Wave plan ... | Step 0a ...) not found between Full Send heading (line $FS_START_LINE) and step 1 (line $STEP1_LINE)"
@@ -57,7 +57,7 @@ fi
 
 # 2. The wave-plan content references plan-waves.sh literally
 inc
-if echo "$SECTION_BETWEEN" | grep -qF 'plan-waves.sh'; then
+if grep -qF 'plan-waves.sh' <<<"$SECTION_BETWEEN"; then
   pass_msg "wave-plan section references plan-waves.sh"
 else
   fail_msg "wave-plan section does not reference plan-waves.sh"
@@ -75,7 +75,7 @@ fi
 
 # 4. wave-plan section passes --stage=plan so plan dispatch (classify inline, #1485) is not over-serialized
 inc
-if echo "$SECTION_BETWEEN" | grep -qF 'plan-waves.sh --stage=plan'; then
+if grep -qF 'plan-waves.sh --stage=plan' <<<"$SECTION_BETWEEN"; then
   pass_msg "wave-plan section invokes plan-waves.sh with --stage=plan"
 else
   fail_msg "wave-plan section does not pass --stage=plan to plan-waves.sh"

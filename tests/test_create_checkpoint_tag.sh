@@ -77,7 +77,7 @@ fi
 
 inc
 BODY=$(git tag -l --format='%(contents)' "$TAG1")
-if echo "$BODY" | grep -q "Issues: #310, #311"; then
+if grep -q "Issues: #310, #311" <<<"$BODY"; then
   pass_msg "annotation has Issues line"
 else
   fail_msg "annotation missing 'Issues: #310, #311'; body was:"
@@ -85,7 +85,7 @@ else
 fi
 
 inc
-if echo "$BODY" | grep -Eq "PRs:[[:space:]]+#450, #451"; then
+if grep -Eq "PRs:[[:space:]]+#450, #451" <<<"$BODY"; then
   pass_msg "annotation has PRs line"
 else
   fail_msg "annotation missing 'PRs: #450, #451'; body was:"
@@ -94,7 +94,7 @@ fi
 
 inc
 REMOTE_TAGS=$(git ls-remote --tags origin 2>/dev/null || echo "")
-if echo "$REMOTE_TAGS" | grep -q "refs/tags/checkpoint/"; then
+if grep -q "refs/tags/checkpoint/" <<<"$REMOTE_TAGS"; then
   fail_msg "tag was pushed to remote (expected local-only)"
 else
   pass_msg "tag was NOT pushed to remote"
@@ -125,7 +125,7 @@ else
 fi
 
 inc
-if echo "$OUT" | grep -q "$TAG3"; then
+if grep -q "$TAG3" <<<"$OUT"; then
   pass_msg "--dry-run output mentions $TAG3"
 else
   fail_msg "--dry-run output missing $TAG3; output was:"
@@ -149,7 +149,7 @@ else
 fi
 
 inc
-if echo "$OUT4" | grep -Eq "DRY RUN: would create tag checkpoint/${DATE}-[0-9]{2}"; then
+if grep -Eq "DRY RUN: would create tag checkpoint/${DATE}-[0-9]{2}" <<<"$OUT4"; then
   pass_msg "scripts/ dry-run output has expected shape"
 else
   fail_msg "scripts/ dry-run output missing 'DRY RUN: would create tag checkpoint/${DATE}-NN'; output was:"
@@ -205,7 +205,7 @@ else
 fi
 
 inc
-if echo "$OUT5" | grep -Eq "DRY RUN: would create tag checkpoint/${DATE}-[0-9]{2}"; then
+if grep -Eq "DRY RUN: would create tag checkpoint/${DATE}-[0-9]{2}" <<<"$OUT5"; then
   pass_msg "PIPELINE_PROJECT_ROOT dry-run output has expected shape"
 else
   fail_msg "PIPELINE_PROJECT_ROOT dry-run output missing 'DRY RUN: would create tag checkpoint/${DATE}-NN'; output was:"
@@ -216,7 +216,7 @@ inc
 # The resolved project's base branch is 'proj2-base'. The annotation body
 # must reflect that, proving the script switched to proj2's git repo and not
 # proj's 'pipeline' branch.
-if echo "$OUT5" | grep -q "Base branch: proj2-base"; then
+if grep -q "Base branch: proj2-base" <<<"$OUT5"; then
   pass_msg "PIPELINE_PROJECT_ROOT resolved repo is proj2 (annotation lists proj2-base)"
 else
   fail_msg "PIPELINE_PROJECT_ROOT did not resolve to proj2; output was:"
@@ -227,7 +227,7 @@ inc
 # proj2 must have created no tag (dry run); also proj must have no new tag
 # from this invocation. We assert specifically on proj2 since that's the
 # resolved root.
-if ! (cd "$PROJ2" && git tag --list "checkpoint/${DATE}-*" | grep -q .); then
+if ! (cd "$PROJ2" && _gq="$(git tag --list "checkpoint/${DATE}-*")" && grep -q . <<<"$_gq"); then
   pass_msg "PIPELINE_PROJECT_ROOT dry-run did not create a tag in proj2"
 else
   fail_msg "PIPELINE_PROJECT_ROOT dry-run unexpectedly created a tag in proj2"
@@ -262,7 +262,7 @@ else
 fi
 
 inc
-if echo "$OUT6" | grep -q "could not locate consumer repo"; then
+if grep -q "could not locate consumer repo" <<<"$OUT6"; then
   pass_msg "error message names the missing consumer repo"
 else
   fail_msg "expected stderr to contain 'could not locate consumer repo'; output was:"
@@ -311,7 +311,7 @@ fi
 
 inc
 # And no tag should have been created on the dud branch attempt.
-if ! (cd "$PROJ3" && git tag --list "checkpoint/${DATE}-*" | grep -q .); then
+if ! (cd "$PROJ3" && _gq="$(git tag --list "checkpoint/${DATE}-*")" && grep -q . <<<"$_gq"); then
   pass_msg "no checkpoint tag created when checkout fails"
 else
   fail_msg "tag was created despite checkout failure"

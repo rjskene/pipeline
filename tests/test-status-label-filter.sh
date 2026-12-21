@@ -208,7 +208,7 @@ else
 
   # (b) the section names the filter script
   inc
-  if printf '%s\n' "$LABEL_WINDOW" | grep -qF 'filter-issues-by-label.sh'; then
+  if grep -qF 'filter-issues-by-label.sh' <<<"$LABEL_WINDOW"; then
     pass_msg "b. the --label section names filter-issues-by-label.sh"
   else
     fail_msg "b. the --label section names filter-issues-by-label.sh" \
@@ -217,8 +217,8 @@ else
 
   # (c) union/OR semantics stated AND contrasted with `gh issue list --label`
   inc
-  if printf '%s\n' "$LABEL_WINDOW" | grep -qiE 'union|\bOR\b' \
-     && printf '%s\n' "$LABEL_WINDOW" | grep -qF 'gh issue list --label'; then
+  if grep -qiE 'union|\bOR\b' <<<"$LABEL_WINDOW" \
+     && grep -qF 'gh issue list --label' <<<"$LABEL_WINDOW"; then
     pass_msg "c. the --label section states union/OR semantics and contrasts gh issue list --label (AND)"
   else
     fail_msg "c. the --label section states union/OR semantics and contrasts gh issue list --label (AND)" \
@@ -227,8 +227,8 @@ else
 
   # (d) per-invocation only, no pipeline.config default
   inc
-  if printf '%s\n' "$LABEL_WINDOW" | grep -qiE 'per-invocation' \
-     && printf '%s\n' "$LABEL_WINDOW" | grep -qiE 'no (persistent )?.?pipeline\.config|no config default|pipeline\.config default'; then
+  if grep -qiE 'per-invocation' <<<"$LABEL_WINDOW" \
+     && grep -qiE 'no (persistent )?.?pipeline\.config|no config default|pipeline\.config default' <<<"$LABEL_WINDOW"; then
     pass_msg "d. the --label section states the flag is per-invocation with NO pipeline.config default"
   else
     fail_msg "d. the --label section states the flag is per-invocation with NO pipeline.config default" \
@@ -261,7 +261,7 @@ else
   # (g) --table composes with --label
   inc
   TABLE_WINDOW=$(section_window "$SKILL_MD" '## Table-only mode (--table)')
-  if printf '%s\n' "$TABLE_WINDOW" | grep -qF -- '--label'; then
+  if grep -qF -- '--label' <<<"$TABLE_WINDOW"; then
     pass_msg "g. the --table section states --label composes with it"
   else
     fail_msg "g. the --table section states --label composes with it" \
@@ -323,7 +323,7 @@ if [ ! -f "$SKILLS_API" ]; then
   fail_msg "docs/skills-api.md exists" "missing: $SKILLS_API"
 else
   inc
-  if grep -E '^\|.*/pipeline:status.*\|' "$SKILLS_API" | grep -qF -- '--label'; then
+  if _gq="$(grep -E '^\|.*/pipeline:status.*\|' "$SKILLS_API")" && grep -qF -- '--label' <<<"$_gq"; then
     pass_msg "h1. docs/skills-api.md master-table /pipeline:status row lists --label"
   else
     fail_msg "h1. docs/skills-api.md master-table /pipeline:status row lists --label" \
@@ -336,7 +336,7 @@ else
     grab && /^### / { exit }
     grab { print }
   ' "$SKILLS_API")
-  if printf '%s\n' "$STATUS_SUBSECTION" | grep -qE '^- .*--label'; then
+  if grep -qE '^- .*--label' <<<"$STATUS_SUBSECTION"; then
     pass_msg "h2. docs/skills-api.md '### status' subsection has a --label bullet"
   else
     fail_msg "h2. docs/skills-api.md '### status' subsection has a --label bullet" \

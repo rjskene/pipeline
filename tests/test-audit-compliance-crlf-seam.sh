@@ -60,20 +60,20 @@ if make_crlf_jq_bin "$TMPDIR/bin"; then
     --commits-json "$COMMITS_JSON" \
     --labels-json "$LABELS_JSON" 2>&1)"
 
-  if echo "$OUT" | grep -qF "| TDD   | yes (PATH B) | test committed before/with source (test-first) | PASS |"; then
+  if grep -qF "| TDD   | yes (PATH B) | test committed before/with source (test-first) | PASS |" <<<"$OUT"; then
     pass_msg "CRLF-seam: PATH B PASS TDD row survives Windows CRLF jq"
   else
     fail_msg "CRLF-seam: PATH B PASS TDD row missing (SRC_COUNT zeroed by CR on jq -r file paths)"
     echo "$OUT" | sed 's/^/    /'
   fi
 
-  if echo "$OUT" | grep -qF "Aggregate: Compliant"; then
+  if grep -qF "Aggregate: Compliant" <<<"$OUT"; then
     pass_msg "CRLF-seam: Aggregate: Compliant"
   else
     fail_msg "CRLF-seam: Aggregate is not Compliant under CRLF jq"
   fi
 
-  if ! printf '%s' "$OUT" | grep -q $'\r'; then
+  if ! grep -q $'\r' <<<"$OUT"; then
     pass_msg "CRLF-seam: no stray CR in audit output"
   else
     fail_msg "CRLF-seam: audit output carries a stray CR under CRLF jq"

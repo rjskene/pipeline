@@ -62,7 +62,7 @@ if [ "${PIPELINE_USE_LOCAL_PLUGIN:-}" = "true" ] && command -v git >/dev/null 2>
   if [ -n "$_rpr_top" ] && [ -f "$_rpr_top/.claude-plugin/plugin.json" ]; then
     _rpr_origin="$(git -C "$_rpr_top" remote get-url origin 2>/dev/null)"
     # Match rjskene/pipeline with optional .git suffix and either https or ssh form.
-    if printf '%s' "$_rpr_origin" | grep -Eq '(^|[:/])rjskene/pipeline(\.git)?$'; then
+    if grep -Eq '(^|[:/])rjskene/pipeline(\.git)?$' <<<"$_rpr_origin"; then
       export CLAUDE_PLUGIN_ROOT="$_rpr_top"
       unset _rpr_top _rpr_origin
       return 0 2>/dev/null || exit 0

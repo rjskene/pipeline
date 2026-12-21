@@ -332,7 +332,7 @@ while IFS= read -r iline; do
     reason=""
     if [ -n "$iscope" ] && [ "$iscope" = "$tscope" ]; then
       reason="scope-match"
-    elif printf '%s' "$ibody" | grep -qE "#${tnum}([^0-9]|\$)"; then
+    elif grep -qE "#${tnum}([^0-9]|\$)" <<<"$ibody"; then
       reason="body-reference"
     fi
     if [ -n "$reason" ]; then

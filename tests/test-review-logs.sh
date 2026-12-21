@@ -34,7 +34,7 @@ mkdir -p "$TMP1/fake-plugin/scripts"
 cp "$SCRIPT" "$TMP1/fake-plugin/scripts/review-logs.sh"
 chmod +x "$TMP1/fake-plugin/scripts/review-logs.sh"
 OUT1=$(env -u PIPELINE_PROJECT_ROOT bash "$TMP1/fake-plugin/scripts/review-logs.sh" 2>&1 || true)
-if echo "$OUT1" | grep -q "issue-999-20260101T000000.log"; then
+if grep -q "issue-999-20260101T000000.log" <<<"$OUT1"; then
   _pass "Test 1: summary lists seeded log"
 else
   _fail "Test 1: summary missing seeded log" "$OUT1"
@@ -46,7 +46,7 @@ echo "Test 2: PIPELINE_PROJECT_ROOT override"
 TMP2="$(mktemp -d)"
 _seed_consumer "$TMP2"
 OUT2=$(PIPELINE_PROJECT_ROOT="$TMP2" bash "$SCRIPT" 2>&1 || true)
-if echo "$OUT2" | grep -q "issue-999-20260101T000000.log"; then
+if grep -q "issue-999-20260101T000000.log" <<<"$OUT2"; then
   _pass "Test 2: override resolves seeded log"
 else
   _fail "Test 2: override missed seeded log" "$OUT2"
@@ -68,7 +68,7 @@ cp "$SCRIPT" "$TMP3/inner/fake-plugin/scripts/review-logs.sh"
 chmod +x "$TMP3/inner/fake-plugin/scripts/review-logs.sh"
 OUT3=$(env -u PIPELINE_PROJECT_ROOT bash "$TMP3/inner/fake-plugin/scripts/review-logs.sh" 2>&1 || true)
 # Walk-up must stop at "inner" (which has both), not at the outer stray.
-if echo "$OUT3" | grep -q "issue-777-20260101T000000.log"; then
+if grep -q "issue-777-20260101T000000.log" <<<"$OUT3"; then
   _pass "Test 3: walk-up stops at directory with both pipeline.config AND .git"
 else
   _fail "Test 3: stray pipeline.config was not rejected" "$OUT3"
@@ -83,7 +83,7 @@ _seed_consumer "$TMP4"
 printf '2026-01-01T00:00:00Z\tsession-abc\tdo-stuff\t100\t10\t250\tfile.json\n' \
   > "$TMP4/.claude/logs/subagents.log"
 OUT4=$(PIPELINE_PROJECT_ROOT="$TMP4" bash "$SCRIPT" --subagents 2>&1 || true)
-if echo "$OUT4" | grep -q "do-stuff"; then
+if grep -q "do-stuff" <<<"$OUT4"; then
   _pass "Test 4: --subagents reads from resolved project root"
 else
   _fail "Test 4: --subagents did not find seeded subagents.log" "$OUT4"

@@ -179,7 +179,7 @@ if [ "${1:-}" = "fold-select" ]; then
     case "$line" in "SIGNAL "*) ;; *) continue ;; esac
     issue="${line#*issue=}"; issue="${issue%% *}"; issue="${issue#\#}"
     title="$(sig_field "$line" title)"
-    if printf '%s' "$title" | grep -qiE "$HIGH_UNCERTAINTY_RE"; then
+    if grep -qiE "$HIGH_UNCERTAINTY_RE" <<<"$title"; then
       printf 'SKIP issue=#%s reason=high-uncertainty title="%s"\n' "$issue" "$(sig_esc "$title")"
       continue
     fi

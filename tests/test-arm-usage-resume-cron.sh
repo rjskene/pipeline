@@ -39,7 +39,7 @@ run_emit() {
 # assert_contains <label> <substring> — $OUT contains the literal substring.
 assert_contains() {
   local label="$1" needle="$2"
-  if printf '%s' "$OUT" | grep -qF "$needle"; then
+  if grep -qF "$needle" <<<"$OUT"; then
     pass_msg "$label: output contains \"$needle\""
   else
     fail_msg "$label: missing \"$needle\" (got: $OUT)"
@@ -71,7 +71,7 @@ if [ "$HELP_RC" -eq 0 ]; then
 else
   fail_msg "--help exited non-zero (rc=$HELP_RC)"
 fi
-if printf '%s' "$HELP_OUT" | grep -q 'arm-usage-resume'; then
+if grep -q 'arm-usage-resume' <<<"$HELP_OUT"; then
   pass_msg "--help prints arm-usage-resume banner"
 else
   fail_msg "--help missing arm-usage-resume banner"
@@ -141,26 +141,26 @@ inc_scenario "Scenario 5: ## Usage gate prose hardening"
 # extractor is now a plain read.
 GATE_SECTION="$(cat "$SKILL")"
 
-if printf '%s' "$GATE_SECTION" | grep -qF "arm-usage-resume-cron.sh"; then
+if grep -qF "arm-usage-resume-cron.sh" <<<"$GATE_SECTION"; then
   pass_msg "section references arm-usage-resume-cron.sh (no hand-reconstruction)"
 else
   fail_msg "section does NOT reference arm-usage-resume-cron.sh"
 fi
 
-if printf '%s' "$GATE_SECTION" | grep -q "ScheduleWakeup"; then
+if grep -q "ScheduleWakeup" <<<"$GATE_SECTION"; then
   pass_msg "section contains an explicit ScheduleWakeup ban reference"
 else
   fail_msg "section missing ScheduleWakeup ban reference"
 fi
 
 # Red-flag callout markers: auto-resume-is-default + never-stop-and-ask.
-if printf '%s' "$GATE_SECTION" | grep -qi "DEFAULT"; then
+if grep -qi "DEFAULT" <<<"$GATE_SECTION"; then
   pass_msg "section contains auto-resume-is-DEFAULT phrasing"
 else
   fail_msg "section missing auto-resume-is-DEFAULT phrasing"
 fi
 
-if printf '%s' "$GATE_SECTION" | grep -qi "stop-and-ask"; then
+if grep -qi "stop-and-ask" <<<"$GATE_SECTION"; then
   pass_msg "section contains never-stop-and-ask phrasing"
 else
   fail_msg "section missing never-stop-and-ask phrasing"

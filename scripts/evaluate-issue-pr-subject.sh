@@ -49,7 +49,7 @@ for path in "$@"; do
   done
   for n in "${needles[@]}"; do
     [ -n "$n" ] || continue
-    if printf '%s\n' "$CONTENT" | grep -qF -- "$n"; then
+    if grep -qF -- "$n" <<<"$CONTENT"; then
       echo "SUBJECT=yes MATCH=$path:$n"
       exit 0
     fi

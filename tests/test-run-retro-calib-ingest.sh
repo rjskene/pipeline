@@ -58,17 +58,17 @@ CALIB
 retro() { bash "$HELPER" --cycle 0 --fixture "$FIX" "$@" 2>&1; }
 
 expect_line() { # <label> <text> <exact line>
-  if printf '%s\n' "$2" | grep -qxF -- "$3"; then pass_msg "$1"; else
+  if grep -qxF -- "$3" <<<"$2"; then pass_msg "$1"; else
     fail_msg "$1 (missing line: $3)"
   fi
 }
 expect_re() { # <label> <text> <ERE>
-  if printf '%s\n' "$2" | grep -qE -- "$3"; then pass_msg "$1"; else
+  if grep -qE -- "$3" <<<"$2"; then pass_msg "$1"; else
     fail_msg "$1 (no line matching: $3)"
   fi
 }
 refute_sub() { # <label> <text> <substring>
-  if printf '%s\n' "$2" | grep -qF -- "$3"; then fail_msg "$1 (unexpectedly present: $3)"; else
+  if grep -qF -- "$3" <<<"$2"; then fail_msg "$1 (unexpectedly present: $3)"; else
     pass_msg "$1"
   fi
 }
