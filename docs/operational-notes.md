@@ -119,6 +119,8 @@ export CLAUDE_PLUGIN_ROOT=<repo-working-tree>   # in dogfood the repo tree IS th
 - `PIPELINE_REPO` does not reliably propagate into subshells; `export` it (also
   bites `post-plan.sh`, `derive-pr-title.sh`, `setup-worktree.sh`,
   `cleanup-worktree.sh`, `auto-merge-gate.sh`).
+- Stale skill bodies are no longer a reason to hand-drive: run each campaign in a
+  fresh `trunk` session ([dev-structure.md](dev-structure.md)).
 
 ## 4. Subagent type availability
 
