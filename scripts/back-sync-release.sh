@@ -14,6 +14,10 @@
 # Conflict path: true delete/modify conflicts (which -X theirs cannot resolve)
 #                open a draft PR release-back-sync/<short-sha> against staging
 #                with conflict markers preserved for human resolution.
+# Rejected push: exits 1. The PR rule on staging (docs/dev-structure.md) rejects
+#                a direct push from anyone but the workflow's deploy key, and a
+#                swallowed rejection would leave staging silently without the
+#                release commit.
 # Idempotent:    if <sha> is already an ancestor of staging, returns early
 #                with "already synced".
 
@@ -48,6 +52,12 @@ if _is_ancestor "origin/staging" || _is_ancestor "refs/heads/staging" || _is_anc
   exit 0
 fi
 
+push_or_fail() {
+  git push origin "$1" && return 0
+  echo "back-sync: FAILED — push of $1 was rejected; $SHA is not on staging" >&2
+  exit 1
+}
+
 # Check out staging from origin so the cherry-pick lands on the right base.
 git checkout -B staging "origin/staging" 2>/dev/null || git checkout staging
 
@@ -58,7 +68,7 @@ git fetch -q origin "$SHA" 2>/dev/null || true
 # Clean path: fast-forward staging to the release SHA, push to origin/staging.
 # ---------------------------------------------------------------------------
 if git merge --ff-only "$SHA"; then
-  git push origin staging
+  push_or_fail staging
   echo "back-sync: fast-forwarded staging to $SHA"
   exit 0
 fi
@@ -74,7 +84,7 @@ fi
 # ---------------------------------------------------------------------------
 MERGE_MSG="chore(back-sync): merge release commit $SHORT_SHA from main"
 if git merge --no-edit -X theirs -m "$MERGE_MSG" "$SHA"; then
-  git push origin staging
+  push_or_fail staging
   echo "back-sync: merged $SHA into staging with -X theirs"
   exit 0
 fi
@@ -95,7 +105,7 @@ git cherry-pick -x "$SHA" || true
 git add -A
 git commit --allow-empty -m "WIP: back-sync conflict for $SHA — resolve manually" || true
 
-git push origin "$BRANCH"
+push_or_fail "$BRANCH"
 
 BODY_FILE="$(mktemp)"
 cat > "$BODY_FILE" <<EOF
@@ -113,7 +123,10 @@ gh pr create \
   --base staging \
   --head "$BRANCH" \
   --title "chore: back-sync release $SHORT_SHA to staging (conflict)" \
-  --body-file "$BODY_FILE"
+  --body-file "$BODY_FILE" || {
+  echo "back-sync: FAILED — $BRANCH is pushed but its draft PR was not opened; $SHA is not on staging" >&2
+  exit 1
+}
 
 rm -f "$BODY_FILE"
 echo "back-sync: opened draft PR for $SHA (conflict path)"

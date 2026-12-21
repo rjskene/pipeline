@@ -1,6 +1,11 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
-  "_comment": "dogfood-only. Registers (1) the PreToolUse enforce-comment-trust hook (issue #549), (2) the SessionStart dogfood-refresh hook (issue #611) and (3) the UserPromptSubmit dogfood-heal-symlink hook (issue #624) — none is part of the published plugin manifest. The tool-use/subagent logging hooks and the agent-cost-capture hook are no longer registered here: since #1616 they ship in the published plugin manifest, gated by PIPELINE_LOGS_ENABLED, and the dogfood local-marketplace install loads that manifest (registering them here too would double-fire). See CLAUDE.md > 'Observability'.",
+  "_comment": "dogfood-only. Registers (1) the PreToolUse enforce-comment-trust hook (issue #549), (2) the SessionStart dogfood-refresh hook (issue #611), (3) the UserPromptSubmit dogfood-heal-symlink hook (issue #624) and (4) the development-structure guard dev/hooks/session-guard.py on PreToolUse, SubagentStop and SessionStart, inert unless .claude/scratch/dev/guard.on exists (docs/dev-structure.md), plus the deny rule for `gh pr merge --admin` — none is part of the published plugin manifest. The tool-use/subagent logging hooks and the agent-cost-capture hook are no longer registered here: since #1616 they ship in the published plugin manifest, gated by PIPELINE_LOGS_ENABLED, and the dogfood local-marketplace install loads that manifest (registering them here too would double-fire). See CLAUDE.md > 'Observability'.",
+  "permissions": {
+    "deny": [
+      "Bash(gh pr merge *--admin*)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -9,6 +14,26 @@
           {
             "type": "command",
             "command": "python3 ${CLAUDE_PROJECT_DIR:-.}/hooks/enforce-comment-trust.py"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PROJECT_DIR:-.}/dev/hooks/session-guard.py"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PROJECT_DIR:-.}/dev/hooks/session-guard.py"
           }
         ]
       }
@@ -49,6 +74,15 @@
           {
             "type": "command",
             "command": "bash ${CLAUDE_PROJECT_DIR:-.}/hooks/doctor-on-update.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PROJECT_DIR:-.}/dev/hooks/session-guard.py"
           }
         ]
       }
