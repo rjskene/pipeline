@@ -55,7 +55,7 @@
 #
 # Post-suite worktree/branch leak guard (issue #1316). Fixture tests that drive
 # scripts/setup-worktree.sh once cut REAL worktrees + branches in the live repo
-# when a session exported PIPELINE_PROJECT_ROOT (the script honours that var
+# when a session exported PIPELINE_PROJECT_ROOT (the script honors that var
 # over cwd). The runner now snapshots `git worktree list --porcelain` and
 # `git branch --list` of the guard repo BEFORE Phase 1 and again AFTER the
 # serial retry, and DIFFS them: every entry that appeared during the run is
