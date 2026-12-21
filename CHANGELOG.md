@@ -1,5 +1,72 @@
 # Changelog
 
+## [0.26.2](https://github.com/rjskene/pipeline/compare/v0.26.1...v0.26.2) (2026-12-21)
+
+
+### Features
+
+* **merge:** shared _pr-closes-issue.sh closing-read + refs-only finalize helper ([#1705](https://github.com/rjskene/pipeline/issues/1705)) ([7015c10](https://github.com/rjskene/pipeline/commit/7015c1039e30629dec692b207fdf28a361710e63))
+
+
+### Bug Fixes
+
+* **agents:** name the Bash timeout 600000 rule for test calls in stage agent bodies ([e07f7e0](https://github.com/rjskene/pipeline/commit/e07f7e0d2f10b4b6a7b2f9dde433dc4a31198b2e))
+* **agents:** state the Bash timeout: 600000 test-call rule in stage agent bodies ([#1734](https://github.com/rjskene/pipeline/issues/1734)) ([93b774d](https://github.com/rjskene/pipeline/commit/93b774da1cbea04bbace92582282b8561dbadc57))
+* **auto-merge-gate:** an unedited template verdict line (**Verdict:** Approved|Flagged) gates green ([cf5ada7](https://github.com/rjskene/pipeline/commit/cf5ada7c52fd09592c824edb44fa4b6e45ee8820))
+* **auto-merge-gate:** unedited template verdict line (Approved|Flagged) yields no-verdict ([e738c7e](https://github.com/rjskene/pipeline/commit/e738c7e7ea1907ac88df1b3fe19317734bd87394)), closes [#1706](https://github.com/rjskene/pipeline/issues/1706)
+* **boot:** default the plugin-root pin to empty and surface the resolver NOTE via 2&gt;&1 ([2cebba1](https://github.com/rjskene/pipeline/commit/2cebba108e544c70c9bfd723a77139ca5b7fe504))
+* **boot:** make the plugin-root pin an empty default and surface the resolver NOTE ([aadba0b](https://github.com/rjskene/pipeline/commit/aadba0b1cbfd237ad71a98cfd0cfa1b89249bd38)), closes [#1714](https://github.com/rjskene/pipeline/issues/1714)
+* **campaign:** lint the path-hint marker before filing ([08e560f](https://github.com/rjskene/pipeline/commit/08e560f5749ab5c614e3d24eaa2c5fc15162ef01))
+* **ci-wait:** add await-pr-checks.sh registration poll ([#1709](https://github.com/rjskene/pipeline/issues/1709)) ([f5347cd](https://github.com/rjskene/pipeline/commit/f5347cd8371fdec70f77743ad339d244d233537d))
+* **ci-wait:** merge loop waits for check registration before --watch ([#1709](https://github.com/rjskene/pipeline/issues/1709)) ([5168078](https://github.com/rjskene/pipeline/commit/5168078ba3cc0ec4b34f91150338c797994d9e14))
+* **ci-wait:** skills wait for check registration before --watch ([#1709](https://github.com/rjskene/pipeline/issues/1709)) ([d8514c1](https://github.com/rjskene/pipeline/commit/d8514c100716839afd8d496e766379b266e96f50))
+* **ci-wait:** wait for check registration before gh pr checks --watch ([f14b928](https://github.com/rjskene/pipeline/commit/f14b928342f80bc663c1cabf0ec2142addad3d1b))
+* **classify:** add hint-lint to refuse path-hint=D at filing time ([06f1c19](https://github.com/rjskene/pipeline/commit/06f1c19e7b3eff9b23b13daa4356d7b43e7f9847))
+* **classify:** hint parser accepts only A-C, silently dropping path-hint=D on filed issues ([d620176](https://github.com/rjskene/pipeline/commit/d6201761662a6dd4913dd0bc9c327af2c2e91034))
+* **classify:** report a rejected path-hint letter instead of dropping it silently ([d71659c](https://github.com/rjskene/pipeline/commit/d71659c1ee627649e65a2e93aaa331107994b107))
+* **derive-pr-title:** keep a canonical type whose scope fails the strict scope class ([4f5b470](https://github.com/rjskene/pipeline/commit/4f5b470522b28fda25121708ea069077a78fac02)), closes [#1707](https://github.com/rjskene/pipeline/issues/1707)
+* **derive-pr-title:** keep a prefixed title with a free-form scope instead of double-prefixing it ([9dc65c4](https://github.com/rjskene/pipeline/commit/9dc65c428b95f7c368770b15f4fb9329b5984787))
+* **derive-pr-title:** unwrap and normalize free-form inner scopes ([7081209](https://github.com/rjskene/pipeline/commit/7081209be9671581d88bf9ab428b0ef45ef71a91)), closes [#1707](https://github.com/rjskene/pipeline/issues/1707)
+* **derive-pr-title:** unwrap only real CC inner prefixes; repoint title-gate comment ([5bd1b4d](https://github.com/rjskene/pipeline/commit/5bd1b4d76f8cf87e7930d814b25e7676979243c4))
+* **derive-pr-title:** unwrap only real Conventional-Commits inner prefixes ([4cb0413](https://github.com/rjskene/pipeline/commit/4cb0413e71d91cbfcf236383e51895d25c81d321))
+* **evaluate-issue-plan:** confine evaluator temp files to a per-issue scratch dir ([ae317df](https://github.com/rjskene/pipeline/commit/ae317dfa685d23a7acca81dbc91e7042995c9557))
+* **evaluate-issue-plan:** make skill-edit coverage a plan-time grep of rewritten phrases ([5a78d8f](https://github.com/rjskene/pipeline/commit/5a78d8fb3151979422019c79e47f54f1ab3c6f94))
+* **evaluate-issue-plan:** make skill-edit coverage executable at plan time ([d59fbbe](https://github.com/rjskene/pipeline/commit/d59fbbe7e07640ceb1b07bd1baa318b0a7e30109))
+* **evaluate-issue-pr:** gate browser check on changed paths, not PR-body text ([#1712](https://github.com/rjskene/pipeline/issues/1712)) ([9b7ce31](https://github.com/rjskene/pipeline/commit/9b7ce313c66c455c0e940d6cce13a898ac80d316))
+* **evaluate-issue-pr:** literal "Browser check: skipped" in a PR body forces the browser step for no-frontend PRs ([50a3a34](https://github.com/rjskene/pipeline/commit/50a3a3452586edb290c199587b1d7e1c0610a0d5))
+* **exact-match-guard-sweep:** narrow --against hits to subject-referencing tests, add --all ([7751481](https://github.com/rjskene/pipeline/commit/77514813f06a5da2ef6061060586e3696dee551f))
+* **exact-match-guard-sweep:** narrow --against hits to subject-referencing tests, drop bare short-word needles, add --all ([382196b](https://github.com/rjskene/pipeline/commit/382196b7cab4672b1d9d873cae0b922b3797f7cb)), closes [#1710](https://github.com/rjskene/pipeline/issues/1710)
+* **execute-issue-plan:** allow correcting a PR title summary that misstates delivered scope ([40fdf0f](https://github.com/rjskene/pipeline/commit/40fdf0f9b4a64e323f5ce547bc4e76b3b4e07641)), closes [#1707](https://github.com/rjskene/pipeline/issues/1707)
+* **execute-issue-plan:** stage-skill Boot intros say to rerun the fence in every Bash call ([862e9a5](https://github.com/rjskene/pipeline/commit/862e9a578abc5a12cd7e4ae84b9e4bb294805707))
+* **fullsend-preflight:** block no-pr on an empty or ambiguous PR resolution instead of guessing ([c9bbe53](https://github.com/rjskene/pipeline/commit/c9bbe537e73b0e971c3c193add8b986c5612b444))
+* **fullsend-preflight:** block no-pr on empty or ambiguous PR instead of passing --pr "" ([7e93fb0](https://github.com/rjskene/pipeline/commit/7e93fb04268f9977c5b2e51899691b21dc2716a6))
+* **fullsend:** expose PR_REFUSED from fullsend_resolve_pr ([a3be148](https://github.com/rjskene/pipeline/commit/a3be1485fa8d55067ea68732875e7142d6fd55a5))
+* **fullsend:** relay per-issue SCRATCH= into plan and plan-eval dispatch prompts ([e89afda](https://github.com/rjskene/pipeline/commit/e89afdaf2c0a91b4e19830c496cd957871313142))
+* **harness:** local full-suite runs overrun the 600s Bash cap under concurrent agents; enforce-test-timeout blocks the backgrounded shape ([77d8256](https://github.com/rjskene/pipeline/commit/77d8256f5eb469512b8211a1f6800d3e1b486859))
+* **hooks:** allow only instant commands after a backgrounded test run ([#1708](https://github.com/rjskene/pipeline/issues/1708)) ([dd23ed5](https://github.com/rjskene/pipeline/commit/dd23ed5b7e12663c66ce1c95300b13b366989273))
+* **hooks:** enforce-test-timeout exempts a test run backgrounded with & to a log file ([#1708](https://github.com/rjskene/pipeline/issues/1708)) ([7a241c2](https://github.com/rjskene/pipeline/commit/7a241c2f29ce05b0b9bf4e06a712154be70b1234))
+* **merge:** cleanup-worktree.sh and finish-manual-merge.sh still close an issue whose merged PR is Refs-only ([8bbd5e6](https://github.com/rjskene/pipeline/commit/8bbd5e692390c315235b53fca0ea8e70e8e4e392))
+* **merge:** cleanup-worktree.sh leaves a Refs-only issue open ([#1705](https://github.com/rjskene/pipeline/issues/1705)) ([8c2f213](https://github.com/rjskene/pipeline/commit/8c2f2130e34e7dbd5589f99fdb3ff441e70ea300))
+* **merge:** finish-manual-merge.sh leaves a Refs-only issue open ([#1705](https://github.com/rjskene/pipeline/issues/1705)) ([efcf54c](https://github.com/rjskene/pipeline/commit/efcf54ce1f8105702940c6dece683ba46fa5500f))
+* **plan-campaign:** fold-select/aggregate-signals truncate SIGNAL titles at an escaped quote ([a4a9024](https://github.com/rjskene/pipeline/commit/a4a902449caadea7a7af736c8335d2aec68075be))
+* **plan-campaign:** parse escaped quotes in SIGNAL title fields ([#1715](https://github.com/rjskene/pipeline/issues/1715)) ([bbc7ca7](https://github.com/rjskene/pipeline/commit/bbc7ca776dbdc343f1359f8f7b9f2d21cd4371e3))
+* **plan-issue:** concurrent planners share one session scratchpad and clobber each other's temp files ([8d46965](https://github.com/rjskene/pipeline/commit/8d469653ccd219c3c9c802f7f68a42db63c9ddcd))
+* **plan-issue:** confine planner temp files to a per-issue scratch dir ([2cb0d72](https://github.com/rjskene/pipeline/commit/2cb0d72c06d09a4eed64fda349b1475829cacd72))
+* **pr-eval-preflight:** explicit empty --pr is fatal no-pr, no cascade fallback ([007bca5](https://github.com/rjskene/pipeline/commit/007bca566b5653553951209b7fbcf1f447aafa0a))
+* **pr-eval-preflight:** resolve the PR like fullsend_resolve_pr, refuse ambiguity ([e58b3da](https://github.com/rjskene/pipeline/commit/e58b3da91d6d6bc7f740b62cfed263c593269795))
+* promote staging to main — campaign fixes for timeout hook, preflight, merge gate, boot fence and pipefail grep sweep ([#1771](https://github.com/rjskene/pipeline/issues/1771)) ([65a359b](https://github.com/rjskene/pipeline/commit/65a359b3248d590fabec6021e2f4431cf74c5877))
+* replace pipes into grep -q with here-strings under pipefail ([0d3a4aa](https://github.com/rjskene/pipeline/commit/0d3a4aaf4e3eaca6a7089c7450882aa4257077d3))
+* **scripts:** here-string grep -q under pipefail ([#1701](https://github.com/rjskene/pipeline/issues/1701)) ([4682e29](https://github.com/rjskene/pipeline/commit/4682e2969ecbe2f49c9c78dd592fc0ab91ddea36))
+* **skills:** sanction --chunk k/8 when --changed-only overruns the 600s cap ([#1708](https://github.com/rjskene/pipeline/issues/1708)) ([d9018fb](https://github.com/rjskene/pipeline/commit/d9018fb23a976962a2d1090116f702f764809b71))
+* **skills:** stage-skill Boot says rerun the fence in every Bash call using CLAUDE_PLUGIN_ROOT ([bbc8ae6](https://github.com/rjskene/pipeline/commit/bbc8ae613066aaba9848d9df742a0b847f1b6fa1))
+* **tests:** here-string grep -q in the self-resolve Boot test ([#1701](https://github.com/rjskene/pipeline/issues/1701)) ([a9664ab](https://github.com/rjskene/pipeline/commit/a9664ab16889111093790817c1b79bea51bf3a18))
+* **tests:** here-string grep -q under pipefail, batch 1/5 ([#1701](https://github.com/rjskene/pipeline/issues/1701)) ([196de8e](https://github.com/rjskene/pipeline/commit/196de8e2cb3ef35c6c800f82fa83367c9c71810e))
+* **tests:** here-string grep -q under pipefail, batch 2/5 ([#1701](https://github.com/rjskene/pipeline/issues/1701)) ([de41af4](https://github.com/rjskene/pipeline/commit/de41af434d951f2ba6bc49a853979239f10e7545))
+* **tests:** here-string grep -q under pipefail, batch 3/5 ([#1701](https://github.com/rjskene/pipeline/issues/1701)) ([7cf1a81](https://github.com/rjskene/pipeline/commit/7cf1a8129f0472b227fee3ccb0c6fec655a93a39))
+* **tests:** here-string grep -q under pipefail, batch 4/5 ([#1701](https://github.com/rjskene/pipeline/issues/1701)) ([f11955a](https://github.com/rjskene/pipeline/commit/f11955ae76923e3ca80e649a96675c9530dbfb4e))
+* **tests:** here-string grep -q under pipefail, batch 5/5 ([#1701](https://github.com/rjskene/pipeline/issues/1701)) ([41a5618](https://github.com/rjskene/pipeline/commit/41a56182d8134e091e238fa9e6be5e4101bf74aa))
+* **tests:** two unreliable guards — merge-loop (s1) wall-clock flake; plan-eval-executable-scope clause-(b) regex passes with the rule deleted ([578b111](https://github.com/rjskene/pipeline/commit/578b1117eb19f277676a942473ea95bc16f9705d))
+
 ## [0.26.1](https://github.com/rjskene/pipeline/compare/v0.26.0...v0.26.1) (2026-12-20)
 
 
