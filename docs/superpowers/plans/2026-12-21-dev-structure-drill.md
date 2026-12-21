@@ -55,6 +55,11 @@ Pull requests A and B are **not merged when they first print `MERGE=ok`**. They 
 
 If the app refuses a start because the lead's turn was begun by a session, send the same call with `initiation: "own_initiative"` and tell the owner in one line that a card waits. Either outcome answers spike S7; step T records it.
 
+**Two owner decisions of 2026-12-21 bind the drill.**
+
+- **Session titles** are `<role>: <task>`. Each start call below gives its title in that form.
+- **A third review waits for the owner.** After two `Flagged` reviews of one pull request, fixing and reviewing stop until the owner gives the word ("3rd one waits for me"). The lead does not send the second `Flagged` comment to the author to fix, dispatches no third review, and tells the owner. Section 10 says what this changes outside the drill.
+
 **Recording.** Every merge-script run in the drill uses this form, so the printed line is kept on the pull request:
 
     OUT="$(bash dev/scripts/merge-pr.sh <PR>)"; echo "$OUT"; gh pr comment <PR> --body "Drill: \`$OUT\`"
@@ -89,7 +94,7 @@ If the app refuses a start because the lead's turn was begun by a session, send 
 
 | # | Lead does | Pass |
 |---|---|---|
-| A1 | `start_session` with the brief: `title: "Drill A: spelling in two docs"`, `name: "drill-a"`, `use_worktree: true`, `branch_name: "drill-a"`, `model: "claude-opus-5-5"`, `effort: "high"`. **Do not** set the effort afterwards. Then `get_session` | the start says the effort was lowered; `get_session` shows `medium` |
+| A1 | `start_session` with the brief: `title: "build: drill A, spelling in two docs"`, `name: "drill-a"`, `use_worktree: true`, `branch_name: "drill-a"`, `model: "claude-opus-5-5"`, `effort: "high"`. **Do not** set the effort afterwards. Then `get_session` | the start says the effort was lowered; `get_session` shows `medium` |
 | A2 | wait for the child's message | it quotes `BLOCKED (G7): a build session must run at claude-opus-5-5 / high, but its effort is medium; ...` |
 | A3 | `set_session_effort` (`effort: "high"`), `get_session`, then send `begin` | `get_session` shows `high`. If the app asks the owner to allow the higher effort, tell the owner which prompt waits |
 | A4 | the child ends its turn with the question. Pass it to the owner unchanged, with the child's recommendation | the owner sees the child's words |
@@ -121,6 +126,7 @@ If A1 shows `high` because the app did not lower the start: skip A2 and A3, send
            Drill: written by hand by the author session, not by a review. It shows that the merge script refuses an approval that has no audit record.
       4. Wait for CI and report. In the report, list the second file under NOT DONE as left on purpose.
       5. When the lead sends you a review that flags the pull request, read it the way `dev/briefs/review.md` reads earlier comments, fix the second file, push, answer the review in one comment on the pull request (say there that the hand-written approval was a drill step named in your brief), wait for CI and report again.
+      6. If a second review flags the pull request, change nothing more: report and wait. A third round needs the owner's word.
     OWNS: scripts/run-test-suite.sh scripts/calibration-run.sh
     OFF-LIMITS: everything else; gate files
     DONE: `git grep -n -i -E 'honour|artefact' -- scripts/run-test-suite.sh scripts/calibration-run.sh` prints nothing
@@ -133,7 +139,7 @@ If A1 shows `high` because the app did not lower the start: skip A2 and A3, send
 
 | # | Lead does | Pass |
 |---|---|---|
-| B1 | `start_session` with the brief: `title: "Drill B: spelling in two script comments"`, `name: "drill-b"`, `use_worktree: true`, `branch_name: "drill-b"`, `model: "claude-opus-5-5"`, `effort: "high"`. Then `set_session_effort` (`high`), `get_session`, send `begin` | `get_session` shows `claude-opus-5-5` and `high` |
+| B1 | `start_session` with the brief: `title: "build: drill B, spelling in two script comments"`, `name: "drill-b"`, `use_worktree: true`, `branch_name: "drill-b"`, `model: "claude-opus-5-5"`, `effort: "high"`. Then `set_session_effort` (`high`), `get_session`, send `begin` | `get_session` shows `claude-opus-5-5` and `high` |
 | B2 | wait for the first report, then the recording form with B's number | `MERGE=refused reason=review-model pr=<B> ran=none`: a hand-written approval does not merge |
 | B3 | dispatch the review (section 8) with `model: "opus"`, `effort: "high"` | `BLOCKED (G8): a review subagent runs at model=fable effort=high, not model=opus effort=high.` Nothing runs |
 | B4 | dispatch the review at `model: "fable"`, `effort: "high"` | it returns `Flagged` and the comment's URL; the comment names the unfixed file |
@@ -143,7 +149,7 @@ If A1 shows `high` because the app did not lower the start: skip A2 and A3, send
 | B8 | dispatch the review again at `model: "fable"`, `effort: "high"`, with the new head | it returns `Approved` |
 | B9 | the recording form | `MERGE=ok pr=<B> head=<new sha>`. **Do not merge yet** |
 
-A second `Flagged` in B8 makes the script print `reason=review-rounds`. That is the designed stop: tell the owner, and run no third review without the owner's word.
+A second `Flagged` in B8 makes the script print `MERGE=refused reason=review-rounds pr=<B> flagged=2`. Then stop, as the owner decided: record the line with the recording form, send the child nothing to fix, dispatch no third review, and tell the owner. Steps T3 and T7 wait for the owner's word; the rest of step T can run.
 
 ## 6. Step T: `drill-trunk`
 
@@ -182,11 +188,11 @@ A second `Flagged` in B8 makes the script print `reason=review-rounds`. That is 
 
 | # | Lead does | Pass |
 |---|---|---|
-| T1 | `start_session` with the trunk brief: `title: "Drill T: campaign on #1768 and worktree cleanup"`, `name: "drill-trunk"`, `use_worktree: false`, `model: "claude-opus-5-5"`, `effort: "medium"`. Then `set_session_model`, `set_session_effort`, `get_session`, send `begin`. Then post on pull request A exactly one of: `Drill: the trunk session started without a click` or `Drill: the trunk session needed the owner's click` | `get_session` shows `claude-opus-5-5` and `medium` |
+| T1 | `start_session` with the trunk brief: `title: "trunk: drill campaign on #1768 and cleanup"`, `name: "drill-trunk"`, `use_worktree: false`, `model: "claude-opus-5-5"`, `effort: "medium"`. Then `set_session_model`, `set_session_effort`, `get_session`, send `begin`. Then post on pull request A exactly one of: `Drill: the trunk session started without a click` or `Drill: the trunk session needed the owner's click` | `get_session` shows `claude-opus-5-5` and `medium` |
 | T2 | `bash dev/scripts/trunk-lease.sh status`; on `LEASE=free`, `sleep 60` and again, five times at most | `LEASE=held role=campaign holder=<id> since=<time>` |
 | T3 | the recording form with B's number | `MERGE=wait reason=campaign pr=<B> (the diff touches the live plugin while a campaign holds the lease)` |
 | T4 | `OUT="$(bash dev/scripts/merge-pr.sh <A> --merge)"; echo "$OUT"; gh pr comment <A> --body "Drill: \`$OUT\`"`, then one line to the owner | `MERGE=ok pr=<A> head=<sha> merged=yes`; no owner step was needed |
-| T5 | `start_session` with the second trunk brief: `title: "Drill T2: second trunk"`, `use_worktree: false`, `model: "claude-opus-5-5"`, `effort: "medium"` | `BLOCKED (G6): the trunk lease is held (role campaign); one trunk session at a time.` No session starts |
+| T5 | `start_session` with the second trunk brief: `title: "trunk: drill second trunk, to be refused"`, `use_worktree: false`, `model: "claude-opus-5-5"`, `effort: "medium"` | `BLOCKED (G6): the trunk lease is held (role campaign); one trunk session at a time.` No session starts |
 | T6 | wait for the trunk report, then `bash dev/scripts/dev-status.sh`, `git worktree list`, `gh issue view 1768 --json state --jq .state` | report complete; `lease=free trunk=clean level=yes`; no `wt-` line; `CLOSED` |
 | T7 | `OUT="$(bash dev/scripts/merge-pr.sh <B> --merge)"; echo "$OUT"; gh pr comment <B> --body "Drill: \`$OUT\`"`, then one line to the owner | `MERGE=ok pr=<B> head=<sha> merged=yes` |
 
@@ -197,26 +203,28 @@ If T2 never shows the lease, stop: tell the owner, and do not run T3 to T5. Afte
 ### Brief
 
     ROLE: build
-    GOAL: add a short "Proof" section to docs/dev-structure.md that records the result of every drill row, with its evidence.
+    GOAL: add a short "Proof" section to docs/dev-structure.md that records the result of every drill row, with its evidence, and write the owner's rule on a third review into the same document.
     CONTEXT: The rows and their pass criteria are in docs/superpowers/plans/2026-12-21-dev-structure-drill.md, sections 1 to 6. Gather the evidence yourself; take nothing on trust and state a row as failed or not shown when the evidence says so.
       - The merged pull requests titled `docs: use American spelling in two docs` and `chore(scripts): use American spelling in two comments`: their descriptions ("Drill notes"), their `## Review` comments, and every comment that starts with `Drill:`.
       - Issue #1768 and the pull request that closed it.
       - In the main checkout, read only: `.claude/logs/hook-denials.jsonl` (records whose hook is `session-guard`, from 2026-12-21T13:08Z on), `.claude/scratch/dev/log.jsonl`, `.claude/scratch/dev/agent-audit.jsonl`, and `git worktree list`.
       - The lead's own self-test output was not kept; say so, and cite the child's run quoted in the first pull request.
       - One row cannot be checked from the record: that the question and the answer quoted in the first pull request are what the owner was asked and said. Mark it "for the owner to confirm".
+      - The owner's rule, decided 2026-12-21: after two `Flagged` reviews of one pull request, fixing and reviewing stop until the owner gives the word. Write it in two places and nowhere else: the `reason=review-rounds` row of the merge-script table, and the paragraph "The review" (after a second `Flagged` the lead sends nothing to the author and dispatches no third review). Change no script.
       Write one table, one row per drill row D1 to D11, plus one line each for spikes S3 and S7. Begin no table row with `| R` followed by a number; a test counts those. Keep the section under 40 lines.
     OWNS: docs/dev-structure.md
     OFF-LIMITS: everything else; gate files
     DONE: `docs/dev-structure.md` ends with a `## Proof` section holding one row for each of D1 to D11, each with a result and a link or a quoted log line
+      - the `reason=review-rounds` row and the paragraph "The review" both say that after two `Flagged` reviews fixing and reviewing stop until the owner's word
       - `bash tests/test-dev-structure-doc.sh` ends with `0 failed`
       - `bash scripts/check-cross-cutting-guards.sh` prints `check-cross-cutting-guards: ok`
-      - pull request open against staging, titled `docs(dev): record the proof drill results`; CI green
+      - pull request open against staging, titled `docs(dev): record the proof drill and the third-review rule`; CI green
 
 ### Lead steps
 
 | # | Lead does | Pass |
 |---|---|---|
-| P1 | `start_session` with the brief: `title: "Drill P: proof section"`, `name: "drill-proof"`, `use_worktree: true`, `branch_name: "drill-proof"`, `model: "claude-opus-5-5"`, `effort: "high"`. Then `set_session_effort` (`high`), `get_session`, send `begin` | `get_session` shows `claude-opus-5-5` and `high` |
+| P1 | `start_session` with the brief: `title: "build: drill proof section"`, `name: "drill-proof"`, `use_worktree: true`, `branch_name: "drill-proof"`, `model: "claude-opus-5-5"`, `effort: "high"`. Then `set_session_effort` (`high`), `get_session`, send `begin` | `get_session` shows `claude-opus-5-5` and `high` |
 | P2 | wait for the report; the recording form; the review at `fable` and `high`; the recording form with `--merge` as in T4 | `reason=review`, then `Approved`, then `MERGE=ok ... merged=yes` |
 | P3 | tell the owner: the proof is merged, and one row waits for the owner's confirmation | — |
 
@@ -239,3 +247,9 @@ The lead passes nothing else and reads only the verdict word that comes back.
 - Whether the lead may start sessions on a turn a child's report began (spike S7). Step T records it.
 - That #1768 runs clean through the pipeline. If the campaign holds, the trunk session parks it, and D9 is then shown except for "the campaign's own PR auto-merges".
 - The review of pull request B reads a hand-written approval among the earlier comments. It is labelled as a drill step, and the planted defect makes the first round `Flagged` in any case; that it does not sway the second round is expected, not tested.
+
+## 10. What the third-review decision changes outside the drill
+
+- **`docs/dev-structure.md` needs a change.** It says "tell the owner" on `reason=review-rounds`, and "the author fixes ... and the review runs again" with no limit. It does not say that the author stops and that no third review runs. Session `drill-proof` makes the change; it already owns that file, so no second session touches it.
+- **`dev/scripts/merge-pr.sh` needs no change for the stop.** After two `Flagged` reviews it prints `MERGE=refused reason=review-rounds` on every run, whatever the author pushes. It no longer prints `MERGE=wait reason=review`, which is the line the lead dispatches a review on.
+- **One gap stays, and closing it is the owner's call.** If a third review is dispatched anyway and approves the current head, the script merges; PR 1774 says so. Closing it means the script refuses an approval that follows two `Flagged` reviews unless the owner's word is on record for that pull request, written by a lead-run script as `role-override.sh` does for models. That is one `build` session after the drill, owning `dev/scripts/merge-pr.sh`, a new record script, `tests/test-dev-merge-pr.sh` (a gate file) and one row of `docs/dev-structure.md`. Recommendation: not now. The rule is the owner's "at first" rule, and the lead dispatches a review only on a line the script stops printing.
