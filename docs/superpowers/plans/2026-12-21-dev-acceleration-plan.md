@@ -1,7 +1,7 @@
 # Acceleration plan: order of work after the drill, the start table, and the brief for the pipeline-next briefs
 
-**Date:** 2026-12-21. **Status:** the owner approved the plan ("Approve everything", nine decisions, section 2) and then answered the three later decisions (section 9). Amended on 2026-12-21 for the owner's next direction, one standing build session (sections 13 to 15). Nothing in it waits for the owner; two spends before the weekly reset still need the owner's word (section 5).
-**Baseline:** `staging` at `72a9937` (PR 1775 merged) for the counts; the state in sections 1 and 3 was read at `8639d16` (PR 1780 merged).
+**Date:** 2026-12-21. **Status:** the owner approved the plan ("Approve everything", nine decisions, section 2) and then answered the three later decisions (section 9). Amended on 2026-12-21 for the owner's next direction, one standing build session (sections 13 to 15). Two spends before the weekly reset still need the owner's word, and the first campaign also needs the usage-gate mute put back (section 5); one small decision is new (section 13).
+**Baseline:** `staging` at `72a9937` (PR 1775 merged) for the counts; the state in sections 1 and 3 was read at `8639d16` (PR 1780 merged), and the usage gate's on the host at about 18:50 UTC on 2026-12-21.
 **Scope:** what runs after the proof drill, in what order, and on what condition the lead starts each piece, through WP9 of the [pipeline-next spec](../specs/2026-12-20-pipeline-next-design.md). The WP1 to WP9 briefs are not here: section 6 holds the brief for the work that writes them. Standing rules are in [docs/dev-structure.md](../../dev-structure.md) and are not repeated.
 **Source:** a draft made by read-only workflow agents inside the lead. This session checked it against the repository; section 12 lists what changed.
 
@@ -10,7 +10,7 @@
 - The structure is merged (PR 1774) and the guard is on. The drill document is merged (PR 1775).
 - The drill is done: PRs 1777, 1776 and 1780 are merged, and the campaign closed #1768 through PR 1779. The owner accepted its two partial rows and confirmed the last one, so the structure is in force (section 13).
 - pipeline-next: the spec is merged, no code exists. Simulation suite: nothing started.
-- The weekly limit is used up. The owner muted the gate's weekly window, so campaigns can run on credits (section 5).
+- The weekly limit is used up. The gate's weekly window was muted for the drill's campaign only; the mute is out again and the gate prints `halt-7d` (section 5).
 
 ## 2. The owner's nine decisions
 
@@ -107,7 +107,7 @@ Every condition is one of six kinds. The lead reads the first four from a comman
 1. A pull request or an issue, read with `gh`: its state, its body or its checks.
 2. `LEASE=free`.
 3. The usage-gate token, read with the config sourced (section 5).
-4. A git ancestry check.
+4. A git check: an ancestry check, or the main checkout level with `staging`.
 5. A brief the lead sent itself, or a report it received: "WP1 sent", "this session idle", "WP8 not measuring".
 6. **Owner's word**, marked so in the table: the owner's own words in the lead's conversation.
 
@@ -116,8 +116,9 @@ Every condition is one of six kinds. The lead reads the first four from a comman
 | Structure change (section 14) | `build`, sends | this amendment's pull request merged | its first package, alone |
 | Briefs work, stage 1 (section 6) | this session, sends | this amendment's pull request merged; this session idle | no spike, workflow or headless run |
 | #1722 split, the two pipeline issues and the note on #1763 of section 13 | `author`, starts once, then standing | the briefs document's pull request merged | done before the first campaign starts |
-| WP1 | `build`, sends | the structure-change pull request merged; the briefs document's pull request merged | — |
-| First campaign: #1722, #1763 to #1767, #1770 | `trunk`, starts fresh | WP1 sent; `LEASE=free`; the split done; the usage gate, read with the config sourced, does not print `halt-7d`; **owner's word** if before the weekly reset (section 5) | the build session runs at most 2 slices meanwhile |
+| Structure change, after-merge check (section 14) | `build`, sends | the structure-change pull request merged; the main checkout level with `staging` | one `deep` dispatch and the self-test, on the live guard; the lead runs the self-test too (section 13) |
+| WP1 | `build`, sends | the after-merge check has reported; the briefs document's pull request merged | — |
+| First campaign: #1722, #1763 to #1767, #1770 | `trunk`, starts fresh | WP1 sent; `LEASE=free`; the split done; the usage gate, read with the config sourced, does not print `halt-7d` (before the weekly reset that needs the mute back); **owner's word** if before the weekly reset (section 5) | the build session runs at most 2 slices meanwhile |
 | Briefs work, stage 2 | this session, sends | WP1 sent; **owner's word** if before the weekly reset (section 5) | — |
 | WP1's merge | — | the first campaign has reported and `LEASE=free`; `staging` is an ancestor of WP1's branch; WP1's `guard` check is green on that head (it runs the build script's `--check`) | — |
 | WP2, WP3, WP4 | `build`, sends, in the order WP4, WP2, WP3 | WP1's pull request merged | side by side, within the slice limit |
@@ -137,6 +138,7 @@ Every condition is one of six kinds. The lead reads the first four from a comman
     gh issue list --label next --state open                 # the split: lists the new issue
     git fetch origin && git merge-base --is-ancestor origin/staging origin/<WP1 branch> && echo current
     gh pr checks <WP1 PR>                                    # guard pass
+    bash dev/scripts/dev-status.sh                          # level=yes: the main checkout is level with staging
 
 - Review and merge order inside a group follows the order the briefs were sent in.
 - The second campaign waits for WP1's merge: #1762 edits `.github/workflows/ci.yml`, which WP1 also edits.
@@ -152,19 +154,19 @@ Every condition is one of six kinds. The lead reads the first four from a comman
 - So until the reset an unmuted gate stops every campaign before its first dispatch: the drill's step T (#1768) and the first campaign here.
 - The lead, the build session, this session and their subagents are not gated. They run on credits now.
 - The gate reads the plan's usage, not credit spend. With the weekly window muted nothing bounds a campaign's spend before the reset.
-- The mute is one line in the host's `pipeline.config`, which the owner edits by hand: `PIPELINE_USAGE_GATE_SEVEN_DAY_ENABLED="false"`. Left in after the reset, it stops the next weekly limit from halting a campaign.
+- The mute is one line in the host's `pipeline.config`, a hand edit on the host: `PIPELINE_USAGE_GATE_SEVEN_DAY_ENABLED="false"`. Left in after the reset, it stops the next weekly limit from halting a campaign.
 - **Which reading counts.** The script reads only its environment, never `pipeline.config`. A campaign sources the file first (`skills/fullsend/SKILL.md`, "Boot"). So the reading that counts, here and in the start table, is the one with the file sourced: `( source ./pipeline.config && bash scripts/usage-gate.sh )`, run in the main checkout. Both run on this host with the mute in: the plain call prints `decision=halt-7d`; the sourced call prints `decision=proceed reason=seven-day-muted`.
 
-**Decided** (owner: "Yes, mute it")
+**Decided** (owner: "Yes, mute it"), **and where it stands now**
 
-- The line is in the host's `pipeline.config`; read with the file sourced, the gate prints `decision=proceed reason=seven-day-muted`.
-- The drill's campaign took the lease at 16:42:40Z and #1768 is at `in-progress`, so it passed its gate reads.
-- The owner has not given the word for the first campaign or for stage 2's agents before the reset. Until 2026-12-24 06:00 UTC each starts only on that word; after it, on the start table alone. Recommendations: section 9.
-- After the reset the owner removes the line. The lead says so at the first trunk start after the reset.
+- The mute was in for the drill's campaign, which took the lease at 16:42:40Z and closed #1768.
+- The lead took the line out at 17:02:52Z, after that campaign. Today the host's `pipeline.config` has no mute line, and the gate, read with the file sourced, prints `decision=halt-7d`.
+- So before 2026-12-24 06:00 UTC the first campaign needs two things from the owner: the word, and the mute put back. Stage 2's agents are not gated and need the word only. After the reset both start on the start table alone. Recommendations: section 9.
+- If the mute goes back in, it comes out again after the reset. The lead says so at the first trunk start after the reset.
 
 **Effect on this plan**
 
-- The drill's campaign ran with the mute in and closed #1768. Nothing on the path to WP1 waits for the reset.
+- WP1's brief can be sent before the reset, but WP1's merge waits for the first campaign (section 4). Without the mute back, that campaign waits for the reset, and so do WP1's merge and every package after it.
 - The first campaign is the large spend: seven issues, #1722 unplanned and large. The three workflows are 16 agents at Fable 5.2 and high effort. No cost estimate exists for either.
 - New lead step, before starting any trunk session: read the gate with the file sourced, as above, and give the owner its line. On `halt-7d` in that reading, do not start it.
 
@@ -273,9 +275,9 @@ Put to the owner by the lead, from this pull request's description. The owner an
 
 Still open, and blocking nothing here:
 
-- The owner's word for the two spends, if either would start before 2026-12-24 06:00 UTC. No cost estimate exists for either.
-  - First campaign. Recommend: yes, at WP1's start. WP1's merge and WP7 both wait on it, and run after WP1's merge it would make WP1's copies stale once per pull request.
-  - Stage 2's agents (the three workflows or their fallback; the spend is the same). Recommend: no, hold them for the reset. Nothing needs their results until WP1 has merged.
+- The two spends, if either would start before 2026-12-24 06:00 UTC. No cost estimate exists for either.
+  - First campaign: it needs the owner's word and the mute put back; the mute is out since 17:02:52Z. Recommend: yes to both, at the time WP1's brief is sent. WP1's merge and WP7 both wait on this campaign, and run after WP1's merge it would make WP1's copies stale once per pull request.
+  - Stage 2's agents (the three workflows or their fallback; the spend is the same): they need the word only. Recommend: no, hold them for the reset. Nothing needs their results until WP1 has merged.
 - How `next` is kept current and promoted to `main` (section 3). Recommend: settle it when the flip is ready to ship, not now.
 
 ## 10. Verified
@@ -289,8 +291,8 @@ Still open, and blocking nothing here:
 - The section 14 brief passes the guard's start check for a `build` session (dry run); without `OWNS:` it is denied.
 - The guard has no rule for the Workflow tool and skips its level check for any call that carries an `agent_id`: `dev/hooks/session-guard.py`, `decide()` and `check_session_model()`.
 - A review dispatched by the lead at Opus 5.5 and medium ran at Fable 5.2 and high: two audit records, PR 1775 and PR 1776.
-- The gate's lines in section 5, plain and with the config sourced: run on this host. The campaign's stop on `halt-7d`: read in the fullsend reference.
-- The mute reaches a campaign: the drill's campaign holds the lease and #1768 is at `in-progress`. Its gate line itself was not read here.
+- The gate's lines in section 5: run on this host with the mute in (plain `halt-7d`, sourced `proceed reason=seven-day-muted`) and, at about 18:50 UTC with the mute out, sourced `halt-7d`; `grep -c USAGE_GATE pipeline.config` in the main checkout prints 0. The campaign's stop on `halt-7d`: read in the fullsend reference.
+- The mute reached the drill's campaign: it ran under the lease and closed #1768. Its gate line itself was not read here.
 - This session lists the Workflow tool, and the guard reads it as having no role.
 - CI: six runs read, 3m02s to 4m18s.
 - The `next` branch, its label and how the pipeline routes onto it: `git ls-remote`, `gh label list`, `skills/fullsend/SKILL.md` line 182, `scripts/pr-eval-preflight.sh` and `scripts/auto-merge-gate.sh`, `docs/release-cadence.md` "Next-branch base routing".
@@ -301,8 +303,11 @@ Still open, and blocking nothing here:
 - Whether a workflow agent leaves an audit record.
 - A package folder with its own pull request inside a build session's worktree. The mechanism is shown for slices only (drill row D6).
 - Slices in the background while the build session answers the lead.
-- A subagent at `xhigh`. Section 14 tests it.
-- That the transcript entry of the running turn exists when the guard's hook fires. Section 14 tests it before changing G7.
+- A subagent at `xhigh`. Section 14 tests it after its pull request has merged.
+- Whether the guard can see the running turn's effort at hook time. Not pursued: G7 is left alone (section 13).
+- That the lead's `bash dev/hooks/dogfood-refresh.sh` passes the guard was a dry run; the script was not run.
+- The live-guard facts of section 13 were read, not run: the hook command in `.claude/settings.json`, the guard's own path to `dev/roles.json`, and `guard-selftest.sh` line 16.
+- The value of `CLAUDE_PROJECT_DIR` in the standing build session's own hooks. It rests on spike S2, read in another worktree session of the same app.
 - That the owner's typed line is enough for the Workflow tool in this session.
 - The bodies of #1762 and #1769 beyond the files they name; any issue's comments.
 - Durations and costs of the campaign, the workflows and the packages.
@@ -339,7 +344,7 @@ Still open, and blocking nothing here:
 | 1b | Packages may run side by side inside it: 3 slices at once in total, 2 while a campaign holds the lease, one full test run at a time | section 4; section 14 puts it in the doc |
 | 1c | One standing session per role, except `trunk`: one fresh session per campaign | this section; section 14 |
 | 1d | A brief the lead sends by message is checked as G6 checks a start | section 14 |
-| 1e | A worker row at `xhigh`, kept only if one test dispatch runs at `xhigh` | section 14 |
+| 1e | A worker row at `xhigh`, kept only if one test dispatch runs at `xhigh` | section 14: the row goes in with the pull request; the dispatch is run after the merge, when the live guard has the row |
 | 2 | The drill's two partial rows, D1 and D6, are accepted; the structure is in force | section 14 updates the proof section |
 | 3 | Drill row D11: the owner confirms the question and the answer "lleave it" | section 14 updates the proof section |
 | — | **Stuck builder:** if the standing build session is truly stuck and blocks other work, a new build session may be started by hand | section 14 puts it in the doc |
@@ -360,6 +365,13 @@ Still open, and blocking nothing here:
 - **The session itself** integrates, runs the full suite, opens the pull request and answers its review. It never reviews its own pull request.
 - **After compaction** the state is in the merged brief, the branch and the pull request. On each new package the session reads its brief from the document.
 
+**The live guard and the main checkout**
+
+- Every session's hooks run the guard in the main checkout, with the model table beside it, not the copy in a worktree (`.claude/settings.json`; PR 1774, spike S2). A change to the guard or the table takes effect only when the main checkout has moved to it.
+- The main checkout moves by `dev/hooks/dogfood-refresh.sh`: at a session start, and by its manual form `bash dev/hooks/dogfood-refresh.sh`. It skips while a campaign holds the lease.
+- Standing sessions start rarely, so the main checkout lags: at about 18:50 UTC `dev-status.sh` printed `level=behind:6`.
+- `docs/dev-structure.md` does not say who runs the manual form: the new decision below.
+
 **The roles**
 
 | Role | Session |
@@ -371,6 +383,14 @@ Still open, and blocking nothing here:
 | `author` | started when first needed (the #1722 split), then kept |
 | `lab` | started when first needed, then kept |
 
+**New decision for the owner**
+
+- **Who brings the main checkout level after a merge.** Recommend: the lead runs `bash dev/hooks/dogfood-refresh.sh` after each merge it makes, when the lease is free.
+  - It is a fast-forward only and the repository's own manual command, and the lead already runs `dev-status.sh`, which shows the lag.
+  - Rule R4 keeps the main checkout's git state to the lease holder. This script is the one exception the structure already has: it runs at every session start, with no lease. The guard allows the lead's call (dry run).
+  - If the owner agrees, the line that says so in `docs/dev-structure.md` is a later package for the build session; it is not in the section 14 brief.
+  - Until this is decided, the after-merge check of section 14 waits for the next session start.
+
 **Lead steps**
 
 Done on 2026-12-21, as the lead reports: the drill-proof session is titled `build: pipeline` and runs at Opus 5.5 and high; the three other build sessions are archived.
@@ -378,18 +398,22 @@ Done on 2026-12-21, as the lead reports: the drill-proof session is titled `buil
 Still to do, once this amendment has merged:
 
 1. `get_session` on the standing build session shows Opus 5.5 and high; then send the section 14 brief as one message.
-2. Leave the app's "auto-archive after PR merge" off: turned on, it would archive the standing session when its pull request merges (the setting's own description; not tried).
+2. When its pull request has merged and `dev-status.sh` prints `level=yes`:
+   - run `bash dev/scripts/guard-selftest.sh` in the lead: it prints `SELFTEST=pass`, and its two lines for the message rule read `ok`, one `expected=deny got=deny` and one `expected=allow got=allow`. Only the lead's run shows the rule, because the rule checks the lead's messages;
+   - send the build session one line: "the main checkout is level; run the after-merge check of your brief".
+3. Leave the app's "auto-archive after PR merge" off: turned on, it would archive the standing session when its pull request merges (the setting's own description; not tried).
 
 **Follow-ups other sessions proposed, and where they belong**
 
 | Proposed by | Follow-up | Belongs in |
 |---|---|---|
-| drill-proof session | G7 reads the session's effort setting, not the effort of the running turn | section 14, conditional on its test |
+| drill-proof session | G7 reads the session's effort setting, not the effort of the running turn | not taken now: section 14 records the limit in rule R10 and leaves G7 alone. Reason below |
 | drill-proof session | add that limit to rule R10's "Does not catch" cell | section 14 |
 | drill's trunk session | `skills/fullsend/references/usage-gate.md` shows the gate call without loading `pipeline.config` | a pipeline issue, written by the `author` session with the #1722 split; second campaign |
 | drill's trunk session | `evaluate-issue-pr-fetch-plan.sh` prints an Approve that quotes the Revise line as `PLAN-AMENDMENTS` | the same: a pipeline issue, second campaign |
 | drill's trunk session | the skill says to run the suite in the foreground with a 600s timeout, but the harness moved the executor's run to the background at 180s | no new issue: evidence for #1763, which is in the first campaign. The `author` session adds it to #1763's body at the #1722 split, before that campaign starts |
 
+- **Why G7 is left alone.** The guard would have to read the running turn's effort from the transcript. PR 1774's spike S8 found that the transcript does not yet show the current turn at a turn's first `PreToolUse`, so a guard that reads the latest entry would deny the first call after a repair, at the right effort. The gap itself is the rest of one turn, right after a level change, and a standing session's level changes once. Closing it needs a check of the transcript at hook time first; that is a package of its own if the owner wants it.
 - The trunk session proposed three follow-ups; the table has all three. The lead's message to this session named two, and the review of this pull request found the third in the trunk session's report.
 - #1763 bounds local suite runs "under the 600s Bash cap" and already records the harness backgrounding a run. A move to the background at 180s changes the bound it has to meet, so it goes into that issue before the campaign plans it. That it fits #1763 is this session's reading of the issue body.
 - pipeline-next copies `usage-gate.sh` (spec 4.1), so the usage-gate follow-up also reaches the briefs: section 6 asks them to say how the plugin's settings reach that script.
@@ -404,17 +428,21 @@ The lead sends this block to the standing build session as one message. It is th
     CONTEXT: The owner's decisions and the working method are in docs/superpowers/plans/2026-12-21-dev-acceleration-plan.md, section 13; you are the standing build session it names. Work as that section describes: a package folder on the branch claude/standing-sessions, built through slices. The gate files in OWNS are named here on purpose. Owner, verbatim, for the doc: "If the builder is truly stuck and it's plugging something up then we can just manually fire up new sessions"; and on drill row D11: "I answered lleave it".
     OWNS: docs/dev-structure.md; dev/roles.json; dev/hooks/session-guard.py; dev/scripts/guard-selftest.sh; tests/test-dev-session-guard.sh; tests/test-dev-structure-doc.sh
     OFF-LIMITS: everything else; every other gate file
-    DONE: pull request open against staging, titled `chore(dev): one standing session per role`; CI green
-      - `bash tests/test-dev-structure-doc.sh` passes and has a case for each of these in docs/dev-structure.md: the `build` row's count is "1, standing"; a package takes one folder and one branch inside the session's worktree, with the `git worktree add` line of section 13; a brief may arrive by message, after `get_session` shows the row; one standing session per role except `trunk`; the limits are 3 slices at once in total, 2 while a campaign holds the lease, and one full test run at a time, run by the build session; the owner's stuck-builder sentence, quoted; the `deep` row's "Why" cell reads "used only where a brief names it"; rule R7's "Does not catch" cell contains "a brief sent without a leading `ROLE:` line"; the proof section's D1 and D6 rows each contain "accepted by the owner on 2026-12-21", its D11 row contains "confirmed by the owner on 2026-12-21", and it contains the sentence "The structure is in force."
+    DONE: first report, with the pull request open against staging, titled `chore(dev): one standing session per role`; CI green
+      - `bash tests/test-dev-structure-doc.sh` passes and has a case for each of these in docs/dev-structure.md: the `build` row's count is "1, standing"; a package takes one folder and one branch inside the session's worktree, with the `git worktree add` line of section 13; a brief may arrive by message, after `get_session` shows the row; one standing session per role except `trunk`; the limits are 3 slices at once in total, 2 while a campaign holds the lease, and one full test run at a time, run by the build session; the owner's stuck-builder sentence, quoted; the `deep` row's "Why" cell reads "used only where a brief names it"; rule R7's "Does not catch" cell contains "a brief sent without a leading `ROLE:` line"; rule R10's "Does not catch" cell contains "the rest of the turn in which the effort setting changed"; the proof section's D1 and D6 rows each contain "accepted by the owner on 2026-12-21", its D11 row contains "confirmed by the owner on 2026-12-21", and it contains the sentence "The structure is in force."
       - `bash tests/test-dev-session-guard.sh` passes with three new cases: a message from the lead whose text starts with `ROLE:` and lacks GOAL, DONE, or OWNS for a build or plan role prints `BLOCKED (G6)`; the same message complete passes; a message that does not start with `ROLE:` passes
       - `jq -r '.roles.deep | "\(.kind) \(.model) \(.effort)"' dev/roles.json` prints `subagent claude-opus-5-5 xhigh`, and the doc's table has the same row (`bash tests/test-dev-structure-doc.sh` fails when the two differ); `bash tests/test-dev-session-guard.sh` has a case where `DEV-AGENT: deep` at that level passes and one where it is denied at another level
-      - one real `deep` dispatch from this session: the report quotes its record from `agent-audit.jsonl` with `"kind": "deep"`, `"effort": "xhigh"`, `"ok": true`. If the record shows another effort, the row and the cases that name it are taken out again and the report says so
-      - first confirm in your own turn that a Bash call reading your transcript finds the assistant entry that holds that same call, and quote the result. If it does: G7 compares the `effort` of the latest assistant entry of the session's own turn (not a subagent's), falling back to the hook input, and the guard test has a case where the entry says `medium`, the input says `high`, the row is `high`, and the result is `BLOCKED (G7)`. If it does not: G7 is left alone, and `bash tests/test-dev-structure-doc.sh` has a case that rule R10's "Does not catch" cell contains "the rest of the turn in which the effort setting changed"
+      - `git diff origin/staging -- dev/hooks/session-guard.py` shows no changed line inside `check_session_model`: G7 is left alone
+      - `grep -n "ROLE:" dev/scripts/guard-selftest.sh` shows two probes for the message rule: for the lead, an incomplete brief message expects deny and a complete one expects allow; for any other role both expect allow
       - `grep -n "for the owner to confirm" docs/dev-structure.md` prints nothing
-      - `bash dev/scripts/guard-selftest.sh` prints `SELFTEST=pass` in this session; its output, quoted in the report, has a line for the message rule
       - `bash scripts/check-cross-cutting-guards.sh` prints `check-cross-cutting-guards: ok`
+      second report, after the merge, when the lead says the main checkout is level with staging (until then the live guard has neither the `deep` row nor the message rule, so run neither check before):
+      - one `deep` dispatch from this session: the report quotes its record from the main checkout's `.claude/scratch/dev/agent-audit.jsonl` with `"kind": "deep"`, `"effort": "xhigh"`, `"ok": true`
+      - `bash dev/scripts/guard-selftest.sh`, run from the package folder, prints `SELFTEST=pass`; its output is quoted in the report (the script there is the merged one, and it drives the main checkout's guard)
+      - if the dispatch is denied, or its record shows another effort: a second pull request against staging, titled `chore(dev): remove the deep row`, takes the row and the cases that name it out again; CI green; the report says so
 
 - The block passes the guard's start check for a `build` session (dry run).
+- The tests in the first report run the guard copy in the package folder, so they hold with the pull request open. The dispatch and the self-test run the live guard, so they come after the merge.
 - `dev-status.sh` is not in `OWNS`. Its `SESSION:` lines are one per worktree branch, so they will list packages and slices; the doc says so.
 
 ## 15. What the amendment changed in this document
@@ -424,9 +452,10 @@ The lead sends this block to the standing build session as one message. It is th
 | Header, 1 | state at `8639d16`: the drill is done and accepted |
 | 3 | the structure-change package comes before WP1 |
 | 4 | rewritten: "sends" and "starts"; six kinds of condition, the session count gone; the limits are the build session's to keep; the two pipeline issues join the `author` work and the second campaign |
-| 5 | the drill's campaign ran with the mute in |
+| 5 | the drill's campaign ran with the mute in; after the second review: the mute is out since 17:02:52Z, and what the first campaign needs before the reset |
 | 6 | the brief: build briefs are written for the standing session; six kinds; the slice limits; the `author` brief covers the two pipeline issues; how settings reach the copied gate script |
 | 8, 10, 11 | one risk, four verified facts and four unverified ones added |
 | 13, after the first review | the trunk session's third follow-up placed; the lead's steps recorded as done |
 | 14, after the first review | every `DONE` line is a command, a named test or a quoted record |
+| 4, 13, 14, after the second review | the `deep` dispatch and the self-test move to a second report after the merge, because the live guard is the main checkout's; G7 is left alone; a decision on who brings the main checkout level |
 | 13, 14 | new |
