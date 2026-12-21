@@ -1,6 +1,6 @@
 # Development structure plan: owner, lead session, subsessions, subagents
 
-**Date:** 2026-12-21. **Status:** revision 2, after the owner's answers to D1–D9; still for owner approval. Nothing here is implemented.
+**Date:** 2026-12-21. **Status:** revision 3, after the owner's answers to D1–D9 and the follow-ups on D2 and D3; still for owner approval. Nothing here is implemented.
 **Baseline:** `rjskene/pipeline`, `staging` at `ee05966` (plugin 0.26.2).
 **Scope:** how development of this repository is organised across Claude Code sessions, and how that is enforced. It does not design pipeline-next or the simulation suite; section 11 only maps them onto the structure.
 
@@ -20,7 +20,7 @@ Tags: **[V]** verified in this session (command run or file read). **[D]** from 
 | F2 | A desktop-app session in a worktree runs its hooks with `CLAUDE_PROJECT_DIR` = the **main checkout**, so it loads the main checkout's `.claude/settings.json` and hook scripts (this session's tool calls were logged to the main checkout's `tool-use.log`). A subsession cannot shed a project hook by editing its own branch. | V |
 | F3 | No hook-visible signal says "started by another session". The lead's process and a child's differ only in ids and in `CLAUDE_CODE_HOST_WORKTREE` (set for a worktree child, absent for the lead). A child started in the main checkout is indistinguishable from the lead. | V |
 | F4 | Hooks fire for the app's session tools and for `Skill` (both appear in the PostToolUse log). The env `CLAUDE_CODE_SESSION_ID` equals the hook input `session_id`. | V |
-| F5 | From a session in a plain checkout, `start_session` without `use_worktree: true` puts the new session in the **same folder**. `model` can only be the caller's family or cheaper, and `effort` only at or below the caller's. | V (tool schema) |
+| F5 | From a session in a plain checkout, `start_session` without `use_worktree: true` puts the new session in the **same folder**. In the start call `model` can only be the caller's family or cheaper and `effort` only at or below the caller's. Afterwards the caller can raise both: the lead, on Opus 5.5 at low, set this session to Fable 5.2 and high with `set_session_model` and `set_session_effort`, saw no prompt, and read the result back with `get_session`. | V (tool schema); the raise and the read-back were observed by the lead, not by this session |
 | F6 | **Who may start a session, per the app's own instructions to this session:** a session whose turn was started by another session's message cannot start a session; it can only post a proposal card that the owner clicks. That binds a build session always, and the lead on any turn a subsession's message began. One exception: right after a subsession reports, the lead may start a step the owner already asked to have in its own session. Not tested by attempt. | V (instructions), A (behaviour) |
 | F7 | The `Agent` tool can run a subagent in its own git worktree (`isolation: "worktree"`) and takes a `model` per dispatch. | V (tool schema) |
 | F8 | The SessionStart hook `dev/hooks/dogfood-refresh.sh` fast-forwards the main checkout's `staging` whenever any session starts, child sessions included (F2). Scripts are read fresh from disk, skill bodies are cached per session, so a merge that lands mid-campaign gives that campaign a mixed-version harness. Related open issue: #1248. | V |
@@ -30,6 +30,8 @@ Tags: **[V]** verified in this session (command run or file read). **[D]** from 
 | F12 | Deny rules and Bash matchers see only the command text Claude writes; a script that calls `gh pr merge` inside is not matched. Deny rules cannot be scoped to a session or an agent. | D |
 | F13 | All agents share one GitHub identity, so a required human review cannot be enforced on GitHub. | V + D |
 | F14 | "orchestrator" already means the session that runs `/pipeline:fullsend` throughout the repo's docs and skills. | V |
+| F15 | A session's transcript records the model of every assistant message and an `effort` value (this session's shows `claude-opus-5-5` then `claude-fable-5-2`, and `medium` then `high`). `hooks/capture_agent_cost.py` already reads a subagent's model from its transcript and the dispatch's `effort` argument from the tool input. | V |
+| F16 | `scripts/back-sync-release.sh` runs without `set -e`: if its `git push origin staging` is rejected it still prints success and exits 0. Nothing else under `scripts/`, `skills/` or `hooks/` pushes to `staging` directly. | V |
 
 ## 3. Roles
 
@@ -110,7 +112,7 @@ Standing process is written once (`docs/dev-structure.md`, step 1); a brief carr
 
 | Role | Model | Effort | Reason |
 |---|---|---|---|
-| Lead [Open O1] | Fable 5.2 | high | not for judgment, which it no longer has: a session can only start children at or below its own model and effort (F5), so a lower lead needs the owner to raise every Fable child by hand, as happened for this plan |
+| Lead [Open O1] | Opus 5.5 | medium | it relays and runs scripts; this is the spec's `ORCHESTRATOR` row. A start call cannot name a higher model, but the lead can raise a child afterwards and read it back (F5), so the lead need not be as high as its children |
 | `plan`, `author` | Fable 5.2 | high | the owner's instruction for structure planning; the spec's `AUTHOR` |
 | `build` | Opus 5.5 | high | the spec's `EXECUTOR`; Opus 5.5 defaults to medium, so effort is always passed. A plan may name Fable 5.2 high for one package in its brief block, with the reason |
 | Slice (subagent of a build session) | same as its build session | same | a slice does the build session's own work |
@@ -119,7 +121,7 @@ Standing process is written once (`docs/dev-structure.md`, step 1); a brief carr
 | `lab` | Opus 5.5 | high | runs scripts and reads numbers; a diagnosis that needs more goes to a `plan` session |
 | Search subagents, in any session | Haiku 5.5 | low | the spec's `SEARCH` |
 
-Passed in the start call or the `Agent` call; not enforced beyond F5 (R10).
+Every row but the lead's is agreed by the owner, who wants the table enforced: section 8.1.
 
 ## 7. Done, verification, merge
 
@@ -132,7 +134,7 @@ Passed in the start call or the `Agent` call; not enforced beyond F5 (R10).
 | `trunk` release | steps of `docs/release-cadence.md` done; lease released | the trunk session, on the owner's instruction for that release |
 | `lab` | report with the run artifacts and the comparison; proposed issues filed | nothing |
 
-**The merge script** is the whole merge decision. `MERGE=ok` needs all of: base is `staging`; the head has at least one check and every check succeeded; GitHub reports it mergeable and clean; the title passes `scripts/check-conventional-title.sh`; the last `## Review` comment is `**Verdict:** Approved` for the current head [Open O2]; no campaign delay (section 5). Anything else prints `MERGE=wait` or `MERGE=refused` with a reason token. On `ok` the lead runs it again with `--merge` (merge-commit, per #459), which also posts a one-line comment listing any gate files the PR touched, and tells the owner in one line.
+**The merge script** is the whole merge decision. `MERGE=ok` needs all of: base is `staging`; the head has at least one check and every check succeeded; GitHub reports it mergeable and clean; the title passes `scripts/check-conventional-title.sh`; the last `## Review` comment is `**Verdict:** Approved` for the current head, from a review that ran at the table's model (section 8.1) [Open O2]; no campaign delay (section 5). Anything else prints `MERGE=wait` or `MERGE=refused` with a reason token. On `ok` the lead runs it again with `--merge` (merge-commit, per #459), which also posts a one-line comment listing any gate files the PR touched, and tells the owner in one line.
 
 **The review** [Open O2] mirrors the pipeline's own gate, where an independent evaluator's verdict plus CI decides the merge. The lead dispatches one fresh subagent with the fixed prompt in `dev/briefs/review.md`, the PR number and the brief's `DONE`; nothing from the author's report. The subagent posts `## Review` with `**Verdict:** Approved` or `Flagged` and its findings; it changes no code. On `Flagged` the lead sends the comment to the author session unchanged; the author fixes or rebuts in a PR comment, and the review runs again. After two `Flagged` rounds the script prints `reason=review-rounds` and the lead tells the owner. No step needs the lead's opinion or the owner's time while it passes.
 
@@ -146,7 +148,7 @@ Can the mechanism tell lead from subsession? Rules marked *path* never need to. 
 
 | # | Rule | Mechanism | Keyed on | Catches | Does not catch |
 |---|---|---|---|---|---|
-| R1 | Trunk history is not rewritten; `main` changes only by PR | GitHub ruleset, rules listed below | nothing (server-side) | every actor | a direct push to `staging` (see R4); a wrong change that is green |
+| R1 | Every change into `staging` and `main` goes through a pull request; trunk history is not rewritten [Owner] | GitHub ruleset, rules listed below | nothing (server-side) | every actor, including a session that gets past the guard | a wrong change that is green; a merge on red, unless the checks rule is on |
 | R2 | No hand edits to tracked files in the main checkout | guard G1 on `Edit`, `Write`, `NotebookEdit`: deny when the target is in the main checkout's tree, not in a linked worktree and not git-ignored; also deny direct edits of `.claude/settings*.json` and `.claude/scratch/dev/` | *path* [V] | every session and subagent, lead included | writes made by Bash (`sed -i`, redirects). Backstop: `dev-status.sh` reports a dirty or diverged main checkout |
 | R3 | A worktree session and its slices stay inside its worktree directory | guard G2: deny `Edit`/`Write` into the main checkout or a path outside the session's own worktree directory | *path* prefix + `CLAUDE_CODE_HOST_WORKTREE` [V in the CLI process; A in hook env] | edits to a sibling session's worktree or the main checkout | Bash writes; if the variable disappears the rule goes silent and the self-test shows it |
 | R4 | Only the trunk session mutates the main checkout's git state, pushes to `staging` included | guard G3 on `Bash`: a mutating git head (`commit merge rebase reset checkout switch restore stash cherry-pick revert pull push clean apply`, `worktree add/remove`, `branch -d/-D/-m`) whose effective directory is the main checkout needs the lease; `git push` naming `staging` or `main` is denied in every other session | *path* + *lease* | the lead or a child committing or pushing on trunk | git run inside a script; a command `command_mask` cannot parse falls back to the whole-text scan |
@@ -155,25 +157,41 @@ Can the mechanism tell lead from subsession? Rules marked *path* never need to. 
 | R7 | Every session starts from a proper brief, in the right place | guard G6 on `mcp__ccd_session__start_session`: caller must hold the lead pin; `prompt` must carry `ROLE`, `GOAL`, `DONE` (and `OWNS` for build and plan); `build`/`plan`/`lab` need `use_worktree: true`; `trunk` needs a free lease; fails open if the tool's input shape is not recognised | *pin* [PostToolUse on this tool V; PreToolUse A] | an unbriefed start, a writer started in the main checkout (F5), a second trunk session | a brief that is well-formed but poor; sessions the owner starts by hand |
 | R8 | The lead does not take the trunk lease or author issues | `dev/scripts/trunk-lease.sh acquire` refuses the pinned lead; G4 denies `pipeline:create-issues` to the pinned lead | *pin* | role drift by the lead | a lead that releases its pin first (a logged, deliberate act) |
 | R9 | Parallel limits | text; the lease enforces trunk = 1; `scripts/usage-gate.sh` already pauses campaigns near the plan limit | — | a second trunk session | a fourth build session; too many slices |
-| R10 | Model and effort per role | the start-call arguments; the app caps a child at its starter's level (F5) | — | a child above its starter | a child below the table |
+| R10 | Model and effort per role [Owner: enforce] | guards G6–G9 and the merge script, section 8.1 | the brief's `ROLE`, the transcript, the hook's `effort` | see 8.1 | see 8.1 |
 | R11 | The enforcement cannot be removed quietly | `tests/test-dev-session-guard.sh` in CI fails if the guard's registration, the deny rule or the hook file is removed; the merge comment names gate files | CI; diff at merge | removal through a PR | a PR that weakens the guard and its test together |
 | R12 | Each session knows its role without growing `CLAUDE.md` | guard on `SessionStart` prints three lines by location: main checkout ("read-only; the lead claims the pin; trunk work needs the lease") or worktree ("subsession; rules and report format in `docs/dev-structure.md`") | *path* | — | it is context, not enforcement |
 
-**The ruleset (R1), rule by rule.**
+**The ruleset (R1), rule by rule.** Nothing is applied in this phase.
 
 | Branch | Rule | Fits autonomous merging | Fits releases |
 |---|---|---|---|
-| `main` | changes only through a pull request | not involved: the lead never merges into `main` | yes: the promotion PR and the Release PR are both PRs |
+| `staging` | changes only through a pull request, with zero approvals required [Owner] | yes: the lead's script and the pipeline's gate both merge PRs, and no approval is asked | the release back-sync needs a route (below) |
+| `staging` | no force-push, no deletion | yes | yes |
+| `staging` | `guard` and `tests` must be green before a PR merges; only together with back-sync route A [Open O3] | yes: both run on every PR into `staging`, and the lead merges only after CI anyway | only with route A |
+| `main` | changes only through a pull request, with zero approvals required | not involved: the lead never merges into `main` | yes: the promotion PR and the Release PR are both PRs |
 | `main` | no force-push, no deletion | not involved | yes |
-| `staging` | no force-push, no deletion | yes: a PR merge is an ordinary push | yes: the back-sync push is a fast-forward or a merge commit, never a force |
 
-Deliberately **not** proposed:
+Not proposed: *required CI checks on `main`* (the Release PR carries no checks, F11, so it could never merge) and a *required approving review* anywhere (one identity, F13, and it would end autonomous merging).
 
-- *Required CI checks on `main`*: the Release PR carries no checks (F11), so it could never merge.
-- *Pull request required on `staging`*, or *required CI checks on `staging`*: the back-sync job pushes to `staging` directly (F11) and would be rejected; GitHub applies both rules to direct pushes too.
-- *Required approving review* anywhere: one identity (F13), and it would end autonomous merging.
+**How the release back-sync gets through.** Today it pushes straight to `staging` (F11). Under the PR rule GitHub rejects that push, and because of F16 the job would still report success while `staging` silently misses the release commit. Both routes therefore first make a rejected push fail the job.
 
-So on `staging`, "CI before merge" is enforced by the two merge gates (the lead's script and the pipeline's), and "no direct push" by guard G3, not by GitHub. Tightening `staging` later would mean giving the back-sync job its own credential on the ruleset's bypass list; not proposed now.
+- **Route A, proposed: an exemption.** The back-sync workflow checks out and pushes with a deploy key that has write access, and the ruleset lets deploy keys bypass it. The script's merge logic is unchanged. The key is an Actions secret that no session can read; creating it is an owner-run setup script. This route also allows the required-checks rule on `staging`. It depends on a personal repository offering that bypass [A, spike S10].
+- **Route B, fallback: no exemption.** The script stops pushing to `staging`. It always makes its merge on a `release-back-sync/<sha>` branch, as its conflict path does today, opens a PR into `staging` and merges that PR itself with the job's token. No secret, no bypass. The cost: it changes tested release machinery (`scripts/back-sync-release.sh`, its tests, `docs/release-cadence.md`), and a PR opened with the job's token gets no CI run (as on the Release PR), so the required-checks rule cannot be on for `staging`; "CI before merge" then stays with the two merge gates.
+- **Order.** The workflow file runs from `main`, so the back-sync change must reach `main` through a release before the PR rule on `staging` is switched on.
+
+### 8.1 Model and effort [Owner: enforce the table]
+
+One file, `dev/roles.json`, holds the table (role → model, effort). The guard, the start lint and a docs test read it, so the table exists once.
+
+| What | When | Mechanism | Catches | Does not catch |
+|---|---|---|---|---|
+| Session, requested | at start | G6 denies a `start_session` whose `model` or `effort` is missing or differs from the row for its `ROLE` | a start with no values (as this session's was) or the wrong ones | a start the app lowers because the row is above the lead's own level (F5); the next row catches that |
+| Session, actual | every tool call, for the whole session | guard G7 in the child: role from the brief's `ROLE:` line at the top of its transcript, actual model from the latest assistant message in the transcript, actual effort from the hook input (F15). On a mismatch it denies every tool except a message to the lead, and says what it needs | a wrong value at start; a change afterwards by the lead, the owner or the app; the lead itself, checked against its own row once pinned | a turn with no tool call; a session the owner started by hand with no `ROLE` line; headless runs that a lab script launches in the sandbox |
+| Session, repair | on a G7 denial, and as the standing order of every start | the lead starts the session, calls `set_session_model` and `set_session_effort`, reads back with `get_session`, and only then sends "begin" (F5) | — | this is procedure; G7 is what holds when it is skipped |
+| Subagent, requested | at dispatch | guard G8 on `Agent`, in the lead and in any session with a `ROLE`: the prompt's first line is `DEV-AGENT: review`, `slice` or `search`, and `model` and `effort` must be given and equal that row (a slice takes its session's row); a mismatch is denied with the right values. Exempt: `pipeline:*` agents and the trunk session, which follow the plugin's own pins, and the built-in fetch and guide agents | a dispatch at the wrong or default model or effort | dispatches in a session with no role |
+| Subagent, actual | when it stops | guard G9 on `SubagentStop`: reads the subagent's transcript the way `capture_agent_cost.py` does, compares with the row, and writes one audit record; `dev-status.sh` lists mismatches. A review's record carries its PR and head, and `merge-pr.sh` needs a matching record, else `reason=review-model` | a review or slice that ran at another model than requested | it cannot undo the run, only refuse to count it; effort, if a subagent's transcript does not record it (spike S9). A subagent cannot change model mid-run, so there is no "afterwards" case |
+
+The `Agent` call takes model aliases (`opus`, `fable`, `haiku`), so a subagent's row is compared by family. A deliberate exception goes through `dev/scripts/role-override.sh` (session, model, effort, reason): the lead runs it only on the owner's quoted instruction, the guard honours it, and it is logged. A plan may also put `MODEL:` and `EFFORT:` lines in a brief block. Spikes S8 and S9 here also answer V2 and V3 of the pipeline-next spec.
 
 **Text only** (in `docs/dev-structure.md`, because no mechanism can see them): the lead relays without adding or deciding; brief quality; honest reports; file ownership before a PR exists; the session and slice limits; stopping and asking when a gate file looks wrong.
 
@@ -189,6 +207,7 @@ So on `staging`, "CI before merge" is enforced by the two merge gates (the lead'
 | `CLAUDE.md` "Emergency lane" and `skills/hotfix` | unchanged text; hotfix runs in a trunk session with a `hotfix` lease, not in the lead |
 | `docs/operational-notes.md` §3 (hand-driving because of stale skill bodies) | mostly redundant: one fresh trunk session per campaign. Keep the env recipe, add one line |
 | `dev/hooks/dogfood-refresh.sh` | conflicts with campaign stability (F8); gains a lease check |
+| `scripts/back-sync-release.sh`, `.github/workflows/back-sync-release.yml` | conflict with the PR rule on `staging`: a rejected push must fail the job (F16), and the push gets route A or B (section 8) |
 | `docs/dogfood-setup.md` "When do edits go live" | one line: a campaign lease holds the fast-forward |
 | `docs/release-cadence.md` | one line: releases run in a trunk session with a `release` lease |
 | `hooks/enforce-base-branch.py`, `hooks/enforce-comment-trust.py` | unchanged and already apply to subsessions (F2); build PRs are already forced to `--base staging` |
@@ -210,16 +229,19 @@ One `build` session, one PR against `staging` (the files overlap). Its brief is 
 - S5: where `Agent` with `isolation: "worktree"` puts its worktree, and on which branch. If not under the session's own worktree directory, slices use `git worktree add` under it instead.
 - S6: what copies ignored `.claude/` files (30 MB of logs) into app worktrees, and whether `.worktreeinclude` narrows it to `pipeline.config`.
 - S7: F6 from the lead's side: after a subsession's report, the lead can start the next session a plan named without a click.
+- S8: the first entry of a session's transcript holds the brief with its `ROLE:` line; the transcript already shows the current turn's model when the first `PreToolUse` fires (else G7 uses the `SessionStart` `model` for the first turn); the hook's `effort` follows a `set_session_effort`; `set_session_model` on a child raises no prompt the owner must answer.
+- S9: `SubagentStop` fires for foreground and background subagents; the subagent's transcript gives its model, and its effort or not; which model each `Agent` alias resolves to; whether an Opus lead may dispatch a `fable` subagent.
+- S10: a ruleset on a personal repository can let a deploy key bypass it. Else back-sync route B.
 
 | Step | Files | Accepted when |
 |---|---|---|
-| 1. Standing process | `docs/dev-structure.md` (roles, the duty table, brief and report templates, protocol, done table, model table, rule table, glossary); `dev/briefs/review.md` (the fixed review prompt); `CLAUDE.md` pointer and rewording | every role and rule in sections 3–8 appears once; `CLAUDE.md` grows by at most six lines; the repo's doc tests and the config-drift lint still pass |
+| 1. Standing process | `docs/dev-structure.md` (roles, the duty table, brief and report templates, protocol, done table, model table, rule table, glossary); `dev/briefs/review.md` (the fixed review prompt); `dev/roles.json` (the model and effort table); `CLAUDE.md` pointer and rewording | every role and rule in sections 3–8 appears once; a test fails when the doc's table and `dev/roles.json` differ; `CLAUDE.md` grows by at most six lines; the repo's doc tests and the config-drift lint still pass |
 | 2. Lease | `dev/scripts/trunk-lease.sh` (`acquire --role`, `release`, `status`, `claim-lead`, `release-lead`); `tests/test-dev-trunk-lease.sh` | second `acquire` fails while one is held; `acquire` by the pinned lead fails; `release` by a non-holder fails without `--force`; files land only in the main checkout's `.claude/scratch/dev/` even when run from a worktree |
-| 3. Guard | `dev/hooks/session-guard.py`; `dev/scripts/guard-selftest.sh`; registration and deny rule in `.claude/settings.json`; `tests/test-dev-session-guard.sh` | no marker: every fixture exits 0 silently. With the marker: one allow and one deny fixture per rule G1–G6 behave as section 8 says, including a write into a slice worktree under the session's own directory (allowed) and into a sibling session's (denied); a deny exits 2 with a one-line reason that names the right way; a malformed event exits 0; each denial appends to `hook-denials.jsonl`; the manifest-clean test passes; the test fails if the registration is deleted |
+| 3. Guard | `dev/hooks/session-guard.py`; `dev/scripts/guard-selftest.sh`; registration and deny rule in `.claude/settings.json`; `tests/test-dev-session-guard.sh` | no marker: every fixture exits 0 silently. With the marker: one allow and one deny fixture per rule G1–G9 behave as sections 8 and 8.1 say (a session at the wrong model or effort is denied every tool but a message to the lead; an `Agent` call without the row's `model` and `effort` is denied; a subagent that ran at another model gets a failing audit record), including a write into a slice worktree under the session's own directory (allowed) and into a sibling session's (denied); a deny exits 2 with a one-line reason that names the right way; a malformed event exits 0; each denial appends to `hook-denials.jsonl`; the manifest-clean test passes; the test fails if the registration is deleted |
 | 4. Refresh | `dev/hooks/dogfood-refresh.sh`; `tests/test-dogfood-refresh-hook.sh` | with a `campaign` lease the fast-forward is skipped and the symlink heal still runs; without one, behaviour is unchanged |
-| 5. Lead tools | `dev/scripts/dev-status.sh` (lease, pin, main checkout clean and level with `origin/staging`, open PRs with file overlaps, session branches with last-commit age); `dev/scripts/merge-pr.sh`; tests for both | fixtures: red, pending or absent checks → `reason=ci`; no review, a `Flagged` review, or an `Approved` one for an older head → `reason=review`; third round → `reason=review-rounds`; campaign lease with a live-path diff → `MERGE=wait reason=campaign`, with a non-live diff → `ok`; base not `staging` → `refused`; all good → `MERGE=ok`, and `--merge` performs a merge-commit and posts the comment naming gate files; two PRs sharing a file → one `OVERLAP:` line |
+| 5. Lead tools | `dev/scripts/dev-status.sh` (lease, pin, main checkout clean and level with `origin/staging`, open PRs with file overlaps, session branches with last-commit age); `dev/scripts/merge-pr.sh`; tests for both | fixtures: red, pending or absent checks → `reason=ci`; no review, a `Flagged` review, or an `Approved` one for an older head → `reason=review`; an `Approved` review with no matching audit record, or one at the wrong model → `reason=review-model`; third round → `reason=review-rounds`; campaign lease with a live-path diff → `MERGE=wait reason=campaign`, with a non-live diff → `ok`; base not `staging` → `refused`; all good → `MERGE=ok`, and `--merge` performs a merge-commit and posts the comment naming gate files; two PRs sharing a file → one `OVERLAP:` line |
 | 6. Docs | the one-line edits in section 9 | the repo's doc tests pass |
-| 7. Ruleset | the three rules in section 8, applied through `gh api` by the build session, only if the owner approved O3 | reading the ruleset back shows exactly those three rules; a direct push of a throwaway commit to `main` is rejected; the next release's promotion PR, Release PR and back-sync all land unchanged |
+| 7. Back-sync and ruleset | `scripts/back-sync-release.sh` and `.github/workflows/back-sync-release.yml` (fail on a rejected push; route A or B per S10), their tests, `docs/release-cadence.md`. The ruleset itself is applied through `gh api` by a later session on the owner's word, after the back-sync change has reached `main` | a fixture with a rejected push exits non-zero. Once applied: reading the ruleset back shows exactly the rules of section 8; a direct push of a throwaway commit to `staging` and to `main` is rejected; a build PR still merges by script with no approval; the next release's back-sync lands by the chosen route |
 | 8. Arm | the owner creates the marker in the main checkout; the lead restarts and claims the pin | `dev-status.sh` shows guard on, lead pinned, lease free |
 
 **Proof before real development** (a drill with throwaway content; no pipeline-next or suite work):
@@ -228,7 +250,9 @@ One `build` session, one PR against `staging` (the files overlap). Its brief is 
 |---|---|
 | `dev/scripts/guard-selftest.sh` (feeds synthetic events through the real hook with the live session's own environment), run in the lead and in a child | each prints the role it was detected as and the expected decision for every rule |
 | Lead writes a scratch file under `docs/` in the main checkout | denied, logged |
-| Lead calls `start_session` with no `DONE:`; then a `build` brief without `use_worktree: true` | both denied |
+| Lead calls `start_session` with no `DONE:`; then a `build` brief without `use_worktree: true`; then one without `model` and `effort` | all three denied |
+| A child is started and left at the wrong effort; then set right; later its effort is changed mid-task and restored | its tool calls are denied until the values match, each time; `get_session` agrees with what the guard saw |
+| A build session dispatches a slice with no `model`; the lead dispatches the review at the table values, then once at a lower model | first denied with the right values; the correct review leaves a passing audit record; the lower one leaves a failing record and `merge-pr.sh` prints `reason=review-model` |
 | A throwaway `build` session fixes one real typo using two slices, tries to write into the main checkout, opens a PR, reports | slice writes allowed, main-checkout write denied; one PR; report has every field with check output; CI green |
 | Lead runs `merge-pr.sh`, dispatches the review, runs it again, merges | `reason=review` first; the review comment is posted; `MERGE=ok`; the PR merges with **no owner step**; the owner gets one line |
 | A second throwaway PR with a planted defect | the review returns `Flagged`; the author session fixes it; the next round is `Approved`; it merges |
@@ -243,8 +267,8 @@ The structure is in force when every row passes. Results go in a PR that adds a 
     ROLE: build
     GOAL: implement the development structure of docs/superpowers/plans/2026-12-21-dev-structure-plan.md, steps 0 to 7
     CONTEXT: the plan is approved by the owner; sections 3 to 9 are the specification; record each spike result in the PR body
-    OWNS: docs/dev-structure.md dev/briefs/ dev/scripts/ dev/hooks/ tests/test-dev-*.sh tests/test-dogfood-refresh-hook.sh .claude/settings.json CLAUDE.md, and the one-line edits listed in section 9   OFF-LIMITS: everything else; this brief names the gate files it may change
-    DONE: every "Accepted when" cell in section 10 holds; bash scripts/check-cross-cutting-guards.sh passes; CI green on the PR
+    OWNS: docs/dev-structure.md dev/briefs/ dev/roles.json dev/scripts/ dev/hooks/ tests/test-dev-*.sh tests/test-dogfood-refresh-hook.sh .claude/settings.json CLAUDE.md scripts/back-sync-release.sh .github/workflows/back-sync-release.yml and the back-sync tests, and the one-line edits listed in section 9   OFF-LIMITS: everything else; this brief names the gate files it may change
+    DONE: every "Accepted when" cell in section 10 holds, except applying the ruleset; bash scripts/check-cross-cutting-guards.sh passes; CI green on the PR
 
 ## 11. How the two projects map on (mapping only)
 
@@ -273,6 +297,8 @@ Two lanes. **Pipeline lane:** issue → campaign in a `trunk` session → the pi
 
 - The lead coordinates and relays only; no analysis, no recommendations (D7 names agreed).
 - D1: the lead merges PRs into `staging` after CI, with no per-PR approval.
+- D2: every change into `staging` goes through a pull request, enforced by GitHub.
+- D3: the model and effort of every role but the lead (section 6), and that the table is enforced in this repo.
 - D4: pipeline-next is built by `build` sessions, on that merge rule.
 - D5: a build session may split its work into parallel slices in worktrees.
 - D6: the proof includes one real single-issue campaign.
@@ -282,9 +308,9 @@ Two lanes. **Pipeline lane:** issue → campaign in a `trunk` session → the pi
 
 | # | Decision | Recommendation (from this plan session) |
 |---|---|---|
-| O1 | Lead model and effort | Fable 5.2 at high, only because a session cannot start a child above its own level. Alternative: Opus 5.5 at high, and you approve the model change for each `plan`, `author` and Fable-reviewed step |
+| O1 | Lead model and effort | Opus 5.5 at medium. It only relays and runs scripts, and it can raise a child's model and effort after starting it (F5). The lead reports it runs at low today |
 | O2 | Is an automated review a merge condition | yes: fixed prompt, fresh subagent, verdict read by the script, no owner step. It is what the pipeline's own gate does. Alternative: CI only |
-| O3 | The ruleset in section 8 (three rules) | apply it. It only stops history rewriting and direct pushes to `main`; `staging` cannot take more while the back-sync pushes to it |
+| O3 | How the release back-sync passes the PR rule, and whether GitHub also requires green CI on `staging` | route A (a deploy key the ruleset exempts) with required `guard` and `tests` on `staging`. If a personal repository cannot exempt a deploy key: route B (the job opens and merges its own PR) and no required-checks rule |
 | O4 | Slices as worktree subagents of the build session | accept. Slices as separate sessions need your click to start each one and your word to merge each back (F6) |
 | O5 | pipeline-next with no issues or tracker, and principle 1 in `CLAUDE.md` reworded to two lanes | yes. Alternative: one issue per work package for the record, still built by sessions |
 | O6 | During a campaign, delay merging PRs that touch the live plugin's runtime paths | keep. It is a delay, not an approval; it stops a campaign running a half-updated harness. Alternative: merge everything at once and accept that risk |
@@ -292,11 +318,12 @@ Two lanes. **Pipeline lane:** issue → campaign in a `trunk` session → the pi
 ## 13. Not verified
 
 - The docs facts tagged [D] came through a summarising fetch; exact wording was not checked, and the hooks page was read only in part.
-- Spikes S1–S7. In particular: `PreToolUse` on the app's session tools (only PostToolUse was observed), the guard's view of `CLAUDE_CODE_HOST_WORKTREE` (seen in the CLI process, not from inside a hook), and whether settings reload live.
+- Spikes S1–S10. In particular: `PreToolUse` on the app's session tools (only PostToolUse was observed), the guard's view of `CLAUDE_CODE_HOST_WORKTREE` (seen in the CLI process, not from inside a hook), and whether settings reload live.
 - F6 is taken from the app's instructions to this session. It was not tested by trying to start a session, and the lead's side of it (S7) was not observed.
 - `CLAUDE_CODE_HOST_WORKTREE`, `CLAUDE_CODE_SESSION_ID` and the `mcp__ccd_*` tool names are undocumented app behaviour and can change with an app update. The guard fails open on them and the self-test detects it.
-- That the lead cannot start a Fable child from Opus was inferred from the tool description and from this session's own start, not tested. Whether the `Agent` tool's `model` is capped the same way was not checked; if it is, an Opus lead cannot run the Fable review either.
-- Whether a ruleset on a personal repository can exempt the Actions bot (only matters for tightening `staging` later).
+- The start-call limit on model and effort comes from the tool description, not a test. That the lead can raise a child afterwards without a prompt, and read it back, was observed by the lead and relayed; the app's description says it may ask the owner. Whether the `Agent` tool's `model` is capped by the caller's was not checked (S9); if it is, an Opus lead cannot run the Fable review, and the review would move to a Fable `plan`-type session or the lead's row would rise.
+- That G7 can see the brief, the model and the effort in time (S8) rests on fields seen in this session's transcript and on a hook field the docs describe; it was not run inside a hook.
+- Whether a ruleset on a personal repository can exempt a deploy key (S10); it decides between back-sync routes A and B.
 - Cloud sessions and Project threads were not considered: they do not read repo hooks (blog), and the owner's setup is local over SSH.
 
 Side effect of this planning session: the browser read left two files in the main checkout's `.claude/scratch/playwright/` (ignored runtime output).
