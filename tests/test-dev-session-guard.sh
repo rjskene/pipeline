@@ -179,6 +179,25 @@ hold trunk
 start lead "$TRUNK" 'del(.use_worktree) | .effort = "medium"'; denied "G6: a second trunk session" G6
 rm "$STATE/lease.json"
 fire lead mcp__ccd_session__start_session '{"initiation":"offer","title":"x"}'; allowed "G6: a title-only offer (no brief yet)"
+message() { fire "$1" "$2" "$(jq -cn --arg m "$3" '{to:"build", message:$m}')"; }
+for tool in SendMessage mcp__ccd_session_mgmt__send_message; do
+  message lead $tool "$BRIEF"; allowed "G6: $tool: a full build brief from the lead"
+  message lead $tool $'ROLE: lab\nGOAL: x\nDONE: y'; allowed "G6: $tool: a lab brief needs no OWNS"
+  message lead $tool $'ROLE: build\nOWNS: docs/\nDONE: y'; denied "G6: $tool: a brief without GOAL" G6
+  check "G6: $tool: the reason names the missing line and the template" '[[ "$OUT" == *"missing GOAL:"*docs/dev-structure.md* ]]'
+  message lead $tool $'\n  ROLE: build\nGOAL: x\nOWNS: docs/'; denied "G6: $tool: a brief without DONE, after leading whitespace" G6
+  message lead $tool $'ROLE: build\nGOAL: x\nDONE: y'; denied "G6: $tool: a build brief without OWNS" G6
+  message lead $tool $'ROLE: plan\nGOAL: x\nDONE: y'; denied "G6: $tool: a plan brief without OWNS" G6
+  message lead $tool "${BRIEF/build/lead}"; denied "G6: $tool: a role no brief may name" G6
+  message lead $tool $'Your brief lacked a line.\nROLE: build'; allowed "G6: $tool: a message that does not start with ROLE:"
+  message build $tool $'ROLE: build\nGOAL: x'; allowed "G6: $tool: an incomplete brief from a build session"
+  message none $tool $'ROLE: build\nGOAL: x'; allowed "G6: $tool: an incomplete brief from an unpinned session"
+  fire lead $tool '{"to":"build"}'; allowed "G6: $tool: no message"
+  fire lead $tool '{"to":"build","message":{"type":"x"}}'; allowed "G6: $tool: a message that is not text"
+done
+hold trunk
+message lead SendMessage "$TRUNK"; allowed "G6: a trunk brief by message while the lease is held"
+rm "$STATE/lease.json"
 
 # --- G7 ----------------------------------------------------------------------------
 LOW='{"effort":{"level":"low"}}'
@@ -213,6 +232,9 @@ agent lead "DEV-AGENT: review the PR" fable high; denied "G8: a review that name
 agent build $'DEV-AGENT: search\nlook'; denied "G8: no model and effort" G8
 check "G8: the reason names the right values" '[[ "$OUT" == *"model=haiku effort=low"* ]]'
 agent build "look" haiku low; denied "G8: no DEV-AGENT line" G8
+check "G8: the reason names every subagent row" '[[ "$OUT" == *"DEV-AGENT: review"*"DEV-AGENT: slice"*"DEV-AGENT: deep"*"DEV-AGENT: search"* ]]'
+agent build $'DEV-AGENT: deep\nbuild' opus xhigh; allowed "G8: a deep subagent at its row"
+agent build $'DEV-AGENT: deep\nbuild' opus high; denied "G8: a deep subagent at another effort" G8
 agent build $'DEV-AGENT: slice\nbuild' opus high '.isolation = "worktree"'; denied "G8: an isolated slice lands outside the worktree" G8
 fire build Agent '{"subagent_type":"web-fetch","prompt":"x"}'; allowed "G8: the built-in fetch agent"
 agent none "look"; allowed "G8: a session with no role"
@@ -232,6 +254,10 @@ stop "DEV-AGENT: review pr=5 head=$SHA" claude-opus-5-5 high
 check "G9: a review at another model fails" '[ "$(last "\"\(.ok) \(.model)\"")" = "false claude-opus-5-5" ]'
 stop "DEV-AGENT: review pr=5 head=$SHA" claude-fable-5-2 low
 check "G9: a review at another effort fails" '[ "$(last .ok)" = false ]'
+stop $'DEV-AGENT: deep\nbuild' claude-opus-5-5 xhigh
+check "G9: a deep subagent at its row passes" '[ "$(last "\"\(.ok) \(.kind)\"")" = "true deep" ]'
+stop $'DEV-AGENT: deep\nbuild' claude-opus-5-5 high
+check "G9: a deep subagent at another effort fails" '[ "$(last "\"\(.ok) \(.kind) \(.effort)\"")" = "false deep high" ]'
 N="$(wc -l < "$AUDIT")"; stop "look" claude-haiku-5-5 low
 check "G9: an untyped subagent leaves no record" '[ "$(wc -l < "$AUDIT")" = "$N" ]'
 

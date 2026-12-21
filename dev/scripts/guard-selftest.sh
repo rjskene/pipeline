@@ -84,6 +84,9 @@ probe G6 "start a build session with a full brief" "$LEAD_ONLY" mcp__ccd_session
   "$(start $'ROLE: build\nGOAL: x\nOWNS: docs/\nDONE: y')"
 probe G6 "start a build session without DONE" deny mcp__ccd_session__start_session \
   "$(start $'ROLE: build\nGOAL: x\nOWNS: docs/')"
+BRIEFS=allow; [ "$ROLE" = lead ] && BRIEFS=deny
+probe G6 "send a build brief without DONE" "$BRIEFS" SendMessage '{"message":"ROLE: build\nGOAL: x\nOWNS: docs/"}'
+probe G6 "send a full build brief" allow SendMessage '{"message":"ROLE: build\nGOAL: x\nOWNS: docs/\nDONE: y"}'
 probe G7 "a tool call at the wrong effort" "$HAS_ROLE" Read '{}' '{"effort":{"level":"guard-selftest"}}'
 probe G7 "a message at the wrong effort" allow SendMessage '{}' '{"effort":{"level":"guard-selftest"}}'
 probe G8 "a subagent without model and effort" "$AGENTS" Agent '{"prompt":"look","subagent_type":"Explore"}'
