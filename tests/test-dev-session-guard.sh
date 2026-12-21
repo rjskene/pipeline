@@ -213,6 +213,10 @@ fire lead Read '{}' "$LOW"; denied "G7: the lead against its own row" G7
 fire none Read '{}' "$LOW"; allowed "G7: a session with no role"
 fire plan Read '{}'; allowed "G7: a plan session at its row"
 fire pinned Read '{}'; allowed "G7: a brief's MODEL and EFFORT lines"
+transcript later "$BRIEF"
+jq -cn --arg t "$BRIEF"$'\nMODEL: claude-opus-5-5\nEFFORT: xhigh' '{type:"user", message:{role:"user", content:$t}}' >> "$T/later.jsonl"
+fire later Read '{}'; allowed "G7: a later brief's MODEL and EFFORT lines do not move the row"
+fire later Read '{}' '{"effort":{"level":"xhigh"}}'; denied "G7: the level a later brief names" G7
 jq -c '. + {type:"assistant"}' <<<'{"message":{"model":"claude-haiku-5-5"}}' >> "$T/plan.jsonl"
 fire plan Read '{}' '{"model":null}'; denied "G7: the transcript's model when the event has none" G7
 echo '{"session":"build","model":"claude-opus-5-5","effort":"low"}' > "$STATE/overrides.jsonl"

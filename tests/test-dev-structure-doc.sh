@@ -60,6 +60,7 @@ check "the package's git worktree add line is a code block" 'grep -qxF "    git 
 has "a brief may arrive by message, after get_session shows the row" "$MESSAGES" 'by message, after `get_session` shows the session at its row'
 has "a brief by message starts with ROLE:" "$MESSAGES" 'The message starts with `ROLE:`'
 has "a session's role does not change" "$MESSAGES" "A session's role comes from its first message and does not change"
+has "MODEL and EFFORT lines count only in the brief that starts a session" "$MESSAGES" '`MODEL:` and `EFFORT:` lines count only in the brief that starts a session, and hold for its whole life; in a brief by message they do nothing'
 has "the owner's stuck-builder sentence is quoted" "$MESSAGES" "\"If the builder is truly stuck and it's plugging something up then we can just manually fire up new sessions\""
 
 has "limit: 3 slices at once in total" "$LIMITS" '3 slices at once in total'

@@ -58,7 +58,7 @@ What the lead does not decide, and who does:
 | Checking a result | the scripts' token lines, and the report's fixed list of fields |
 | Reviewing a pull request | a fresh review subagent with the fixed prompt |
 | Deciding to merge | `merge-pr.sh` |
-| Choosing a model | the table below, or the plan's brief block |
+| Choosing a model | the table below, or the plan's brief block that starts a session |
 
 **Session, slice or subagent.** A *session* is for work that outlives the
 caller's turn, ends in its own artifact, or needs the lease; it goes to the
@@ -100,7 +100,7 @@ written by a `plan` session):
     OWNS: paths or globs this session may change        OFF-LIMITS: paths; gate files unless named here
     DONE: the checks, as commands or observable results
     LEASE: campaign | release | hotfix                  (trunk only, with the slate or the release)
-    MODEL: ...   EFFORT: ...                            (only when a plan departs from the table, on two lines)
+    MODEL: ...   EFFORT: ...                            (only to start a session off the table, on two lines)
 
 Name one role. A brief carries the task and what the code does not show; the
 standing rules are here and are not repeated in it.
@@ -133,6 +133,9 @@ standing rules are here and are not repeated in it.
   the session at its row. The message starts with `ROLE:`, and the guard then
   checks the brief as G6 checks the one of a start; it does not check any other
   message. A session's role comes from its first message and does not change.
+  `MODEL:` and `EFFORT:` lines count only in the brief that starts a session, and
+  hold for its whole life; in a brief by message they do nothing. A package that
+  needs more than the session's row names the `deep` subagent instead.
 - **A silent session** (no commit in `dev-status.sh` and no report past the time
   its brief allows) gets one nudge; then the lead tells the owner. Other sessions
   continue.
