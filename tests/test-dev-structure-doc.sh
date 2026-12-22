@@ -64,11 +64,12 @@ has "a session's role does not change" "$MESSAGES" "A session's role comes from 
 has "MODEL and EFFORT lines count only in the brief that starts a session" "$MESSAGES" '`MODEL:` and `EFFORT:` lines count only in the brief that starts a session, and hold for its whole life; in a brief by message they do nothing'
 has "the owner's stuck-builder sentence is quoted" "$MESSAGES" "\"If the builder is truly stuck and it's plugging something up then we can just manually fire up new sessions\""
 
-has "limit: 3 slices at once in total" "$LIMITS" '3 slices at once in total'
-has "limit: 2 slices while a campaign holds the lease" "$LIMITS" 'in total, 2 while a campaign holds the lease'
+has "limit: 6 slices at once in total" "$LIMITS" '6 slices at once in total'
+has "limit: 4 slices while a campaign holds the lease" "$LIMITS" 'in total, 4 while a campaign holds the lease'
+has "limit: an agent that only reads is not a slice" "$LIMITS" 'an agent that only reads, or writes only in a temp folder, is not one'
 has "limit: one full test run at a time, by the build session" "$LIMITS" 'One full test run at a time, run by the build session'
 has "limit: 1 trunk and 1 lab measurement, never a campaign and a measurement together" "$LIMITS" '1 `trunk` and 1 `lab` measurement, and no campaign and measurement at the same time'
-for old in 'working subsessions' 'slices per build session' '2 `build` sessions beside' 'fourth build session'; do
+for old in '3 slices at once' 'working subsessions' 'slices per build session' '2 `build` sessions beside' 'fourth build session'; do
   lacks "the old limit is gone: $old" "$WHOLE" "$old"
 done
 has "dev-status.sh lists packages and slices" "$LIMITS" 'one `SESSION:` line per worktree branch, so it lists packages and slices too'
