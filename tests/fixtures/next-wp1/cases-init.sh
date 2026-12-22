@@ -161,13 +161,6 @@ next_check - "gh failing altogether fails branches, config and labels, and exits
 
 # --- usage ----------------------------------------------------------------------
 init_case usage
-init_run --browser-surface true
-next_check - "a browser surface without a command is recorded, so that doctor can fail on it" \
-  '[ "$RC" = 0 ] && [ "$(init_values NEXT_BROWSER_SURFACE)" = "<true>" ] \
-     && (cd "$P" && bash "$NEXT/scripts/next-doctor.sh" --only browser) | grep -q "status=fail"'
-init_run --browser-test-cmd "npx playwright test"
-next_check - "a later run adds the command" \
-  '[ "$RC" = 0 ] && [ "$(init_values NEXT_BROWSER_SURFACE NEXT_BROWSER_TEST_CMD)" = "<true><npx playwright test>" ]'
 USAGE_OK=1
 for bad in "--nope" "--base" "--browser-surface maybe" "--base bad..name" "--prefix a/b"; do
   # shellcheck disable=SC2086
@@ -181,3 +174,13 @@ printf '%s\n' 'PIPELINE_NEXT_BROWSER_TEST_CMD="npx playwright test"' > "$P/pipel
 init_run --browser-surface true
 next_check - "a browser surface is accepted when the file already has the command" \
   '[ "$RC" = 0 ] && [ "$(init_values NEXT_BROWSER_SURFACE)" = "<true>" ]'
+
+# --- a browser surface before its suite exists ------------------------------------
+init_case browser
+init_run --browser-surface true
+next_check - "a browser surface without a command is recorded, so that doctor can fail on it" \
+  '[ "$RC" = 0 ] && [ "$(init_values NEXT_BROWSER_SURFACE)" = "<true>" ] \
+     && [[ "$(cd "$P" && bash "$NEXT/scripts/next-doctor.sh" --only browser)" == *"status=fail"* ]]'
+init_run --browser-test-cmd "npx playwright test"
+next_check - "a later run adds the command" \
+  '[ "$RC" = 0 ] && [ "$(init_values NEXT_BROWSER_SURFACE NEXT_BROWSER_TEST_CMD)" = "<true><npx playwright test>" ]'
