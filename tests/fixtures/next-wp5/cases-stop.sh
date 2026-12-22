@@ -62,6 +62,8 @@ next_check WP5-1b "under 12,000 characters, and it says to restore a changed loc
   '[ "${#ERR}" -lt 12000 ] && [ "${#ERR}" -gt 5000 ] && [[ "$ERR" == *"locked file was changed, restore it"* ]]'
 st_hook "$(st_event a2)"; RC2=$RC
 next_check WP5-2a "the second red check of that agent: exit 2 again" '[ $RC2 -eq 2 ] && [[ "$ERR" == *"(try 2 of 3)"* ]]'
+next_check - "a red check also goes out as a JSON block with the same text, so that no word in the log can release the agent" \
+  '[ "$(jq -r .decision <<<"$OUT")" = block ] && [ "$(jq -r .reason <<<"$OUT")" = "$ERR" ]'
 st_transcript a3 "$(st_line role=EXECUTOR_RETRY attempt=2)" claude-opus-5-6
 st_hook "$(st_event a3)"
 next_check WP5-2b "another agent on the same issue has its own count, and EXECUTOR_RETRY is checked too" '[ $RC -eq 2 ] && [[ "$ERR" == *"(try 1 of 3)"* ]]'

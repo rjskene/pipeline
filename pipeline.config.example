@@ -41,7 +41,8 @@ PIPELINE_SEED_CMD=""                               # DB seed command (optional, 
 # failing test, even with a high exit code, still reds the run). It already
 # wraps each test in `timeout 300 ... </dev/null`, so no extra hang-guard needed:
 #   PIPELINE_TEST_CMD='bash scripts/run-test-suite.sh'
-#   bash scripts/run-test-suite.sh --chunk 1/4   # … --chunk 4/4: foreground chunks (#1208)
+#   bash scripts/run-test-suite.sh --chunk 1/4   # … --chunk 4/4: foreground chunks (#1208);
+#                                                # add --changed-only to slice only the changed set (#1763)
 # Why this matters for the agent (issue #1132): the serial
 # `for t in tests/test*.sh; do ...; done` sweep over the full suite exceeds the
 # agent's Bash-tool timeout (hundreds of sequential test files), so the executor /
@@ -53,6 +54,11 @@ PIPELINE_SEED_CMD=""                               # DB seed command (optional, 
 # regardless of the suite form.
 # Optionally cap the runner's fan-out width (defaults to `nproc`):
 # PIPELINE_TEST_PARALLELISM=4
+# PIPELINE_TEST_BUDGET_SECS (issue #1763): exported wall-clock budget, in seconds,
+# for one scripts/run-test-suite.sh call. When it runs out the runner kills the
+# tests it started, prints `STOPPED after <s>s`, and exits 124 with no summary
+# line. 0 = off. Default (unset): 570 with --chunk / --changed-only, off otherwise.
+# PIPELINE_TEST_BUDGET_SECS=570
 # PIPELINE_TEST_VERBOSE (issue #1334): set to 1 to have `--changed-only` print
 # one `CHANGED-ONLY: selected <rel-path>` line per test it selects (in addition
 # to the single `CHANGED-ONLY: touched=<n> selected=<k>/<total> RESULT=...`
@@ -63,9 +69,10 @@ PIPELINE_SEED_CMD=""                               # DB seed command (optional, 
 # any worktree/branch that APPEARED during the run prints
 # `LEAK: worktree=<path> branch=<name>` and reds the run. Default (unset): the
 # repo scripts/run-test-suite.sh lives in. Set to a path to redirect the guard
-# at another repo. Set to an explicitly EMPTY value ("") to disable the guard —
-# the escape hatch when a legitimate orchestrator worktree (a real issue-number
-# name, not a wt-100-bar-style fixture) lands concurrently mid-suite.
+# at another repo. Worktrees scripts/setup-worktree.sh cuts outside a test run
+# are exempt (#1765). Set to an explicitly EMPTY value ("") to disable the guard —
+# the escape hatch when a worktree made any other way (raw `git worktree add`,
+# path-c-split-worktree.sh leaves) lands concurrently mid-suite.
 # PIPELINE_TEST_LEAK_GUARD_REPO=
 # PIPELINE_TEST_ROOT_OVERRIDE (issue #1389): scripts/run-test-suite.sh unsets
 # PIPELINE_PROJECT_ROOT/CLAUDE_PLUGIN_ROOT/PIPELINE_USE_LOCAL_PLUGIN before
@@ -522,7 +529,7 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 
 # --- Headless / unattended runs (issue #1286) ---
 #
-# See "## Headless contract" in skills/fullsend/SKILL.md for the four decision
+# See "## Headless contract" in skills/fullsend/SKILL.md for the six decision
 # sites and their defaults. Default "false" (interactive prompts stay), single-
 # sourced at the read site (${PIPELINE_HEADLESS:-false}); uncomment to override.
 #PIPELINE_HEADLESS="false"

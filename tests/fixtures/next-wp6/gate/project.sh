@@ -2,15 +2,29 @@
 # next_* helpers. Issue N has pull request N0: 7 has 70, 8 has 80.
 
 # The plugin with a stub for the lock and a core that leaves a mark when it is called.
+# on-core and after-core are what happens on GitHub just before and just after it.
 PLUG="$T/plugin"; cp -a "$NEXT" "$PLUG"; S="$PLUG/scripts"
 cp "$FIX/next-lock-stub.sh" "$S/next-lock.sh"
-sed -i 's/^auto_merge_should_fire() {$/&\n  echo "$1 $2" >> "$GATE_CASE\/core.log"/' "$S/_auto-merge-gate-core.sh"
+sed -i 's/^auto_merge_should_fire() {$/shipped_core() {/' "$S/_auto-merge-gate-core.sh"
+cat >> "$S/_auto-merge-gate-core.sh" <<'CORE'
+auto_merge_should_fire() {
+  local rc
+  echo "$1 $2" >> "$GATE_CASE/core.log"
+  [ ! -f "$GATE_CASE/on-core" ] || D="$GATE_CASE" bash "$GATE_CASE/on-core" >&2
+  shipped_core "$@"; rc=$?
+  [ ! -f "$GATE_CASE/after-core" ] || D="$GATE_CASE" bash "$GATE_CASE/after-core" >&2
+  return $rc
+}
+CORE
 
 # gate_project <name>: sets D (case folder), P (project) and W (issue 7's worktree). Issue
 # 7 is ready to merge; a case breaks one thing.
 gate_project() {
   D="$T/$1"; P="$D/project"
   next_repo "$D"; next_gh_stub "$D"
+  # The pull request's head is the branch on origin, unless a line of head-N says otherwise:
+  # read by read a commit, `fork`, `unsaid` for a fork or not, or `fail` for a call that prints it and fails.
+  mv "$D/bin/gh" "$D/bin/gh-rules"; cp "$FIX/gh-head.sh" "$D/bin/gh"; chmod +x "$D/bin/gh"
   # `sleep` is logged and not waited for; on-sleep is what happens in the meantime.
   { echo '#!/bin/bash'; printf 'D=%q\n' "$D"; echo 'echo "$1" >> "$D/sleep.log"; [ ! -f "$D/on-sleep" ] || . "$D/on-sleep"'; } > "$D/bin/sleep"
   chmod +x "$D/bin/sleep"
@@ -56,7 +70,7 @@ verdict() { printf '## PR Evaluation\n\n**Verdict:** %s\n' "$1"; }
 comments() {
   local n="$1" c list='[]'; shift
   for c in "$@"; do
-    list="$(jq -c --arg by "${c%%:*}" --arg b "${c#*:}" '. + [{body: $b, authorAssociation: $by}]' <<<"$list")"
+    list="$(jq -c --arg by "${c%%:*}" --arg b "${c#*:}" '. + [{id: "\(length)\(env.ID)", body: $b, authorAssociation: $by}]' <<<"$list")"
   done
   next_gh_rule "$D" "pr view ${n}0 *--json comments *" 0 "{\"comments\":$list}"
 }

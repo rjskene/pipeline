@@ -122,6 +122,7 @@ echo "Task 3: all subagent_log_utils importers stay win32 import-clean"
 # than by whatever the caller happened to export.
 HOOKS=(enforce-comment-trust enforce-base-branch \
        log_subagent enforce-ci-wait check-ci-skip-markers enforce-test-timeout \
+       enforce-headless-no-ask \
        capture_agent_cost _deny_log permission-bridge)
 for h in "${HOOKS[@]}"; do
   if env -u PIPELINE_PERMISSION_BRIDGE_DIR python3 -c "

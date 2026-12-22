@@ -70,7 +70,7 @@ folder and one branch inside the session's worktree, and one pull request:
 
     git fetch origin && git worktree add -b claude/<package> .claude/worktrees/<package> origin/staging
 
-The folder is removed once the pull request has merged. Two packages may run side
+The folder is removed once the pull request has merged. Packages may run side
 by side, each with its own folder, slices and report. The build session
 integrates, runs the full suite, opens the pull request and answers its review;
 it never reviews its own. After compaction the state is in the merged brief, the
@@ -152,8 +152,11 @@ standing rules are here and are not repeated in it.
 - No two live packages or sessions own the same file. The plan sets `OWNS`;
   `dev-status.sh` prints overlaps between open pull requests. It prints one
   `SESSION:` line per worktree branch, so it lists packages and slices too.
-- At most 3 slices at once in total, 2 while a campaign holds the lease. One full
-  test run at a time, run by the build session.
+- At most 6 slices at once in total, 4 while a campaign holds the lease. One full
+  test run at a time, run by the build session. A slice writes code in a package;
+  an agent that only reads, or writes only in a temp folder, is not one. If a full
+  run overruns its 600 s cap, or passes only on the serial retry twice in a row,
+  the build session goes back to 3 and 2 and says so in its report.
 - At most 1 `trunk` and 1 `lab` measurement, and no campaign and measurement at
   the same time.
 - **While a campaign holds the lease**, `merge-pr.sh` delays a pull request that
@@ -250,7 +253,7 @@ session that sets out to defeat it, and it fails open.
 | R6 | a pull request merges only through a gate | G5 on `gh pr merge` and the merge API; the deny rule for `--admin`; `merge-pr.sh` | an audit record written by hand; a green CI that tests too little |
 | R7 | every session starts from the lead, with a brief, in the right place | G6 on `start_session` and on a brief the lead sends by message | a well-formed but poor brief; a brief sent without a leading `ROLE:` line; sessions the owner starts by hand |
 | R8 | the lead takes no lease and authors no issues | `trunk-lease.sh`; G4 | a lead that releases its pin first, which is logged |
-| R9 | the limits above | text; the lease keeps `trunk` at one | a second session of a role; a fourth slice; a second full test run |
+| R9 | the limits above | text; the lease keeps `trunk` at one | a second session of a role; a slice over the limit; a second full test run |
 | R10 | every session and subagent runs at its row | G6 (session, requested), G7 (session, on every tool call: only a message to the lead passes until it matches), G8 (subagent, requested), G9 (subagent, actual: an audit record `merge-pr.sh` reads) | a session with no `ROLE:` line; a turn with no tool call; the rest of the turn in which the effort setting changed |
 | R11 | the enforcement is not removed quietly | `tests/test-dev-session-guard.sh` in CI; the merge comment | a pull request that weakens the guard and its test together |
 | R12 | every session knows its place | the guard's three-line `SessionStart` notice | it is context, not enforcement |

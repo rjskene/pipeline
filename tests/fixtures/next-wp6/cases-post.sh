@@ -28,7 +28,7 @@ fresh() {
   jq -n --arg h "$START" '{eval_dispatch_head: $h, tries: 1}' > "$STATE/issue-7.json"
   echo green > "$D/check"; echo ok > "$D/lock"; : > "$D/check.log"; : > "$D/gh.log"; rm -f "$D/gh-fail"
   printf 'tests/a.sh\nREVIEW.md\n' > "$D/locked"
-  jq -n '{number: 70, state: "OPEN", baseRefName: "staging", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN",
+  jq -n '{number: 70, state: "OPEN", isCrossRepository: false, baseRefName: "staging", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN",
     body: "Closes #7\n\n### A9: a case only the pull request names\n\n**Verdict:** Approved",
     statusCheckRollup: [{name: "ci", conclusion: "SUCCESS"}], comments: []}' > "$D/pr.json"
   pushed
@@ -286,6 +286,12 @@ fresh; echo 'issue view *' > "$D/gh-fail"; post_eval; next_check - "the issue ca
 fresh; echo 'pr list *' > "$D/gh-fail"; post_eval; next_check - "the pull requests cannot be listed: nothing is posted" 'refused gh-error none'
 fresh; run "$N/scripts/next-post-eval.sh" -- 8 "$REPORT"
 next_check - "an issue without a worktree: no-pr" '[ "$OUT" = "EVAL=error issue=#8 pr=none reason=no-pr" ] && [ $RC -eq 1 ]'
+fresh; pr_set '.isCrossRepository = true'; post_eval
+next_check - "the pull request is from a fork with the same branch name, at our commit: nothing is posted" 'refused pr-ambiguous'
+run "$N/scripts/next-post-eval.sh" -- 7 --supersede
+next_check - "nor is a verdict withdrawn" 'refused pr-ambiguous'
+fresh; pr_set 'del(.isCrossRepository)'; post_eval
+next_check - "GitHub does not say whether it is: nothing is posted" 'refused pr-ambiguous'
 run "$N/scripts/next-post-eval.sh" -- 7; next_check - "no report argument: exit 2 and no line" '[ -z "$OUT" ] && [ $RC -eq 2 ]'
 fresh; RUN_CWD="$WTREE" run "$N/scripts/next-post-eval.sh" -- 7 "$REPORT"
 next_check - "called from the worktree: the same" 'answered approved none'
