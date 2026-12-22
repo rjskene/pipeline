@@ -33,6 +33,14 @@ agent() {
   jq -cn --arg p "$line"$'\nDo the work.' '{type:"user", message:{role:"user", content:$p}}' \
     > "$SESSION/subagents/agent-$1.jsonl"
 }
+# queued ID: put before the prompt what the harness writes there when messages were queued
+# in the session that called the agent (seen in Claude Code 2.1.353). The decoys do not count.
+queued() {
+  local file="$SESSION/subagents/agent-$1.jsonl"
+  { jq -cn '{type:"attachment", attachment:{type:"queued_command", isMeta:true, prompt:"PN-DISPATCH v=1 role=executor issue=8"}}'
+    jq -cn '{type:"user", isMeta:true, message:{role:"user", content:"PN-DISPATCH v=1 role=executor issue=8"}}'
+    cat "$file"; } > "$file.new" && mv "$file.new" "$file"
+}
 agent a1 executor; agent e1 pr-eval
 # guard TYPE ID COMMAND [CWD] [PLUGIN]: sets OUT and RC. An empty TYPE is the owner.
 guard() {
@@ -98,6 +106,13 @@ guard pipeline-next:executor x1 'git push origin HEAD:next' "$P/.claude/worktree
 next_check WP5-8g "the base named on the dispatch line is protected, and a path with spaces is read" 'denies "never main or next or staging"'
 guard pipeline-next:executor x1 "cd '$P/.claude/worktrees/wt 9 c' && git add a && git commit -m x"
 next_check WP5-8g "a quoted worktree path with spaces passes" passes
+queued x1
+guard pipeline-next:executor x1 'git push origin HEAD:next' "$P/.claude/worktrees/wt 9 c"
+next_check WP5-8g "queued messages before the prompt: the base on the dispatch line is still protected" 'denies "never main or next or staging"'
+guard pipeline-next:executor x1 'git commit -m x' "$WT"
+next_check WP5-8g "and a commit in another issue's worktree is still denied" 'denies "names no folder"'
+guard pipeline-next:executor x1 'git commit -m x' "$P/.claude/worktrees/wt 9 c"
+next_check WP5-8g "and one in its own worktree passes" passes
 
 # --- the fix check ----------------------------------------------------------------------
 PLUG="$T/plugin with space"; mkdir -p "$PLUG"; cp -a "$NEXT/." "$PLUG/"; rm -f "$PLUG/scripts/next-eval-fix-check.sh"
@@ -118,6 +133,8 @@ fix_check EVALFIX=none;      next_check WP5-8h "none allows" passes
 fix_check EVALFIX=ok;        next_check WP5-8h "ok allows" passes
 fix_check EVALFIX=ok 1;      next_check WP5-8h "ok with a non-zero exit denies" 'denies "exit 1"'
 fix_check "";                next_check WP5-8h "no output denies" 'denies "fix check"'
+agent e2 pr-eval; queued e2; fix_check EVALFIX=ok; guard pipeline-next:pr-eval e2 "$COMMIT" "$P" "$PLUG"
+next_check WP5-8h "ok allows with queued messages before the prompt" passes
 fix_check EVALFIX=okay;      next_check WP5-8h "any other output denies" 'denies EVALFIX=okay'
 fix_check EVALFIX=ok 0 "cd $WT && git add a.txt && git commit -m x"
 next_check WP5-8h "a pr-eval commit in the call that stages is denied, for the check cannot see it" 'denies "in the next" && [ ! -e "$T/called" ]'

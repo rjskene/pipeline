@@ -15,7 +15,7 @@ SubagentStop hook for every `pipeline-next:` agent. It does two things.
    PIPELINE_NEXT_CHECK_RETRY_MAX (3) is the number of checks one agent gets, counted by
    agent_id in agent-<id>.json. Each red receipt gets `tries` and `agent_id` added.
 
-The PN-DISPATCH line is the first line of the agent's prompt, the first entry of
+The PN-DISPATCH line is the first line of the agent's prompt, which prompt_line finds in
 agent_transcript_path. Its issue and worktree are checked before use, and the event's
 `cwd` is never trusted.
 
@@ -62,36 +62,43 @@ def say(message: str) -> None:
 
 # --- What was dispatched and what ran ----------------------------------------------
 
+def prompt_line(entry):
+    """The first line of the agent's prompt, or None when this entry is not the prompt.
+    The prompt is the first `user` entry that is not `isMeta`. Attachments may come before
+    it: the harness puts in what was queued in the session that called the agent.
+    next-agent-guard.py uses this too."""
+    if not isinstance(entry, dict) or entry.get("type") != "user" or entry.get("isMeta"):
+        return None
+    message = entry.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        content = "\n".join(b["text"] for b in content
+                            if isinstance(b, dict) and isinstance(b.get("text"), str))
+    return content.lstrip().split("\n", 1)[0].rstrip() if isinstance(content, str) else ""
+
+
 def read_transcript(path: str):
     """(first line of the prompt, last model that answered); empty where unknown."""
-    first, model = "", ""
+    first, model = None, ""
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
-            for n, raw in enumerate(f):
-                if n and '"assistant"' not in raw:
+            for raw in f:
+                if first is not None and '"assistant"' not in raw:
                     continue
                 try:
                     entry = json.loads(raw)
-                    message = entry["message"]
-                except (ValueError, KeyError, TypeError):
+                except ValueError:
                     continue
-                if not isinstance(message, dict):
-                    continue
-                if n == 0:
-                    content = message.get("content")
-                    if isinstance(content, list):
-                        content = "\n".join(
-                            b["text"] for b in content
-                            if isinstance(b, dict) and isinstance(b.get("text"), str))
-                    if isinstance(content, str):
-                        first = content.lstrip().split("\n", 1)[0].rstrip()
-                elif entry.get("type") == "assistant":
-                    name = message.get("model")
+                if first is None:
+                    first = prompt_line(entry)
+                if isinstance(entry, dict) and entry.get("type") == "assistant":
+                    message = entry.get("message")
+                    name = message.get("model") if isinstance(message, dict) else None
                     if isinstance(name, str) and name and not name.startswith("<"):
                         model = name
     except OSError:
         pass
-    return first, model
+    return first or "", model
 
 
 def parse_dispatch(line: str):
