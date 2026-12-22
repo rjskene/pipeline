@@ -62,7 +62,7 @@ Tracker issues (label: `tracker`) are coordination artifacts that roll up child 
 - PATH D runs the `tdd-implementer` discipline inline (no further subagent dispatch) and goes through `evaluate-issue-pr` like any other path.
 - Authoritative spec lives in `skills/classify-issue/SKILL.md`, `skills/plan-issue/references/classification.md`, and `skills/execute-issue-plan/SKILL.md`.
 
-## Development structure (dogfood-only)
+## Agent topology (dogfood-only)
 
 Work on this repo is split across a lead session and briefed subsessions; roles, rules, brief and report formats: [docs/dev-structure.md](docs/dev-structure.md). The main checkout is the live plugin: never edit it by hand, work in a worktree. Pipeline stage agents ignore this section.
 

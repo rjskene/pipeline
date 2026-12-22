@@ -59,8 +59,8 @@ hold() { jq -n --arg s "$1" --arg r "${2:-campaign}" '{session_id:$s, role:$r}' 
 # event carries that role's row unless EXTRA says otherwise. HW= sets the
 # worktree variable, CWD= the shell's folder.
 fire() {
-  local model=claude-opus-5-5 effort=high
-  case "$1" in lead|trunk) effort=medium ;; plan|pinned) model=claude-fable-5-2 ;; esac
+  local model=claude-opus-5-6 effort=high
+  case "$1" in lead) model=claude-sonnet-5-6 effort=medium ;; trunk) effort=medium ;; plan|pinned) model=claude-fable-5-2 ;; esac
   OUT="$(jq -cn --arg s "$1" --arg t "$2" --argjson i "$3" --argjson x "${4:-{\}}" --arg p "$T/$1.jsonl" \
       --arg c "${CWD:-$MAIN}" --arg m "$model" --arg e "$effort" \
       '{session_id:$s, transcript_path:$p, cwd:$c, hook_event_name:"PreToolUse", tool_name:$t, tool_input:$i, model:$m, effort:{level:$e}} + $x' \
@@ -74,7 +74,7 @@ bash_() { fire "$1" Bash "$(jq -cn --arg c "$2" '{command:$c}')"; }
 
 BRIEF=$'ROLE: build\nGOAL: x\nOWNS: docs/\nDONE: y'
 start() { # SESSION PROMPT JQ-EDIT
-  fire "$1" mcp__ccd_session__start_session "$(jq -cn --arg p "$2" '{prompt:$p, use_worktree:true, model:"claude-opus-5-5", effort:"high"}' | jq -c "${3:-.}")"
+  fire "$1" mcp__ccd_session__start_session "$(jq -cn --arg p "$2" '{prompt:$p, use_worktree:true, model:"claude-opus-5-6", effort:"high"}' | jq -c "${3:-.}")"
 }
 
 # --- no marker: inert -----------------------------------------------------------
@@ -170,7 +170,7 @@ check "G6: the reason names the missing line" '[[ "$OUT" == *"missing DONE:"* ]]
 start lead $'ROLE: build\nGOAL: x\nDONE: y'; denied "G6: build without OWNS" G6
 start lead "$BRIEF" 'del(.use_worktree)'; denied "G6: a writer without its own worktree" G6
 start lead "$BRIEF" 'del(.model, .effort)'; denied "G6: no model and effort" G6
-check "G6: the reason names the row" '[[ "$OUT" == *"model=claude-opus-5-5 effort=high"* ]]'
+check "G6: the reason names the row" '[[ "$OUT" == *"model=claude-opus-5-6 effort=high"* ]]'
 start lead "$BRIEF" '.effort = "medium"'; denied "G6: the wrong effort" G6
 start lead "$BRIEF"$'\nMODEL: claude-fable-5-2' '.model = "claude-fable-5-2"'; allowed "G6: a plan's MODEL line wins over the row"
 TRUNK=$'ROLE: trunk\nGOAL: x\nDONE: y\nLEASE: campaign'
@@ -204,7 +204,8 @@ LOW='{"effort":{"level":"low"}}'
 fire build Read '{}'; allowed "G7: a session at its row"
 fire build Read '{}' "$LOW"; denied "G7: the wrong effort" G7
 fire build Read '{}' '{"model":"claude-sonnet-5-5"}'; denied "G7: the wrong model" G7
-fire build Read '{}' '{"model":"claude-opus-5-5[1m]"}'; allowed "G7: a context-window suffix is the same model"
+fire build Read '{}' '{"model":"claude-opus-5-5"}'; denied "G7: an older version of the row's model" G7
+fire build Read '{}' '{"model":"claude-opus-5-6[1m]"}'; allowed "G7: a context-window suffix is the same model"
 fire build SendMessage '{"to":"lead"}' "$LOW"; allowed "G7: a message to the lead"
 fire build ToolSearch '{"query":"select:SendMessage"}' "$LOW"; allowed "G7: loading the message tool"
 fire build ToolSearch '{"query":"select:WebSearch"}' "$LOW"; denied "G7: loading another tool" G7
@@ -214,12 +215,12 @@ fire none Read '{}' "$LOW"; allowed "G7: a session with no role"
 fire plan Read '{}'; allowed "G7: a plan session at its row"
 fire pinned Read '{}'; allowed "G7: a brief's MODEL and EFFORT lines"
 transcript later "$BRIEF"
-jq -cn --arg t "$BRIEF"$'\nMODEL: claude-opus-5-5\nEFFORT: xhigh' '{type:"user", message:{role:"user", content:$t}}' >> "$T/later.jsonl"
+jq -cn --arg t "$BRIEF"$'\nMODEL: claude-opus-5-6\nEFFORT: xhigh' '{type:"user", message:{role:"user", content:$t}}' >> "$T/later.jsonl"
 fire later Read '{}'; allowed "G7: a later brief's MODEL and EFFORT lines do not move the row"
 fire later Read '{}' '{"effort":{"level":"xhigh"}}'; denied "G7: the level a later brief names" G7
 jq -c '. + {type:"assistant"}' <<<'{"message":{"model":"claude-haiku-5-5"}}' >> "$T/plan.jsonl"
 fire plan Read '{}' '{"model":null}'; denied "G7: the transcript's model when the event has none" G7
-echo '{"session":"build","model":"claude-opus-5-5","effort":"low"}' > "$STATE/overrides.jsonl"
+echo '{"session":"build","model":"claude-opus-5-6","effort":"low"}' > "$STATE/overrides.jsonl"
 fire build Read '{}' "$LOW"; allowed "G7: a recorded exception"
 fire build Read '{}'; denied "G7: the table's row once an exception replaced it" G7
 rm "$STATE/overrides.jsonl"
@@ -258,18 +259,18 @@ stop "DEV-AGENT: review pr=5 head=$SHA" claude-opus-5-5 high
 check "G9: a review at another model fails" '[ "$(last "\"\(.ok) \(.model)\"")" = "false claude-opus-5-5" ]'
 stop "DEV-AGENT: review pr=5 head=$SHA" claude-fable-5-2 low
 check "G9: a review at another effort fails" '[ "$(last .ok)" = false ]'
-stop $'DEV-AGENT: deep\nbuild' claude-opus-5-5 xhigh
+stop $'DEV-AGENT: deep\nbuild' claude-opus-5-6 xhigh
 check "G9: a deep subagent at its row passes" '[ "$(last "\"\(.ok) \(.kind)\"")" = "true deep" ]'
-stop $'DEV-AGENT: deep\nbuild' claude-opus-5-5 high
+stop $'DEV-AGENT: deep\nbuild' claude-opus-5-6 high
 check "G9: a deep subagent at another effort fails" '[ "$(last "\"\(.ok) \(.kind) \(.effort)\"")" = "false deep high" ]'
 N="$(wc -l < "$AUDIT")"; stop "look" claude-haiku-5-5 low
 check "G9: an untyped subagent leaves no record" '[ "$(wc -l < "$AUDIT")" = "$N" ]'
 
 # --- SessionStart, log, selftest ----------------------------------------------------
 fire lead "" '{}' '{"hook_event_name":"SessionStart"}'
-check "notice: three lines for the main checkout" '[ $RC -eq 0 ] && [ "$(wc -l <<<"$OUT")" = 3 ] && [[ "$OUT" == *read-only*claim-lead* ]]'
+check "notice: three lines for the main checkout" '[ $RC -eq 0 ] && [ "$(wc -l <<<"$OUT")" = 3 ] && [[ "$OUT" == "Agent topology: "*read-only*claim-lead* ]]'
 HW="$OWN"; fire build "" '{}' '{"hook_event_name":"SessionStart"}'; unset HW
-check "notice: three lines for a worktree" '[ $RC -eq 0 ] && [ "$(wc -l <<<"$OUT")" = 3 ] && [[ "$OUT" == *subsession*docs/dev-structure.md* ]]'
+check "notice: three lines for a worktree" '[ $RC -eq 0 ] && [ "$(wc -l <<<"$OUT")" = 3 ] && [[ "$OUT" == "Agent topology: "*subsession*docs/dev-structure.md* ]]'
 
 N="$(wc -l < "$LOG")"; write lead "$MAIN/docs/x.md"
 check "each denial appends one record" '[ "$(wc -l < "$LOG")" = $((N+1)) ] && [ "$(tail -1 "$LOG" | jq -r "\"\(.hook) \(.tool) \(.session)\"")" = "session-guard Write lead" ]'
