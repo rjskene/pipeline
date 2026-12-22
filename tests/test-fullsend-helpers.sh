@@ -28,7 +28,7 @@ HELPERS="fullsend-fetch-attachments.sh fullsend-approve.sh fullsend-preflight.sh
 
 # ---------------------------------------------------------------------------
 # Stub gh. Knobs: GH_PR_NUM, GH_BASE, GH_MERGE_RC, GH_CLOSE_MODE
-# (ok|already|genuine), GH_LABELS, GH_RELEASE_JSON. Every call is logged.
+# (ok|already|genuine), GH_LABELS, GH_LABELS_RC, GH_RELEASE_JSON. Every call is logged.
 # ---------------------------------------------------------------------------
 mkdir -p "$TMP/bin"
 cat > "$TMP/bin/gh" <<'STUB'
@@ -54,7 +54,7 @@ case "$1 $2" in
       already) echo "issue #$3 is already closed" >&2; exit 1 ;;
       genuine) echo "HTTP 502: bad gateway" >&2; exit 1 ;;
     esac ;;
-  "issue view") printf '%s\n' ${GH_LABELS:-} ;;
+  "issue view") printf '%s\n' ${GH_LABELS:-}; exit "${GH_LABELS_RC:-0}" ;;
   "api "*) exit 1 ;;
 esac
 exit 0
@@ -71,7 +71,7 @@ export GH_LOG="$TMP/gh.log"
 export PATH="$TMP/bin:$PATH"
 export PIPELINE_REPO="o/r" PIPELINE_BASE_BRANCH="evolve" PIPELINE_PROJECT_ROOT="$PROJ"
 export PIPELINE_WORKTREE_PREFIX="wt" PIPELINE_SCREENSHOT_REWRITE_ENABLED=false
-unset CLAUDE_PLUGIN_ROOT MANUAL_MERGE PIPELINE_RELEASE_PR_AUTO_MERGE 2>/dev/null || true
+unset CLAUDE_PLUGIN_ROOT MANUAL_MERGE PIPELINE_RELEASE_PR_AUTO_MERGE PIPELINE_NEXT_BRANCH PIPELINE_NEXT_LABEL 2>/dev/null || true
 
 run() { : > "$GH_LOG"; OUT="$(cd "$PROJ" && "$@" 2>"$TMP/err")"; RC=$?; }
 
@@ -210,6 +210,20 @@ if [ -f "$S/fullsend-block-merge.sh" ]; then
   if grep -q '^BLOCK: issue=#7 pr=#42 reason=block-ci' <<<"$OUT"; then pass_msg "BLOCK: line emitted"; else fail_msg "BLOCK line: $OUT"; fi
   run bash "$S/fullsend-block-merge.sh" 7:block-base-mismatch
   if grep -q 'retarget-pr.sh 42 evolve' "$GH_LOG" && grep -q 'gh pr edit 42 --base evolve' "$GH_LOG"; then pass_msg "base-mismatch comment carries the retarget suggestion"; else fail_msg "retarget suggestion missing"; fi
+  for c in "next|next|0" "next-major-release|next|0" "nextish|evolve|0" "next|evolve|1"; do
+    IFS='|' read -r LB WANT LRC <<<"$c"
+    GH_LABELS="$LB" GH_LABELS_RC="$LRC" run bash "$S/fullsend-block-merge.sh" 7:block-base-mismatch
+    if grep -q "retarget-pr.sh 42 $WANT\`" "$GH_LOG" && grep -q "gh pr edit 42 --base $WANT\`" "$GH_LOG" \
+       && [ "$(grep -c '^gh issue view 7 ' "$GH_LOG")" -eq 1 ]; then
+      pass_msg "base-mismatch, label $LB (read rc $LRC) => retarget to $WANT, one label read"
+    else
+      fail_msg "base-mismatch, label $LB (read rc $LRC): $(cat "$GH_LOG")"
+    fi
+  done
+  PIPELINE_NEXT_LABEL=v2 PIPELINE_NEXT_BRANCH=v2-dev GH_LABELS=v2 run bash "$S/fullsend-block-merge.sh" 7:block-base-mismatch
+  if grep -q 'retarget-pr.sh 42 v2-dev`' "$GH_LOG"; then pass_msg "base-mismatch honors PIPELINE_NEXT_LABEL and PIPELINE_NEXT_BRANCH"; else fail_msg "custom next names ignored: $(cat "$GH_LOG")"; fi
+  R=$(grep -n '^gh issue view 7 ' "$GH_LOG" | cut -d: -f1); L=$(grep -n '^gh issue edit 7 ' "$GH_LOG" | cut -d: -f1)
+  if [ -n "$R" ] && [ -n "$L" ] && [ "$R" -lt "$L" ]; then pass_msg "labels are read before the label is applied"; else fail_msg "label order wrong (read=${R:-none} edit=${L:-none})"; fi
   run bash "$S/fullsend-block-merge.sh" 7:no-verdict
   if grep -q 'pr comment 42 .*Auto-merge skipped: no-verdict' "$GH_LOG" && grep -q 'pr comment 42 .*## Evaluation' "$GH_LOG"; then pass_msg "no-verdict comment names the ## Evaluation heading"; else fail_msg "no-verdict comment missing heading"; fi
   if grep -q 'issue edit 7 .*--add-label manual-merge' "$GH_LOG"; then fail_msg "no-verdict applied manual-merge"; else pass_msg "no-verdict => no manual-merge label"; fi

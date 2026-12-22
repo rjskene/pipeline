@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # fullsend-block-merge.sh — auto-merge-gate step 4: route every block-* GATE /
 # MERGE line. Posts ONE `Auto-merge skipped:` comment on the PR (a
-# block-base-mismatch comment adds the retarget suggestion), then applies the
+# block-base-mismatch comment adds the retarget suggestion, onto the next branch
+# for an issue with a next label), then applies the
 # `manual-merge` label to the issue to record the opt-out. A no-verdict line
 # (no `## Evaluation` verdict found) is not a blocking finding: its comment names
 # the required heading and NO label is applied, so a re-run after the verdict is
@@ -22,7 +23,8 @@ comment is skipped and the label still applied. no-verdict applies no label
 (label=skipped). Prints ONE line per issue:
   BLOCK: issue=#<N> pr=#<P> reason=<token> comment=<posted|skipped|failed> label=<applied|failed|skipped>
 Exit 0 always.
-Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH, PIPELINE_PROJECT_ROOT, PIPELINE_WORKTREE_PREFIX.
+Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH, PIPELINE_NEXT_BRANCH, PIPELINE_NEXT_LABEL,
+PIPELINE_PROJECT_ROOT, PIPELINE_WORKTREE_PREFIX.
 USAGE
 }
 case "${1:-}" in -h|--help) usage; exit 0 ;; esac
@@ -38,13 +40,24 @@ for ARG in "$@"; do
   REASON="${ARG#*:}"
   [ "$REASON" != "$ARG" ] || REASON="unknown"
   fullsend_resolve_pr "$ISSUE"
+  if [ "$REASON" != "no-verdict" ]; then
+    # Read before labelling: a label already there is not the loop's.
+    HAD=$(gh issue view "$ISSUE" --repo "$PIPELINE_REPO" --json labels --jq '.labels[].name' 2>/dev/null) || HAD=manual-merge
+  fi
   if [ -z "$PR_NUM" ]; then
     COMMENT=skipped
   elif [ "$REASON" = "block-base-mismatch" ]; then
+    TARGET="$PIPELINE_BASE_BRANCH"
+    WHY="PR baseRefName diverges from \$PIPELINE_BASE_BRANCH ($TARGET)"
+    # Same labels as auto-merge-gate.sh. Labels unreadable: the configured base.
+    if grep -qxF -e "${PIPELINE_NEXT_LABEL:-next}" -e next-major-release <<<"$HAD"; then
+      TARGET="${PIPELINE_NEXT_BRANCH:-next}"
+      WHY="the PR's base was not accepted; issue #$ISSUE is labelled for \$PIPELINE_NEXT_BRANCH ($TARGET)"
+    fi
     if gh pr comment "$PR_NUM" --repo "$PIPELINE_REPO" \
-      --body "Auto-merge skipped: block-base-mismatch — PR baseRefName diverges from \$PIPELINE_BASE_BRANCH ($PIPELINE_BASE_BRANCH).
+      --body "Auto-merge skipped: block-base-mismatch — $WHY.
 
-Run \`\$CLAUDE_PLUGIN_ROOT/scripts/retarget-pr.sh $PR_NUM $PIPELINE_BASE_BRANCH\` to retarget (or \`gh pr edit $PR_NUM --base $PIPELINE_BASE_BRANCH\` if retarget-pr.sh is unavailable)." >/dev/null; then
+Run \`\$CLAUDE_PLUGIN_ROOT/scripts/retarget-pr.sh $PR_NUM $TARGET\` to retarget (or \`gh pr edit $PR_NUM --base $TARGET\` if retarget-pr.sh is unavailable)." >/dev/null; then
       COMMENT=posted
     else
       COMMENT=failed
@@ -67,8 +80,6 @@ Run \`\$CLAUDE_PLUGIN_ROOT/scripts/retarget-pr.sh $PR_NUM $PIPELINE_BASE_BRANCH\
   if [ "$REASON" = "no-verdict" ]; then
     LABEL=skipped
   else
-    # Read before labelling: a label already there is not the loop's.
-    HAD=$(gh issue view "$ISSUE" --repo "$PIPELINE_REPO" --json labels --jq '.labels[].name' 2>/dev/null) || HAD=manual-merge
     if gh issue edit "$ISSUE" --repo "$PIPELINE_REPO" --add-label "manual-merge" >/dev/null 2>&1; then
       LABEL=applied
       if [ "$REASON" = "block-verdict" ] && ! grep -qx manual-merge <<<"$HAD"; then
