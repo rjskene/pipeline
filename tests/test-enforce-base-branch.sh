@@ -352,6 +352,9 @@ expect deny "Z9 create without --base" "$PROJ" 'gh pr create --title next'
 expect deny "Z10 create -B next" "$PROJ" 'gh pr create -B next --title T'
 expect deny "Z11 create -B staging" "$PROJ" 'gh pr create -B staging --title T'
 expect deny "Z12 release branch with head next" "$PROJ" 'gh pr create --base main --head next --title T'
+# An unterminated quote sends the command to the legacy text scan.
+expect allow "Z13 legacy scan, --base next" "$PROJ" 'gh pr create --base next --title "T'
+expect deny "Z14 legacy scan, --base other" "$PROJ" 'gh pr create --base other --title "T'
 
 echo "Case AA: PIPELINE_NEXT_BRANCH names another branch"
 P=$(next_proj aa 'PIPELINE_NEXT_BRANCH="v5"  # note')

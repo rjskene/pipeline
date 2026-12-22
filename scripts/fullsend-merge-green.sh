@@ -3,9 +3,11 @@
 # call per wave over the issues whose Step 7 GATE line read reason=green.
 #
 # LINE ORDER IS LOAD-BEARING — do not reorder:
-#   PR derivation (fail-closed) -> TOCTOU baseRefName re-read -> re-gate
-#   (auto_merge_should_fire on live PR state; non-green => MERGE: reason=<token>,
-#   no merge) -> guarded
+#   PR derivation (fail-closed) -> TOCTOU baseRefName re-read (refuses all but
+#   the base branch and the next branch) -> re-gate
+#   (auto_merge_should_fire on live PR state; it alone decides whether the issue
+#   is routed to the next branch, so that rule has no copy here;
+#   non-green => MERGE: reason=<token>, no merge) -> guarded
 #   `gh pr merge --merge --delete-branch` (synchronous, never auto-merge; a
 #   "Head branch is out of date" refusal sleeps, re-gates and retries, bounded
 #   by PIPELINE_MERGE_RETRY_MAX) -> merge
@@ -30,8 +32,11 @@ Merges each greenlit issue's PR and prints ONE line per issue:
   MERGE: issue=#<N> pr=#<P> reason=<green|block-base-mismatch|block-no-pr|block-merge-failed|<any fullsend-gate.sh block-* token or no-verdict>> [sha=<sha>] [detail="<first stderr line, <=120 chars>"]
 Every block-* / no-verdict line still needs fullsend-block-merge.sh. Exit 1 only on a
 genuine `gh issue close` failure (fail-loud).
-Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH, PIPELINE_PROJECT_ROOT,
-PIPELINE_WORKTREE_PREFIX, PIPELINE_SCREENSHOT_REWRITE_ENABLED (default true),
+A PR may target PIPELINE_BASE_BRANCH, or PIPELINE_NEXT_BRANCH when its issue carries
+PIPELINE_NEXT_LABEL or `next-major-release`; any other base is block-base-mismatch.
+Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH, PIPELINE_NEXT_BRANCH (default next),
+PIPELINE_NEXT_LABEL (default next), PIPELINE_PROJECT_ROOT, PIPELINE_WORKTREE_PREFIX,
+PIPELINE_SCREENSHOT_REWRITE_ENABLED (default true),
 PIPELINE_MERGE_RETRY_MAX (default 3), PIPELINE_MERGEABILITY_POLL_SECS (default 5).
 USAGE
 }
@@ -58,7 +63,10 @@ for N in "$@"; do
   fullsend_resolve_pr "$N"
   [ -n "$PR_NUM" ] || { echo "MERGE: issue=#$ISSUE pr=#none reason=block-no-pr"; continue; }
   BASE_RECHECK=$(gh pr view "$PR_NUM" --repo "$PIPELINE_REPO" --json baseRefName --jq .baseRefName 2>/dev/null)
-  if [ -z "$BASE_RECHECK" ] || [ "$BASE_RECHECK" != "$PIPELINE_BASE_BRANCH" ]; then
+  # The next branch passes here only as far as the re-gate below, which reads the base
+  # again and refuses it unless the issue's labels route it there.
+  if [ -z "$BASE_RECHECK" ] || [ -z "$PIPELINE_BASE_BRANCH" ] || { [ "$BASE_RECHECK" != "$PIPELINE_BASE_BRANCH" ] \
+      && [ "$BASE_RECHECK" != "${PIPELINE_NEXT_BRANCH:-next}" ]; }; then
     REASON="block-base-mismatch"
     echo "MERGE: issue=#$ISSUE pr=#$PR_NUM reason=$REASON"; continue
   fi
