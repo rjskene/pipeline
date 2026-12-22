@@ -72,7 +72,7 @@ The pr-eval agent did not write the change. It starts the app, tries each case, 
 
 ### Merge
 
-When every issue of the wave is approved or parked, the approved ones merge one after another. A pull request merges only if the lock holds, the verdict is Approved and comes from someone with write access, at least one CI check ran, and every check has finished and none failed. If the project has a browser surface and names its CI check, that check has to have succeeded too.
+When every issue of the wave is approved or parked, the approved ones merge one after another. A pull request merges only if the lock holds, the verdict is Approved and comes from someone with write access, at least one CI check ran, and the last run of every check succeeded. A check that was skipped has not succeeded: make sure that the checks of a pull request all run. If the project has a browser surface and names its CI check, that check has to have succeeded too.
 
 A branch that is behind is rebased first. A conflict goes to an executor, and the pull request is evaluated again.
 
