@@ -97,7 +97,8 @@ chmod +x "$TMP/scripts/check-cross-cutting-guards.sh" "$TMP/scripts/check-branch
 #                                                STUB_ROLLUP_FAIL=1)
 #   pr view <n> --json baseRefName,mergeable  -> {$STUB_BASE,$STUB_MERGEABLE}
 #   pr view <n> --json headRefName            -> $STUB_HEAD
-#   issue view <n> --json labels              -> $STUB_LABELS
+#   issue view <n> --json labels              -> $STUB_LABELS (exit 1 when
+#                                                STUB_LABELS_FAIL=1)
 #   issue view <n> --json closedBy...         -> the script's REAL --jq over
 #                                                $STUB_CLOSING_JSON when set,
 #                                                else $STUB_CLOSING_PR verbatim
@@ -151,6 +152,7 @@ case "$ALL" in
     exit 0
     ;;
   *"issue view"*"--json labels"*)
+    [ "${STUB_LABELS_FAIL:-0}" = "1" ] && exit 1
     printf '%s\n' "${STUB_LABELS:-[]}"
     exit 0
     ;;
@@ -224,6 +226,8 @@ reset_env() {
   export STUB_BASE="staging"
   export STUB_MERGEABLE="MERGEABLE"
   export STUB_LABELS='[]'
+  export STUB_LABELS_FAIL=0
+  export PIPELINE_MERGEABILITY_POLL_SECS=0
   export STUB_GUARD_RC=0
   export STUB_CRUFT_RC=0
   export PIPELINE_CI_CHECK_ENABLED="true"
@@ -619,6 +623,20 @@ export STUB_LABELS='["next-major-release"]'
 run_pf 1445 --pr 200 --worktree "$TMP/wt"
 expect_line "base=next + legacy alias" "PREFLIGHT=ok REASON=none PR=200 FIXED=none"
 expect_shape "case 15 (legacy alias)"
+for label in next next-major-release; do
+  reset_with_section
+  export STUB_LABELS="[\"$label\"]"
+  run_pf 1445 --pr 200 --worktree "$TMP/wt"
+  expect_line "base=staging + label $label" "PREFLIGHT=block REASON=base PR=200 FIXED=none"
+  expect_shape "case 15 (label $label, base branch)"
+done
+reset_with_section
+export STUB_LABELS_FAIL=1
+run_pf 1445 --pr 200 --worktree "$TMP/wt"
+expect_line "base=staging, labels unreadable" "PREFLIGHT=block REASON=base PR=200 FIXED=none"
+expect_shape "case 15 (labels unreadable)"
+reads="$(grep -c 'issue view.*--json labels' "$STUB_GH_CALLS")"
+if [ "$reads" = 3 ]; then pass_msg "case 15: three tries before it blocks"; else fail_msg "case 15: $reads label reads, expected 3"; fi
 
 inc_scenario "Case 16: mergeable != MERGEABLE -> ok REASON=mergeable (ADVISORY)"
 reset_with_section
