@@ -1,7 +1,7 @@
 #!/bin/bash
 # Guard: every plugin manifest version in this repo is identical, and every
 # version location is wired into release-please extra-files so one release
-# bumps them all (pipeline + pipeline-lite share one version).
+# bumps them all (pipeline, pipeline-lite and pipeline-next share one version).
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0
@@ -20,6 +20,7 @@ def versions():
     v = {
         ".claude-plugin/plugin.json $.version": load(".claude-plugin/plugin.json").get("version"),
         "plugins/lite/.claude-plugin/plugin.json $.version": load("plugins/lite/.claude-plugin/plugin.json").get("version"),
+        "plugins/next/.claude-plugin/plugin.json $.version": load("plugins/next/.claude-plugin/plugin.json").get("version"),
         "marketplace $.metadata.version": mk.get("metadata", {}).get("version"),
         ".release-please-manifest.json [.]": load(".release-please-manifest.json").get("."),
     }
@@ -39,6 +40,9 @@ if mode == "semver":
 if mode == "lite-index":
     ps = mk.get("plugins", [])
     sys.exit(0 if len(ps) > 1 and ps[1].get("name") == "pipeline-lite" else 1)
+if mode == "next-index":
+    ps = mk.get("plugins", [])
+    sys.exit(0 if len(ps) > 2 and ps[2].get("name") == "pipeline-next" else 1)
 if mode == "marketplace-coverage":
     ef = extra()
     for i in range(len(mk.get("plugins", []))):
@@ -48,6 +52,8 @@ if mode == "marketplace-coverage":
     sys.exit(0)
 if mode == "lite-coverage":
     sys.exit(0 if any(e.get("path") == "plugins/lite/.claude-plugin/plugin.json" and e.get("jsonpath") == "$.version" for e in extra()) else 1)
+if mode == "next-coverage":
+    sys.exit(0 if any(e.get("path") == "plugins/next/.claude-plugin/plugin.json" and e.get("jsonpath") == "$.version" for e in extra()) else 1)
 sys.exit(2)
 PY
 }
@@ -56,8 +62,10 @@ assert "every version location is present and non-empty" "PY_CHECK present"
 assert "all version locations are identical" "PY_CHECK equal"
 assert "root plugin.json version has semver shape" "PY_CHECK semver"
 assert "marketplace plugins[1] is pipeline-lite (pins the jsonpath index)" "PY_CHECK lite-index"
+assert "marketplace plugins[2] is pipeline-next (pins the jsonpath index)" "PY_CHECK next-index"
 assert "release-please extra-files covers every marketplace plugins[i].version" "PY_CHECK marketplace-coverage"
 assert "release-please extra-files covers plugins/lite/.claude-plugin/plugin.json \$.version" "PY_CHECK lite-coverage"
+assert "release-please extra-files covers plugins/next/.claude-plugin/plugin.json \$.version" "PY_CHECK next-coverage"
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
