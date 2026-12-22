@@ -1,17 +1,17 @@
 # Simulation suite: design
 
-**Date:** 2026-12-22. **Status:** first draft, written before WP3 of pipeline-next merged. Every part that depends on pipeline-next as built is marked **[Waits]** and listed in the last table. Nothing here is built.
+**Date:** 2026-12-22. **Status:** revised after two reviews; the owner decided its three questions on 2026-12-22 (see "Decisions for the owner"). Written before WP3 of pipeline-next merged. Every part that depends on pipeline-next as built is marked **[Waits]** and listed in the last table. Nothing here is built.
 **Sources:** [structure plan](../plans/2026-12-21-dev-structure-plan.md), section 11; [acceleration plan](../plans/2026-12-21-dev-acceleration-plan.md), decision 9; [pipeline-next design](2026-12-20-pipeline-next-design.md) ("the next spec"); brief 5.12 of the [briefs document](../plans/2026-12-21-pipeline-next-build.md).
 
-**Tags.** [Exists]: read in the repository or on GitHub on 2026-12-22. [Default]: a choice made here, to correct if wrong. [Owner]: a decision left to the owner. [Waits]: depends on a pipeline-next package.
+**Tags.** [Exists]: read in the repository or on GitHub on 2026-12-22. [Default]: a choice made here, to correct if wrong. [Decided]: the owner's decision of 2026-12-22. [Proposed]: goes further than what the owner was asked, and waits for their word. [Waits]: depends on a pipeline-next package.
 
 **In one paragraph.** The suite is a fixed set of issues run against a sandbox, so that the harness is the only thing that changes between two runs. It extends the calibration slate that exists: the same idea, pointed at pipeline-next, with fixtures that expect a park as well as a merge, with real past issues beside the invented ones, and with repeated runs so that a difference is not read from one sample.
 
 ## Goals
 
-What the owner wants the suite to answer is not recorded anywhere. The list below is the default; decision 1 at the end is the owner's.
+The owner decided on 2026-12-22 what the suite answers first: G1. The order of the others is proposed, not decided.
 
-- **G1, first [Default].** After a change to pipeline-next: did fixed work go better, worse or the same? Measured by outcome, reference test, usage and time.
+- **G1, first [Decided].** After a change to pipeline-next: did fixed work go better, worse or the same? Measured by outcome, reference test, usage and time.
 - **G2 [Default].** Between two settings of one harness (a role's model or effort, a rule on or off): which is better on the same work?
 - **G3 [Default].** Between the two plugins on the same issues: what does pipeline-next gain or lose against the current plugin?
 - **G4 [Default].** Does a gate catch what it is there to catch? Planted defects, a case that cannot fail, a locked file changed.
@@ -46,7 +46,7 @@ All [Exists].
 - It makes one run per call and has no option to repeat. A fixture that flips by chance reads as a change.
 - Every fixture is an invented issue on one small project. None is a real issue with its real fix.
 - A fixture has no stored solution, so nothing proves without a model run that its reference test can pass.
-- Every fixture expects a merge. pipeline-next's table of outcomes (the next spec, 5.3) has parks and refusals that no fixture reaches.
+- Every fixture expects a merge. pipeline-next's table of outcomes (the next spec, 5.3) has parks and skips that no fixture reaches.
 
 ## Fixtures
 
@@ -63,10 +63,19 @@ All [Exists].
 
 - **F3 [Default]. A validity test without a model.** For every invented fixture: the reference test fails on the base, and passes with `solution.patch` applied. It runs in CI with the other tests. The first half exists today for the slate: `tests/test-calib-template-slate.sh` runs every reference test against the untouched template and fails if one passes. The second half is new.
 - **F4 [Waits: WP3]. The body follows pipeline-next's issue contract:** `## Context`, `## Scope`, `## Acceptance`, `## Affected areas`, `## Notes`, with numbered cases. The exact wording, and the script that checks it, arrive with WP3. The ten bodies of the slate are converted once and stored; the conversion is not repeated per run.
-- **F5 [Default]. `EXPECT` names the outcome,** not only a merge: `merged`, `tests-only`, `parked:<reason>`, `skipped:<reason>`, `refused` (the run does not start). The list follows the next spec's outcome table and is final only as WP7 builds it. A fixture passes when the run reaches that outcome and, for a merge, the reference test passes on the merged head.
+- **F5 [Default]. `EXPECT` names the outcome,** not only a merge: `merged`, `tests-only`, `parked:<reason>`, `skipped:<reason>`. The list follows section 5.3 of the next spec and is final only as WP7 builds it. A run that refuses to start (no CI) is not an issue's outcome: R7 gives it no grade, and the suite has no fixture for it. A fixture passes when the run reaches that outcome and, for a merge, the reference test passes on the merged head.
 - **F6 [Default]. Three kinds of fixture.**
   - **Invented, on the sandbox project:** the ten of the slate, converted.
-  - **Outcome fixtures [Waits: WP7 for the tokens]:** each reaches one row of the next spec's outcome table that is not a plain merge. First five: a case that cannot be made to fail for its stated reason; every case already passes; an issue with no Acceptance section (skipped by the validator); an issue blocked by one that parks (skipped and left `ready`); two issues that name the same file.
+  - **Outcome fixtures [Waits: WP7 for the tokens]:** each reaches one outcome of section 5.3 of the next spec that is not a plain merge, and each has an `EXPECT` value the outcome measure of R4 can read. First four:
+
+    | Fixture | Outcome in 5.3 | `EXPECT` |
+    |---|---|---|
+    | A case that cannot be made to fail for its stated reason | park `acceptance-blocked` | `parked:acceptance-blocked` |
+    | Every case already passes | a tests-only pull request, evaluated and merged | `tests-only` |
+    | An issue with no Acceptance section | a body that fails the validator: skipped and listed with the reason, no label change | `skipped:<reason>` |
+    | An issue blocked by one that parks | the dependent of a parked issue: skipped and left `ready` | `skipped:<reason>`; the issue it depends on is the first fixture |
+
+    Two issues that name the same file are not an outcome fixture. Both merge, in different waves by default (the next spec, 6.6), and nothing in `EXPECT` or R4 records the wave an issue ran in, so a run that put both in one wave would score as passed. It can come back as a kind of its own once WP7's run summary records the wave; no package here builds it.
   - **Replayed:** real issues of this repository (next section).
 - **F7 [Default]. Three tiers.** `smoke`: three invented fixtures (documentation only, a feature, a planted defect). `core`: all invented and outcome fixtures. `full`: core and the replayed ones. A `lab` brief names the tier.
 - **F8 [Default]. The reference test stays hidden.** pipeline-next's acceptance agent writes its own tests from the issue's cases. The reference test is the suite's independent check that those cases, turned into tests and then into a fix, give the behaviour the issue meant.
@@ -86,11 +95,27 @@ All [Exists].
   The file list is read from git because GitHub's list of a pull request's files stops at 100, and one fix has 236 [Exists].
 
 - **H2 [Default]. It finds the fix by one rule,** not by GitHub's closing reference: a merged pull request with base `staging` whose body has a line that starts with `Closes #<N>`. It stops and says so when the rule gives none or more than one. For each of the 21 issues the rule gives exactly one [Exists]; a plain search of bodies for the number does not, since the release pull request, the promotion to `main` and other fixes name the issues too.
-- **H3 [Default]. It rejects a fix that changed no test file, and a fixture whose harvested tests pass on the base.** Such a pull request shipped no test that fails first, and the fixture could not tell a fix from no fix. Three of the 21 fall to the first half already (#1711, #1735, #1755).
+- **H3 [Default]. It rejects a fix that cannot tell a fix from no fix.** Three shapes:
+  - **No test file changed.** The pull request shipped no test. Three of the 21: #1711, #1735, #1755 [Exists].
+  - **Only test files changed.** The base with the merged tests copied in is the merged tree itself, so the tests pass and a run that changes nothing passes the reference test. One of the 21: #1702 [Exists].
+  - **Every harvested test file passes on the base,** whatever else the fix changed. This is found only by running them.
+
+  The other 17 changed test files and other files [Exists]. A fixture is kept when at least one harvested test file fails on the base.
 - **H4 [Default]. Replay grades are reported apart from the invented ones.** The merged tests can pin a detail the issue never asked for (a file name, a message), so a correct but different fix can fail them. The report says "agrees with the merged fix", not "correct".
-- **H5 [Default]. A second sandbox repository for replay** (decision 3). The harvest tool pushes each fixture's base commit there as its own branch, with nothing later in history. The driver files the issue there and runs the pipeline with that branch as the base. This repository's CI file comes with the commit, which pipeline-next needs: it refuses a project with no CI.
+- **H5. A second private repository for replay [Decided].** How it is filled is [Default]: the harvest tool pushes each fixture's base commit there as its own branch, with nothing later in history. The driver files the issue there and runs the pipeline with that branch as the base. This repository's CI file comes with the commit, which pipeline-next needs: it refuses a project with no CI.
 - **H6 [Waits: WP3]. The Acceptance cases of a replayed issue are written once and stored.** The old bodies have no such section. The rule for whoever writes them: from the issue as filed, never from the merged fix.
-- **H7 [Default]. First set: six,** picked for spread in what the fix changed, and confirmed by H3 at harvest. Candidates, with the files of each fix [Exists]: #1702 (two files, both tests), #1706 (one script, one test), #1712 (one skill, one test), #1703 (one script, one skill, two tests), #1709 (nine files, mostly scripts, skills and tests), #1714 (22 files, 18 of them skills). #1701 is left out of the first set: its fix changed 236 files, 199 of them tests.
+- **H7 [Default]. First set: five,** picked for spread in what the fix changed. For each candidate the merged test files were run on the first parent of the fix's merge commit, in a scratch clone, on 2026-12-22 [Exists]:
+
+  | Issue | Fix | Files of the fix | Merged test files, run on the base | H3 |
+  |---|---|---|---|---|
+  | #1706 | 1740 | one script, one test | `test-auto-merge-greenlight.sh` exits 1 | kept |
+  | #1712 | 1737 | one skill, one test | `test-browser-directive.sh` exits 1 | kept |
+  | #1703 | 1741 | one script, one skill, two tests | `test-fullsend-campaign-mode.sh` exits 1; `test-plan-issue-helpers.sh` exits 1 | kept |
+  | #1709 | 1747 | nine files, mostly scripts, skills and tests | `test-await-pr-checks.sh` exits 1; `test-fullsend-merge-loop.sh` exits 1; `test-pr-eval-preflight-wiring-prose.sh` exits 1 | kept |
+  | #1714 | 1749 | 22 files, 18 of them skills | `test-resolve-plugin-root.sh` exits 0; `test-skill-boot-snippet-anchor.sh` exits 1 | kept |
+  | #1702 | 1738 | two files, both tests | `test-fullsend-merge-loop.sh` exits 0; `test-plan-eval-executable-scope.sh` exits 0 | rejected |
+
+  #1702 falls to the second shape of H3. #1701 is left out of the first set: its fix changed 236 files, 199 of them tests.
 
 ## Runs and measures
 
@@ -114,31 +139,39 @@ All [Exists].
 - **R7 [Default]. A run that never started scores nothing,** as today: an abort line with the reason, and no grade.
 - **R8 [Exists]. Who runs it:** a `lab` session, in its own worktree, with `--harness` pointing at that worktree. One measurement at a time, and none while a campaign holds the lease (`docs/dev-structure.md`).
 - **R9 [Default]. The loop:** lab report → a plan or brief (pipeline-next is session-lane work) or an issue (the current plugin) → the change merges → the same lab brief again, same arm and tier.
-- **R10 [Default]. No usage figure is assumed.** No pipeline-next run has been measured. The first baseline gives the figure, and decision 2 is set against it.
+- **R10 [Default]. No usage figure is assumed.** No pipeline-next run has been measured. The first baseline gives the figure.
 
 ## Work packages
 
-Session-lane work, one pull request each. None starts before the owner approves this design.
+Session-lane work, one pull request each. The owner's yes of 2026-12-22 covers the design only: no package starts, and no repository is created, before the owner says so.
 
 | Package | What | Role | Waits for |
 |---|---|---|---|
 | SP1 | The fixture format; `solution.patch` for the ten fixtures; the validity test (F3), of which the half that fails on the base is carried over from the slate's test and the half that passes with the solution is new. | `build` | nothing in pipeline-next |
 | SP2 | The harvest tool (H1 to H3) and its tests, against recorded `gh` output. | `build` | nothing in pipeline-next |
-| SP3 | The ten bodies converted to the contract, checked by WP3's script; the Acceptance cases of the first six replayed issues. | `author`, with the owner where they want to shape the texts | WP3 merged; SP1, SP2 |
+| SP3 | The ten bodies converted to the contract, checked by WP3's script; the Acceptance cases of the first five replayed issues. | `author`, with the owner where they want to shape the texts | WP3 merged; SP1, SP2 |
 | SP4 | The driver, arms, measures and the report format (R1 to R7), with hermetic tests. The replay sandbox. | `build` | WP7 merged; SP1 |
-| SP5 | The five outcome fixtures. | `build` | WP7 merged; SP1 |
-| SP6 | The first baseline: `core`, three runs, pipeline-next's defaults. Its report fixes the usage figure. | `lab` | SP3, SP4, SP5; the owner's word on decision 2 |
+| SP5 | The four outcome fixtures. | `build` | WP7 merged; SP1 |
+| SP6 | The first baseline: `core`, three runs, pipeline-next's defaults. Its report fixes the usage figure. | `lab` | SP3, SP4, SP5; the owner's OK for this run, since it is a larger measurement (decision 2) |
 
 - SP1 and SP2 share no file and can run side by side.
-- Each package gets a brief in the format of `docs/dev-structure.md` once this design is approved; none is written here.
+- Each package gets a brief in the format of `docs/dev-structure.md` when the owner starts the work; none is written here.
 
 ## Decisions for the owner
 
-None of the three blocks other work now. They are needed before SP1 starts.
+**Decided on 2026-12-22.** The owner accepted the three proposals with "Accept all three", on this wording:
 
-1. **What the suite answers first.** Recommended: G1, a change to pipeline-next measured on fixed work; then G2; G3 only on request. It sets which fixtures and measures are built first.
-2. **How much usage a measurement may spend.** Recommended: `smoke` whenever no campaign holds the lease; `core` three times over only for a named decision between two arms; `full` only on the owner's word. A figure follows from SP6.
-3. **A second private repository for replay (H5).** Recommended: yes. The other way is replay branches in the one sandbox, which mixes two projects' histories and labels in one repository.
+1. **What the suite answers first:** whether a change to pipeline-next makes it better or worse, measured on a fixed set of work. This is G1.
+2. **Usage:** small measurements run freely; larger ones need the owner's OK each time.
+3. **Replaying old issues:** in a second private repository.
+
+The yes covers the design only. No repository is created and nothing is built yet.
+
+**Still proposed.** The design says more than those three lines; these parts wait for the owner's word:
+
+- **After G1 [Proposed]:** G2 next; G3 only on request.
+- **What counts as small [Proposed]:** one run of the `smoke` tier, when no campaign holds the lease. Everything else is larger: `core`, `full`, and any comparison of three runs per arm.
+- **Who creates the replay repository, and when [Proposed]:** the owner, or the build session of SP4 on the owner's word. How it is filled is H5.
 
 **Defaults taken, to correct if wrong**
 
@@ -146,10 +179,10 @@ None of the three blocks other work now. They are needed before SP1 starts.
 |---|---|---|
 | F1 | A new folder; the calibration slate stays frozen. | Convert the slate in place, and lose comparison with its 20 results. |
 | F2, F3 | Every fixture carries a solution, and a test proves that the reference test passes with it. | Prove only that the reference test fails on the base, as today. |
-| F5, F6 | Fixtures that expect a park or a refusal. | Merges only, and the outcome table is never exercised end to end. |
+| F5, F6 | Fixtures that expect a park or a skip. | Merges only, and the outcome table is never exercised end to end. |
 | F7 | Three tiers. | One slate, always run whole. |
 | H3, H4 | Replay only where the merged tests fail first; graded apart. | Take every closed issue and grade it like an invented one. |
-| H7 | Six replayed issues first. | All 21. |
+| H7 | Five replayed issues first. | All 17 that changed tests and other files. |
 | R1 | A new driver beside the old. | One driver for both plugins, with a switch in every step. |
 | R2 | Arms as settings files. | A flag per setting. |
 | R6 | Three runs per arm for a comparison. | One run, as today. |
@@ -159,7 +192,7 @@ None of the three blocks other work now. They are needed before SP1 starts.
 | Part | Waits for | Why |
 |---|---|---|
 | F4, H6, SP3: the body format and the conversions | WP3 merged | Its contract file and its checking script define the sections and the case numbering. |
-| F6: outcome fixtures; R4: outcome measure | WP7 merged | The park and refusal tokens are final only as built, departures included. |
+| F6: outcome fixtures; R4: outcome measure | WP7 merged | The park and skip tokens are final only as built, departures included. |
 | R1: the launch command; what a run leaves behind | WP7 merged | The `run` skill and the summary are WP7's. |
 | R2: the arms' setting names | WP2 merged | The role settings and the resolver are WP2's. |
 | R4: tries, verdict, dispatch record | WP5, WP6, WP2 merged | Each is written by that package. |
@@ -170,6 +203,7 @@ None of the three blocks other work now. They are needed before SP1 starts.
 ## Not verified
 
 - That a body in pipeline-next's contract is still accepted by the current plugin. G3 needs it, and it can be tried only after WP3.
-- That the six replay candidates pass the second half of H3: no harvest was run. The fix of each of the 21 issues was looked up and its files counted.
+- That the five replay candidates fail on their bases for the reason the issue states. Only that a merged test file fails there was run; no harvest tool exists yet.
+- The third shape of H3 for the 12 issues outside the candidates: their merged tests were not run on their bases.
 - That this repository's CI runs in a private copy without changes (secrets, runners, minutes).
 - Any usage figure for a pipeline-next run.
