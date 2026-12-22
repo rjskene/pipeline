@@ -245,3 +245,6 @@ PIPELINE_SYNTH_
 
 # #1636: legacy consumer-config fixture literal in doctor tests (knob removed)
 PIPELINE_TMUX_SESSION
+
+# Runtime handoff from run-test-suite.sh to setup-worktree.sh, not an operator knob.
+PIPELINE_TEST_SUITE_RUN

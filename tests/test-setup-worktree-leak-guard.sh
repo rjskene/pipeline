@@ -32,6 +32,11 @@ set -uo pipefail
 #   C. Clean control: the same runner on a clean stub exits 0 and prints no
 #      `LEAK:` line — the guard is a before/after DIFF, not a listing, so the
 #      foreign repo's pre-existing main worktree + `main` branch are not flagged.
+#   D. Sibling exempt (#1765): a worktree that scripts/setup-worktree.sh cuts
+#      mid-run from OUTSIDE the test run (an orchestrator) does not red the run.
+#   E. Leak beside a sibling: a worktree a test itself cuts through
+#      setup-worktree.sh still reds the run, and is the only LEAK: line.
+#   F. Stale registration: a branch registered BEFORE the run exempts nothing.
 #
 # Mirrors the ROOT / pass_msg / fail_msg / inc / `exit 1` shape of
 # tests/test-run-test-suite-chunked.sh; the foreign pipeline.config is the
@@ -232,6 +237,52 @@ else
   fail_msg "Case C: clean stub run exited $rc_c (want 0) / stub marker $(grep -Fq 'RANFILE:ok' "$WORK_ROOT/c.out" && echo present || echo MISSING) / $leak_count_c LEAK: line(s) (want 0):"
   cat "$WORK_ROOT/c.out" "$WORK_ROOT/c.err" | grep '^LEAK: ' | sed 's/^/    /'
 fi
+
+# ---------------------------------------------------------------------------
+# Cases D/E/F — the guard keys on WHO cut the worktree, not on its name.
+# ---------------------------------------------------------------------------
+
+echo "Cases D/E/F: sibling worktrees are exempt, test leaks are not"
+SETUP="$ROOT/scripts/setup-worktree.sh"
+# guard_case <letter> <stub body> <want rc> <exact LEAK lines wanted, "" = none>
+guard_case() {
+  local c="$1" want_rc="$3" want="$4" stubs="$WORK_ROOT/stubs-$1" rc=0 got
+  mkdir -p "$stubs"
+  printf '#!/bin/bash\n%s\nexit 0\n' "$2" > "$stubs/test-stub.sh"
+  PIPELINE_TEST_LEAK_GUARD_REPO="$REPO_X" PIPELINE_TEST_PARALLELISM=1 \
+    bash "$RUNNER" "$stubs" > "$WORK_ROOT/$c.out" 2> "$WORK_ROOT/$c.err" </dev/null || rc=$?
+  got="$(grep '^LEAK: ' "$WORK_ROOT/$c.out" || true)"
+  inc
+  if [ "$rc" -eq "$want_rc" ] && [ "$got" = "$want" ]; then
+    pass_msg "Case $c: rc=$rc, LEAK lines as expected"
+  else
+    fail_msg "Case $c: rc=$rc (want $want_rc); LEAK lines '$got' (want '$want')"
+  fi
+}
+have_branch() {
+  inc
+  if git -C "$REPO_X" show-ref --verify --quiet "refs/heads/$1"; then pass_msg "fixture: $1 was cut"
+  else fail_msg "fixture: $1 was never cut"; fi
+}
+# An orchestrator is a separate process, so it lacks the runner's marker.
+sib_cmd()  { echo "env -u PIPELINE_TEST_SUITE_RUN PIPELINE_PROJECT_ROOT='$REPO_X' bash '$SETUP' $1 $2 >/dev/null 2>&1"; }
+leak_cmd() { echo "PIPELINE_PROJECT_ROOT='$REPO_X' bash '$SETUP' $1 $2 >/dev/null 2>&1"; }
+
+# D: a sibling pipeline worktree added mid-run does not red the run.
+REPO_X="$WORK_ROOT/foreign-d"; mk_foreign "$REPO_X"
+guard_case D "$(sib_cmd feature/sibling 1754)" 0 ""
+have_branch feature/sibling
+
+# E: a test's own setup-worktree.sh leak still reds, alone, beside a sibling.
+REPO_X="$WORK_ROOT/foreign-e"; mk_foreign "$REPO_X"
+guard_case E "$(sib_cmd feature/sibling 1754)
+$(leak_cmd feature/bar 100)" 1 "LEAK: worktree=$REPO_X/.claude/worktrees/wt-100-bar branch=feature/bar"
+have_branch feature/sibling
+
+# F: a registration from before the run exempts nothing.
+REPO_X="$WORK_ROOT/foreign-f"; mk_foreign "$REPO_X"
+echo feature/stale > "$REPO_X/.git/pipeline-sibling-branches"
+guard_case F "git -C '$REPO_X' branch feature/stale" 1 "LEAK: worktree=- branch=feature/stale"
 
 echo ""
 echo "================================"
