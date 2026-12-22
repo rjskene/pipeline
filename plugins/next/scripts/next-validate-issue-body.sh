@@ -29,15 +29,15 @@
 # Exit: 0 ok, 1 invalid, 2 usage error or unreadable input (no BODY= line).
 #
 # Affected areas: a file name is a word with an extension that _extract-body-paths.sh knows,
-# or a file of the project. The run reads the names with that script's bp_body_paths, and
-# this script asks it too:
+# or with a slash and the path of a file of the project. The run reads the names with that
+# script's bp_body_paths, and this script asks it too:
 #   - Each line: the run must read every file name on it, as it is written or completed from
 #     the project's files, and it must be one path from the project's root. So a name is
 #     refused with a line number, in quotes, bold or a link, joined to another name or to
-#     text behind it, with { } < > , ; : | or \ in it, or without a slash and with punctuation
-#     behind it (README.md,). And the run drops a line with never, or with not behind do,
-#     does, must, should or will, if touch, change, edit, modify, alter or rewrite follows,
-#     also inside longer words such as whenever or unaltered.
+#     text behind it, with { } < > , ; : | or \ in it, with [ or ? behind it, or without a
+#     slash and with punctuation behind it (README.md,). And the run drops a line with never,
+#     or with not behind do, does, must, should or will, if touch, change, edit, modify,
+#     alter or rewrite follows, also inside longer words such as whenever or unaltered.
 #   - A name needs ./ before it when the author may mean another file or no file: one that
 #     the project lacks and that starts with a mark such as _ @ + or $, or holds a second
 #     extension (lib/a.js/b.ts); one without a slash that follows a path in the same item
@@ -178,7 +178,7 @@ PATH_RE='^[_(]*(.*[^_,.;:)])[_,.;:)]*$'
 # A line of a drawn tree.
 TREE_RE=$'^[[:space:]|]*[|+`]--|├|└'
 # Marks around a name; any other word with one of [ ] * ? is a pattern.
-MARKUP_RE="^\\(?(\\*\\*[^/]|\\[[^]]*(\$|\\][^/.]))|\\]\\(|^[^*]*${EXT}\\[|${EXT}[^[:alnum:]]*[]*]"
+MARKUP_RE="^\\(?(\\*\\*[^/]|\\[[^]]*(\$|\\][^/.]))|\\]\\(|^[^*]*${EXT}[[?]|${EXT}[^[:alnum:]]*[]*]"
 NONE_RE='^[Nn](one|ONE)([^[:alnum:]]|$)'
 LONE_FILE_RE='^(Makefile|Dockerfile|Jenkinsfile|Gemfile|Procfile|Rakefile|Justfile|LICENSE|CODEOWNERS|CHANGELOG|README)$'
 affected_problems=()
@@ -248,7 +248,8 @@ judge_item() {
   for word in "${words[@]+"${words[@]}"}"; do
     if [ "${#word}" -gt 1000 ]; then problem="'${word:0:40}...' is too long for a path"; return; fi
     name=""; [[ "$word" =~ $PATH_RE ]] && name="${BASH_REMATCH[1]#./}"
-    if [[ "$name" =~ ^[[:alnum:]_@.-][^][*?,\;:\"\'\<\>{}|]*/$ ]] && ! in_tree "${name%/}"; then
+    if [[ "$name" =~ ^[[:alnum:]_@.-][^][*?,\;:\"\'\<\>{}|]*/$ ]] && ! in_tree "${name%/}" \
+      && { [[ ! "$name" =~ ${EXT}/$ || "$name" == *.js/ ]] || tree_has "${name%/}"; }; then
       folder="$name"; near="$name"
       [[ "$word" != *: ]] || label="$name"
     elif [[ "$word" =~ $NAME_RE ]]; then
@@ -281,7 +282,7 @@ judge_other() {
   near="${path%/*}/"
   if [ -n "$negated" ]; then problem="$negated"
   elif read_by_run "$path"; then named=1
-  else problem="the run does not read '$1', write the bare path on a line of its own"
+  else problem="the run does not read '$1', write the bare path on a line of its own, or leave it out if that file will not change"
   fi
 }
 
@@ -302,7 +303,7 @@ judge_name() {
   if [[ -z "$first" && "${name,,}" =~ ^$PRODUCTS$ && "$2" != *"\`$name"* ]] && ! in_tree "$name"; then return 0; fi
   if [ -n "$negated" ]; then problem="$negated"; return; fi
   if ! read_by_run "$name"; then
-    problem="the run does not read '$word', write the bare path on a line of its own"; return
+    problem="the run does not read '$word', write the bare path on a line of its own, or leave it out if that file will not change"; return
   fi
   named=1
   [[ "$name" != */* ]] || near="${name%/*}/"
@@ -318,7 +319,7 @@ judge_name() {
     at="${name,,}"; at="${at//@(node|next|nuxt|vue|react|ember|d3|three|p5|chart|express|discord|moment|alpine).js\//x/}"
     if [[ "$name" =~ //|(^|/)\.\.?\.?/|[]{}\<\>\"\|\\,\;:]|^[^/]*=|^[^\(]*\) ]] \
       || { [ "$bare" = 0 ] && [[ "$at" =~ ${EXT}[^[:alnum:].] ]]; }; then
-      problem="'$word' is not one path from the project's root, or needs ./ before it"; return
+      problem="'$word' is not one path from the project's root, write one, or ./ before it if it is, or leave it out if that file will not change"; return
     fi
   fi
   [ "$bare" = 0 ] || return 0
@@ -331,7 +332,7 @@ judge_name() {
     [ -n "$from" ] || return 0
     [ -n "$folder" ] && [ "$below$label" != 0 ] || ! in_tree "$name" || in_tree "$from$name" || return 0
   fi
-  problem="write '$name' with its path from the project's root, or ./$name if that is it"
+  problem="write '$name' with its path from the project's root, ./$name if that is it, or leave it out if that file will not change"
 }
 
 # passed_over <item>: it is one word, or starts with a name that the run passes over.
