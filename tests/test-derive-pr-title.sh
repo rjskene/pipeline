@@ -7,6 +7,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HELPER="$REPO_ROOT/scripts/derive-pr-title.sh"
+# shellcheck source=scripts/check-conventional-title.sh
+source "$REPO_ROOT/scripts/check-conventional-title.sh"
 
 PASS=0
 FAIL=0
@@ -16,11 +18,16 @@ fail_msg() { echo "  FAIL: $1 — $2"; FAIL=$((FAIL + 1)); }
 
 # assert_stdout <desc> <expected-stdout> <args...>
 # Runs the helper with --title-override / --labels-override args and asserts
-# exit 0 + exact stdout match.
+# exit 0 + exact stdout match. The expected title must itself pass the title
+# gate (CONVENTIONAL_TITLE_REGEX), so no case can pin an unmergeable title.
 assert_stdout() {
   local desc="$1"; shift
   local expected="$1"; shift
   local actual rc
+  if ! [[ "$expected" =~ $CONVENTIONAL_TITLE_REGEX ]]; then
+    fail_msg "$desc" "expected title '$expected' does not match CONVENTIONAL_TITLE_REGEX"
+    return
+  fi
   set +e
   actual=$(bash "$HELPER" "$@" 2>/dev/null)
   rc=$?
@@ -240,6 +247,26 @@ assert_stdout \
   "non-CC inner word, free-form scope passes through: chore(general): dogfood(Mock Web): X unchanged" \
   "chore(general): dogfood(Mock Web): X" \
   999 --title-override 'chore(general): dogfood(Mock Web): X' --labels-override ''
+
+# #1766 Task 1: one regex. The passthrough uses the title gate's own
+# CONVENTIONAL_TITLE_REGEX, which rejects extra whitespace after the colon, so
+# an unscoped canonical title has it collapsed first and keeps its type.
+assert_stdout \
+  "unscoped canonical type, two spaces after the colon: fix:  x -> fix: x" \
+  "fix: x" \
+  999 --title-override 'fix:  x' --labels-override ''
+
+# Single-source pin: a copy beside a stub regex must follow the stub.
+PIN_DIR="$(mktemp -d)"
+trap 'rm -rf "$PIN_DIR"' EXIT
+cp "$HELPER" "$PIN_DIR/derive-pr-title.sh"
+echo "CONVENTIONAL_TITLE_REGEX='^never\$'" > "$PIN_DIR/check-conventional-title.sh"
+pin_out=$(bash "$PIN_DIR/derive-pr-title.sh" 999 --title-override 'feat: x' --labels-override '' 2>/dev/null || true)
+if [ "$pin_out" = "chore(general): x" ]; then
+  pass_msg "single source: the passthrough regex comes from check-conventional-title.sh"
+else
+  fail_msg "single source: the passthrough regex comes from check-conventional-title.sh" "got '$pin_out'"
+fi
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]

@@ -15,6 +15,11 @@
 # Exit 2: issue is a tracker (epic) — refusal message on stderr, stdout empty.
 set -euo pipefail
 
+# CONVENTIONAL_TITLE_REGEX — the one title gate, shared with pre-PR validation
+# and the merge gate in scripts/fullsend-merge-loop.sh.
+# shellcheck source=scripts/check-conventional-title.sh
+source "$(dirname "${BASH_SOURCE[0]}")/check-conventional-title.sh"
+
 N="${1:-}"
 if [ -z "$N" ]; then
   echo "usage: derive-pr-title.sh <issue-number> [--title-override <str>] [--labels-override <list>]" >&2
@@ -128,7 +133,7 @@ normalize_scope() {
 }
 
 # Bang-before-scope variant: type!(scope): rest -> canonical type(scope)!: rest
-# so the CC_RE passthrough below emits a breaking marker release-please
+# so the passthrough below emits a breaking marker release-please
 # understands. See issue #1498.
 BANG_SCOPE_RE='^(feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)!\(([^\)]+)\):[[:space:]]+(.+)$'
 if [[ "$TITLE" =~ $BANG_SCOPE_RE ]]; then
@@ -154,12 +159,15 @@ if [[ "$TITLE" =~ $CANON_ANYSCOPE_RE ]]; then
   exit 0
 fi
 
-# Conventional-commits passthrough — keep this regex in sync with
-# CONVENTIONAL_TITLE_REGEX in scripts/check-conventional-title.sh, the title
-# gate used by execute-issue-plan pre-PR validation and the merge gate in
-# scripts/fullsend-merge-loop.sh.
-CC_RE='^(feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)(\([a-z0-9_-]+\))?!?: .+'
-if [[ "$TITLE" =~ $CC_RE ]]; then
+# Unscoped canonical type: collapse the whitespace after the colon. The gate
+# regex rejects `fix:  x`, which would otherwise lose its type below.
+UNSCOPED_RE='^(feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)(!?):[[:space:]]+([^[:space:]].*)$'
+if [[ "$TITLE" =~ $UNSCOPED_RE ]]; then
+  TITLE="${BASH_REMATCH[1]}${BASH_REMATCH[2]}: ${BASH_REMATCH[3]}"
+fi
+
+# Conventional-commits passthrough.
+if [[ "$TITLE" =~ $CONVENTIONAL_TITLE_REGEX ]]; then
   emit_title "$TITLE"
   exit 0
 fi
