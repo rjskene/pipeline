@@ -1,0 +1,44 @@
+<!--
+The body of a pipeline-next issue. scripts/next-validate-issue-body.sh checks it, before
+the issue is written and again when a run takes it in.
+
+- Keep the five level-2 headings. Replace every <...>. Write "None." where a section has
+  nothing to say. Other level-2 sections may be added.
+- Number the cases A1, A2, A3 without a gap. Each states Given, When and Expected; a field
+  may run over several lines or hold a code block.
+- Mark a case (review), as A2 is below, only when nothing can be executed to test it:
+  documentation, configuration, a pure refactor. Otherwise leave the mark out.
+- Affected areas: one path per line. The run reads them to keep issues that touch the same
+  file apart, so name no file here that will not change.
+- Notes: a line "Blocked by #<number>" makes the run build that issue first.
+- Leave this comment out of the issue.
+-->
+## Context
+
+<What is wrong or missing, and why it matters>
+
+## Scope
+
+- <One thing this issue covers>
+
+## Acceptance
+
+### A1: <What this case shows>
+
+- **Given:** <the starting state>
+- **When:** <the action>
+- **Expected:** <the result an outsider can observe>
+
+### A2 (review): <What a reviewer confirms>
+
+- **Given:** <what the reviewer opens>
+- **When:** <what the reviewer looks for>
+- **Expected:** <the evidence that settles it>
+
+## Affected areas
+
+- <path of a file or folder that changes>
+
+## Notes
+
+- <Constraints, decisions and blockers from the discussion>
