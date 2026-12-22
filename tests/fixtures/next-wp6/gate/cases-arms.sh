@@ -47,11 +47,13 @@ gate; next_check - "the worktree's branch has another pull request: block-lock-e
 next_gh_rule "$D" 'pr list *' 1 'gh: no network'
 gate; next_check - "the pull request list cannot be read: block-lock-error" 'blocked block-lock-error'
 next_gh_rule "$D" 'pr list *' 0 '[{"number":70}]'
+# late <token>: it blocks after the core was called.
+late() { [ "$OUT" = "$1" ] && [ $RC -eq 1 ] && [ -s "$D/core.log" ] && [[ "$ERR" =~ "while the gate ran"|"on origin at" ]] || { echo "    got $RC: $OUT / $ERR"; false; }; }
 # The review's example: a fork's branch of the same name. The lock, origin, the verdict and
 # the checks are all fine.
 echo fork > "$D/head-7"
 gate; next_check - "the pull request is from a fork with the same branch name: block-lock-error" \
-  'blocked block-lock-error && [[ "$ERR" == *"at a fork"* ]] && [ ! -s "$D/sleep.log" ]'
+  'blocked block-lock-error && [[ "$ERR" == *"is from a fork"* ]] && [ ! -s "$D/sleep.log" ]'
 echo unsaid > "$D/head-7"
 gate; next_check - "GitHub does not say whether it is from a fork: block-lock-error" 'blocked block-lock-error'
 OLD=1111111111111111111111111111111111111111
@@ -59,12 +61,16 @@ printf '%s\n' $OLD $OLD > "$D/head-7"
 gate; next_check - "the pull request's head lags behind a push: read again, then the core is called" \
   'core green 0 && [ "$(xargs < "$D/sleep.log")" = "5 5" ]'
 printf "$OLD\n%.0s" {1..20} > "$D/head-7"
-gate; next_check - "the pull request stays at another commit: block-lock-error" \
-  'blocked block-lock-error && [[ "$ERR" == *"the pull request at $OLD"* ]] && [ "$(wc -l < "$D/sleep.log")" -eq 11 ]'
+gate; next_check - "the pull request stays at another commit: block-ci, which callers wait on" \
+  'blocked block-ci && [[ "$ERR" == *"the pull request still at $OLD"* ]] && [ "$(wc -l < "$D/sleep.log")" -eq 11 ]'
 printf '%s\n' fail fail fail > "$D/head-7"
-gate; next_check - "the head cannot be read in three tries: block-lock-error" 'blocked block-lock-error && [[ "$ERR" == *"at unread"* ]]'
+gate; next_check - "the head cannot be read in three tries: block-ci" 'blocked block-ci && [[ "$ERR" == *"at unread"* ]]'
 echo fail > "$D/head-7"
-gate; next_check - "one failed read of the head is tried again" 'core green 0'
+gate; next_check - "one failed read of the head is tried again after a pause" 'core green 0 && [ "$(xargs < "$D/sleep.log")" = 5 ]'
+printf '%s\n' "" $OLD > "$D/head-7"
+gate; next_check - "a late answer about the head after the core's green: block-ci" 'late block-ci'
+printf '%s\n' "" fail fail fail > "$D/head-7"
+gate; next_check - "the head cannot be read after the core's green: block-ci" 'late block-ci'
 : > "$D/head-7"
 git -C "$P" worktree remove --force "$W"
 gate; next_check - "the worktree is gone: block-lock-error" 'blocked block-lock-error && [ ! -s "$D/lock.log" ]'
@@ -89,7 +95,6 @@ gate; next_check - "the comments cannot be read: block-verdict-untrusted" 'block
 # The core reads the pull request again by itself. meanwhile <commands>: what happens on
 # GitHub just before it does.
 meanwhile() { { declare -f next_gh_rule comments verdict; declare -p W; echo "$1"; } > "$D/on-core"; }
-late() { [ "$OUT" = "$1" ] && [ $RC -eq 1 ] && [ -s "$D/core.log" ] && [[ "$ERR" == *"while the gate ran"* ]] || { echo "    got $RC: $OUT / $ERR"; false; }; }
 comments 7 "OWNER:$(verdict Approved)"
 meanwhile 'comments 7 "OWNER:$(verdict Approved)" "NONE:$(verdict Approved)"'
 gate; next_check - "a stranger's evaluation posted while the gate runs: block-verdict-untrusted" 'late block-verdict-untrusted'
@@ -115,6 +120,9 @@ gate NO_VERDICT=1; next_check - "NO_VERDICT from the environment does not skip t
 comments 7 "OWNER:$(verdict Approved)"
 meanwhile 'git -C "$W" commit -q --allow-empty -m "feat: more"; git -C "$W" push -q'
 gate; next_check - "a commit pushed while the gate runs: block-lock-error" 'late block-lock-error'
+git -C "$W" reset -q --hard HEAD~1; git -C "$W" push -qf
+meanwhile 'at="$(git -C "$W" rev-parse HEAD)"; git -C "$W" commit -q --allow-empty -m "feat: more"; git -C "$W" push -q; echo "$at" > "$D/head-7"'
+gate; next_check - "... also while GitHub still shows the commit before it" 'late block-lock-error'
 rm -f "$D/on-core"
 
 # --- 3. the checks on the head
