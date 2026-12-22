@@ -7,7 +7,8 @@
 # Prints one token and returns 0 only for `green`. The checks, in order:
 #   1. next-lock.sh verify, in the issue's worktree: block-lock-mismatch,
 #      block-lock-recheck or block-lock-error. No worktree is block-lock-error: the lock
-#      compares files, and without them nothing is proven.
+#      compares files, and without them nothing is proven. So is a worktree whose HEAD is
+#      not the branch's commit on origin: the merge would take files the lock did not see.
 #   2. The last evaluation comment, the one the core reads, is by an OWNER, MEMBER or
 #      COLLABORATOR: block-verdict-untrusted. There is none: no-verdict.
 #   3. The pull request's head has a check or a status: block-no-ci. An empty list is read
@@ -69,6 +70,13 @@ auto_merge_should_fire() (
     mismatch:*|recheck:*) block "block-lock-$state" "$lock"; return 1 ;;
     *) block block-lock-error "next-lock.sh exited $rc: ${lock:-no output}"; return 1 ;;
   esac
+  # Read from origin, because the head GitHub reports lags behind a push.
+  head="$(git -C "$WT" rev-parse -q --verify HEAD)"
+  if ! remote="$(GIT_TERMINAL_PROMPT=0 git -C "$WT" ls-remote origin "refs/heads/$BR" </dev/null)"; then
+    block block-lock-error "origin could not be read for $BR"; return 1
+  elif [ -z "$head" ] || [ "$remote" != "$head"$'\t'"refs/heads/$BR" ]; then
+    block block-lock-error "the worktree is at ${head:-no commit}, $BR on origin at ${remote%%$'\t'*}"; return 1
+  fi
 
   # 2. The author of the verdict. The core's own filter picks the comment.
   by="$(gh pr view "$pr" --repo "$PIPELINE_REPO" --json comments --jq \

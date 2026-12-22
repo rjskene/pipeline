@@ -28,6 +28,19 @@ gate; next_check - "a line for another issue: block-lock-error" 'blocked block-l
 lock 7 0 "LOCK=fine issue=#7 files=none"
 gate; next_check - "an unknown lock token: block-lock-error" 'blocked block-lock-error'
 lock 7 0 "LOCK=ok issue=#7 files=none"
+# The branch on origin holds a weaker test; the commit that restores it was not pushed.
+restore() { echo weaker > "$W/file-7.txt"; git -C "$W" commit -qam "fix: x"; git -C "$W" push -q; echo 7 > "$W/file-7.txt"; git -C "$W" commit -qam "fix: restore"; }
+restore
+gate; next_check - "an unpushed commit that restores a locked test: block-lock-error" \
+  'blocked block-lock-error && [ -s "$D/lock.log" ] && [[ "$ERR" == *"the worktree is at $(git -C "$W" rev-parse HEAD), feature/issue-7 on origin at $(git -C "$W" rev-parse HEAD~)"* ]]'
+git -C "$W" push -q
+gate; next_check - "once it is pushed the heads are equal, and the core is called" 'core green 0'
+git -C "$W" remote set-url origin "$D/gone.git"
+gate; next_check - "origin cannot be read: block-lock-error" 'blocked block-lock-error && [[ "$ERR" == *"origin could not be read"* ]]'
+git -C "$W" remote set-url origin "$D/origin.git"
+git -C "$W" push -q origin :feature/issue-7
+gate; next_check - "the branch is not on origin: block-lock-error" 'blocked block-lock-error'
+git -C "$W" push -q origin HEAD
 next_gh_rule "$D" 'pr list *' 0 '[{"number":71}]'
 gate; next_check - "the worktree's branch has another pull request: block-lock-error" \
   'blocked block-lock-error && [ ! -s "$D/lock.log" ]'
