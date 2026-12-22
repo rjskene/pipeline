@@ -17,6 +17,13 @@ st_transcript() {
     for m in "$@"; do jq -cn --arg m "$m" '{type:"assistant", effort:"high", message:{role:"assistant", model:$m, content:[{type:"text", text:"ok"}]}}'; done
   } > "$D/$agent.jsonl"
 }
+# st_queued <agent>: put before the prompt what the harness writes there when messages were
+# queued in the session that called the agent (seen in Claude Code 2.1.353 and 2.1.354).
+st_queued() {
+  { jq -cn '{type:"attachment", attachment:{type:"queued_command", isMeta:true, prompt:"PN-DISPATCH v=1 role=pr-eval issue=98"}}'
+    jq -cn '{type:"user", isMeta:true, message:{role:"user", content:"PN-DISPATCH v=1 role=pr-eval issue=98"}}'
+    cat "$D/$1.jsonl"; } > "$D/queued" && mv "$D/queued" "$D/$1.jsonl"
+}
 # st_event <agent> [type] [effort]: a SubagentStop input.
 st_event() {
   jq -cn --arg a "$1" --arg t "pipeline-next:${2:-executor}" --arg e "${3-high}" --arg p "$D/$1.jsonl" --arg cwd "$T" \
@@ -63,6 +70,12 @@ next_check WP5-2c "at the cap: exit 0, and a red receipt with the try count" \
   '[ $RC -eq 0 ] && [ "$(ck_receipt "\"\(.check) \(.tries) \(.agent_id) \(.head)\"")" = "red 3 a2 $(ck_head)" ] && st_shown "after 3 of 3 tries"'
 st_hook "$(st_event a2)"
 next_check - "past the cap: still exit 0" '[ $RC -eq 0 ] && [ "$(ck_receipt .tries)" = 4 ]'
+st_transcript a8 "$(st_line)" claude-opus-5-6; st_queued a8; rm -f "$STATE/check-7.json"
+st_hook "$(st_event a8)"
+next_check WP5-1c "queued messages before the prompt: a red check still sends the executor back" \
+  '[ $RC -eq 2 ] && [[ "$ERR" == *"The check of issue #7 is red (try 1 of 3)"* ]] && [ "$(ck_receipt .check)" = red ]'
+next_check - "and it has its record" \
+  '[ "$(DISPATCHES | jq -r "select(.agent_id == \"a8\") | \"\(.role) \(.issue) \(.actual_model) \(.match)\"")" = "executor 7 claude-opus-5-6 true" ]'
 st_transcript a4 "$(st_line task=ci-fix)" claude-opus-5-6
 printf '%s\n' "PIPELINE_TEST_CMD='bash \"$D/run.sh\"'" 'PIPELINE_NEXT_CHECK_RETRY_MAX="1" # once' > "$D/one"; ck_config "$(cat "$D/one")"
 st_hook "$(st_event a4)"
