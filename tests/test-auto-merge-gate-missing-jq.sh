@@ -44,7 +44,7 @@ ALL_ARGS="$*"
 case "$ALL_ARGS" in
   *"issue view"*"--json labels"*)
     # No labels — manual-merge label absent.
-    printf '\n'
+    printf '[]\n'
     ;;
   *"pr view"*"--json comments"*)
     # Verdict Approved so execution proceeds to the jq-dependent rollup block.

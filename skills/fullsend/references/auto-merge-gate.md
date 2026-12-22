@@ -18,7 +18,7 @@ Base-branch enforcement is layered: the gate's `baseRefName` assertion (`block-b
 
 **block-cage-tests-diff** — the PR modifies, removes or renames any `tests/test-cage-invariant-*.sh` (added cage tests never fire; an unreadable file list blocks with a WARN). A **hard block**: only an operator may weaken the cage.
 
-**block-base-mismatch** — `baseRefName` must equal `PIPELINE_BASE_BRANCH`; `${PIPELINE_NEXT_BRANCH:-next}` is ALSO accepted ONLY when the issue carries `${PIPELINE_NEXT_LABEL:-next}` or legacy `next-major-release`; an empty base fails closed. Order of evaluation: env (`MANUAL_MERGE=1`) → label (`manual-merge`) → `block-cage-tests-diff` → verdict → `block-capability-refused` → `block-base-mismatch` → CI rollup → mergeable → mergeStateStatus. Tokens: `green`, `no-verdict`, else one `block-*` per arm.
+**block-base-mismatch** — `baseRefName` must equal `PIPELINE_BASE_BRANCH`, or `${PIPELINE_NEXT_BRANCH:-next}` and nothing else when the issue carries `${PIPELINE_NEXT_LABEL:-next}` or legacy `next-major-release`; an empty base or unreadable labels fail closed. Order of evaluation: env (`MANUAL_MERGE=1`) → label (`manual-merge`) → `block-cage-tests-diff` → verdict → `block-capability-refused` → `block-base-mismatch` → CI rollup → mergeable → mergeStateStatus. Tokens: `green`, `no-verdict`, else one `block-*` per arm.
 
 1. **Flag parsing.** `--manual-merge` may appear anywhere in argv; `MANUAL_MERGE=1` (from the inline PR-eval prompt) is equivalent. Either ⇒ skip the gate, Approved-but-not-merged.
 

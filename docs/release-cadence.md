@@ -79,11 +79,13 @@ against other next-work before it reaches the release trunk.
   Both knobs are commented-defaulted in `pipeline.config.example` (lines 14–15)
   — nothing to seed; the read-site default owns them.
 - **Next-aware auto-merge greenlight (#1151).** The `auto-merge-gate.sh` base
-  check is next-branch-aware: a PR whose base is `next` greenlights only when its
-  issue actually carries the `next` label (or the legacy alias); an unlabelled
-  PR against `next` still blocks. This keeps the base-branch enforcement invariant
-  intact for the second base.
-- **PR creation.** The `enforce-base-branch.py` hook accepts
+  check follows the label both ways: the PR of an issue with the `next` label (or
+  the legacy alias) greenlights only against `next`, any other PR only against the
+  base branch. `pr-eval-preflight.sh` checks the same before the evaluation.
+  Labels that cannot be read in three tries block every PR, also an ordinary one:
+  the preflight then holds its evaluation back, and the gate its merge.
+- **PR creation.** `execute-issue-plan` asks `pr_base_for_issue` in
+  `auto-merge-gate.sh` for the base. The `enforce-base-branch.py` hook accepts
   `PIPELINE_NEXT_BRANCH` as well as the base branch, from any checkout. It does
   not read the issue's labels; the gate above checks the routing. A next branch
   named like `PIPELINE_RELEASE_BRANCH` is not accepted.

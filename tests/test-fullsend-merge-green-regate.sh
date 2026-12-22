@@ -179,11 +179,13 @@ expect $M "(i) another base, label next" GH_BASE_REF=main GH_LABELS=next
 expect $M "(j) empty base, label next" GH_BASE_REF= GH_LABELS=next
 expect green "(k) named next branch and label" PIPELINE_NEXT_BRANCH=v5 PIPELINE_NEXT_LABEL=five GH_BASE_REF=v5 GH_LABELS=five
 expect $M "(l) base next, next branch named v5" PIPELINE_NEXT_BRANCH=v5 GH_BASE_REF=next GH_LABELS=next
-# The base branch needs no label, and no label read for the base check.
+expect $M "(l2) base staging, label next" GH_LABELS=next
+expect $M "(l3) base staging, legacy label" GH_LABELS=next-major-release
+# The base branch needs no label; the gate reads the labels once to know that.
 for next in next staging; do
   expect green "(m) base staging, next branch named $next" PIPELINE_NEXT_BRANCH=$next GH_LABELS=pr-open
-  [ "$(grep -c 'baseRefName' "$GH_LOG")" -eq 2 ] && ! grep -qF '[.labels[].name]' "$GH_LOG" \
-    && pass_msg "(m) one base read here, one in the gate, no routing-label read" \
+  [ "$(grep -c 'baseRefName' "$GH_LOG")" -eq 2 ] && [ "$(grep -cF '[.labels[].name]' "$GH_LOG")" -eq 1 ] \
+    && pass_msg "(m) one base read here, one in the gate, one routing-label read" \
     || fail_msg "(m) extra gh calls: $(cat "$GH_LOG")"
 done
 

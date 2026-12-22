@@ -369,25 +369,32 @@ if [ -z "${PIPELINE_BASE_BRANCH:-}" ]; then
 elif [ -z "$PR_BASE" ]; then
   echo "pr-eval-preflight: BLOCK base — could not read PR #$PR's baseRefName" >&2
   fatal base
-elif [ "$PR_BASE" = "$PIPELINE_BASE_BRANCH" ]; then
-  :
-elif [ "$PR_BASE" = "${PIPELINE_NEXT_BRANCH:-next}" ]; then
-  # Next-branch aware acceptance (#1131/#1148), mirroring auto-merge-gate.sh:
-  # `next` is a valid base ONLY for a next-routed issue (it carries
-  # ${PIPELINE_NEXT_LABEL:-next} or the legacy `next-major-release` alias).
-  PF_LABELS="$(gh issue view "$ISSUE" --repo "$PIPELINE_REPO" --json labels \
-                 --jq '[.labels[].name]' 2>/dev/null)"
-  if jq -e --arg l "${PIPELINE_NEXT_LABEL:-next}" \
-       'index($l) != null or index("next-major-release") != null' \
-       <<<"$PF_LABELS" >/dev/null 2>&1; then
-    :
-  else
-    echo "pr-eval-preflight: BLOCK base — PR #$PR targets '${PIPELINE_NEXT_BRANCH:-next}' but issue #$ISSUE is not next-routed" >&2
+else
+  # The branch the issue's labels route to (#1131/#1148), by the rule of
+  # pr_base_for_issue in auto-merge-gate.sh: ${PIPELINE_NEXT_BRANCH:-next} for an
+  # issue with ${PIPELINE_NEXT_LABEL:-next} or the legacy `next-major-release`
+  # alias, else the base branch. Labels that cannot be read in three tries block.
+  PF_WANT=""
+  for PF_TRY in 1 2 3; do
+    [ "$PF_TRY" = 1 ] || sleep "${PIPELINE_MERGEABILITY_POLL_SECS:-5}"
+    PF_LABELS="$(gh issue view "$ISSUE" --repo "$PIPELINE_REPO" --json labels \
+                   --jq '[.labels[].name]' 2>/dev/null)" || continue
+    jq -e 'type == "array"' <<<"$PF_LABELS" >/dev/null 2>&1 || continue
+    PF_WANT="$PIPELINE_BASE_BRANCH"
+    if jq -e --arg l "${PIPELINE_NEXT_LABEL:-next}" \
+         'index($l) != null or index("next-major-release") != null' \
+         <<<"$PF_LABELS" >/dev/null; then
+      PF_WANT="${PIPELINE_NEXT_BRANCH:-next}"
+    fi
+    break
+  done
+  if [ -z "$PF_WANT" ]; then
+    echo "pr-eval-preflight: BLOCK base — could not read issue #$ISSUE's labels, so the base of PR #$PR is unproven" >&2
+    fatal base
+  elif [ "$PR_BASE" != "$PF_WANT" ]; then
+    echo "pr-eval-preflight: BLOCK base — PR #$PR targets '$PR_BASE', but the labels of issue #$ISSUE route it to '$PF_WANT'" >&2
     fatal base
   fi
-else
-  echo "pr-eval-preflight: BLOCK base — PR #$PR targets '$PR_BASE', expected '$PIPELINE_BASE_BRANCH'" >&2
-  fatal base
 fi
 
 if [ "$PR_MERGEABLE" != "MERGEABLE" ]; then

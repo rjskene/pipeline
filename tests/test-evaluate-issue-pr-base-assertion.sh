@@ -60,7 +60,7 @@ cat > "$TMP/bin/gh" <<'SHIM_A'
 #!/bin/bash
 ALL_ARGS="$*"
 case "$ALL_ARGS" in
-  *"issue view"*"--json labels"*) printf '\n' ;;
+  *"issue view"*"--json labels"*) printf '[]\n' ;;
   *"pr view"*"--json baseRefName"*) printf 'main\n' ;;
   *"pr view"*"--json comments"*)
     printf '## Evaluation\n\n**Verdict:** Approved\n' ;;
@@ -145,7 +145,7 @@ cat > "$TMP/bin/gh" <<SHIM_B
 ALL_ARGS="\$*"
 COUNTER_FILE="$COUNTER_B"
 case "\$ALL_ARGS" in
-  *"issue view"*"--json labels"*) printf '\n' ;;
+  *"issue view"*"--json labels"*) printf '[]\n' ;;
   *"pr view"*"--json baseRefName"*)
     n=\$(cat "\$COUNTER_FILE")
     n=\$((n+1))
@@ -199,7 +199,7 @@ cat > "$TMP/bin/gh" <<SHIM_C
 ALL_ARGS="\$*"
 COUNTER_FILE="$COUNTER_C"
 case "\$ALL_ARGS" in
-  *"issue view"*"--json labels"*) printf '\n' ;;
+  *"issue view"*"--json labels"*) printf '[]\n' ;;
   *"pr view"*"--json baseRefName"*)
     n=\$(cat "\$COUNTER_FILE")
     n=\$((n+1))
