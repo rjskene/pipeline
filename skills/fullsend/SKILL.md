@@ -73,7 +73,7 @@ Read [references/usage-gate.md](references/usage-gate.md) at the first wave top.
 
 ## Headless contract
 
-When `PIPELINE_HEADLESS=true`, fullsend and every dispatched stage MUST NOT end a turn on a question — apply the named default, log one `HEADLESS-DEFAULT: <site> decision=<what> reason=<why>` line in the turn's TEXT (never via `echo`), continue.
+Unless `PIPELINE_HEADLESS=false`, fullsend and every dispatched stage MUST NOT end a turn on a question — apply the named default, log one `HEADLESS-DEFAULT: <site> decision=<what> reason=<why>` line in the turn's TEXT (never via `echo`), continue.
 
 - **merge-policy** (Step 9 non-greenlight merge). `HEADLESS-DEFAULT: merge-policy decision=apply-greenlight-gate reason=flag-is-the-answer` — gate the green subset (`--manual-merge` opts out); leave the rest.
 - **unread-config-knob** (config key with no read site). `HEADLESS-DEFAULT: unread-config-knob decision=ignore-and-continue reason=not-a-contradiction`.
@@ -199,7 +199,7 @@ Per wave N: usage gate, then Steps 5 → 6 → 6a → 6b → 7 on ONLY that wave
    |--------|----------|
    | `green` | leave it for step 7 (Evaluate PRs). |
    | `pending` | defer; single-pass full send treats it as green so step 7 runs. |
-   | `red-retry` | autonomous mode: ONE foreground `Agent(subagent_type='pipeline:stage-executor', model=$MODEL, effort=$EFFORT, description='execute-issue-plan #<N> (CI-fix)', prompt='cd <worktree-absolute-path>; PIPELINE_CI_FIX_CONTEXT=<LOG>; then Read ${CLAUDE_PLUGIN_ROOT}/skills/execute-issue-plan/SKILL.md and follow it for issue #<N>')` (`DISPATCH`-line model/effort). Interactive mode: propose "re-dispatch executor on #N (CI red, retry budget <NEXT>/<BUDGET>)". |
+   | `red-retry` | default: ONE foreground `Agent(subagent_type='pipeline:stage-executor', model=$MODEL, effort=$EFFORT, description='execute-issue-plan #<N> (CI-fix)', prompt='cd <worktree-absolute-path>; PIPELINE_CI_FIX_CONTEXT=<LOG>; then Read ${CLAUDE_PLUGIN_ROOT}/skills/execute-issue-plan/SKILL.md and follow it for issue #<N>')` (`DISPATCH`-line model/effort). `PIPELINE_HEADLESS=false`: propose "re-dispatch executor on #N (CI red, retry budget <NEXT>/<BUDGET>)". |
    | `red-budget-exhausted` | issue is already labelled `human` by the helper; mark "Flagged (CI persistent failure)" in the final report; skip its evaluate-issue-pr. |
 
 7. **Evaluate PRs (wave N)** — preflight every wave-N `pr-open` issue, run `/pipeline:evaluate-issue-pr N` for each `PREFLIGHT=ok`, then fire the gate (`## Greenlight matrix`).
@@ -251,7 +251,7 @@ A wave-N PR that fails to merge does **not** halt every later wave:
 ### Self-mutation callout
 
 An issue editing the fullsend machinery is a self-mutation: it takes effect **only after merge** (and the operator's pull). Work happens in an isolated **worktree**.
-8. **Park, then report.** Headless: first label every slate issue this run gave up on before `in-progress`, or the Stop guard reads it as unfinished: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/transition-issue.sh" --batch <N>... --to "${PIPELINE_LABELS_HUMAN:-human}" --comment "<reason>"`. Report — a summary table of every issue's final stage and flags, with a **Classification mismatch** column (current-label path vs recommended, when they diverged):
+8. **Park, then report.** Unless `PIPELINE_HEADLESS=false`, first label every slate issue this run gave up on before `in-progress`, or the Stop guard reads it as unfinished: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/transition-issue.sh" --batch <N>... --to "${PIPELINE_LABELS_HUMAN:-human}" --comment "<reason>"`. Report — a summary table of every issue's final stage and flags, with a **Classification mismatch** column (current-label path vs recommended, when they diverged):
    ```
    FULL SEND COMPLETE
    ================================================================

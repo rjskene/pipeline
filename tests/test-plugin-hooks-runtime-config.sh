@@ -108,7 +108,14 @@ expect_cfg 'True' "c.headless()"
 expect_cfg 'False' "c.headless()" PIPELINE_HEADLESS=false
 sed -i '/^PIPELINE_HEADLESS=/d' "$SANDBOX4/pipeline.config"
 expect_cfg 'True' "c.headless()" PIPELINE_HEADLESS=true
+expect_cfg 'True' "c.headless()"                          # unset means on (#1785)
+echo 'PIPELINE_HEADLESS="false"' >> "$SANDBOX4/pipeline.config"
 expect_cfg 'False' "c.headless()"
+# A project without a pipeline.config never set the pipeline up: off, unless the
+# environment says otherwise.
+rm "$SANDBOX4/pipeline.config"
+expect_cfg 'False' "c.headless()"
+expect_cfg 'True' "c.headless()" PIPELINE_HEADLESS=true
 
 # --- Invariant: renamed plain .py files exist, old .template files do not ---
 for f in enforce-base-branch.py; do

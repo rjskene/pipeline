@@ -530,9 +530,12 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 # --- Headless / unattended runs (issue #1286) ---
 #
 # See "## Headless contract" in skills/fullsend/SKILL.md for the six decision
-# sites and their defaults. Default "false" (interactive prompts stay), single-
-# sourced at the read site (${PIPELINE_HEADLESS:-false}); uncomment to override.
-#PIPELINE_HEADLESS="false"
+# sites and their defaults. Default "true", single-sourced at the read site
+# (${PIPELINE_HEADLESS:-true}): fullsend and campaign ask no questions and do not
+# stop while their slate is unfinished, and the AskUserQuestion tool is blocked in
+# every session of this project. Uncomment and set "false" to restore interactive
+# prompts.
+#PIPELINE_HEADLESS="true"
 
 # --- Headless permission bridge (issue #1421) ---
 #

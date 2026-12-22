@@ -43,7 +43,7 @@ Legacy install (`install.sh`, the `.claude-pipeline/` subtree, and the subtree-d
 
 ## Headless ask block
 
-`hooks/enforce-headless-no-ask.py` (PreToolUse, matcher `AskUserQuestion`, #1722) denies (exit 2) the ask-user tool while `PIPELINE_HEADLESS` is true (env first, then `pipeline.config`): nobody can answer, so the session applies the headless contract's named default instead. Fail-open on a malformed event. The stage agents' tool lists already leave the tool out, so the hook matters for the orchestrator session.
+`hooks/enforce-headless-no-ask.py` (PreToolUse, matcher `AskUserQuestion`, #1722) denies (exit 2) the ask-user tool while headless mode is on, so the session applies the headless contract's named default instead. `PIPELINE_HEADLESS` is on by default in a project that has a `pipeline.config`; `false` opts out (env first, then `pipeline.config`). Fail-open on a malformed event. The stage agents' tool lists already leave the tool out, so the hook matters for the orchestrator session.
 
 ## Test-run timeout guard
 

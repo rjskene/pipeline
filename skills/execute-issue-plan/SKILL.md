@@ -84,7 +84,7 @@ Argument: issue number. CWD: the feature worktree (table above).
 
    A test committing in a temp git repo must stamp an identity (`git_init_sandbox`, `tests/_lib/git-sandbox.sh`).
 
-   **Requirement ambiguity.** Under `PIPELINE_HEADLESS=true`, take the most conservative reading that meets the acceptance criteria, log `HEADLESS-DEFAULT: requirement-ambiguity decision=<choice> reason=<why> issue=#<N>` as assistant text, and list it plus the plan's `Assumption:` bullets under the PR body's `**Assumptions:**`. Never default a destructive or irreversible choice: skip that step and list it there as Flagged.
+   **Requirement ambiguity.** Unless `PIPELINE_HEADLESS=false`, take the most conservative reading that meets the acceptance criteria, log `HEADLESS-DEFAULT: requirement-ambiguity decision=<choice> reason=<why> issue=#<N>` as assistant text, and list it plus the plan's `Assumption:` bullets under the PR body's `**Assumptions:**`. Never default a destructive or irreversible choice: skip that step and list it there as Flagged.
 
    Implement ONLY what the plan specifies; never commit to main; never use `--no-verify` or `--force`. Never put a bracketed CI-skip marker (`skip ci`, `no ci`, …) literally into a commit message, PR title or body; write `` `skip ci` `` (hook-enforced).
 
