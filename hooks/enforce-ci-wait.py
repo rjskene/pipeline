@@ -38,7 +38,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _pipeline_config import read as _read_config  # noqa: E402
+from _pipeline_config import headless as _headless, read as _read_config  # noqa: E402
 from subagent_log_utils import read_event_stdin  # noqa: E402
 try:  # #1352 fail-open: a partial hook install (e.g. a legacy
     # subtree copy missing this file) must never crash a guard hook.
@@ -246,22 +246,6 @@ def log_error(message: str) -> None:
             f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} | {message}\n")
     except Exception:
         pass
-
-
-
-def _headless() -> bool:
-    """True when PIPELINE_HEADLESS is set to "true".
-
-    ENV FIRST: the launchers inject the knob into the child environment
-    (scripts/calibration-run.sh, scripts/evolve-loop.sh) and
-    pipeline.config.example declares it COMMENTED, so a config-only read would
-    return "" on every real headless run. The config fallback covers an
-    operator who uncomments it.
-    """
-    raw = os.environ.get("PIPELINE_HEADLESS", "").strip()
-    if not raw:
-        raw = _read_config("PIPELINE_HEADLESS", "")
-    return raw.strip().lower() == "true"
 
 
 def _first_user_text(path: str) -> str:
