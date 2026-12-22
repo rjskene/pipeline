@@ -16,8 +16,8 @@ that names the right way:
 The working tree comes from the command: `cd`, `git -C`, `--git-dir`,
 `--work-tree`, and variables the command sets. A command that names no absolute
 folder runs in the event's `cwd`. That can be a worktree and still not the
-agent's, so it must then be the one on the PN-DISPATCH line. The line is in the
-first entry of the agent's transcript. A PreToolUse event does not carry
+agent's, so it must then be the one on the PN-DISPATCH line. The line opens the
+agent's prompt, in its transcript. A PreToolUse event does not carry
 agent_transcript_path; the path is built from transcript_path and agent_id.
 
 It stops mistakes and shortcuts, not an adversary. Not caught:
@@ -34,6 +34,7 @@ It stops mistakes and shortcuts, not an adversary. Not caught:
 
 Exit 0 on an event or a command it cannot parse, and on any error of its own.
 """
+import importlib
 import json
 import os
 import re
@@ -156,17 +157,24 @@ def clean(words):
     return out
 
 
+def entries(handle):
+    for raw in handle:
+        try:
+            yield json.loads(raw)
+        except ValueError:
+            continue
+
+
 def dispatch_of(data):
     """The fields of the agent's PN-DISPATCH line; {} when it cannot be read."""
     path = data.get("agent_transcript_path") or "%s/subagents/agent-%s.jsonl" % (
         re.sub(r"\.jsonl$", "", data.get("transcript_path") or ""), data.get("agent_id"))
     try:
-        with open(path, encoding="utf-8") as handle:
-            content = json.loads(handle.readline())["message"]["content"]
-        if isinstance(content, list):
-            content = "\n".join(b.get("text", "") for b in content if b.get("type") == "text")
-        line = content.strip().split("\n", 1)[0]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        prompt_line = importlib.import_module("next-on-agent-stop").prompt_line
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            line = next((found for found in map(prompt_line, entries(handle))
+                         if found is not None), "")
+    except (OSError, ImportError):
         return {}
     if not line.startswith("PN-DISPATCH "):
         return {}
