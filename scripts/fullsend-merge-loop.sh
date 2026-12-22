@@ -21,7 +21,7 @@ For the wave's issues whose evaluator returned: derive worktree -> branch -> PR
 (fail-closed), order the PRs fewest-overlap-first, then Phase A (no CI
 waits): per PR fullsend-merge-rebase.sh — a PR sharing a file with a sibling is
 stacked onto the previous stacked member's tip (stderr STACK: pr=#<P>
-onto=<sha>); Phase B, in ORDER: CI wait -> the gate (auto_merge_should_fire)
+onto=<sha>), when both target PIPELINE_BASE_BRANCH; Phase B, in ORDER: CI wait -> the gate (auto_merge_should_fire)
 -> fullsend-merge-green.sh or fullsend-block-merge.sh. A stacked member that
 does not merge un-stacks every later one (stderr UNSTACK: pr=#<P> onto=<sha>
 from=<sha>; outcome deferred); .claude/scratch/merge-loop/<P>.stack holds
@@ -173,15 +173,30 @@ for N in "$@"; do
   PRS+=("$PR_NUM")
 done
 
+# pr_base <P> — the PR's target branch: live, else the worktree's record, else the
+# base branch. Same sources as evaluate-issue-pr-rebase-check.sh.
+declare -A BASE_OF=()
+pr_base() {
+  local b
+  b=$(gh pr view "$1" --repo "$PIPELINE_REPO" --json baseRefName --jq .baseRefName 2>/dev/null)
+  [ -n "$b" ] || read -r b 2>/dev/null < "${WT_OF[${ISSUE_OF[$1]}]}/.claude/base-branch"
+  BASE_OF[$1]="${b:-$PIPELINE_BASE_BRANCH}"
+}
+
 # Order (advisory overlap scan to stderr; never blocks).
 PR_ORDER=("${PRS[@]}")
 declare -A OVERLAPS=()
 if [ "${#PRS[@]}" -ge 2 ]; then
   OV=$(detect_merge_overlap "${PRS[@]}")
   [ -n "$OV" ] && printf '%s\n' "$OV" >&2
-  # Stack membership: any PR named in an OVERLAP pair.
+  # Stack membership: any PR named in an OVERLAP pair whose two PRs both target the
+  # base branch. The stack starts at origin/<base>, so a PR into the next branch
+  # would carry the base branch's commits, or give its own to a sibling.
   while read -r OV_TAG OV_A OV_B _; do
-    [ "$OV_TAG" = OVERLAP ] && OVERLAPS[$OV_A]=1 && OVERLAPS[$OV_B]=1
+    [ "$OV_TAG" = OVERLAP ] || continue
+    for P in "$OV_A" "$OV_B"; do [ -n "${BASE_OF[$P]:-}" ] || pr_base "$P"; done
+    [ "${BASE_OF[$OV_A]}" = "$PIPELINE_BASE_BRANCH" ] && [ "${BASE_OF[$OV_B]}" = "$PIPELINE_BASE_BRANCH" ] || continue
+    OVERLAPS[$OV_A]=1; OVERLAPS[$OV_B]=1
   done <<<"$OV"
   # shellcheck disable=SC2207  # PR numbers: word-splitting is the intent
   PR_ORDER=( $(recommend_merge_order "${PRS[@]}") )
@@ -210,8 +225,8 @@ defer_or_route() {
 }
 is_mergestate() { case "$1" in block-mergestate|block-mergeable) return 0 ;; esac; return 1; }
 
-# Phase A — rebase every PR, no CI waits and no wall defer. A PR with a
-# sibling overlap is stacked onto TIP (initially origin/<base>): done/skip
+# Phase A — rebase every PR, no CI waits and no wall defer. A PR in OVERLAPS
+# is stacked onto TIP (initially origin/<base>): done/skip
 # advances TIP to its head; conflict/dirty/error leave TIP (the next member
 # stacks over the gap). The pre-push rollup snapshot is captured here.
 declare -A STACKED=() PRED_OF=() ORIG_OF=() RB_OF=() PRE_OF=() PRE_SNAP_OF=()

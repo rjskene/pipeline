@@ -89,7 +89,9 @@ case "$1 $2" in
     case "$args" in
       *" --json files "*) v="GH_FILES_$3"; printf '%b\n' "${!v:-}" ;;
       *title*) echo "feat: pr $3" ;;
-      *baseRefName*) echo "$PIPELINE_BASE_BRANCH" ;;
+      *mergeStateStatus,baseRefName*)  # the real rebase check (s10)
+        v="GH_BASE_$3"; printf '{"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY","baseRefName":"%s"}\n' "${!v:-$PIPELINE_BASE_BRANCH}" ;;
+      *baseRefName*) v="GH_BASE_$3"; echo "${!v-$PIPELINE_BASE_BRANCH}" ;;
       *mergeCommit*) echo "abc$3" ;;
       *statusCheckRollup*)
         # first line of $FAKE_GATE_DIR/rollup-<P>.seq (consumed) when non-empty
@@ -689,7 +691,75 @@ grep -q '^UNSTACK: pr=#43 ' <<<"$ERR" && grep -q '^UNSTACK: pr=#44 ' <<<"$ERR" &
 has_line 'LOOP: issue=#8 pr=#43 outcome=deferred' && has_line 'LOOP: issue=#9 pr=#44 outcome=deferred' && pass_msg "(s5) 43 and 44 deferred" || fail_msg "(s5) not deferred: $OUT"
 grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(s5) gh pr merge called" || pass_msg "(s5) no gh pr merge"
 no_stack_left "(s5)"
-unset FAKE_REBASE_42 FAKE_REBASE_43 FAKE_REBASE_44 GH_FILES_42 GH_FILES_43 GH_FILES_44
+unset FAKE_REBASE_42 FAKE_REBASE_43 FAKE_REBASE_44
+
+# ---------------------------------------------------------------------------
+# plain <P> — P took the rebase that finds its own base, and no --onto.
+plain() {
+  [ "$(grep "^rebase pr=$1 " "$GH_LOG")" = "rebase pr=$1 onto=- from=-" ] && ! grep -q "^STACK: pr=#$1 " <<<"$ERR"
+}
+scenario "(s6) a PR into next and one into the base branch share a file: neither is stacked"
+reset_gate; seed_stack; export_shared; export GH_FILES_44=''
+export GH_BASE_42=next FAKE_REBASE_42=done FAKE_REBASE_43=done
+run 7 8
+rc0 "(s6)"
+plain 42 && pass_msg "(s6) 42 (next) finds its own base" || fail_msg "(s6) 42 rebase wrong: $(grep '^rebase' "$GH_LOG" | tr '\n' ';')"
+plain 43 && pass_msg "(s6) 43 (base) is not put on 42's head" || fail_msg "(s6) 43 rebase wrong: $(grep '^rebase' "$GH_LOG" | tr '\n' ';')"
+no_stack_left "(s6)"
+
+scenario "(s7) two PRs into the base branch and one into next share a file: only the two are stacked"
+reset_gate; seed_stack; export_shared
+unset GH_BASE_42; export GH_BASE_43=next FAKE_REBASE_44=done
+run 7 8 9
+rc0 "(s7)"
+grep -qx "rebase pr=42 onto=$BASE_SHA from=-" "$GH_LOG" && grep -qx "rebase pr=44 onto=$H42 from=-" "$GH_LOG" && pass_msg "(s7) 42 onto origin/evolve, 44 onto 42's head" || fail_msg "(s7) stack wrong: $(grep '^rebase' "$GH_LOG" | tr '\n' ';')"
+plain 43 && pass_msg "(s7) 43 (next) finds its own base" || fail_msg "(s7) 43 rebase wrong: $(grep '^rebase' "$GH_LOG" | tr '\n' ';')"
+no_stack_left "(s7)"
+
+scenario "(s8) two PRs into next share a file: neither is put on origin/<base>"
+reset_gate; seed_stack; export_shared
+export GH_BASE_42=next
+run 7 8
+rc0 "(s8)"
+plain 42 && plain 43 && pass_msg "(s8) both find their own base" || fail_msg "(s8) rebase wrong: $(grep '^rebase' "$GH_LOG" | tr '\n' ';')"
+
+scenario "(s9) the target cannot be read: the worktree's record decides, without one the base branch"
+reset_gate; seed_stack; export_shared
+export GH_BASE_42='' GH_BASE_43='' GH_BASE_44=''
+REC="$PROJ/.claude/worktrees/wt-7-a/.claude"; mkdir -p "$REC"; echo next > "$REC/base-branch"
+run 7 8 9
+rc0 "(s9)"
+plain 42 && pass_msg "(s9) 42 (recorded next) finds its own base" || fail_msg "(s9) 42 rebase wrong: $(grep '^rebase' "$GH_LOG" | tr '\n' ';')"
+grep -qx "rebase pr=44 onto=$H43 from=-" "$GH_LOG" && pass_msg "(s9) 43 and 44 are stacked as before" || fail_msg "(s9) stack wrong: $(grep '^rebase' "$GH_LOG" | tr '\n' ';')"
+rm -f "$REC/base-branch"
+unset GH_BASE_42 GH_BASE_43 GH_BASE_44 FAKE_REBASE_42 FAKE_REBASE_43 FAKE_REBASE_44 GH_FILES_42 GH_FILES_43 GH_FILES_44
+
+# ---------------------------------------------------------------------------
+scenario "(s10) the real rebase script: the PR into next takes on next's commits and none of the base branch's"
+reset_gate; seed_stack; export_shared; export GH_FILES_44='' GH_BASE_42=next
+for b in next evolve; do
+  git -C "$TMP/seed" checkout -q -B "tip-$b" "$BASE_SHA"
+  echo "$b" > "$TMP/seed/$b.txt"; git -C "$TMP/seed" add "$b.txt"
+  git -C "$TMP/seed" commit -q -m "later on $b"
+  git -C "$TMP/seed" push -q "$TMP/origin.git" "HEAD:$b" 2>/dev/null
+done
+# The real script refuses a main checkout, so these two become worktrees of a clone.
+git clone -q "$TMP/origin.git" "$TMP/clone" 2>/dev/null
+for spec in 7:a 8:b; do
+  n=${spec%%:*}; x=${spec#*:}; wt="$PROJ/.claude/worktrees/wt-$n-$x"
+  git -C "$TMP/clone" fetch -q "$wt" "feature/$x:feature/$x"
+  rm -rf "$wt"; git -C "$TMP/clone" worktree add -q "$wt" "feature/$x"
+done
+cp "$TMP/scripts/fullsend-merge-rebase.sh" "$TMP/fake-rebase.sh"
+cp "$ROOT/scripts/fullsend-merge-rebase.sh" "$TMP/scripts/fullsend-merge-rebase.sh"
+run 7 8
+rc0 "(s10)"
+cp "$TMP/fake-rebase.sh" "$TMP/scripts/fullsend-merge-rebase.sh"
+GOT=$(git -C "$TMP/origin.git" log --format=%s feature/a 2>/dev/null | tr '\n' ',')
+[ "$GOT" = "own 7,later on next,base," ] && pass_msg "(s10) 42 is pushed on top of next alone" || fail_msg "(s10) 42's history: ${GOT:-not pushed}"
+GOT=$(git -C "$TMP/origin.git" log --format=%s feature/b 2>/dev/null | tr '\n' ',')
+[ "$GOT" = "own 8,later on evolve,base," ] && pass_msg "(s10) 43 is pushed on top of the base branch alone" || fail_msg "(s10) 43's history: ${GOT:-not pushed}"
+unset GH_BASE_42 GH_FILES_42 GH_FILES_43 GH_FILES_44
 
 # ---------------------------------------------------------------------------
 scenario "(p) prose/config pins: repeated-needs-fix rule + DEFER_MAX example"

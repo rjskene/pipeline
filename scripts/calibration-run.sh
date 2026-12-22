@@ -59,9 +59,9 @@ set -uo pipefail
 # headless run's environment from --profile; dev/calib/template/pipeline.config
 # passes it through (${PIPELINE_TRUST_PROFILE:-strict}) so the sandbox resolvers
 # run under the profile under test (#1291).
-# That launch environment also sets PIPELINE_HEADLESS=true (the
-# seam the fullsend headless contract reads; nothing consumes it yet, which is
-# why it is an injected var rather than a knob) and UNSETS
+# That launch environment also sets PIPELINE_HEADLESS=true (the marker of
+# the fullsend headless contract, read by enforce-headless-no-ask.py,
+# enforce-ci-wait.py and the skills; an injected var, not a knob) and UNSETS
 # ALLOW_ORCHESTRATOR_EDIT, which the loop session driving this script exports —
 # a harmless legacy scrub: no shipped hook reads it since #1635 (removal: #1636).
 #

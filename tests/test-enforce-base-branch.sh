@@ -348,7 +348,7 @@ else
 fi
 expect deny "Z8 edit --base other" "$PROJ" 'gh pr edit 1 --base other'
 expect deny "Z9 create without --base" "$PROJ" 'gh pr create --title next'
-# The hook reads only the long flag, for next as for the base branch.
+# A create needs the long flag, for next as for the base branch.
 expect deny "Z10 create -B next" "$PROJ" 'gh pr create -B next --title T'
 expect deny "Z11 create -B staging" "$PROJ" 'gh pr create -B staging --title T'
 expect deny "Z12 release branch with head next" "$PROJ" 'gh pr create --base main --head next --title T'
@@ -356,10 +356,39 @@ expect deny "Z12 release branch with head next" "$PROJ" 'gh pr create --base mai
 expect allow "Z13 legacy scan, --base next" "$PROJ" 'gh pr create --base next --title "T'
 expect deny "Z14 legacy scan, --base other" "$PROJ" 'gh pr create --base other --title "T'
 
+echo "Case ZB: the short flag -B"
+expect deny "ZB1 edit -B other" "$PROJ" 'gh pr edit 1 -B other'
+expect deny "ZB2 edit -B main" "$PROJ" 'gh pr edit 1 -B main --title T'
+expect deny "ZB3 edit -Bmain" "$PROJ" 'gh pr edit 1 -Bmain'
+expect deny "ZB4 edit -B=main" "$PROJ" 'gh pr edit 1 -B=main'
+expect deny "ZB5 edit -B quoted main" "$PROJ" 'gh pr edit 1 -B "main"'
+expect allow "ZB6 edit -B staging" "$PROJ" 'gh pr edit 1 -B staging'
+expect allow "ZB7 edit -B next" "$PROJ" 'gh pr edit 1 -B next'
+expect allow "ZB8 edit -B variable of the base branch" "$PROJ" 'gh pr edit 1 -B "$PIPELINE_BASE_BRANCH"'
+expect deny "ZB9 edit --base staging -B main" "$PROJ" 'gh pr edit 1 --base staging -B main'
+expect deny "ZB10 create --base staging -B main" "$PROJ" 'gh pr create --base staging -B main --title T'
+expect deny "ZB11 create --base staging -dB main" "$PROJ" 'gh pr create --base staging -dB main --title T'
+expect allow "ZB12 -B of another command" "$PROJ" 'grep -B 3 x f; gh pr edit 1 --title T'
+expect deny "ZB13 legacy scan, edit -B main" "$PROJ" 'gh pr edit 1 -B main --title "T'
+expect allow "ZB14 legacy scan, edit -B next" "$PROJ" 'gh pr edit 1 -B next --title "T'
+# An unpaired quote in a comment is enough for the legacy scan; bash runs these commands.
+Q="'"
+expect deny "ZB15 legacy scan, -B main on a later line" "$PROJ" "# don${Q}t lose the title"$'\n'"gh pr edit 1 \\"$'\n  --title T \\\n  -B main'
+expect deny "ZB16 legacy scan, -B main after a quoted &" "$PROJ" "gh pr edit 1 --title \"docs: a & b\" -B main # don${Q}t"
+expect deny "ZB17 legacy scan, quoted -B" "$PROJ" "gh pr edit 1 \"-B\" main # don${Q}t"
+expect allow "ZB18 legacy scan, -B next on a later line" "$PROJ" "# don${Q}t"$'\n'"gh pr edit 1 \\"$'\n  -B next'
+expect allow "ZB19 legacy scan, -B of an earlier command" "$PROJ" "grep -B 3 x f # don${Q}t"$'\n'"gh pr edit 1 --title T"
+expect deny "ZB20 a second --base" "$PROJ" "gh pr edit 1 --base staging --base main"
+expect deny "ZB21 a second --base=" "$PROJ" "gh pr create --base staging --base=main --title T"
+expect deny "ZB22 legacy scan, a second --base" "$PROJ" "gh pr edit 1 --base staging --base main # don${Q}t"
+expect allow "ZB23 the same accepted branch twice" "$PROJ" "gh pr create --base staging -B staging --base next --title T"
+
 echo "Case AA: PIPELINE_NEXT_BRANCH names another branch"
 P=$(next_proj aa 'PIPELINE_NEXT_BRANCH="v5"  # note')
 expect allow "AA1 --base v5" "$P" 'gh pr create --base v5 --title T'
 expect deny "AA2 --base next" "$P" 'gh pr create --base next --title T'
+expect allow "AA5 edit -B v5" "$P" 'gh pr edit 1 -B v5'
+expect deny "AA6 edit -B next" "$P" 'gh pr edit 1 -B next'
 P=$(next_proj aa-empty 'PIPELINE_NEXT_BRANCH=""')
 expect allow "AA3 empty value means next" "$P" 'gh pr create --base next --title T'
 expect deny "AA4 empty value admits no empty base" "$P" 'gh pr create --base "" --title T'
