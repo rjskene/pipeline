@@ -9,7 +9,9 @@ SubagentStop hook for every `pipeline-next:` agent. It does two things.
 2. The check loop, for `pipeline-next:executor` in all its jobs. It runs next-check.sh:
      green              exit 0
      red                exit 2, the end of the check's log on stderr, so the agent
-                        works on
+                        works on. The same text goes out as a JSON block: with an empty
+                        stdout the harness takes "No such file" or "can't open" in
+                        stderr for a missing hook and lets the agent stop
      red, last try      exit 0; the agent may stop and the receipt stays red
      error              exit 0; no executor can repair it
    PIPELINE_NEXT_CHECK_RETRY_MAX (3) is the number of checks one agent gets, counted by
@@ -51,6 +53,7 @@ CHECK_RE = re.compile(r"^CHECK=(green|red|error) issue=#\d+ head=\S+ log=(.*)$",
 
 
 said = []
+reply = {}  # what goes to stdout at the end, as one JSON object
 
 
 def say(message: str) -> None:
@@ -287,6 +290,7 @@ def check_loop(event: dict, fields: dict, main: Path, state: Path) -> int:
         % (issue, tries, cap, log, log_tail(log)))
     log_denial("next-on-agent-stop", "SubagentStop", message, session_id=event.get("session_id"))
     print(message, file=sys.stderr)
+    reply.update(decision="block", reason=message)
     return 2
 
 
@@ -324,5 +328,7 @@ if __name__ == "__main__":
         say("unexpected error, the agent was not checked: %s: %s" % (type(e).__name__, e))
         code = 0
     if said:
-        print(json.dumps({"systemMessage": "\n".join(said)}))
+        reply["systemMessage"] = "\n".join(said)
+    if reply:
+        print(json.dumps(reply))
     sys.exit(code)
