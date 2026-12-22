@@ -26,8 +26,9 @@ harness classifier enforces them from outside the pipeline:
   script's worktree-local copy (`./scripts/derive-pr-title.sh <N>`) rather than
   a main-checkout absolute path — every worktree mirrors `scripts/`.
 - **Release promotion lane (#1356).** `enforce-base-branch.py`, a surviving
-  guard, denies every `gh pr create`/`gh pr edit --base` off the worktree base
-  except the exact promotion shape
+  guard, denies every `gh pr create`/`gh pr edit --base` that targets neither
+  the worktree base nor `PIPELINE_NEXT_BRANCH` (default `next`), except the
+  exact promotion shape
   `--base <PIPELINE_RELEASE_BRANCH> --head <PIPELINE_BASE_BRANCH>`; omit
   `--head` and it still blocks. See docs/release-cadence.md step 2.
 - **Auditing a denial (#1352).** A surviving guard's denial appends a record to

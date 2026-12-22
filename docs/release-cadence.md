@@ -83,6 +83,10 @@ against other next-work before it reaches the release trunk.
   issue actually carries the `next` label (or the legacy alias); an unlabelled
   PR against `next` still blocks. This keeps the base-branch enforcement invariant
   intact for the second base.
+- **PR creation.** The `enforce-base-branch.py` hook accepts
+  `PIPELINE_NEXT_BRANCH` as well as the base branch, from any checkout. It does
+  not read the issue's labels; the gate above checks the routing. A next branch
+  named like `PIPELINE_RELEASE_BRANCH` is not accepted.
 - **Doctor 100-char cap trim (#1149).** `doctor --fix labels` trims the `next`
   label's description to stay under GitHub's 100-character label-description cap
   when it seeds the canonical label set.
