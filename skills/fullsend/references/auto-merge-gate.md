@@ -55,6 +55,6 @@ Base-branch enforcement is layered: the gate's `baseRefName` assertion (`block-b
 - Every `needs-fix` gets a rebase-fix (`attempt=` is informational). A repeat with no landed fix (`repeat=same-head`, including a rebase-fix that pushed nothing) or the attempt past `PIPELINE_REBASE_FIX_MAX` arrives already routed `block-mergeable`.
 - `block-ci` ⇒ Step 6b's CI wait/repair first. `deferred` ⇒ re-call as-is.
 
-Headless: the script decides; no operator prompt. Step 8's fallback and hand-driving use `fullsend-gate.sh <N>...` (`GATE: issue=#<N> pr=#<P> reason=<token>`), then `fullsend-merge-green.sh` / `fullsend-block-merge.sh`.
+Unless `PIPELINE_HEADLESS=false`, the script decides; no operator prompt. Step 8's fallback and hand-driving use `fullsend-gate.sh <N>...` (`GATE: issue=#<N> pr=#<P> reason=<token>`), then `fullsend-merge-green.sh` / `fullsend-block-merge.sh`.
 
 Release-please PRs are out of scope — they flow through `PIPELINE_RELEASE_PR_AUTO_MERGE` in `skills/fullsend/SKILL.md` Step 7b.

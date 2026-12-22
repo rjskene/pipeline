@@ -9,7 +9,7 @@ set -uo pipefail
 # question is a SILENT ABORT: 2 of 5 slate issues never executed.
 #
 # The fix is a `## Headless contract` section in `skills/fullsend/SKILL.md`:
-# when the knob is true, fullsend and every stage it dispatches MUST NOT end a
+# unless the knob is false, fullsend and every stage it dispatches MUST NOT end a
 # turn on a question — at each operator-decision point it applies the documented
 # default, emits one run-log line
 #
@@ -21,7 +21,7 @@ set -uo pipefail
 #   merge-policy        — Step 9's "Wait for explicit user confirmation before
 #                         any non-greenlight merge" (the actual turn-ender).
 #   unread-config-knob  — a config key with no read site anywhere in the tree.
-#   ci-red-budget       — Step 6b's `red-retry` "Interactive mode: propose ..."
+#   ci-red-budget       — Step 6b's `red-retry` opt-out "propose ..."
 #                         branch and the `red-budget-exhausted` row.
 #   permission-denied   — a `PermissionRequest` bridge timeout or operator deny
 #                         (#1421). Headless sessions no longer run under
@@ -492,6 +492,39 @@ if grep -qF -- 'PIPELINE_LABELS_HUMAN' <<<"$STEP8"; then
   pass_msg "A12: Step 8 parks with transition-issue.sh and PIPELINE_LABELS_HUMAN"
 else
   fail_msg "A12: Step 8 does NOT park given-up issues with transition-issue.sh and PIPELINE_LABELS_HUMAN"
+fi
+
+# ---------------------------------------------------------------------------
+# A13 — headless is the default (#1785): no read site falls back to off, and no
+#       skill reads an unset knob as off by triggering on the literal `=true` or
+#       on a mode label that names neither the knob nor its opt-out.
+# ---------------------------------------------------------------------------
+scenario "A13: $KNOB is on by default at every read site"
+
+# absent <description> <fixed string> <path>...
+absent() {
+  local desc="$1" needle="$2" hits rc; shift 2
+  inc
+  hits="$(cd "$ROOT" && grep -rnoF --exclude-dir=__pycache__ -- "$needle" "$@")"
+  rc=$?
+  # grep: 1 = searched and found nothing; 2 = a path went missing.
+  if [ "$rc" -eq 1 ]; then
+    pass_msg "A13: $desc"
+  else
+    fail_msg "A13: $desc — grep rc=$rc: $(tr '\n' ' ' <<<"$hits")"
+  fi
+}
+
+absent "no '$KNOB:-false' fallback" "$KNOB:-false" skills hooks scripts pipeline.config.example
+absent "no skill triggers on '$KNOB=true'" "$KNOB=true" skills
+absent "no unnamed 'Headless: ' trigger in fullsend" "Headless: " skills/fullsend
+absent "no unnamed 'Interactive mode:' trigger in fullsend" "Interactive mode:" skills/fullsend
+
+inc
+if grep -qxF -- "#$KNOB=\"true\"" "$CONFIG_EXAMPLE"; then
+  pass_msg "A13: pipeline.config.example declares the default as true"
+else
+  fail_msg "A13: pipeline.config.example does NOT carry the line '#$KNOB=\"true\"'"
 fi
 
 # ---------------------------------------------------------------------------
