@@ -155,6 +155,10 @@ This repo runs the plugin against its own working tree. Three things exist only 
   /plugin install pipeline-lite@claude-pipeline
   ```
   Then run `/pipeline-lite:init`; `/pipeline-lite:create-issues` files contract-shaped issues; `/pipeline-lite:status` shows a read-only status table.
+- Next (alternative, unattended) — acceptance cases you accept become locked tests, one agent builds, CI and one evaluator check, green merges. It needs CI on pull requests. Commands and documents: [plugins/next/README.md](plugins/next/README.md).
+  ```
+  /plugin install pipeline-next@claude-pipeline
+  ```
 
 ## Project layout
 
