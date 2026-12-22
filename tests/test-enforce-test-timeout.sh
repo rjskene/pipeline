@@ -103,6 +103,18 @@ echo "Task 1: deny with too-small timeout"
 expect_rc 2 "deny timeout=120000: bash scripts/run-test-suite.sh" \
   "$(payload 'bash scripts/run-test-suite.sh' 120000)"
 
+echo "Task 3: a deny says the whole call was rejected (#1764)"
+expect_rc 2 "deny heredoc write + test run" \
+  "$(payload $'cat > f <<\'EOF\'\nhi\nEOF\nbash tests/test-a.sh')"
+for phrase in 'whole call was rejected' 'nothing in it ran'; do
+  inc
+  if grep -qF "$phrase" "$WORKDIR/err"; then
+    pass_msg "deny message says: $phrase"
+  else
+    fail_msg "deny message lacks '$phrase': $(cat "$WORKDIR/err")"
+  fi
+done
+
 echo "Task 1: allow matrix (timeout: 600000)"
 for c in "${DENY_CMDS[@]}"; do
   expect_rc 0 "allow timeout=600000: $c" "$(payload "$c" 600000)"

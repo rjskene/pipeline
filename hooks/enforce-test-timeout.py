@@ -65,9 +65,10 @@ _INTERP_HEREDOC_RE = re.compile(
     r"<<-?[ \t]*(['\"])([A-Za-z_]\w*)\2[^\n]*\n).*?^\t*\3$")
 INSTANT = {"echo", "printf", "true", ":"}
 DENY_MSG = (
-    "BLOCKED: test run without Bash timeout >= 600000 — re-issue this exact "
-    "call with the Bash tool parameter timeout: 600000 (the harness "
-    "auto-backgrounds at 120s otherwise)."
+    "BLOCKED: test run without Bash timeout >= 600000 — the whole call was "
+    "rejected and nothing in it ran (no file write, no other command); "
+    "re-issue this exact call with the Bash tool parameter timeout: 600000 "
+    "(the harness auto-backgrounds at 120s otherwise)."
 )
 
 
