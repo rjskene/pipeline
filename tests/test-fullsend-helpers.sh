@@ -213,6 +213,19 @@ if [ -f "$S/fullsend-block-merge.sh" ]; then
   if grep -q 'pr comment 42 .*Auto-merge skipped: no-verdict' "$GH_LOG" && grep -q 'pr comment 42 .*## Evaluation' "$GH_LOG"; then pass_msg "no-verdict comment names the ## Evaluation heading"; else fail_msg "no-verdict comment missing heading"; fi
   if grep -q 'issue edit 7 .*--add-label manual-merge' "$GH_LOG"; then fail_msg "no-verdict applied manual-merge"; else pass_msg "no-verdict => no manual-merge label"; fi
   if [ "$OUT" = "BLOCK: issue=#7 pr=#42 reason=no-verdict comment=posted label=skipped" ]; then pass_msg "no-verdict BLOCK: line label=skipped"; else fail_msg "no-verdict BLOCK line: $OUT"; fi
+  if grep -qF 'Approved|Flagged' "$GH_LOG"; then fail_msg "no-verdict comment quotes the template line"; else pass_msg "no-verdict comment does not quote the template line"; fi
+  if grep -qF 'exactly one verdict (Approved or Flagged)' "$GH_LOG"; then pass_msg "no-verdict comment describes the expected line"; else fail_msg "no-verdict comment lacks the expected-line description"; fi
+  MARK='<!-- pipeline:manual-merge-by-loop -->'
+  run bash "$S/fullsend-block-merge.sh" 7:block-verdict
+  L=$(grep -n 'issue edit 7 .*--add-label manual-merge' "$GH_LOG" | head -1 | cut -d: -f1)
+  C=$(grep -n "issue comment 7 .*--body $MARK\$" "$GH_LOG" | head -1 | cut -d: -f1)
+  if [ -n "$L" ] && [ -n "$C" ] && [ "$L" -lt "$C" ]; then pass_msg "block-verdict => loop marker comment after the label"; else fail_msg "marker/label order wrong (label=${L:-none} marker=${C:-none})"; fi
+  export GH_LABELS=manual-merge
+  run bash "$S/fullsend-block-merge.sh" 7:block-verdict
+  if grep -qF "$MARK" "$GH_LOG"; then fail_msg "marker posted on a label that was already there"; else pass_msg "label already present => no marker"; fi
+  unset GH_LABELS
+  run bash "$S/fullsend-block-merge.sh" 7:block-ci
+  if grep -qF "$MARK" "$GH_LOG"; then fail_msg "block-ci posted the marker"; else pass_msg "block-ci => no marker"; fi
   unset GH_PR_NUM
   run bash "$S/fullsend-block-merge.sh" 9:block-no-pr
   if grep -q 'pr comment' "$GH_LOG"; then fail_msg "commented with no PR"; else pass_msg "no PR => no comment"; fi
