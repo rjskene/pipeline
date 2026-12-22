@@ -9,6 +9,7 @@ NEXT="$REPO_ROOT/plugins/next"
 TABLE="$REPO_ROOT/tests/fixtures/next-wp5/cases-guard.psv"
 source "$REPO_ROOT/tests/_lib/next-assert.sh"
 source "$REPO_ROOT/tests/_lib/next-repo.sh"
+source "$REPO_ROOT/tests/_lib/next-gh.sh"
 T="$(cd "$(mktemp -d)" && pwd -P)"; trap 'rm -rf "$T"' EXIT
 unset CLAUDE_PLUGIN_ROOT CLAUDE_PROJECT_DIR $(compgen -e | grep '^PIPELINE_' || true)
 
@@ -148,6 +149,27 @@ fix_check EVALFIX=over; guard pipeline-next:executor a1 "$COMMIT" "$P" "$PLUG"
 next_check WP5-8h "an executor's commit is not checked" passes
 agent n2 pr-eval "Evaluate."; guard pipeline-next:pr-eval n2 "$COMMIT" "$P" "$PLUG"
 next_check WP5-8h "a pr-eval commit without a dispatch line is denied, for the check cannot run" 'denies PN-DISPATCH'
+
+# The guard with the shipped fix check and the shipped lock, on a real commit's files.
+next_gh_stub "$T"
+shipped() { PATH="$T/bin:$PATH" guard pipeline-next:pr-eval e1 "$COMMIT"; }
+printf 'PIPELINE_REPO="acme/app"\nPIPELINE_BASE_BRANCH="staging"\n' > "$P/pipeline.config"
+mkdir -p "$P/.claude/scratch/pipeline-next"; echo test > "$WT/test_a.py"
+git -C "$WT" add test_a.py; git -C "$WT" commit -qm "test: a"
+LOCK="$(cd "$WT" && printf '%s\n' '| Case | Mode | File | Test |' '|---|---|---|---|' '| A1 | regression | test_a.py | a |' \
+  | PATH="$T/bin:$PATH" bash "$NEXT/scripts/next-lock.sh" record 7 --cases - 2>/dev/null)"
+next_gh_rule "$T" 'issue view 7 --repo acme/app --json body,comments' 0 "$(jq -cn --arg b "$LOCK" \
+  '{body:"", comments:[{body:$b, createdAt:"2026-12-01T00:00:00Z", author:{login:"o"}, authorAssociation:"OWNER"}]}')"
+shipped
+next_check WP5-8h "shipped fix check: denied while the issue file names no dispatch head" 'denies "fix check"'
+jq -cn --arg h "$(git -C "$WT" rev-parse HEAD)" '{eval_dispatch_head:$h}' > "$P/.claude/scratch/pipeline-next/issue-7.json"
+for f in 1 2 3; do echo x > "$WT/f$f"; git -C "$WT" add "f$f"; done; shipped
+next_check WP5-8h "shipped fix check: three staged files pass" passes
+echo x > "$WT/f4"; git -C "$WT" add f4; shipped
+next_check WP5-8h "shipped fix check: a fourth is denied" 'denies EVALFIX=over'
+git -C "$WT" reset -q; echo weaker >> "$WT/test_a.py"; git -C "$WT" add test_a.py; shipped
+next_check WP5-8h "shipped fix check: a locked file is denied" 'denies EVALFIX=locked'
+git -C "$WT" reset -q --hard
 
 # --- events it cannot read --------------------------------------------------------------
 raw() { OUT="$(cd "$P" && CLAUDE_PROJECT_DIR="$P" python3 "$NEXT/hooks/next-agent-guard.py" <<<"$1" 2>&1)"; RC=$?; }
