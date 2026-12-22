@@ -2,8 +2,8 @@
 # test-next-run — intake, waves, the step script and status of a run, in scratch projects
 #
 # Usage: test-next-run.sh [<part>...]   a part is intake, waves, step or status; default all.
-# The step part takes minutes and the suite stops a file after 300 seconds, so in the suite it
-# runs from test-next-run-step.sh and this file leaves it out.
+# The step part takes minutes and the suite stops a file after 300 seconds. So in the suite this
+# file leaves it out, and test-next-run-step-<k>.sh runs a quarter of it each (STEP_SLICE=k/4).
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NEXT="$REPO_ROOT/plugins/next"
