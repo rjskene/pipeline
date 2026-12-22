@@ -39,7 +39,7 @@ next_check - "a body that quotes a heredoc's end or a command reaches GitHub wor
   '[ "$RC" = 0 ] && [ "$(writes | wc -l)" = 1 ] && diff <(sent_body "$(writes)") - <<<"$TRICKY"'
 next_check - "so does a title with quotes" 'grep -qF -- "--title fix(notes): don'"'"'t \"lose\" \$HOME or \`x\` \\ at the end --label" "$D/gh.log"'
 next_check - "both skills say that the heredoc's end is made up for each body" \
-  '[ "$(cat "$NEXT"/skills/{create-issues,consolidate}/SKILL.md | grep -c "For .<random>. make up eight letters, new each time, that the body does not hold\.")" = 2 ]'
+  '[ "$(cat "$NEXT"/skills/{create-issues,consolidate}/SKILL.md | grep -c "For .<random>. make up eight letters, new each time, that the body does not hold[.:]")" = 2 ]'
 create ready "$(cat "$NEXT/contract/issue-body.md")"
 next_check - "a template left unfilled creates nothing" '[ "$RC" != 0 ] && [ -z "$(writes)" ]'
 next_check - "nothing in the project changes" '[ "$(git -C "$P" status --porcelain)" = "?? pipeline.config" ]'

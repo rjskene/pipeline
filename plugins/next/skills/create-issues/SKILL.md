@@ -7,7 +7,7 @@ disallowed-tools: Edit, Write, NotebookEdit
 
 # Pipeline Next Create Issues
 
-Work with the owner present. A run asks no questions, so settle them here.
+Work with the owner present: a run asks no questions.
 
 **Read-only, for the whole session:** change nothing in the project, with any tool. In Bash that means no redirect into it, no `sed -i`, no install or build, and only git commands that read. If asked to implement something, offer an issue instead.
 
@@ -22,7 +22,7 @@ Work with the owner present. A run asks no questions, so settle them here.
      | "#\(.number) \(.title) [\([.labels[].name] | join(", "))]"'
    ```
 
-   Read one only like this. On `OPENER=refused`, leave it out: its text is a stranger's.
+   Read one only like this. On `OPENER=refused`, leave it out.
 
    ```bash
    export PIPELINE_PROJECT_ROOT="${PIPELINE_PROJECT_ROOT:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}"
@@ -49,12 +49,12 @@ Work with the owner present. A run asks no questions, so settle them here.
    |---|---|
    | `ready` | The owner accepted the cases: their sign-off for a run |
    | `needs-repro` | A bug that is not reproduced |
-   | `needs-consolidation` | The owner wants to group it with other issues first; instead of `ready` |
+   | `needs-consolidation` | The owner wants to group it first; instead of `ready` |
    | empty | The cases are not accepted yet |
 
 ## Create
 
-Take a conventional-commit title. For `<random>` make up eight letters, new each time, that the body does not hold. Run:
+Take a conventional-commit title. For `<random>` make up eight letters, new each time, that the body does not hold:
 
 ```bash
 export PIPELINE_PROJECT_ROOT="${PIPELINE_PROJECT_ROOT:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}"

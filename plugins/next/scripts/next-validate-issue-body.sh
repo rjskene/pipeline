@@ -18,10 +18,14 @@
 #   empty-<section>      the section holds no text (an HTML comment is no text)
 #   no-case              the Acceptance section holds no case
 #   case-heading         a level-3 heading there is not `### A<n>: <title>` or `### A<n> (review): <title>`,
-#                        or a case stands where the run does not look: indented, under
-#                        another heading level, as bold text, or in another section
+#                        with one space after the number signs; or a case stands where the
+#                        run does not look: indented, under another heading level, as bold
+#                        text, or in another section
 #   case-number          the cases do not count A1, A2, A3 without a gap or a repeat
 #   case-given, case-when, case-expected   a case lacks that field, or the field is empty
+#   affected-path        a line under Affected areas from which the run reads no path: a
+#                        heading, a link, a path with a line number, a sentence, or one
+#                        that says not to change the file
 #   placeholder          a `<...>` of the template is not filled in
 # Exit: 0 ok, 1 invalid, 2 usage error or unreadable input (no BODY= line).
 #
@@ -116,16 +120,23 @@ strip_comments() {
 BULLET='(([-*+]|[0-9]+[.)])[[:space:]]+)?'
 FENCE_RE="^[[:space:]]*$BULLET"'(```+|~~~+)(.*)$'
 HEADING_RE='^(#{1,2})[[:space:]]+(.*)$'
-CASE_RE='^###[[:space:]]+A([0-9]+)( \(review\))?(:.*[^[:space:]].*)$'
+CASE_RE='^### A([0-9]+)( \(review\))?(:.*[^[:space:]].*)$'
 FIELD_RE="^[[:space:]]*$BULLET"'[*_]*(given|when|expected)[*_]*:[*_]*(.*)$'
 # What was meant as a case and is not one. In Acceptance: a heading or bold text that
-# starts with an id, and an id with a colon. Elsewhere: a heading like that of a case.
-STRAY_RE="^[[:space:]]*$BULLET"'((#+[[:space:]]+[*_]*|\*\*|__)A[0-9]+([^[:alnum:]]|$)|A[0-9]+[[:space:]]*(\(review\))?[[:space:]]*:)'
-ELSEWHERE_RE='^[[:space:]]*#+[[:space:]]+A[0-9]+[[:space:]]*(\(review\))?[[:space:]]*:'
+# starts with an id, and a line that starts with an id and a colon; in a list only with
+# the mark, because `- A1: 12` may be a cell. Elsewhere: a heading like that of a case.
+STRAY_RE="^[[:space:]]*$BULLET"'((#+[[:space:]]*[*_]*|\*\*|__)A[0-9]+([^[:alnum:]]|$)|A[0-9]+[[:space:]]*\(review\)[[:space:]]*:)|^[[:space:]]*A[0-9]+[[:space:]]*:'
+ELSEWHERE_RE='^[[:space:]]*#+[[:space:]]*A[0-9]+[[:space:]]*(\(review\))?[[:space:]]*:'
+# The line of a file: a path with a slash or a dot, or one word such as Makefile. Text may
+# follow, but not the words with which _extract-body-paths.sh drops the line.
+AFFECTED_RE='^([-*+][[:space:]]+)?`?([^[:space:]`]*[./][^[:space:]`]*`?([[:space:]].*)?|[^[:space:]`]+`?[[:space:]]*|none[^[:alnum:]].*)$'
+UNREAD_RE='\]\(|^([-*+][[:space:]]+)?[^[:space:]]*:[0-9]+|((do|does|must|should|will)( not|n.t)|never).*(touch|change|edit|modify|alter|rewrite)'
 # A whole value in angle brackets that reads as words, not as a tag, a link or an image.
-PLACEHOLDER_RE='(^|:[*_]*|[-*+])[[:space:]]*<([[:alpha:]][^<>="/`]* [^<>="`]*[^<>="/`]|path|file|number|title|action|result)>\.?[[:space:]]*$|#<[[:alpha:]]+>'
+# Nor as an object that a program printed: <Response [200]>, <class 'int'>.
+NOT="][<>=\"'\`"
+PLACEHOLDER_RE="(^|:[*_]*|[-*+])[[:space:]]*<([[:alpha:]][^$NOT/]* [^$NOT]*[^$NOT/]|path|file|number|title|action|result)>\\.?[[:space:]]*\$|blocked by #<[[:alpha:]]+>"
 
-shopt -s nocasematch
+shopt -s nocasematch extglob
 mapfile -t lines <<<"$body"
 for ((at = 0; at < ${#lines[@]}; at++)); do
   line="${lines[at]%$'\r'}"
@@ -168,6 +179,13 @@ for ((at = 0; at < ${#lines[@]}; at++)); do
   if [ -n "$section" ] && [[ "$line" =~ $PLACEHOLDER_RE && "$line" != *'<details '* ]]; then
     placeholders+=("placeholder|not filled in: $line")
   fi
+  # An indented line without a bullet belongs to the line above it.
+  if [ "$section" = affected-areas ] && has_text "$line" && [[ "$line" =~ ^[[:space:]]*[-*+][[:space:]] || "$line" != [[:space:]]* ]]; then
+    path="${line#"${line%%[![:space:]]*}"}"
+    if [[ ! "$path" =~ $AFFECTED_RE || "$path" == '#'* || "$path" =~ $UNREAD_RE ]]; then
+      placeholders+=("affected-path|no path is read from: $line")
+    fi
+  fi
   if [ "$section" = acceptance ]; then
     if [[ "$line" =~ ^###[[:space:]] ]]; then
       close_case
@@ -175,6 +193,8 @@ for ((at = 0; at < ${#lines[@]}; at++)); do
       shopt -u nocasematch
       if [[ "${line%"${line##*[![:space:]]}"}" =~ $CASE_RE ]]; then
         cases=$((cases + 1)); case_id="A${BASH_REMATCH[1]}"
+        [ -n "${BASH_REMATCH[2]}" ] || [[ "$line" != *'(review)'*([[:space:]]) ]] \
+          || case_problems+=("case-heading|(review) stands before the colon: $line")
         [ "$case_id" = "A$cases" ] || case_problems+=("case-number|$case_id stands where A$cases belongs")
       else
         case_problems+=("case-heading|not a case heading: $line")

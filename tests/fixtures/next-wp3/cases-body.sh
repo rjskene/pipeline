@@ -55,14 +55,21 @@ next_check - "an unreadable file or an unknown flag exits 2 and prints no verdic
 next_check - "case numbers that repeat, skip or start late are refused" \
   'body_is case-number "$(without "s/^### A2/### A1/")" && body_is case-number "$(without "s/^### A3/### A4/")" && body_is case-number "$(without "/^### A1/,/^### A2/{/^### A2/!d}")"'
 next_check - "a case heading in another form is refused, not passed over" \
-  '(for h in "### Case 2: x" "### a2: x" "### A2 (Review): x" "### A2(review): x" "### 2. x" "### A2" "### A2:" "### A2 (review)"; do body_is case-heading "$(without "s/^### A2.*/$h/")" || exit 1; done)'
+  '(for h in "### Case 2: x" "### a2: x" "### A2 (Review): x" "### A2(review): x" "### 2. x" "### A2" "### A2:" "### A2 (review)" "###  A2: x" "###\tA2: x" "###A2: x" "### A2: x (review)"; do body_is case-heading "$(without "s/^### A2.*/$h/")" || exit 1; done)'
 next_check - "a case where no script looks for one is refused, not passed over" \
   '(for h in " ### A2: x" "   ### A2 (review): x" "#### A2: x" "#### A2 x" "## A2: x" "# A2: x" "**A2: x**" "- **A2** x" "__A2__ (review): x" "A2: x" "1. A2 (review): x"; do
       body_is case-heading "$(without "s/^### A2.*/$h/")" || { echo "    passed: $h"; exit 1; }; done)'
 next_check - "a case in another section is refused" \
   'body_is case-heading "$GOOD"$'"'"'\n\n### A4: x\n\n- **Given:** a\n- **When:** b\n- **Expected:** c'"'"' && body_is case-heading "$(without "s/^- Quote every/### A9 (review): x\n&/")"'
 next_check - "a text that only mentions a case or a paper size passes" \
-  'body_is ok "$(without "s/^- None\\./### A4 paper\n\nA2 goes first. See A1: it is **bold**./; s/^- \\*\\*When:\\*\\* a reader/A2 goes first, then A1.\n&/")"'
+  'body_is ok "$(without "s/^- None\\./### A4 paper\n\nA2 goes first. See A1: it is **bold**./; s/^- \\*\\*When:\\*\\* a reader/A2 goes first, then A1.\n- A1: 12\n&/")"'
+next_check - "a line under Affected areas from which the run reads no path is refused" \
+  '(for l in "### Backend" "- src\/export.py - the header must not change" "- [src\/export.py](https:\/\/x)" "- src\/export.py:10-20" "- src\/export.py: do not touch it" "- src\/export.py, which we never edit" "#src\/export.py" "- the exporter" "The exporter and its page"; do
+      body_is affected-path "$(without "s/^- src\/export.py/$l/")" || { echo "    passed: $l"; exit 1; }; done)'
+next_check - "paths with a note, code marks, several on a line and None pass, and the run reads them" \
+  '(for l in "- \`src\/export.py\` (new)" "* src\/export.py: quoting" "- src\/export.py port:80" "src\/export.py" "- docs\/x.md, src\/export.py" "- src\/export.py — two\n  sentences about it"; do
+      b="$(without "s/^- src\/export.py/$l/")"; body_is ok "$b" && (source "$NEXT/scripts/_extract-body-paths.sh"; bp_body_paths "$b") | grep -qx src/export.py || { echo "    refused: $l"; exit 1; }; done) \
+    && body_is ok "$(without "s/^- src\/export.py/None./; /^- docs\/export.md/d")" && body_is ok "$(without "s/^- src\/export.py/- Makefile/")" && body_is ok "$(without "s/^- src\/export.py/- None yet, see Notes/; /^- docs\/export.md/d")"'
 MANY="$(for i in 1 2 3 4 5 6 7 8 9 10 11; do printf '### A%s: x\n- **Given:** a\n- **When:** b\n- **Expected:** c\n\n' "$i"; done)"
 MANY="$(awk -v many="$MANY" '/^## /{on=($0=="## Acceptance"); print; if(on) print "\n" many "\n"; next} !on' <<<"$GOOD")"
 next_check - "eleven cases count up to A11" \
@@ -93,15 +100,17 @@ next_check - "a value on the lines below its label passes" \
   'body_is ok "$(without "s/^(- \\*\\*Given:\\*\\*) any store/\\1\n  - a store/")"'
 
 next_check WP3-1f "the unfilled template is refused as placeholder" 'body_is placeholder "$(cat "$NEXT/contract/issue-body.md")"'
-FILLED="$(sed -E 's/<[[:alpha:]][^>]*>/filled in/' "$NEXT/contract/issue-body.md")"
+FILLED="$(sed -E 's/<path [^>]*>/src\/a.py/; s/<[[:alpha:]][^>]*>/filled in/' "$NEXT/contract/issue-body.md")"
 next_check - "the template with every placeholder filled in passes" 'body_is ok "$FILLED"'
 bad=""
 while IFS= read -r n; do
-  body_is placeholder "$(sed -E "$n!s/<[[:alpha:]][^>]*>/filled in/" "$NEXT/contract/issue-body.md")" || bad+=" line-$n"
+  body_is placeholder "$(sed -E "$n!{s/<path [^>]*>/src\/a.py/; s/<[[:alpha:]][^>]*>/filled in/}" "$NEXT/contract/issue-body.md")" || bad+=" line-$n"
 done < <(awk '/-->/ {body = 1; next} body && /</ {print NR}' "$NEXT/contract/issue-body.md")
 next_check - "the template with any one placeholder left is refused" '[ -z "$bad" ] && [ -n "$FILLED" ]'
 next_check - "a placeholder of one word, with a full stop or after a number sign is refused" \
   '(for v in "<path>" "<a value here>." "Blocked by #<number>" "<path>."; do body_is placeholder "$(without "s/^- None\\./- $v/")" || { echo "    passed: $v"; exit 1; }; done)'
+next_check - "a number in angle brackets in a text, or an object a program printed, is no placeholder" \
+  'body_is ok "$(without "s/^- \\*\\*Expected:\\*\\* exit code 2/- **Expected:** it prints \`issue=#<N>\`, exit code 2/; s/^- None\\./- <Response [200]>\n- <class '"'\\''NoneType'\\''"'>/")"'
 next_check - "HTML tags, links and code in angle brackets are not placeholders" \
   'body_is ok "$(without "s/^- None\\./<details open>\n\n<https:\\/\\/example.com\\/a b>\n<img width=\"10\" alt=\"a b\" src=\"x\">\n<br \\/>\n- \`<a name>\`\n<\\/details>/")"'
 

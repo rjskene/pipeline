@@ -11,8 +11,9 @@ the issue is written and again when a run takes it in.
   documentation, configuration, a pure refactor. Otherwise leave the mark out.
 - Affected areas: one file per line, with its path from the project's root. The run reads
   them to keep issues that touch the same file apart, so name no file here that will not
-  change. It passes over folders, and over a file in the top folder or not there yet whose
-  extension it does not know, such as Makefile or src/new.rs.
+  change. No headings, links, line numbers or sentences there. The run passes over folders,
+  names with [ ] * or ?, and a file in the top folder or not there yet whose extension it
+  does not know, such as Makefile or src/new.rs.
 - Notes: a line "Blocked by #<number>" makes the run build that issue first.
 - Leave this comment out of the issue.
 -->

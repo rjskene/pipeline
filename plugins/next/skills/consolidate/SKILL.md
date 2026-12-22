@@ -8,7 +8,7 @@ allowed-tools: Bash, Read, Grep, Glob, Skill, AskUserQuestion
 
 Work with the owner present. Change nothing in the project.
 
-1. Read the issues, all in one go. `<numbers>` are those from the arguments, separated by spaces, or else `$(gh issue list --repo "$PIPELINE_REPO" --state open --label needs-consolidation --limit 200 --json number --jq '.[].number')`. Never read one another way: this leaves out what strangers wrote.
+1. Read the issues in one go. `<numbers>` are those from the arguments, separated by spaces, or else `$(gh issue list --repo "$PIPELINE_REPO" --state open --label needs-consolidation --limit 200 --json number --jq '.[].number')`. Never read one another way: this leaves out what strangers wrote.
 
    ```bash
    export PIPELINE_PROJECT_ROOT="${PIPELINE_PROJECT_ROOT:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}"
@@ -17,7 +17,7 @@ Work with the owner present. Change nothing in the project.
    for n in <numbers>; do
      echo "===== #$n"
      bash "${CLAUDE_PLUGIN_ROOT}/scripts/plan-issue-trust-gate.sh" "$n" || continue
-     gh issue view "$n" --repo "$PIPELINE_REPO" --json title,state,labels --jq '"\(.title) [\(.state)] \([.labels[].name] | join(", "))"'
+     gh issue view "$n" --repo "$PIPELINE_REPO" --json title,state,labels,updatedAt --jq '"\(.title) [\(.state)] \([.labels[].name] | join(", ")) updated=\(.updatedAt)"'
      bash "${CLAUDE_PLUGIN_ROOT}/scripts/filter-trusted-comments.sh" "$n"
    done
    ```
@@ -63,6 +63,9 @@ Show the owner its cases. Only if they accept them:
 export PIPELINE_PROJECT_ROOT="${PIPELINE_PROJECT_ROOT:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}"
 . "${CLAUDE_PLUGIN_ROOT}/scripts/_resolve-config.sh"
 : "${PIPELINE_REPO:?run /pipeline-next:init}"
-gh issue view <N> --repo "$PIPELINE_REPO" --json body --jq .body | bash "${CLAUDE_PLUGIN_ROOT}/scripts/next-validate-issue-body.sh" - &&
+[ "$(gh issue view <N> --repo "$PIPELINE_REPO" --json updatedAt --jq .updatedAt)" = '<updated>' ] &&
+  gh issue view <N> --repo "$PIPELINE_REPO" --json body --jq .body | bash "${CLAUDE_PLUGIN_ROOT}/scripts/next-validate-issue-body.sh" - &&
   bash "${CLAUDE_PLUGIN_ROOT}/scripts/transition-issue.sh" <N> --to ready --from needs-consolidation
 ```
+
+`<updated>` is from step 1. Without `TRANSITION=ok`, read it again.

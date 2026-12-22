@@ -6,7 +6,7 @@ allowed-tools: Bash, Read, Agent, AskUserQuestion
 
 # Pipeline Next Repro
 
-Work with the owner present. The argument is an issue number, or a description, often from `pipeline-next:create-issues`. With a description, skip steps 1 and 5.
+Work with the owner present. The argument is an issue number or a description. With a description, skip steps 1 and 5.
 
 1. Read the issue:
 
@@ -43,7 +43,7 @@ Work with the owner present. The argument is an issue number, or a description, 
      bash "${CLAUDE_PLUGIN_ROOT}/scripts/transition-issue.sh" <N> --to needs-repro --from ready
      ```
 
-   - `REPRO=ok` for a description: hand the steps, the evidence and the case back to `create-issues`, which has the owner review them.
+   - `REPRO=ok` for a description: hand steps, evidence and case back to `create-issues`.
 
 5. With `REPRO=ok` for an issue, edit the body file: add the case under Acceptance with the next free number, in place of any `No case yet` line, and the steps and evidence under Notes. Keep the rest. Show the owner every case word for word. Only if they accept them, run this; `<label>` is `ready`, or `needs-consolidation` if the issue has that.
 
@@ -58,4 +58,4 @@ Work with the owner present. The argument is an issue number, or a description, 
      gh issue view <N> --repo "$PIPELINE_REPO" --json labels --jq '"LABELS=" + ([.labels[].name] | join(","))'
    ```
 
-   On `BODY=invalid`, fix what it names with the owner and run it again. A diff means the issue was edited meanwhile: start again from step 1. Tell the owner if `LABELS=` lacks the label or still has `needs-repro`.
+   On `BODY=invalid`, fix what it names with the owner and run it again. On a diff, the issue was edited: start again from step 1. Tell the owner if `LABELS=` lacks the label or still has `needs-repro`.
