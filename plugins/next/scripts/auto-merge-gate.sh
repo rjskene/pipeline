@@ -13,14 +13,16 @@
 #      head is still another commit, or cannot be read, after PIPELINE_MERGEABILITY_POLL_MAX
 #      reads is block-ci, which callers wait on: GitHub shows a push late.
 #   2. The last evaluation comment, the one the core reads, is by an OWNER, MEMBER or
-#      COLLABORATOR: block-verdict-untrusted. There is none: no-verdict.
+#      COLLABORATOR: block-verdict-untrusted. There is none: no-verdict. The comments cannot
+#      be read in three tries: block-ci, as for the head, because that says nothing about
+#      the verdict and callers try again.
 #   3. The pull request's head has a check or a status: block-no-ci. An empty list is read
 #      again, PIPELINE_MERGEABILITY_POLL_MAX (12) reads in total,
 #      PIPELINE_MERGEABILITY_POLL_SECS (5) apart.
 #   4. With PIPELINE_NEXT_BROWSER_SURFACE=true and PIPELINE_NEXT_BROWSER_CI_CHECK set, that
 #      check has the conclusion SUCCESS: block-browser-ci. While it can still get there,
 #      because it or another check has not finished: block-ci, which callers wait on.
-# A failed gh, git or lock call blocks with its check's token. When nothing blocks, the
+# Any other failed gh, git or lock call blocks with its check's token. When nothing blocks, the
 # core decides, and its token, stderr and status are passed on. After its green the branch,
 # the head and the comment are read once more; if one changed, check 1 or 2 blocks.
 # A blocking check gives its reason on stderr.
@@ -118,6 +120,7 @@ auto_merge_should_fire() (
   case "$by" in
     OWNER|MEMBER|COLLABORATOR) ;;
     none) block no-verdict "no evaluation comment"; return 1 ;;
+    unread) block block-ci "the comments could not be read"; return 1 ;;
     *) block block-verdict-untrusted "the last evaluation comment's author: ${by:-unknown}"; return 1 ;;
   esac
 
@@ -155,7 +158,10 @@ auto_merge_should_fire() (
   token="$(NO_VERDICT=0; auto_merge_should_fire "$issue" "$pr")"; rc=$?
   if [ "$rc" -eq 0 ]; then
     said="$(jq -r .body <<<"$vetted" | grep -oE "$_AMG_VERDICT_RE" | head -n 1)"
-    if [[ "$said" != *' Approved'* ]] || [ "$(last_eval)" != "$vetted" ]; then
+    now="$(last_eval)"
+    if [[ "$said" == *' Approved'* ]] && [ "$now" = unread ]; then
+      block block-ci "the comments could not be read again while the gate ran"; return 1
+    elif [[ "$said" != *' Approved'* ]] || [ "$now" != "$vetted" ]; then
       block block-verdict-untrusted "the last evaluation comment changed while the gate ran"; return 1
     fi
     on_origin || return 1

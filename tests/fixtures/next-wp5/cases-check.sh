@@ -106,6 +106,8 @@ rm -f "$W/left.txt"; echo 'git commit -q --allow-empty -m "chore: x"' > "$W/test
 next_check - "a commit made while it runs: red, and the receipt claims no head" \
   '[ $RC -eq 1 ] && [ "$(ck_receipt "\"\(.reason) <\(.head)>\"")" = "head-moved <>" ]'
 echo 'exit 0' > "$W/tests/b.sh"; ck_commit "test: quiet"
+# Git ignores none of it here: a project need not.
+git -C "$W" rm -q .gitignore; ck_commit "chore: ignore nothing"
 mkdir -p "$W/.claude/x"; echo x > "$W/.claude/x/y"; echo x > "$W/pipeline.config"; echo x > "$W/.env"; ln -s "$P" "$W/.venv"
 ck_config "PIPELINE_TEST_CMD='bash \"$D/run.sh\"'" 'PIPELINE_SYNC_ENVS=".env"' 'PIPELINE_SYNC_VENVS=".venv"'; ck_run
 next_check - "what the worktree setup put there is not uncommitted work" '[ $RC -eq 0 ]'

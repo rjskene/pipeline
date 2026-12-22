@@ -24,7 +24,7 @@ run() {
 
 # Each part has its own scratch project ($P) and gh stub, both under $T/$PART.
 for PART in context post; do
-  [ -f "$FIX/cases-$PART.sh" ] || continue
+  next_has "$FIX/cases-$PART.sh" || continue
   next_repo "$T/$PART" || { echo "FAIL: no scratch project"; exit 1; }
   next_gh_stub "$T/$PART"
   P="$T/$PART/project"

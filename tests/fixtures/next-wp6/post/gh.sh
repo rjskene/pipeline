@@ -8,9 +8,9 @@ args="$*"
 if [ -s "$D/gh-fail" ] && [[ "$args" == $(cat "$D/gh-fail") ]]; then
   printf '%s\n' "$args" >> "$D/gh.log"; echo "HTTP 502" >&2; exit 1
 fi
-filter="" file="" prev=""
+filter="." fields="" file="" prev=""
 for a in "$@"; do
-  case "$prev" in --jq) filter="$a" ;; --body-file) file="$a" ;; esac
+  case "$prev" in --jq) filter="$a" ;; --json) fields="$a" ;; --body-file) file="$a" ;; esac
   prev="$a"
 done
 case "$args" in
@@ -23,6 +23,7 @@ case "$args" in
   "pr view 70 "*|"issue view 7 "*)
     printf '%s\n' "$args" >> "$D/gh.log"
     source="$D/pr.json"; [ "$1" = pr ] || source="$D/issue.json"
-    if [ -n "$filter" ]; then jq -r "$filter" "$source"; else cat "$source"; fi ;;
+    # As the real gh: only the fields that --json names.
+    jq --arg f "$fields" 'with_entries(select(.key | IN($f | split(",")[])))' "$source" | jq -r "$filter" ;;
   *) exec bash "$D/bin/gh-rules" "$@" ;;
 esac

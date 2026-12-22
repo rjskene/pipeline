@@ -210,8 +210,14 @@ next_check WP2-5c "cells the user set are marked, and only those" \
   '[ "$(grep -oE "^[A-Z_]+ |[a-z]+\\*" <<<"$OUT" | tr -d "\n")" = "ROLE AUTHOR REPRO ORCHESTRATOR ACCEPTANCE low*EXECUTOR sonnet*EXECUTOR_RETRY PR_EVAL haiku*xhigh*SEARCH " ]'
 next_check - "a broken floor is spelled out under the table" \
   'grep -q "^Gate floor violated: PR_EVAL on haiku is below EXECUTOR_RETRY on fable" <<<"$OUT"'
-next_check - "no line is wider than a terminal, and the columns line up" \
-  '[ "$(wc -L <<<"$OUT")" -le 100 ] && [ "$(grep -E "^(ROLE|$(tr " " "|" <<<"$ALL_ROLES")) " <<<"$OUT" | cut -c16 | sort -u)" = " " ]'
+# crooked: the rows in which a cell does not begin where its heading does.
+crooked() {
+  grep -E "^(ROLE|$(tr " " "|" <<<"$ALL_ROLES")) " <<<"$OUT" | awk '
+    NR == 1 { for (i = 2; i <= NF; i++) at[i] = index($0, " " $i) + 1; n = NF }
+    { for (i = 2; i <= n; i++) if (substr($0, at[i] - 1, 1) != " " || substr($0, at[i], 1) == " ") { print; next } }
+    END { if (NR != 9) print NR " rows" }'
+}
+next_check - "no line is wider than a terminal, and the columns line up" '[ "$(wc -L <<<"$OUT")" -le 100 ] && [ -z "$(crooked)" ]'
 res_gh; run "$RESOLVE" -- --table 7
 next_check - "the table reads the issue once" '[ "$(wc -l < "$T/gh.log")" -eq 1 ]'
 run "$RESOLVE" ${R}_AUTHOR_MODEL=nope ${R}_SEARCH_EFFORT=max ${R}_KEYWORD_FALLBACK_EFFORT=max -- --table
