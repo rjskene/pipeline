@@ -2,7 +2,7 @@
 
 Read this before the first Step 7 PR-eval dispatch (its prompt contract), and when a preflight returns anything other than `PREFLIGHT=ok REASON=none`.
 
-`scripts/pr-eval-preflight.sh <N> --pr <P> --worktree <abs>` runs four mechanical checks before any evaluator token is spent. `scripts/fullsend-preflight.sh` DERIVES `<abs>` (worktree glob on `-<N>-`) and `<P>` (that worktree's branch via `gh pr list --head`). Stdout is one line, exit always 0; the ORCHESTRATOR decides what a block means. An empty or ambiguous resolution (no open PR, or more than one open round PR) emits `PREFLIGHT=block REASON=no-pr PR=0` without calling the preflight; the preflight itself treats an explicit empty `--pr` as `no-pr`.
+`scripts/pr-eval-preflight.sh <N> --pr <P> --worktree <abs>` runs four mechanical checks before any evaluator token is spent. `scripts/fullsend-preflight.sh` DERIVES `<abs>` (`git worktree list` match on `-<N>-`) and `<P>` (that worktree's branch via `gh pr list --head`). Stdout is one line, exit always 0; the ORCHESTRATOR decides what a block means. An empty or ambiguous resolution (no open PR, or more than one open round PR) emits `PREFLIGHT=block REASON=no-pr PR=0` without calling the preflight; the preflight itself treats an explicit empty `--pr` as `no-pr`.
 
 ```
 PREFLIGHT=ok|block REASON=<token> PR=<n> FIXED=<csv|none>

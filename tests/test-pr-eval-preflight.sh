@@ -858,4 +858,53 @@ else
   fail_msg "case 25c: guards did not run in wt-1445-b; stderr: ${ERR:-<none>}"
 fi
 
+# ---------------------------------------------------------------------------
+# Cases 26a-b (#1770): called from INSIDE a linked worktree with no project
+# root, the cascade still sees every registered round (`git worktree list`).
+# Control: wt-14450-x shares the `wt-1445` string prefix and is never a round.
+# ---------------------------------------------------------------------------
+git -C "$PROJ" worktree add -q -b feature/x .claude/worktrees/wt-14450-x
+
+# run_pf_wt <env...> — no --pr / --worktree, PIPELINE_PROJECT_ROOT unset, cwd =
+# round b's worktree.
+run_pf_wt() {
+  : > "$STUB_GH_CALLS"
+  OUT="$(cd "$PROJ/.claude/worktrees/wt-1445-b" && env -u PIPELINE_PROJECT_ROOT STUB_CLOSING_PR="" STUB_PR_LIST="" "$@" \
+           bash "$PF" 1445 2>"$TMP/err.txt")"
+  RC=$?
+  ERR="$(cat "$TMP/err.txt")"
+}
+
+inc_scenario "Case 26a: from inside a round's worktree -> its open PR is resolved"
+reset_with_section
+run_pf_wt STUB_PR_HEAD_b=300 STUB_PR_HEAD_x=302
+expect_line "open PR on round b, cwd = round b" "PREFLIGHT=ok REASON=none PR=300 FIXED=none"
+expect_shape "case 26a"
+if grep -q 'in:body' "$STUB_GH_CALLS"; then
+  fail_msg "case 26a: fell through to the in:body search: $(cat "$STUB_GH_CALLS")"
+else
+  pass_msg "case 26a: no in:body search"
+fi
+if grep -qF "cwd=$PROJ/.claude/worktrees/wt-1445-b" <<<"$ERR"; then
+  pass_msg "case 26a: guards ran in wt-1445-b"
+else
+  fail_msg "case 26a: guards did not run in wt-1445-b; stderr: ${ERR:-<none>}"
+fi
+
+inc_scenario "Case 26b: from inside a worktree, two open round PRs -> block no-pr"
+reset_with_section
+run_pf_wt STUB_PR_HEAD_a=300 STUB_PR_HEAD_b=301
+expect_line "two open round PRs, cwd = round b" "PREFLIGHT=block REASON=no-pr PR=0 FIXED=none"
+expect_shape "case 26b"
+if grep -q '#300' <<<"$ERR" && grep -q '#301' <<<"$ERR"; then
+  pass_msg "case 26b: stderr names both candidates"
+else
+  fail_msg "case 26b: stderr does not name #300 and #301: ${ERR:-<none>}"
+fi
+if grep -q 'in:body' "$STUB_GH_CALLS"; then
+  fail_msg "case 26b: fell through to the in:body search after the refusal: $(cat "$STUB_GH_CALLS")"
+else
+  pass_msg "case 26b: no in:body search after the refusal"
+fi
+
 summary_and_exit
