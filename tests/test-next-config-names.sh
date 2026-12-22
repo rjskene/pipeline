@@ -10,7 +10,7 @@ set -uo pipefail
 # The reverse check: every declared setting is read somewhere in the plugin. It is off
 # because the packages that read most settings are not built yet. WP7 adds the last
 # reader and sets this to 1.
-NEXT_REVERSE_CHECK=0
+NEXT_REVERSE_CHECK=1
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NEXT="$REPO_ROOT/plugins/next"
