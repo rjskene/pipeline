@@ -329,8 +329,9 @@ verdict "default-mode: no --changed-only ⇒ all four run, exit 0, and NO CHANGE
 
 # ---------------------------------------------------------------------------
 # 10. Step 6b prose pin — the region between `**6b. Run tests` and `**6c.`
-#     names --changed-only as the primary form and keeps the 8-chunk fallback
-#     (base CI red, base unresolved, or a 600s-cap overrun — #1708).
+#     names --changed-only as the primary form, falls back to the changed set
+#     in 4 chunks on an overrun (#1763), and keeps the 8-chunk full suite for a
+#     red base CI or an unresolved base (#1708).
 #     Same extractor as tests/test-dispatch-no-background-test-run.sh.
 # ---------------------------------------------------------------------------
 
@@ -345,9 +346,10 @@ has6b() { case "$STEP6B" in *"$1"*) ;; *) WHY="$WHY 6b-missing:[$1];" ;; esac; }
 has6b '--changed-only'
 has6b 'When base CI is green'
 has6b 'CHANGED-ONLY:'
+has6b '--chunk 1/4'
 has6b '--chunk 1/8'
 has6b 'overruns'
-verdict "step-6b-prose: Step 6b names --changed-only as the primary form ('When base CI is green'), reads the CHANGED-ONLY: summary, and keeps --chunk 1/8 as the fallback, also when it overruns the 600s cap"
+verdict "step-6b-prose: Step 6b names --changed-only as the primary form ('When base CI is green'), reads the CHANGED-ONLY: summary, adds --chunk 1/4 when it overruns, and keeps --chunk 1/8 for a red base CI or unresolved base"
 
 # ---------------------------------------------------------------------------
 # Fixture extension (#1339, backlog #65) — add a SCANNER-shaped test that

@@ -66,7 +66,7 @@ assert_region_contains() {
 
 # 1) The synchronous foreground invocation is pinned in the body — a future edit
 #    cannot silently re-background it.
-assert_region_contains "sync-invocation" 'timeout 600 bash -c "$PIPELINE_TEST_CMD" </dev/null'
+assert_region_contains "sync-invocation" 'timeout 570 bash -c "$PIPELINE_TEST_CMD" </dev/null'
 
 # 2) The directive names that the suite runs in the foreground / synchronously
 #    and that its exit code is read directly.

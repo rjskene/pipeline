@@ -37,7 +37,8 @@
 - A `/tmp` read is outside the project boundary, so it is denied and the agent narrate-and-yields, stranding committed-but-unpushed work (#752, #759, #750).
 - Monitor-yield ban (#912): a dispatched Agent's turn ends when it stops emitting tool calls (#838, #904), so yielding on an un-awaitable background `Monitor` strands the run.
 - Never `run_in_background` a test run (#1208); the dogfood suite exceeds one Bash timeout, so it is chunked instead.
-- Overrun fallback (#1708): a `--changed-only` call that overruns the 600s cap falls back to `--chunk k/8`; 8 chunks because 4 full-suite quarters still overran under load ~24 (campaign 2026-12-20, PR #1730/#1720).
+- Overrun fallback (#1763): a `--changed-only` call that overruns is re-run as `--changed-only --chunk k/4`, so an overrun never widens the run to the full suite. The runner stops itself at 570s (`PIPELINE_TEST_BUDGET_SECS`), under the 600s Bash cap: rc 124, no summary line, no orphaned tests.
+- Full-suite fallback (#1708), for a red base CI or an unresolved base: `--chunk k/8`; 8 chunks because 4 full-suite quarters still overran under load ~24 (campaign 2026-12-20, PR #1730/#1720).
 - CI is the oracle for untouched failures (#1322); the subject definition and the PR-body `## Pre-existing failures` list are cross-checked by the PR evaluator (#1329).
 - The cross-cutting guards always run pre-PR (#1132): an affected-tests subset missed a diff-independent invariant in #1128.
 
