@@ -79,3 +79,13 @@ next_gh_rule "$D" 'pr checks 70 *' 0 '[{"name":"e2e suite","state":"IN_PROGRESS"
 shell $SHOTS 'bash "$S/fullsend-merge-loop.sh" 7'
 next_check - "merge loop: a running browser check is waited for, then it merges" \
   'grep -qx "LOOP: issue=#7 pr=#70 outcome=merged sha=abc70" <<<"$OUT" || { echo "    $OUT"; false; }'
+
+# So is a head that GitHub shows late, for longer than the gate reads: the next call merges.
+merge_project late-head
+next_gh_rule "$D" 'pr checks 70 *' 0 '[{"name":"tests","state":"SUCCESS","link":"x"}]'
+for _ in {1..400}; do git -C "$W" rev-parse HEAD~1; done > "$D/head-7"
+shell $SHOTS 'bash "$S/fullsend-merge-loop.sh" 7'; first="$OUT"
+: > "$D/head-7"
+shell $SHOTS 'bash "$S/fullsend-merge-loop.sh" 7'
+next_check - "merge loop: a head that GitHub shows late leaves the pull request pending, then it merges" \
+  '[ "$(grep -E "outcome|pending" <<<"$first" | xargs)" = "LOOP: issue=#7 pr=#70 outcome=block-ci LOOP: pending issues=7" ] && grep -qx "LOOP: issue=#7 pr=#70 outcome=merged sha=abc70" <<<"$OUT" || { echo "    $first / $OUT"; false; }'
