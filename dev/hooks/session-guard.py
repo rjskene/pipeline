@@ -15,7 +15,12 @@ against drift, not against a session that sets out to defeat it.
 
 Flags, for dev/scripts/guard-selftest.sh:
   --role     print `role model effort` as detected for the event's session, and exit
-  --dry-run  decide as usual but write no denial log and no audit record
+  --dry-run  decide as usual but write no denial log, no audit record and no
+             exception, and remember nothing
+  --settled no|yes|same
+             with --dry-run: in place of what the guard remembers of the session,
+             take it as not settled, or as last seen at its expected values
+             (yes) or at this event's own (same)
 """
 import json
 import os
@@ -32,6 +37,8 @@ DOC = "docs/dev-structure.md"
 WRITE_TOOLS = {"Edit", "Write", "NotebookEdit"}
 MESSAGE_TOOLS = {"SendMessage", "mcp__ccd_session_mgmt__send_message"}
 START_SESSION = "mcp__ccd_session__start_session"
+SET_TOOLS = {"mcp__ccd_session_mgmt__set_session_model": "model",
+             "mcp__ccd_session_mgmt__set_session_effort": "effort"}
 
 LEASED_SKILLS = {
     "pipeline:" + s for s in (
@@ -179,6 +186,7 @@ class Session:
         self.main = main
         self.state = main / STATE
         self.id = event.get("session_id") or os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
+        self.host = os.environ.get("CLAUDE_CODE_HOST_SESSION_ID") or ""
         self.lease = load_json(self.state / "lease.json")
         self.lead = load_json(self.state / "lead.json").get("session_id")
         self.worktree = os.environ.get("CLAUDE_CODE_HOST_WORKTREE") or ""
@@ -202,30 +210,42 @@ class Session:
 
     @property
     def role(self):
-        if self.is_lead:
+        return self.role_of(self.id, brief_lines(self.brief)["role"])
+
+    def role_of(self, sid, named):
+        """The role session `sid` has now; `named` is the ROLE: of its brief."""
+        if sid and sid == self.lead:
             return "lead"
-        m = ROLE_RE.search(self.brief)
-        if m and self.row_of(m.group(1)):
-            return m.group(1)
-        return "trunk" if self.has_lease else ""
+        if self.row_of(named):
+            return named
+        return "trunk" if sid and sid == self.lease.get("session_id") else ""
 
     def row_of(self, role):
         row = self.table.get(role) or {}
         return row if row.get("kind") == "session" else {}
 
+    def base(self, role, lines):
+        """(model, effort) of a role before any exception: the brief's MODEL: and
+        EFFORT: win over the table."""
+        return base_values({} if role == "lead" else lines, self.row_of(role))
+
     def row(self):
         """(model, effort) this session must run at, or None without a role.
-        An override wins over the brief's MODEL:/EFFORT:, which win over the
-        table."""
+        An override wins over its base values."""
         role = self.role
         if not role:
             return None
-        base = self.row_of(role)
-        brief = "" if role == "lead" else self.brief
-        model, effort = brief_values(brief, base)
-        ids = {self.id, os.environ.get("CLAUDE_CODE_HOST_SESSION_ID") or self.id}
-        for rec in jsonl(self.state / "overrides.jsonl"):
-            if rec.get("session") in ids:
+        return self.expected(self.base(role, brief_lines(self.brief)), {self.id, self.host or self.id})
+
+    def overrides(self, ids):
+        return (r for r in jsonl(self.state / "overrides.jsonl") if r.get("session") in ids)
+
+    def expected(self, base, ids):
+        model, effort = base
+        for rec in self.overrides(ids):
+            if rec.get("source") == "reset":  # back at the base values: the exception is over
+                model, effort = base
+            else:
                 model, effort = rec.get("model") or model, rec.get("effort") or effort
         return model, effort
 
@@ -238,10 +258,15 @@ class Session:
         return row.get("model"), row.get("effort")
 
 
-def brief_values(brief, row):
-    m, e = MODEL_RE.search(brief), EFFORT_RE.search(brief)
-    return (m.group(1) if m else row.get("model"),
-            e.group(1) if e else row.get("effort"))
+def brief_lines(brief):
+    """The ROLE:, MODEL: and EFFORT: values of a brief, "" for a line it lacks."""
+    found = {"role": ROLE_RE.search(brief), "model": MODEL_RE.search(brief),
+             "effort": EFFORT_RE.search(brief)}
+    return {k: m.group(1) if m else "" for k, m in found.items()}
+
+
+def base_values(lines, row):
+    return lines.get("model") or row.get("model"), lines.get("effort") or row.get("effort")
 
 
 def effort_of(event):
@@ -251,34 +276,153 @@ def effort_of(event):
     return effort or os.environ.get("CLAUDE_EFFORT") or ""
 
 
+# --- what the guard remembers of a session -----------------------------------------
+# One JSON file per session, named by its hook id. "last" is the model and effort of
+# its last checked call that passed; a session that has none is not settled.
+
+class Memory:
+    def __init__(self, s, dry_run=False, settled=None):
+        self.path = s.state / "sessions" / (re.sub(r"[^\w-]", "_", s.id) + ".json")
+        self.dry_run = dry_run
+        self.settled = settled
+        self.saved = load_json(self.path) if s.id else {}
+        role = s.role
+        self.now = {"session": s.id, "host": s.host, "role": role, "brief": brief_lines(s.brief),
+                    "last": self.saved.get("last")}
+        # Another role, or no id a set call could name it by: not settled.
+        if role != self.saved.get("role") or not s.host:
+            self.now["last"] = None
+        self.save()
+
+    def last(self, row, values):
+        """The last passed values, or None for a session that is not settled."""
+        if self.settled:
+            return {"no": None, "yes": [norm(row[0]), row[1]], "same": values}[self.settled]
+        return self.now["last"]
+
+    def passed(self, values):
+        if self.now["host"]:
+            self.now["last"] = values
+            self.save()
+
+    def save(self):
+        if self.dry_run or not self.now["session"] or self.now == self.saved:
+            return
+        if not self.saved and not self.now["role"]:
+            return
+        # Replaced whole, so a call running at the same time never reads half a file.
+        tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps(self.now) + "\n")
+            os.replace(tmp, self.path)
+        except OSError:
+            return  # the other rules still hold when the state folder cannot be written
+        self.saved = dict(self.now)
+
+
+def remembered(s, sid):
+    """What the guard remembers of the session with this hook or app id; the file
+    written last when two share the app's id."""
+    found = []
+    for path in (s.state / "sessions").glob("*.json"):
+        known = load_json(path)
+        if sid in (known.get("session"), known.get("host")):
+            found.append((path.stat().st_mtime_ns, known))
+    return max(found, key=lambda f: f[0])[1] if found else None
+
+
 # --- G7: a session runs at its row ----------------------------------------------
 
-def check_session_model(s, event):
-    if event.get("agent_id"):  # a subagent's call: its own row is G8/G9's
+def check_set_call(s, tool, tool_input):
+    """An agent may set a session's model or effort only to the expected value."""
+    field, target = SET_TOOLS[tool], tool_input.get("session_id")
+    if not isinstance(target, str) or not target:
         return
+    if target in ("self", s.id, s.host):
+        row = s.row()
+    else:
+        known = remembered(s, target)
+        if known is None:
+            return
+        lines = known.get("brief") or {}
+        role = s.role_of(known.get("session"), lines.get("role"))
+        ids = {known.get("session"), known.get("host") or known.get("session")}
+        row = s.expected(s.base(role, lines), ids) if role else None
+    if row is None:
+        return
+    want = norm(row[0]) if field == "model" else row[1]
+    value = str(tool_input.get(field) or "")
+    if (norm(value) if field == "model" else value) != want:
+        raise Deny("G7", f"the {field} of that session may only be set to {want}, its expected value; "
+                         "an exception goes through the lead, who records it with "
+                         "dev/scripts/role-override.sh on the owner's word", tool)
+
+
+def check_session_model(s, event, memory):
+    """Deny a call off the session's row. True when the call is let through because
+    the values of a settled session were changed by hand."""
+    if event.get("agent_id"):  # a subagent's call: its own row is G8/G9's
+        return False
     tool = event.get("tool_name") or ""
     if tool in MESSAGE_TOOLS:
-        return
+        return False
     # SendMessage is a deferred tool: loading it is part of sending the message.
     query = (event.get("tool_input") or {}).get("query")
     if tool == "ToolSearch" and isinstance(query, str) and "SendMessage" in query:
-        return
+        return False
     row = s.row()
     if row is None:
-        return
-    model = event.get("model") or last_model(event.get("transcript_path") or "")
+        return False
+    model = norm(event.get("model") or last_model(event.get("transcript_path") or ""))
     effort = effort_of(event)
-    bad = []
-    if model and norm(model) != norm(row[0]):
-        bad.append(f"model is {norm(model)}")
-    if effort and effort != row[1]:
-        bad.append(f"effort is {effort}")
-    if bad:
-        fix = ("tell the owner, who sets it in the app" if s.is_lead else
-               "ask the lead for it (set_session_model, set_session_effort) in one "
-               "message or in your last one, and end your turn")
-        raise Deny("G7", f"a {s.role} session must run at {row[0]} / {row[1]}, but its "
-                         f"{' and its '.join(bad)}; {fix}", tool)
+    values = [model, effort]
+    # The fields off their expected value; one that could not be read is no mismatch.
+    off = [i for i, want in enumerate((norm(row[0]), row[1])) if values[i] and values[i] != want]
+    if off:
+        last = memory.last(row, values)
+        # Still at its last passed value: the expected value moved, not the session.
+        if not (last and all(values) and all(values[i] != last[i] for i in off)):
+            deny_row(s, row, values, off, tool)
+        if not memory.dry_run:
+            try:
+                record_change(s, values)
+            except OSError:
+                return True  # not on record: remember nothing, so the next call tries again
+    if all(values):
+        memory.passed(values)
+    return bool(off)
+
+
+def deny_row(s, row, values, off, tool):
+    bad = [f"{('model', 'effort')[i]} is {values[i]}" for i in off]
+    fix = ("tell the owner, who sets it in the app" if s.is_lead else
+           "ask the lead for it (set_session_model, set_session_effort) in one "
+           "message or in your last one, and end your turn")
+    raise Deny("G7", f"a {s.role} session must run at {row[0]} / {row[1]}, but its "
+                     f"{' and its '.join(bad)}; {fix}", tool)
+
+
+def record_change(s, values):
+    """Record a change by hand as an exception, or as the end of one when the
+    session is back at its base values."""
+    from datetime import datetime, timezone
+
+    from subagent_log_utils import append_locked
+
+    model, effort = s.base(s.role, brief_lines(s.brief))
+    change = {"model": values[0], "effort": values[1], "source": "app"}
+    if values == [norm(model), effort]:
+        change = {"source": "reset"}
+    newest = None
+    for newest in s.overrides({s.id, s.host or s.id}):
+        pass
+    # Two calls of one session can run at once: the other one may have recorded it.
+    if newest and {k: newest[k] for k in ("model", "effort", "source") if k in newest} == change:
+        return
+    append_locked(s.state / "overrides.jsonl", json.dumps({
+        "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "session": s.id, "reason": "changed in the session", **change}))
 
 
 # --- G1, G2: writes ---------------------------------------------------------------
@@ -536,7 +680,7 @@ def check_start(s, tool_input):
     if role == "trunk" and s.lease:
         raise Deny("G6", f"the trunk lease is held (role {s.lease.get('role')}); one trunk session "
                          "at a time", START_SESSION)
-    model, effort = brief_values(prompt, row)
+    model, effort = base_values(brief_lines(prompt), row)
     if norm(tool_input.get("model")) != norm(model) or tool_input.get("effort") != effort:
         raise Deny("G6", f"start a {role} session with model={model} effort={effort} (then set and "
                          "read back both before you send `begin`)", START_SESSION)
@@ -592,12 +736,15 @@ def notice(s):
 
 # --- entry -------------------------------------------------------------------------------------
 
-def decide(s, event):
+def decide(s, event, memory):
     tool = event.get("tool_name") or ""
     tool_input = event.get("tool_input")
     if not isinstance(tool_input, dict):
         tool_input = {}
-    check_session_model(s, event)
+    if tool in SET_TOOLS:
+        check_set_call(s, tool, tool_input)
+    if check_session_model(s, event, memory) and tool in SET_TOOLS:
+        check_set_call(s, tool, tool_input)  # the expected values just moved
     if tool in WRITE_TOOLS:
         check_write(s, tool_input)
     elif tool == "Bash":
@@ -612,7 +759,22 @@ def decide(s, event):
         check_message(s, tool_input, tool)
 
 
+def settled_flag(argv):
+    """The value of --settled, or None without the flag; ValueError when misused."""
+    if "--settled" not in argv:
+        return None
+    value = "".join(argv[argv.index("--settled") + 1:][:1])
+    if "--dry-run" not in argv or value not in ("no", "yes", "same"):
+        raise ValueError
+    return value
+
+
 def main(argv):
+    try:
+        settled = settled_flag(argv)
+    except ValueError:
+        print("Usage: session-guard.py --dry-run [--settled no|yes|same]", file=sys.stderr)
+        return 2
     main_checkout = main_of(toplevel(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()))
     if main_checkout is None or not (main_checkout / STATE / "guard.on").exists():
         return 0
@@ -633,7 +795,7 @@ def main(argv):
         audit_subagent(s, event, dry_run)
     elif name == "PreToolUse":
         try:
-            decide(s, event)
+            decide(s, event, Memory(s, dry_run, settled))
         except Deny as d:
             message = f"BLOCKED ({d.rule}): {d.reason}."
             print(message, file=sys.stderr)
