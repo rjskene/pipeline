@@ -1,0 +1,31 @@
+# Names a copied file mentions that plugins/next/ does not ship.
+# <name>|<where>|<reason>
+# <where> is `comment` (every mention in a copy must sit in a `#` comment line) or
+# the one copied file, relative to plugins/next/, that may mention it otherwise.
+_resolve-plugin-root.sh|comment|no copy sources it; each finds its siblings from its own location
+capture-agent-costs.sh|comment|names the precedent for a path lookup
+check-ci-fix-loop.sh|comment|not ported (spec 4.3); names the precedent for the CI state mapping
+create-checkpoint-tag.sh|comment|names the precedent for the config lookup order
+derive-pr-title.sh|comment|names a sibling step of the current plugin
+doctor.sh|comment|not ported (spec 4.3)
+enforce-ci-wait.py|comment|not ported; explains why a script prints no watch row
+find-grouping-candidates.sh|comment|names the precedent for a regex
+finish-manual-merge.sh|comment|manual merges are not ported (spec 3)
+fullsend-gate.sh|scripts/fullsend-merge-green.sh|usage text: where the block tokens come from
+fullsend-preflight.sh|comment|names a caller in the current plugin
+init.sh|comment|not ported (spec 4.3)
+install-metrics-cron.sh|comment|names the precedent for a cron script
+list-open-prs.sh|comment|names the precedent for a regex
+log_subagent.py|comment|logging hooks are not ported (spec 4.3)
+parse-tracker-children.sh|comment|names the precedent for a regex
+path-b-execute-eligible.sh|comment|paths are not ported (spec 4.3)
+permission-bridge.sh|hooks/permission-bridge.py|docstring: the operator's answering tool; the hook is inert unless PIPELINE_PERMISSION_BRIDGE_DIR is set
+plan-issue-classify.sh|comment|classify is not ported (spec 4.3)
+plan-issue-context.sh|comment|names a sibling step of the current plugin
+post-plan.sh|scripts/plan-issue-trust-gate.sh|usage text: a step of the current plugin's plan stage
+render-status-table.sh|comment|names who reads the merged label in the current plugin
+resolve-execute-dispatch.sh|comment|names a caller in the current plugin
+resolve-stage-model.sh|comment|names a caller in the current plugin
+rewrite-eval-screenshot-urls.sh|scripts/fullsend-merge-green.sh|runs only when PIPELINE_SCREENSHOT_REWRITE_ENABLED is true; next-step.sh exports it as false (spec 4.1)
+run-test-suite.sh|hooks/enforce-test-timeout.py|a name the hook matches in a command, not a file it runs
+verify-execute-completion.sh|comment|names a caller in the current plugin

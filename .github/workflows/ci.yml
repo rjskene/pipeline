@@ -17,6 +17,9 @@ jobs:
       # sources; fail when a source changed without re-running the build.
       - name: lite-plugin freshness
         run: bash scripts/build-lite-plugin.sh --check
+      # next-plugin freshness — same rule for the copies under plugins/next/.
+      - name: next-plugin freshness
+        run: bash scripts/build-next-plugin.sh --check
 
   # changes — detect whether the PR touches code (vs docs/skill-prose only). Drives
   # the path-filter on the heavy `tests` job below without letting the required

@@ -1,0 +1,21 @@
+# pipeline-next's label table: the only labels /pipeline-next:init seeds.
+# Each row: <key>|<default-name>|<color>|<description>
+# `key` is the label name, or the PIPELINE_LABELS_<key> suffix of a configurable row
+# (EXCLUDED, LATER, HUMAN, BRAINSTORM). `#` lines and blank lines are ignored.
+# Keep descriptions to 100 characters: GitHub refuses longer ones.
+ready|ready|0E8A16|Owner accepted the acceptance cases; a run may take the issue
+needs-repro|needs-repro|D93F0B|Bug without a reproduction; held out of runs until it is reproduced
+needs-consolidation|needs-consolidation|5319e7|Held out of runs until it is grouped with related issues
+in-progress|in-progress|FBCA04|Currently being implemented
+pr-open|pr-open|1D76DB|PR open, awaiting review
+merged|merged|6F42C1|PR merged, ready for cleanup
+block-failed|block-failed|B60205|Parked by a run; the Parked comment on the issue gives the reason
+EXCLUDED|excluded|E4E669|Excluded from pipeline
+LATER|later|D4C5F9|Deferred
+HUMAN|human|F9D0C4|Needs human in the loop
+BRAINSTORM|brainstorm|FEF2C0|Non-actionable discussion/exploration
+# The tier names plan-waves.sh reads.
+priority/P0|priority/P0|B60205|Highest priority; scheduled first
+priority/P1|priority/P1|D93F0B|High priority
+priority/P2|priority/P2|FBCA04|Normal priority
+priority/P3|priority/P3|C2E0C6|Low priority; scheduled last
