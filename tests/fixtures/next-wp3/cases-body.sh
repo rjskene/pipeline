@@ -137,6 +137,11 @@ README.md src/export.py|- src/export.py and README.md
 setup.py src/export.py|- src/export.py and ./setup.py
 README.md|- docs/\n- README.md
 README.md|- docs/, README.md
+README.md|- docs/:\n- src/, README.md
+README.md|- docs/: the manual\n- README.md
+src/export.py|- ./src/\n  - src/export.py
+lib/new.py|- src/new.rs\n  - lib/new.py
+lib/new.py|- src/[id]\n  - lib/new.py
 README.md|- `docs/` and `README.md`
 csv.py|- src/export/\n  - ./csv.py
 README.md|- docs/:\n- ./README.md
@@ -248,6 +253,7 @@ next_check - "so is one of which the run loses a file name, or reads something e
 docs/cli.md|- src/export.py:10 and docs/cli.md
 docs/cli.md|- docs/cli.md, `src/export.py#L10`
 docs/cli.md|- docs/cli.md, README.md.
+docs/retros/README.md|- docs/retros/README.md\n- README.md: the index
 docs/cli.md|- docs/cli.md and [src/export.py](https://x.org/a)
 src/export.py|- src/export.py\n- src/export.py: do not touch it
 docs/cli.md|- docs/cli.md and\n  "src/export.py"
@@ -293,7 +299,8 @@ README.md|- in docs/: README.md
 README.md|- see docs/retros, README.md
 README.md|- docs\n  - README.md
 README.md|- docs/:\n- README.md
-CHANGELOG.md README.md|- docs/:\n- `README.md`\n- CHANGELOG.md
+CHANGELOG.md README.md|- docs/:\n- ./README.md\n- `CHANGELOG.md`
+README.md|- src/export\n  - README.md
 README.md|```\ndocs\n|-- README.md\n```
 README.md|```\n.\n└── README.md\n```
 csv.py src/tsv.py|- src/tsv.py, csv.py
@@ -385,8 +392,8 @@ next_check - "a word too long for a path is refused at once" \
 next_check - "the verdict on a path is the same with CRLF line endings" \
   'body_is ok "$(with_line "- \`src/export.py\`:" | sed "s/\$/\r/")" && body_is affected-path "$(with_line "- src/export.py:10" | sed "s/\$/\r/")"'
 # In a project that has the files, more words are file names.
-R="$T/project"; mkdir -p "$R/src" "$R/@types"
-for f in src/main.rs src/a,b.py @types/a.d.ts package.json express.js serve; do : > "$R/$f"; done
+R="$T/project"; mkdir -p "$R/src" "$R/@types" "$R/bin"
+for f in src/main.rs src/a,b.py @types/a.d.ts package.json express.js serve bin/build; do : > "$R/$f"; done
 git -C "$R" init -q && git -C "$R" add .
 # in_project <ok|token> <line>...
 in_project() {
@@ -394,7 +401,7 @@ in_project() {
   for line in "$@"; do (cd "$R" && body_is "$want" "$(with_line "$line")") || { echo "    wrong: $line"; return 1; }; done
 }
 next_check - "a file of the project is read whatever its extension or its characters" \
-  'in_project ok "- the entry in src/main.rs" "- src/a,b.py" "- @types/new.d.ts" "- serve gets a flag" "- docs/a.md, express.js" \
+  'in_project ok "- the entry in src/main.rs" "- src/a,b.py" "- @types/new.d.ts" "- serve gets a flag" "- docs/a.md, express.js" "$(printf "%s\n" "- bin/build" "  - lib/new.py")" \
     && body_is affected-path "$(with_line "- the entry in src/main.rs")" && body_is affected-path "$(with_line "- serve gets a flag")"'
 next_check - "and it is refused where the run loses it" \
   'in_project affected-path "- docs/a.md, package.json(scripts)" "- docs/a.md, src/main.rs:12" "- src/main.rs: do not change" "- docs/a.md, express.js:"'

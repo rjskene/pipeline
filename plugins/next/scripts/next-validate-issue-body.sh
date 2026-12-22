@@ -215,17 +215,15 @@ judge_affected() {
   done < <(comm -23 <(sort -u <<<"$whole") <(sort -u <<<"$affected_paths"))
 }
 
-# read_by_run <path>: as it is written, or completed when one file of the project ends with it.
+# read_by_run <path>: as it is written, or completed: when one file of the project ends with it.
 read_by_run() {
-  local at=$'\n'"$affected_paths"$'\n' path
-  [[ "$at" != *$'\n'"$1"$'\n'* ]] || return 0
-  path="${at%%/"$1"$'\n'*}"; path="${path##*$'\n'}/$1"
-  [[ "$1" == */* && "$at" == *"/$1"$'\n'* ]] && in_tree "$path"
+  local at=$'\n'"$affected_paths"$'\n'
+  [[ "$at" == *$'\n'"$1"$'\n'* || ( "$1" == */* && "$at" == *"/$1"$'\n'* ) ]]
 }
 
 # judge_item <line>: sets $problem. It compares bytes, so that no locale makes a difference.
 judge_item() {
-  local LC_ALL=C item below=0 word words named=0 first="" name
+  local LC_ALL=C item below=0 word words named=0 first="" name above=""
   [[ "$1" =~ ^[[:space:]]*$BULLET(\[[ xX]\][[:space:]]+)?(.*)$ ]]; item="${BASH_REMATCH[4]}"
   if [[ "$item" =~ $EXT\`[[:alnum:]] ]]; then problem="text is joined to a file name"; return; fi
   read -ra words <<<"${item//\`/}"
@@ -240,7 +238,7 @@ judge_item() {
     elif [ -n "$first" ] && tree_has "$first" && ! in_tree "$first"; then
       label=""; folder="$first/"
     elif [ -n "$label" ]; then
-      folder="$label"
+      folder="$label"; above="$label"
     fi
     near="$folder"
     [ -z "$folder" ] || [[ "${words[0]}" != *: ]] || label="$folder"
@@ -248,7 +246,7 @@ judge_item() {
   for word in "${words[@]+"${words[@]}"}"; do
     if [ "${#word}" -gt 1000 ]; then problem="'${word:0:40}...' is too long for a path"; return; fi
     name=""; [[ "$word" =~ $PATH_RE ]] && name="${BASH_REMATCH[1]#./}"
-    if [[ "$name" =~ ^[[:alnum:]_@.-][^][*?,\;:\"\'\<\>{}|]*/$ ]] && ! in_tree "${name%/}" \
+    if [[ "$name" =~ ^[[:alnum:]_@.-][^][*?,\;:\"\'\<\>{}|]*/$ ]] \
       && { [[ ! "$name" =~ ${EXT}/$ || "$name" == *.js/ ]] || tree_has "${name%/}"; }; then
       folder="$name"; near="$name"
       [[ "$word" != *: ]] || label="$name"
@@ -261,7 +259,7 @@ judge_item() {
     fi
     first=""
   done
-  [ "$below" = 1 ] || { label=""; [[ ! "$item" =~ :[*_\`]*[[:space:]]*$ ]] || label="$folder"; }
+  [ "$below" = 1 ] || { label="$above"; [[ ! "$item" =~ :[*_\`]*[[:space:]]*$ ]] || label="$folder"; }
   [ "$below" = 0 ] && [ "$named" = 0 ] && [[ ! "$item" =~ $NONE_RE ]] || return 0
   problem="$negated"
   [ -n "$problem" ] || passed_over "$item" || problem="no path is read"
