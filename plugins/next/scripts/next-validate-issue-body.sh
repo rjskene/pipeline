@@ -30,10 +30,11 @@
 #
 # Affected areas: _extract-body-paths.sh, with which the run reads them, is asked about each
 # line, so a line passes when that script reads its file names, whatever stands around them.
-# Refused are a line that starts with ##, a sentence without a path, a line that says not to change a file,
-# and a file name (its extension is one that script knows) that it loses or misreads:
+# Refused are a line that starts with ##, a sentence without a path, a line that says not to
+# change a file, and a file name (one with an extension that script knows) that it loses or
+# misreads:
 #   - with a line number, in quotes, in bold or in a link
-#   - in the top folder, with a colon, comma, full stop or bracket right after it: `README.md`:
+#   - without a slash and with a colon, comma, full stop or bracket right after it: README.md,
 #   - two names without a space between them, {a,b}, or a path from outside the project
 # A line without such a name passes when it is None, or names what the run passes over (see
 # contract/issue-body.md): a folder, a pattern or another file, at its start, and text after
