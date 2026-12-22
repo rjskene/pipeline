@@ -21,7 +21,7 @@ init_run() {
   RC=$?
 }
 # init_says <phase> <status> [text]: a line of the last run, optionally holding <text>.
-init_says() { grep "^NEXT: $1 status=$2 detail=." "$D/out" | grep -qF -- "${3:-}"; }
+init_says() { grep "^NEXT: $1 status=$2 detail=." "$D/out" | grep -F -- "${3:-}" >/dev/null; }
 # init_value <key>: what a script that sources the config gets, marked at both ends so
 # that a trailing newline counts. `unset` when the key is absent.
 init_value() {
@@ -52,11 +52,22 @@ next_check WP1-5b "nothing is written under .claude/ in the project" \
 next_check - "only pipeline.config and .gitignore are added to the project" \
   'diff <(printf "%s\n" "!! pipeline.config" "?? .gitignore" | sort) <(git -C "$P" status --porcelain --ignored | sort)'
 next_check - "the last line tells the owner to run /verify in the main checkout and commit the skill" \
-  'tail -1 "$D/out" | grep "^NEXT: verify " | grep "/verify" | grep "main checkout" | grep -qF ".claude/skills/verify/SKILL.md"'
+  'tail -1 "$D/out" | grep "^NEXT: verify " | grep "/verify" | grep "main checkout" | grep -F ".claude/skills/verify/SKILL.md" >/dev/null'
 next_check - "the config has the defaults, and the install and seed commands though empty" \
   '[ "$(init_values REPO BASE_BRANCH WORKTREE_PREFIX INSTALL_CMD SEED_CMD TEST_CMD)" = "<acme/demo><staging><wt><><>unset" ]'
 next_check - "all four paths are git-ignored" \
   '(cd "$P" && for f in pipeline.config .claude/worktrees/x .claude/scratch/x .claude/logs/x; do git check-ignore -q "$f" || exit 1; done)'
+
+# Doctor passes that config, which has no test command, and fails on it without any one
+# of the five settings. doc_run and doc_line are in cases-doctor.sh.
+mkdir -p "$D/home"; cp "$P/pipeline.config" "$D/orig"; DOC_BAD=""
+doc_run -- --only config; { [ $RC -eq 0 ] && doc_line config ok; } || DOC_BAD+=" as-written"
+for k in REPO BASE_BRANCH WORKTREE_PREFIX INSTALL_CMD SEED_CMD; do
+  grep -v "^PIPELINE_$k=" "$D/orig" > "$P/pipeline.config"; doc_run -- --only config
+  { [ $RC -eq 1 ] && grep -q "^CHECK: config status=fail detail=not set in .*: PIPELINE_$k\$" <<<"$OUT"; } || DOC_BAD+=" $k"
+done
+cp "$D/orig" "$P/pipeline.config"
+next_check - "doctor fails on a config that lacks a setting a copy needs" '[ -z "$DOC_BAD" ] || { echo "    wrong for:$DOC_BAD"; false; }'
 
 init_state > "$D/before"
 init_run

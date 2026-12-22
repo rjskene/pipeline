@@ -1,13 +1,15 @@
 #!/bin/bash
 # test-next-build — scripts/build-next-plugin.sh and what it assembles under
 # plugins/next/ (WP1 cases 1 and 2): fresh and stale builds, the closure of the
-# copied files, the hooks file, and the hand-written replacements.
+# copied files, the hooks file, the rules every hand-written file keeps, and the
+# hand-written replacements. Later packages add hooks and files, so a case names what
+# it needs and never counts.
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NEXT="$REPO_ROOT/plugins/next"
 EXEMPT="$REPO_ROOT/tests/fixtures/next-wp1/closure-exempt.psv"
-source "$REPO_ROOT/tests/lib/next-assert.sh"
-source "$REPO_ROOT/tests/lib/next-repo.sh"
+source "$REPO_ROOT/tests/_lib/next-assert.sh"
+source "$REPO_ROOT/tests/_lib/next-repo.sh"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 
 # --- the build ----------------------------------------------------------------------
@@ -92,14 +94,35 @@ PLUG="$T/plugin with space"; cp -a "$NEXT" "$PLUG"
 hook() { # COMMAND STDIN
   OUT="$(cd "$P" && printf '%s' "$2" | CLAUDE_PROJECT_DIR="$P" CLAUDE_PLUGIN_ROOT="$PLUG" bash -c "$1" 2>&1)"; RC=$?
 }
-mapfile -t CMDS < <(jq -r '.hooks[][].hooks[].command' "$NEXT/hooks/hooks.json")
-next_check - "hooks.json registers the five copied hooks" '[ "${#CMDS[@]}" -eq 5 ]'
-for c in "${CMDS[@]}"; do
-  name="$(basename "${c%\"}")"
-  hook "$c" '{}'; next_check WP1-2a "$name, an empty event: exit 0 and silent" '[ $RC -eq 0 ] && [ -z "$OUT" ]'
-  hook "$c" '';   next_check WP1-2b "$name, no input: exit 0" '[ $RC -eq 0 ]'
+COPIED_HOOKS=(enforce-base-branch.py enforce-comment-trust.py check-ci-skip-markers.py
+  enforce-test-timeout.py permission-bridge.py)
+mapfile -t CMDS < <(jq -r '.hooks[][].hooks[] | select(.type == "command") | .command' "$NEXT/hooks/hooks.json")
+# hook_named NAME STDIN: run the registered command of that hook; RC=127 if there is none.
+hook_named() {
+  local c; OUT="not registered: $1"; RC=127
+  for c in "${CMDS[@]}"; do case "$c" in *"/$1\"") hook "$c" "$2" ;; esac; done
+}
+# not_shipped PLUGIN < commands: the commands that name no file of the plugin.
+not_shipped() {
+  local c rel
+  while IFS= read -r c; do
+    rel="$(sed -n 's#.*\${CLAUDE_PLUGIN_ROOT}/\([^" ]*\).*#\1#p' <<<"$c")"
+    [ -n "$rel" ] && [ -f "$1/$rel" ] || printf '%s\n' "$c"
+  done
+}
+MISSING=""
+for name in "${COPIED_HOOKS[@]}"; do
+  grep -qF "/hooks/$name\"" <<<"$(printf '%s\n' "${CMDS[@]}")" || MISSING+=" $name"
 done
-hook_named() { local c; for c in "${CMDS[@]}"; do case "$c" in *"/$1\"") hook "$c" "$2" ;; esac; done; }
+next_check - "the five copied hooks are registered" '[ -z "$MISSING" ] || { echo "    missing:$MISSING"; false; }'
+OUT="$(printf '%s\n' "${CMDS[@]}" | not_shipped "$NEXT")"; [ -z "$OUT" ] || printf '    %s\n' "$OUT"
+next_check - "every registered hook names a file the plugin ships" '[ "${#CMDS[@]}" -gt 0 ] && [ -z "$OUT" ]'
+next_check - "control: a hook whose file is missing is seen" \
+  '[ "$(not_shipped "$NEXT" <<<"python3 \"\${CLAUDE_PLUGIN_ROOT}/hooks/gone.py\"" | wc -l)" -eq 1 ]'
+for name in "${COPIED_HOOKS[@]}"; do
+  hook_named "$name" '{}'; next_check WP1-2a "$name, an empty event: exit 0 and silent" '[ $RC -eq 0 ] && [ -z "$OUT" ]'
+  hook_named "$name" '';   next_check WP1-2b "$name, no input: exit 0" '[ $RC -eq 0 ]'
+done
 bash_event() { jq -cn --arg c "$1" '{hook_event_name:"PreToolUse", tool_name:"Bash", tool_input:{command:$c}}'; }
 printf 'PIPELINE_BASE_BRANCH="staging"\nPIPELINE_TEST_CMD="npm test"\n' > "$P/pipeline.config"
 hook_named enforce-base-branch.py "$(bash_event 'gh pr create --base main --title x')"
@@ -108,6 +131,47 @@ hook_named enforce-comment-trust.py "$(bash_event 'gh issue view 1 --json commen
 next_check - "enforce-comment-trust.py blocks a raw comment read" '[ $RC -eq 2 ]'
 hook_named enforce-test-timeout.py "$(bash_event 'npm test')"
 next_check - "enforce-test-timeout.py knows the project's test command" '[ $RC -eq 2 ]'
+
+# --- the hand-written files -------------------------------------------------------------
+# hand_written PLUGIN: every file the build ledger does not list.
+hand_written() {
+  (cd "$1" && find . -type f ! -name .assembled ! -path '*/__pycache__/*' | sed 's#^\./##' | grep -vxFf .assembled | sort)
+}
+# Labels change only through the copied label scripts. Intake reads the legacy label and
+# the agent guard spells the two flags to deny them, so those two are not scanned.
+label_hits() {
+  local f
+  hand_written "$1" | grep -vxF -e scripts/next-intake.sh -e hooks/next-agent-guard.py | while IFS= read -r f; do
+    (cd "$1" && grep -nHE -e 'manual-merge|--(add|remove)-label' "$f")
+  done
+}
+# The rule and its scan are the root lint's own, which does not reach plugins/next.
+eval "$(sed -n '/^_scan() {/,/^}/p' "$REPO_ROOT/tests/test-no-pipefail-filter-pipe-grep-q.sh")"
+pipe_hits() {
+  local f always
+  hand_written "$1" | grep '\.sh$' | while IFS= read -r f; do
+    # A sourced script runs under its caller's pipefail.
+    case "${f##*/}" in _*) always=1 ;; *) always=0 ;; esac
+    _scan "$1/$f" "$f" "$always" 1
+  done
+}
+OUT="$(label_hits "$NEXT")"; [ -z "$OUT" ] || printf '%s\n' "$OUT"
+next_check - "no manual-merge and no label edit in a hand-written file" '[ -z "$OUT" ]'
+OUT="$(pipe_hits "$NEXT")"; [ -z "$OUT" ] || printf '%s\n' "$OUT"
+next_check - "no pipe into grep -q under pipefail" '[ -z "$OUT" ]'
+
+# The same scans on a plugin with one offender for each, beside files they must pass over.
+C="$T/control"; mkdir -p "$C/scripts" "$C/hooks" "$C/skills/x"
+echo scripts/copy.sh > "$C/.assembled"
+echo 'gh issue edit 1 --add-label x' | tee "$C/scripts/copy.sh" "$C/scripts/next-intake.sh" "$C/hooks/next-agent-guard.py" > "$C/scripts/bad.sh"
+echo 'gh issue edit 1 --remove-label x' > "$C/hooks/bad.py"; echo 'the manual-merge label' > "$C/skills/x/SKILL.md"
+next_check - "control: a label edit is seen in a script, a hook and a skill, and nowhere else" \
+  '[ "$(label_hits "$C" | cut -d: -f1 | sort | xargs)" = "hooks/bad.py scripts/bad.sh skills/x/SKILL.md" ]'
+PIPE="printf x | grep"
+printf 'set -uo pipefail\n%s -q x\n' "$PIPE" | tee "$C/scripts/copy.sh" > "$C/scripts/piped.sh"
+printf '%s -q x\n' "$PIPE" | tee "$C/scripts/_sourced.sh" > "$C/scripts/no-pipefail.sh"
+next_check - "control: a pipe into it is seen in a script with pipefail and in a sourced one, and nowhere else" \
+  '[ "$(pipe_hits "$C" | cut -d: -f1 | sort | xargs)" = "scripts/_sourced.sh scripts/piped.sh" ]'
 
 # --- the replacements -------------------------------------------------------------------
 mkdir -p "$T/home/.claude"; echo '{"claudeAiOauth":{"accessToken":"stub"}}' > "$T/home/.claude/.credentials.json"

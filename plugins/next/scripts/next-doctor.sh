@@ -78,6 +78,11 @@ check_config() {
   for key in PIPELINE_REPO PIPELINE_BASE_BRANCH; do
     [ -n "${!key:-}" ] || missing+=("$key")
   done
+  # The copied worktree scripts stop when one of these is unset. The two commands may
+  # be empty: the project then has nothing to install or seed.
+  for key in PIPELINE_WORKTREE_PREFIX PIPELINE_INSTALL_CMD PIPELINE_SEED_CMD; do
+    [ -n "${!key+x}" ] || missing+=("$key")
+  done
   if [ "${#missing[@]}" -gt 0 ]; then
     report config fail "not set in $cfg: ${missing[*]}"
   else

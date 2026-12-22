@@ -1,4 +1,4 @@
-# tests/lib/next-assert.sh — case reporting for tests/test-next-*.sh. Source it.
+# tests/_lib/next-assert.sh — case reporting for tests/test-next-*.sh. Source it.
 #
 #   next_check <id> <description> <command>   eval <command>; print the result
 #   next_done                                 print the totals; non-zero on any failure

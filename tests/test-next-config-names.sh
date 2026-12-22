@@ -16,7 +16,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NEXT="$REPO_ROOT/plugins/next"
 EXAMPLE="$NEXT/pipeline.config.example"
 ROOT_EXAMPLE="$REPO_ROOT/pipeline.config.example"
-source "$REPO_ROOT/tests/lib/next-assert.sh"
+source "$REPO_ROOT/tests/_lib/next-assert.sh"
 source "$REPO_ROOT/scripts/_config-knob-scan.sh"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 P=PIPELINE_NEXT

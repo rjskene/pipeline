@@ -6,9 +6,9 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NEXT="$REPO_ROOT/plugins/next"
 FIX="$REPO_ROOT/tests/fixtures/next-wp1"
-source "$REPO_ROOT/tests/lib/next-assert.sh"
-source "$REPO_ROOT/tests/lib/next-repo.sh"
-source "$REPO_ROOT/tests/lib/next-gh.sh"
+source "$REPO_ROOT/tests/_lib/next-assert.sh"
+source "$REPO_ROOT/tests/_lib/next-repo.sh"
+source "$REPO_ROOT/tests/_lib/next-gh.sh"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export HOME="$T/home"; mkdir -p "$HOME/.claude"
 unset CLAUDE_CODE_EFFORT_LEVEL CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_SUBAGENT_MODEL_FORCE CLAUDE_PLUGIN_ROOT CLAUDE_PROJECT_DIR

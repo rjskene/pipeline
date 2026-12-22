@@ -1,4 +1,4 @@
-# tests/lib/next-gh.sh — a `gh` stub answered from rules. Source it.
+# tests/_lib/next-gh.sh — a `gh` stub answered from rules. Source it.
 #
 #   next_gh_stub <dir>                          writes <dir>/bin/gh; the caller puts
 #                                               <dir>/bin first on PATH. Calls are

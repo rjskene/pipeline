@@ -11,7 +11,8 @@ doc_project() {
   mkdir -p "$D/home/.claude" "$P/.claude/skills/verify"
   echo "verify" > "$P/.claude/skills/verify/SKILL.md"
   echo "review" > "$P/REVIEW.md"
-  printf 'PIPELINE_REPO="acme/app"\nPIPELINE_BASE_BRANCH="staging"\n' > "$P/pipeline.config"
+  printf '%s\n' 'PIPELINE_REPO="acme/app"' 'PIPELINE_BASE_BRANCH="staging"' \
+    'PIPELINE_WORKTREE_PREFIX="wt"' 'PIPELINE_INSTALL_CMD=""' 'PIPELINE_SEED_CMD=""' > "$P/pipeline.config"
   doc_claude "2.1.292 (Claude Code)"
   next_gh_rule "$D" 'pr list *' 0 '[{"number":7,"mergedAt":"2026-12-01T00:00:00Z"}]'
   doc_pr '*' "$DOC_RUN"
@@ -76,7 +77,7 @@ next_check - "run from a worktree: the main checkout's config and files are used
 mkdir -p "$P/sub"
 DOC_CWD="$P/sub" doc_run
 next_check - "run from a subfolder: same" '[ $RC -eq 0 ] && doc_count ok 8'
-echo 'PIPELINE_REPO="acme/app"' > "$P/pipeline.config"; doc_run
+sed -i '/^PIPELINE_BASE_BRANCH=/d' "$P/pipeline.config"; doc_run
 next_check - "no base branch in the config: config fails and names only it, ci fails too" \
   '[ $RC -eq 1 ] && doc_line config fail PIPELINE_BASE_BRANCH && ! doc_line config fail PIPELINE_REPO && doc_line ci fail'
 printf 'PIPELINE_REPO="acme/app"\nPIPELINE_BASE_BRANCH="staging"\nif [\n' > "$P/pipeline.config"; doc_run
@@ -110,7 +111,7 @@ doc_prs "$six"; doc_pr '*' '[]'; doc_pr 1 "$DOC_RUN"; doc_head 1 1; doc_run
 next_check WP1-4a "none of the last five merged PRs has a check: ci fails, non-zero exit" \
   '[ $RC -ne 0 ] && doc_line ci fail && ! doc_line ci fail "could not be read" && doc_count fail 1'
 next_check - "the pull requests are asked for by repository, base branch and merged state" \
-  'grep "^pr list " "$D/gh.log" | grep -- "--repo acme/app" | grep -- "--base staging" | grep -q -- "--state merged"'
+  'grep "^pr list " "$D/gh.log" | grep -- "--repo acme/app" | grep -- "--base staging" | grep -- "--state merged" >/dev/null'
 doc_prs '[]'; doc_head 0 0; doc_run
 next_check WP1-4b "no PR merged and no check on the base head: ci fails, non-zero exit" \
   '[ $RC -ne 0 ] && doc_line ci fail && ! doc_line ci fail "could not be read" && doc_count fail 1'

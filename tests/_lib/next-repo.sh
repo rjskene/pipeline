@@ -1,4 +1,4 @@
-# tests/lib/next-repo.sh — a scratch project outside this repository. Source it.
+# tests/_lib/next-repo.sh — a scratch project outside this repository. Source it.
 #
 #   next_repo <dir>   creates <dir>/origin.git (bare) and <dir>/project, a clone with
 #                     one commit on `main` and `staging`, both pushed, `staging`
