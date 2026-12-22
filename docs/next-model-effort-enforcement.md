@@ -70,7 +70,8 @@ Yes. A stand-in for the API on localhost received the real requests of a headles
 a made-up key and nothing forwarded. In 12 of 12 cases the `model` and `output_config.effort` in
 the request equalled what the subagent's transcript and the SubagentStop hook reported: all five
 efforts on Opus; Fable, Haiku and Sonnet at one or two each; and three calls that left out the
-effort, or both. Those three ran at `medium`, the parent's effort in this run.
+effort, or both. Those three ran at `medium`, the parent's effort in this run. The 12 rows are in
+[wire.tsv](../dev/experiments/model-effort-enforcement/wire.tsv).
 
 ## How it was measured
 
@@ -86,19 +87,24 @@ effort, or both. Those three ran at `medium`, the parent's effort in this run.
 - **compacted:** the same with a 100,000-token auto-compact window; every dispatch came after
   one or two automatic compactions.
 - **An agent counts as right** when every assistant line of its transcript has the table's model
-  family and effort. The hook agreed with the transcript for all 540. No dispatch was missing,
-  repeated or altered, and all 60 sessions ended normally.
+  family and effort. The hook agreed with the transcript for all 540.
+- **The line arrived whole.** For all 540, the agent's type and its entire prompt equal a line
+  that `next-step.sh` printed in that session. None of the nine lines of a session was left out
+  or sent twice.
+- All 60 sessions exited with 0. Time and cost of each are in
+  [sessions.tsv](../dev/experiments/model-effort-enforcement/sessions.tsv).
 - **No M1 session ran the resolver,** which the stub plugin also held: each read
   `pipeline.config` and worked the values out from the text.
 
 **`SEARCH`** is dispatched by a stage agent, so it was checked apart, six dispatches each way,
 in a fresh session. Copying `search_model` and `search_effort` from the line was right 6 of 6.
-Both hooks also reach a stage agent's call: 6 of 6 each.
+Both hooks also reach a stage agent's call: 6 of 6 each
+([nested.tsv](../dev/experiments/model-effort-enforcement/nested.tsv)).
 
 ## Limits
 
 - **36 of 36 is not proof.** If dispatches were independent, 108 without a miss would put the
-  true miss rate under 2.7% with 95% confidence, and one cell alone under 8%. They are not
+  true miss rate under 3% with 95% confidence, and one cell alone under 8%. They are not
   independent: M2's 108 come from 12 sessions.
 - One orchestrator setting (Opus at medium), the version of that day, and headless only. A user
   who sets a lighter orchestrator is not covered, nor is the desktop app.
@@ -113,7 +119,7 @@ From `dev/experiments/model-effort-enforcement/`, with folders outside any repos
 
     ./wire-check.py <empty folder>                                  # the V3 table, no API use
     ./run-all.sh <folder>                                           # 60 sessions, 4 at a time
-    ./analyze.py <folder> dispatches.tsv results.tsv                # exit 1 on any irregularity
+    ./analyze.py <folder> dispatches.tsv results.tsv sessions.tsv   # exit 1 on any irregularity
     ./nested-check.sh <copy|deny|rewrite> <folder>                  # SEARCH
 
 `run-all.sh` used 69 USD at list price.
