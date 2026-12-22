@@ -155,7 +155,7 @@ Every condition is one of six kinds. The lead reads the first four from a comman
 - So until the reset an unmuted gate stops every campaign before its first dispatch: the drill's step T (#1768) and the first campaign here.
 - The lead, the build session, this session and their subagents are not gated. They run on credits now.
 - The gate reads the plan's usage, not credit spend. With the weekly window muted nothing bounds a campaign's spend before the reset.
-- The mute is one line in the host's `pipeline.config`, a hand edit on the host: `PIPELINE_USAGE_GATE_SEVEN_DAY_ENABLED="false"`. Left in after the reset, it stops the next weekly limit from halting a campaign.
+- The mute is one line in the host's `pipeline.config`, a hand edit on the host: `PIPELINE_USAGE_GATE_SEVEN_DAY_ENABLED="false"`. It goes above the file's closing `set +a`: a line after it is set but not exported, and the gate, a child process, does not see it. Left in after the reset, it stops the next weekly limit from halting a campaign.
 - **Which reading counts.** The script reads only its environment, never `pipeline.config`. A campaign sources the file first (`skills/fullsend/SKILL.md`, "Boot"). So the reading that counts, here and in the start table, is the one with the file sourced: `( source ./pipeline.config && bash scripts/usage-gate.sh )`, run in the main checkout. Both run on this host with the mute in: the plain call prints `decision=halt-7d`; the sourced call prints `decision=proceed reason=seven-day-muted`.
 
 **Decided** (owner: "Yes, mute it"), **and where it stands now**
