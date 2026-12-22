@@ -63,9 +63,10 @@ PIPELINE_SEED_CMD=""                               # DB seed command (optional, 
 # any worktree/branch that APPEARED during the run prints
 # `LEAK: worktree=<path> branch=<name>` and reds the run. Default (unset): the
 # repo scripts/run-test-suite.sh lives in. Set to a path to redirect the guard
-# at another repo. Set to an explicitly EMPTY value ("") to disable the guard —
-# the escape hatch when a legitimate orchestrator worktree (a real issue-number
-# name, not a wt-100-bar-style fixture) lands concurrently mid-suite.
+# at another repo. Worktrees scripts/setup-worktree.sh cuts outside a test run
+# are exempt (#1765). Set to an explicitly EMPTY value ("") to disable the guard —
+# the escape hatch when a worktree made any other way (raw `git worktree add`,
+# path-c-split-worktree.sh leaves) lands concurrently mid-suite.
 # PIPELINE_TEST_LEAK_GUARD_REPO=
 # PIPELINE_TEST_ROOT_OVERRIDE (issue #1389): scripts/run-test-suite.sh unsets
 # PIPELINE_PROJECT_ROOT/CLAUDE_PLUGIN_ROOT/PIPELINE_USE_LOCAL_PLUGIN before

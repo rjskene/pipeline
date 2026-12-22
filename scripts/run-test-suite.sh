@@ -69,11 +69,13 @@
 # worktrees and branches — exactly where the leak lands);
 # PIPELINE_TEST_LEAK_GUARD_REPO=<path> redirects it (how the regression test
 # drives the guard against a throwaway repo) and an explicitly EMPTY value
-# disables it. Known false-positive shape: a legitimate, concurrently-started
-# orchestrator worktree (a real issue-number name such as wt-1317-<slug>, not a
-# wt-100-bar-style fixture name) landing mid-run — that is not a suite failure;
-# re-run, or set PIPELINE_TEST_LEAK_GUARD_REPO="" for that run. A guard repo
-# that is not a git repository is silently skipped.
+# disables it. Worktrees that scripts/setup-worktree.sh cuts OUTSIDE a test run
+# (a sibling orchestrator's) are exempt: it registers their branch in
+# <git-common-dir>/sibling-pipeline-branches, and only branches registered during
+# this run count (#1765). Worktrees made any other way mid-run (raw `git worktree
+# add`, path-c-split-worktree.sh leaves) are still reported; for those, re-run or
+# set PIPELINE_TEST_LEAK_GUARD_REPO="" for that run. A guard repo that is not a
+# git repository is silently skipped.
 
 set -uo pipefail
 
@@ -106,6 +108,8 @@ scrub_roots() {
 # Caller-exported base is captured BEFORE the scrub; it still wins over config.
 _CALLER_BASE="${PIPELINE_BASE_BRANCH:-}"
 scrub_roots
+# Tells setup-worktree.sh that its caller is a test, so it does not register.
+export PIPELINE_TEST_SUITE_RUN=1
 
 # --chunk k/n (or --chunk=k/n), --changed-only, and --base <ref> parsing —
 # MUST happen before TESTS_DIR resolution so the positional tests-dir and the
@@ -316,7 +320,14 @@ leak_snapshot() {
 }
 
 LEAK_BEFORE=""
+SIB_REG=""
+SIB_SEEN=0
 if [ -n "$GUARD_REPO" ]; then
+  SIB_REG="$(git -C "$GUARD_REPO" rev-parse --git-common-dir)"
+  case "$SIB_REG" in /*) ;; *) SIB_REG="$GUARD_REPO/$SIB_REG" ;; esac
+  SIB_REG="$SIB_REG/sibling-pipeline-branches"
+  # Count BEFORE the snapshot: only branches registered during this run are exempt.
+  [ -f "$SIB_REG" ] && SIB_SEEN="$(wc -l < "$SIB_REG" | tr -d '[:space:]')"
   LEAK_BEFORE="$(mktemp)"
   leak_snapshot "$GUARD_REPO" > "$LEAK_BEFORE"
 fi
@@ -436,9 +447,14 @@ rm -f "$SENTINEL"
 if [ -n "$GUARD_REPO" ] && [ -n "$LEAK_BEFORE" ]; then
   LEAK_AFTER="$(mktemp)"
   LEAK_REPORT="$(mktemp)"
+  LEAK_SIBS="$(mktemp)"
   leak_snapshot "$GUARD_REPO" > "$LEAK_AFTER"
+  # Read AFTER the snapshot: setup-worktree.sh registers before it cuts.
+  [ -f "$SIB_REG" ] && tail -n "+$((SIB_SEEN + 1))" "$SIB_REG" > "$LEAK_SIBS"
   LC_ALL=C comm -13 "$LEAK_BEFORE" "$LEAK_AFTER" \
-    | awk -F'\t' '
+    | awk -F'\t' -v sibs="$LEAK_SIBS" '
+        BEGIN { while ((getline b < sibs) > 0) sib[b] = 1 }
+        ($1 == "W" && ($3 in sib)) || ($1 == "B" && ($2 in sib)) { next }
         $1 == "W" { printf "LEAK: worktree=%s branch=%s\n", $2, $3; consumed[$3] = 1; next }
         $1 == "B" { pending[++np] = $2; next }
         END {
@@ -455,7 +471,7 @@ if [ -n "$GUARD_REPO" ] && [ -n "$LEAK_BEFORE" ]; then
     echo "::error::leak guard: $leak_n new worktree/branch $leak_noun in $GUARD_REPO after the suite" >&2
     CHUNK_RESULT="fail"
   fi
-  rm -f "$LEAK_BEFORE" "$LEAK_AFTER" "$LEAK_REPORT"
+  rm -f "$LEAK_BEFORE" "$LEAK_AFTER" "$LEAK_REPORT" "$LEAK_SIBS"
 fi
 
 if [ "$CHANGED_ONLY" -eq 1 ]; then
