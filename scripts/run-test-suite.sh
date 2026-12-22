@@ -21,6 +21,7 @@
 #   scripts/run-test-suite.sh --changed-only [--base <ref>] [tests-dir]
 #   TESTS_DIR=path scripts/run-test-suite.sh --changed-only
 #   scripts/run-test-suite.sh --changed-only --chunk k/n     # k-th slice of the changed set
+#   PIPELINE_TEST_BUDGET_SECS=N scripts/run-test-suite.sh    # wall-clock budget (0 = off)
 #   PIPELINE_TEST_ROOT_OVERRIDE=1 scripts/run-test-suite.sh   # keep the caller's
 #     own PIPELINE_PROJECT_ROOT/CLAUDE_PLUGIN_ROOT/PIPELINE_USE_LOCAL_PLUGIN
 #     instead of scrubbing them (unused elsewhere in this repo today). ROOTS
@@ -57,6 +58,15 @@
 # Each test is wrapped in `timeout 300` and `</dev/null` (mirrors the live
 # runner's hang-guard so an interactive `read` or a hang can't wedge a job).
 #
+# Clean stop + budget (issue #1763). That nested `timeout` owns its process
+# group, so a caller's `timeout N` around this script never reaches the tests by
+# itself; on TERM/INT/HUP the runner therefore kills every test it started
+# (TERM, then KILL), prints `STOPPED after <s>s` on stderr and exits 143 with NO
+# summary line: a stopped run has no verdict. PIPELINE_TEST_BUDGET_SECS is the
+# runner's own wall-clock budget in seconds, exit code 124 when it runs out;
+# 0 = off. Unset: 570 for --chunk/--changed-only (the agent foreground forms, just
+# under the 600s Bash cap), off for a default full run (CI).
+#
 # Post-suite worktree/branch leak guard (issue #1316). Fixture tests that drive
 # scripts/setup-worktree.sh once cut REAL worktrees + branches in the live repo
 # when a session exported PIPELINE_PROJECT_ROOT (the script honors that var
@@ -84,6 +94,17 @@
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Wall-clock budget (#1763): re-exec once under `timeout`. Before scrub_roots, so
+# the caller's PIPELINE_BASE_BRANCH survives; the 0 stops a second re-exec.
+_BUDGET="${PIPELINE_TEST_BUDGET_SECS:-}"
+if [ -z "$_BUDGET" ]; then
+  _BUDGET=0
+  for _a in "$@"; do case "$_a" in --chunk|--chunk=*|--changed-only) _BUDGET=570 ;; esac; done
+fi
+if [ "$_BUDGET" != 0 ]; then
+  exec env PIPELINE_TEST_BUDGET_SECS=0 timeout --foreground -k 15 "$_BUDGET" bash "${BASH_SOURCE[0]}" "$@"
+fi
 
 # Own-root scrub (#1389): every test this script spawns (default parallel
 # fan-out, --chunk, --changed-only — all inherit this exported process env)
@@ -339,7 +360,63 @@ fi
 # tests CONFIRMED failing after a serial retry (the real failures).
 CANDIDATES="$(mktemp)"
 SENTINEL="$(mktemp)"
-export CANDIDATES
+RUN_LIST="$(mktemp)"
+RUN_PIDS="$(mktemp -d)"   # one file per running test, named by its PID
+XARGS_PID=""
+export CANDIDATES RUN_PIDS
+
+# proc_tree <pid...> — the live (non-zombie) PIDs among the arguments and all
+# their descendants.
+proc_tree() {
+  ps -A -o pid= -o ppid= -o stat= | awk -v roots="$*" '
+    BEGIN { n = split(roots, r, " "); for (i = 1; i <= n; i++) want[r[i]] = 1 }
+    $3 !~ /^Z/ { parent[$1] = $2 }
+    END {
+      do { grew = 0
+        for (p in parent) if (!(p in want) && (parent[p] in want)) { want[p] = 1; grew = 1 }
+      } while (grew)
+      for (p in want) if (p in parent) print p
+    }'
+}
+
+# Stop cleanly (#1763): kill every test this run started, then leave without a
+# summary line. Test PIDs come from RUN_PIDS because a caller's `timeout` may
+# already have killed xargs and the workers, orphaning the tests.
+stop_run() {
+  trap '' TERM INT HUP
+  local pids f i
+  pids="$XARGS_PID"
+  for f in "$RUN_PIDS"/*; do [ -e "$f" ] && pids="$pids ${f##*/}"; done
+  pids="$(proc_tree $pids)"
+  if [ -n "$pids" ]; then
+    kill -TERM $pids 2>/dev/null
+    sleep 1
+    # Re-walk from the same roots: a TERM-ignoring test may have forked since.
+    pids="$pids $(proc_tree $pids)"
+    kill -KILL $pids 2>/dev/null
+    for i in 1 2 3 4 5 6 7 8 9 10; do   # under load a killed PID can linger briefly
+      [ -n "$(proc_tree $pids)" ] || break
+      sleep 0.2
+    done
+  fi
+  rm -rf "$CANDIDATES" "$SENTINEL" "$RUN_LIST" "$RUN_PIDS" "${LEAK_BEFORE:-}"
+  echo "run-test-suite.sh: STOPPED after ${SECONDS}s - no verdict; split the run with --chunk k/n" >&2
+  exit 143
+}
+trap stop_run TERM INT HUP
+
+# run_timed <test> — run one test in the background under the hang-guard and
+# register its PID, so stop_run can reach it even when its worker is gone.
+run_timed() {
+  local pid rc=0
+  timeout 300 bash "$1" </dev/null &
+  pid=$!
+  : > "$RUN_PIDS/$pid"
+  wait "$pid" || rc=$?
+  rm -f "$RUN_PIDS/$pid"
+  return "$rc"
+}
+export -f run_timed
 
 # Per-file worker — exported so xargs-spawned bash subshells can call it.
 # Folds the Actions log per file (::group::/::endgroup::) and records any
@@ -349,7 +426,7 @@ run_one() {
   [ -f "$t" ] || return 0
   echo "::group::$t"
   local rc=0
-  timeout 300 bash "$t" </dev/null || rc=$?
+  run_timed "$t" || rc=$?
   echo "::endgroup::"
   if [ "$rc" -ne 0 ]; then
     printf '%s\t%s\n' "$rc" "$t" >> "$CANDIDATES"
@@ -360,7 +437,6 @@ export -f run_one
 
 # Phase 1 — PARALLEL fan-out. NUL-delimited to survive odd names; existence is
 # re-checked in run_one to dodge failglob/nullglob surprises.
-RUN_LIST="$(mktemp)"
 if [ "$CHANGED_ONLY" -eq 1 ]; then
   cat "$SEL_LIST" > "$RUN_LIST"
   rm -f "$SEL_LIST"
@@ -386,7 +462,11 @@ if [ "$CHUNK_MODE" -eq 1 ]; then
 fi
 
 if [ -s "$RUN_LIST" ]; then
-  xargs -0 -P "$PAR" -I{} bash -c 'run_one "$@"' _ {} < "$RUN_LIST"
+  # Background + wait: bash defers a trap while a foreground child runs.
+  xargs -0 -P "$PAR" -I{} bash -c 'run_one "$@"' _ {} < "$RUN_LIST" &
+  XARGS_PID=$!
+  wait "$XARGS_PID"
+  XARGS_PID=""
 fi
 rm -f "$RUN_LIST"
 
@@ -406,7 +486,7 @@ if [ -s "$CANDIDATES" ]; then
     [ -n "$t" ] || continue
     echo "::group::retry $t"
     rc=0
-    timeout 300 bash "$t" </dev/null || rc=$?
+    run_timed "$t" || rc=$?
     echo "::endgroup::"
     if [ "$rc" -ne 0 ]; then
       printf '%s\t%s\n' "$rc" "$t" >> "$SENTINEL"
@@ -417,7 +497,7 @@ if [ -s "$CANDIDATES" ]; then
   done < <(cut -f2 "$CANDIDATES" | sort -u)
 fi
 
-rm -f "$CANDIDATES"
+rm -rf "$CANDIDATES" "$RUN_PIDS"
 
 CHUNK_RESULT="pass"
 if [ -s "$SENTINEL" ]; then

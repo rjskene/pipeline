@@ -41,7 +41,8 @@ PIPELINE_SEED_CMD=""                               # DB seed command (optional, 
 # failing test, even with a high exit code, still reds the run). It already
 # wraps each test in `timeout 300 ... </dev/null`, so no extra hang-guard needed:
 #   PIPELINE_TEST_CMD='bash scripts/run-test-suite.sh'
-#   bash scripts/run-test-suite.sh --chunk 1/4   # … --chunk 4/4: foreground chunks (#1208)
+#   bash scripts/run-test-suite.sh --chunk 1/4   # … --chunk 4/4: foreground chunks (#1208);
+#                                                # add --changed-only to slice only the changed set (#1763)
 # Why this matters for the agent (issue #1132): the serial
 # `for t in tests/test*.sh; do ...; done` sweep over the full suite exceeds the
 # agent's Bash-tool timeout (hundreds of sequential test files), so the executor /
@@ -53,6 +54,11 @@ PIPELINE_SEED_CMD=""                               # DB seed command (optional, 
 # regardless of the suite form.
 # Optionally cap the runner's fan-out width (defaults to `nproc`):
 # PIPELINE_TEST_PARALLELISM=4
+# PIPELINE_TEST_BUDGET_SECS (issue #1763): exported wall-clock budget, in seconds,
+# for one scripts/run-test-suite.sh call. When it runs out the runner kills the
+# tests it started, prints `STOPPED after <s>s`, and exits 124 with no summary
+# line. 0 = off. Default (unset): 570 with --chunk / --changed-only, off otherwise.
+# PIPELINE_TEST_BUDGET_SECS=570
 # PIPELINE_TEST_VERBOSE (issue #1334): set to 1 to have `--changed-only` print
 # one `CHANGED-ONLY: selected <rel-path>` line per test it selects (in addition
 # to the single `CHANGED-ONLY: touched=<n> selected=<k>/<total> RESULT=...`
