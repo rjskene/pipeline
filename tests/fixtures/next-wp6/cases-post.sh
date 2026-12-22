@@ -221,6 +221,8 @@ fresh; issue_of "$(sed '/^### A2/d' <<<"$BODY")" "$CASES"; sed -i '/^| A2 /d' "$
 next_check - "a case that only the manifest has is still asked for" 'answered flagged case-unmapped'
 fresh; issue_of "$(sed 's/$/\r/' <<<"$BODY")" "$CASES"; sed -i 's/$/\r/' "$REPORT"; post_eval
 next_check - "CRLF line endings in the issue and the report: Approved" 'answered approved none'
+fresh; issue_of "$(sed 's/$/\r/' <<<"$BODY")" "$(jq -c 'del(.[1])' <<<"$CASES")"; post_eval
+next_check - "... and its cases are read: one that the manifest lacks is Flagged case-not-locked" 'answered flagged case-not-locked'
 fresh; issue_of "No cases" "[]"; post_eval
 next_check - "an issue with no case at all: Flagged no-cases" 'answered flagged no-cases'
 
