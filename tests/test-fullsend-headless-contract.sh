@@ -15,7 +15,7 @@ set -uo pipefail
 #
 #     HEADLESS-DEFAULT: <site> decision=<what> reason=<why>
 #
-# and continues. Five decision sites are enumerated (a CLOSED vocabulary, so the
+# and continues. Six decision sites are enumerated (a CLOSED vocabulary, so the
 # assertions below can pin them exactly):
 #
 #   merge-policy        — Step 9's "Wait for explicit user confirmation before
@@ -33,6 +33,10 @@ set -uo pipefail
 #                         Bash/`Monitor` poll plus a narrated "will continue
 #                         when it lands" IS the silent abort: the process exits
 #                         the moment the model stops calling tools.
+#   requirement-ambiguity
+#                       — an under-specified requirement (#1722). The choice is
+#                         recorded under the PR body's `**Assumptions:**` so the
+#                         reviewer sees it; a destructive one is never defaulted.
 #
 # This file is the ONLY thing pinning fullsend's prose size for this change:
 # there is no `tests/test-fullsend-*budget*`, `tests/test-evolve-skill-budget.sh`
@@ -76,7 +80,8 @@ GRAMMAR_TEMPLATE="HEADLESS-DEFAULT: <site> decision=<what> reason=<why>"
 GRAMMAR_RE="HEADLESS-DEFAULT: [a-z0-9-]+ decision=[^[:space:]]+ reason="
 SENTINEL='**Headless:**'
 # stall-triage retired with the --spawn run-queue's agent-stalled wakes (#1636).
-SITES=(merge-policy unread-config-knob ci-red-budget permission-denied ci-wait)
+SITES=(merge-policy unread-config-knob ci-red-budget permission-denied ci-wait
+       requirement-ambiguity)
 
 SECTION_MAX_WORDS=200
 SENTENCE_MAX_WORDS=25
@@ -199,9 +204,9 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# A3 — all five decision sites are enumerated, each with a default.
+# A3 — all six decision sites are enumerated, each with a default.
 # ---------------------------------------------------------------------------
-scenario "A3: five enumerated decision sites, each naming a default"
+scenario "A3: six enumerated decision sites, each naming a default"
 
 for site in "${SITES[@]}"; do
   inc
@@ -432,6 +437,62 @@ for site in "${SITES[@]}"; do
     fail_msg "A9b: site '$site' missing from the docs headless section — the operator list has drifted from the skill's closed vocabulary"
   fi
 done
+
+# ---------------------------------------------------------------------------
+# A11 — an assumption made without the operator is visible at review (#1722):
+#       plan dispatch and execute record it, the PR body has a slot for it, and
+#       the evaluator reads that slot.
+# ---------------------------------------------------------------------------
+scenario "A11: requirement-ambiguity defaults reach the PR body and its reviewer"
+
+EXECUTE_SKILL="$ROOT/skills/execute-issue-plan/SKILL.md"
+PREVAL_SKILL="$ROOT/skills/evaluate-issue-pr/SKILL.md"
+ROUTING="$ROOT/skills/fullsend/references/dispatch-routing.md"
+
+inc
+if awk '/^   ## Summary$/ { s = 1; next } /^   ## Test plan$/ { s = 0 }
+        s && /^   \*\*Assumptions:\*\*/ { hit = 1 } END { exit !hit }' "$EXECUTE_SKILL"; then
+  pass_msg "A11: execute's PR body template carries '**Assumptions:**' between Summary and Test plan"
+else
+  fail_msg "A11: execute's PR body template has no '**Assumptions:**' line between Summary and Test plan"
+fi
+
+inc
+EXEC_RULE="$(grep -F -- 'requirement-ambiguity' "$EXECUTE_SKILL" || true)"
+if grep -qF -- '**Assumptions:**' <<<"$EXEC_RULE"; then
+  pass_msg "A11: execute's ambiguity rule records the choice under '**Assumptions:**'"
+else
+  fail_msg "A11: execute-issue-plan has no requirement-ambiguity rule naming '**Assumptions:**'"
+fi
+
+inc
+if grep -qF -- '**Assumptions:**' "$PREVAL_SKILL"; then
+  pass_msg "A11: evaluate-issue-pr reads '**Assumptions:**'"
+else
+  fail_msg "A11: evaluate-issue-pr does NOT name '**Assumptions:**' — a defaulted requirement goes unreviewed"
+fi
+
+inc
+PLAN_CONTRACT="$(grep -F -- '**Dispatch prompt contract.**' "$ROUTING" || true)"
+if grep -qF -- 'requirement-ambiguity' <<<"$PLAN_CONTRACT"; then
+  pass_msg "A11: the plan-issue dispatch prompt contract names requirement-ambiguity"
+else
+  fail_msg "A11: the plan-issue dispatch prompt contract does NOT name requirement-ambiguity"
+fi
+
+# ---------------------------------------------------------------------------
+# A12 — given-up issues are parked before the report, or the Stop guard reads
+#       them as unfinished until its cap (#1722).
+# ---------------------------------------------------------------------------
+scenario "A12: fullsend Step 8 parks the issues the run gave up on"
+
+inc
+STEP8="$(grep -E '^8\. .*transition-issue\.sh' "$FULLSEND" || true)"
+if grep -qF -- 'PIPELINE_LABELS_HUMAN' <<<"$STEP8"; then
+  pass_msg "A12: Step 8 parks with transition-issue.sh and PIPELINE_LABELS_HUMAN"
+else
+  fail_msg "A12: Step 8 does NOT park given-up issues with transition-issue.sh and PIPELINE_LABELS_HUMAN"
+fi
 
 # ---------------------------------------------------------------------------
 # A10 — negative control. Strip the section from a throwaway copy and re-run

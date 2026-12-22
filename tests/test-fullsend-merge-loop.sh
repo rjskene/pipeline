@@ -43,6 +43,8 @@ auto_merge_should_fire() {
   cat "$FAKE_GATE_DIR/$1" 2>/dev/null || echo green
 }
 FAKE
+# fullsend-clear-block-label.sh sources the gate file for its real filter + regex.
+grep '^_AMG_' "$ROOT/scripts/auto-merge-gate.sh" >> "$TMP/scripts/auto-merge-gate.sh"
 cat > "$TMP/scripts/fullsend-merge-rebase.sh" <<'FAKE'
 #!/bin/bash
 # fake rebase (test fixture): [--onto <ref> [--from <sha>]] <worktree> <PR>
@@ -73,8 +75,16 @@ case "$1 $2" in
   "issue view")
     case "$args" in
       *" --json state "*) v="GH_STATE_$3"; echo "${!v:-OPEN}" ;;
+      *" --json labels "*) cat "$FAKE_GATE_DIR/labels-$3" 2>/dev/null ;;
+      *" --json body,comments "*) cat "$FAKE_GATE_DIR/comments-$3" 2>/dev/null || echo '{"body":"","comments":[]}' ;;
       *) echo "" ;;
     esac ;;
+  "issue edit")
+    # Clearing the label turns the fake gate green.
+    case "$args" in *" --remove-label manual-merge "*) echo green > "$FAKE_GATE_DIR/$3" ;; esac ;;
+  "api repos/o/r/issues/7/events")
+    # Runs the caller's real --jq filter, which must stay the last argument.
+    jq -r "${@: -1}" "$FAKE_GATE_DIR/events-7" ;;
   "pr view")
     case "$args" in
       *" --json files "*) v="GH_FILES_$3"; printf '%b\n' "${!v:-}" ;;
@@ -351,6 +361,84 @@ grep -q '^gh pr merge' "$GH_LOG" && fail_msg "(d2) gh pr merge called" || pass_m
 [ -e "$PROJ/.claude/scratch/merge-loop/42.deferred" ] && fail_msg "(d2) no-verdict wrote 42.deferred" || pass_msg "(d2) no-verdict never touches the deferral counter"
 _gq="$(bash "$ROOT/scripts/fullsend-merge-loop.sh" --help)" && grep -q no-verdict <<<"$_gq" && pass_msg "(d2) merge-loop --help lists no-verdict" || fail_msg "(d2) merge-loop --help lacks no-verdict"
 _gq="$(bash "$ROOT/scripts/fullsend-gate.sh" --help)" && grep -q no-verdict <<<"$_gq" && pass_msg "(d2) gate --help lists no-verdict" || fail_msg "(d2) gate --help lacks no-verdict"
+
+# ---------------------------------------------------------------------------
+# seed_label <marker-assoc|none> <labeled-at> [<createdAt> <verdict>]... — issue 7
+# carries manual-merge; its loop marker comment is dated 10:00, the evaluations sit
+# on PR 42. Times are HH:MM. SEED_EOL is the evaluation bodies' line ending.
+seed_label() {
+  local assoc="$1" at="$2" d=2026-01-01T; shift 2
+  local eol="${SEED_EOL:-$'\n'}" evals='[]'
+  reset_gate
+  echo block-label > "$FAKE_GATE_DIR/7"
+  echo manual-merge > "$FAKE_GATE_DIR/labels-7"
+  [ "$assoc" = none ] || jq -n --arg a "$assoc" --arg t "${d}10:00:00Z" \
+    '{body:"",comments:[{authorAssociation:$a,author:{login:"u"},createdAt:$t,body:"<!-- pipeline:manual-merge-by-loop -->\nnote"}]}' \
+    > "$FAKE_GATE_DIR/comments-7"
+  jq -n --arg t "$d$at:00Z" --arg u "${d}23:00:00Z" \
+    '[{event:"labeled",label:{name:"manual-merge"},created_at:$t},{event:"labeled",label:{name:"pr-open"},created_at:$u}]' \
+    > "$FAKE_GATE_DIR/events-7"
+  while [ "$#" -gt 1 ]; do
+    evals=$(jq -c --arg t "$d$1:00Z" --arg b "## Evaluation$eol$eol**Verdict:** $2$eol" \
+      '. + [{authorAssociation:"OWNER",author:{login:"u"},createdAt:$t,body:$b}]' <<<"$evals")
+    shift 2
+  done
+  jq -n --argjson c "$evals" '{body:"",comments:$c}' > "$FAKE_GATE_DIR/comments-42"
+}
+# expect_cleared <tag> — label removed once before the merge, then merged.
+expect_cleared() {
+  local m n
+  m=$(grep -n '^gh pr merge 42 ' "$GH_LOG" | head -1 | cut -d: -f1)
+  # Stop at the merge: finalize-issue-labels.sh strips the label again afterwards.
+  n=$(head -n "${m:-0}" "$GH_LOG" | grep -c '^gh issue edit 7 .*--remove-label manual-merge')
+  [ "$n" = 1 ] && pass_msg "$1 label removed exactly once before the merge" || fail_msg "$1 pre-merge label removals=$n (merge line ${m:-none})"
+  grep -qxF 'CLEAR: issue=#7 pr=#42 label=cleared reason=approved' <<<"$ERR" && pass_msg "$1 CLEAR: label=cleared reason=approved" || fail_msg "$1 CLEAR line wrong: $ERR"
+  has_line 'LOOP: issue=#7 pr=#42 outcome=merged sha=abc42' && pass_msg "$1 outcome=merged" || fail_msg "$1 not merged: $OUT"
+}
+# expect_kept <tag> <reason> — label untouched, still block-label.
+expect_kept() {
+  grep -q -- '--remove-label' "$GH_LOG" && fail_msg "$1 label removed" || pass_msg "$1 no --remove-label call"
+  grep -qxF "CLEAR: issue=#7 pr=#42 label=kept reason=$2" <<<"$ERR" && pass_msg "$1 CLEAR: label=kept reason=$2" || fail_msg "$1 CLEAR line wrong: $ERR"
+  has_line 'LOOP: issue=#7 pr=#42 outcome=block-label' && pass_msg "$1 outcome=block-label" || fail_msg "$1 outcome wrong: $OUT"
+}
+
+scenario "(m1) loop-applied label + newer Approved evaluation: label cleared, merged"
+seed_label OWNER 09:00 09:00 Flagged 11:00 Approved
+run 7
+rc0 "(m1)"; expect_cleared "(m1)"
+
+scenario "(m2) no marker: an operator's label is kept"
+seed_label none 09:00 11:00 Approved
+run 7
+expect_kept "(m2)" no-marker
+
+scenario "(m3) label re-applied after the marker: kept"
+seed_label OWNER 11:00 12:00 Approved
+run 7
+expect_kept "(m3)" relabeled
+
+scenario "(m4) latest evaluation newer than the marker is not Approved: kept"
+seed_label OWNER 09:00 11:00 Approved 12:00 Flagged
+run 7
+expect_kept "(m4 re-flagged)" no-approved-eval
+seed_label OWNER 09:00 09:00 Approved
+run 7
+expect_kept "(m4 stale Approved)" no-approved-eval
+
+scenario "(m5) marker from an untrusted author: kept"
+seed_label NONE 09:00 11:00 Approved
+run 7
+expect_kept "(m5)" no-marker
+
+scenario "(m6) MANUAL_MERGE=1: the label is never cleared"
+seed_label OWNER 09:00 09:00 Flagged 11:00 Approved
+MANUAL_MERGE=1 run 7
+grep -q -- '--remove-label' "$GH_LOG" && fail_msg "(m6) label removed" || pass_msg "(m6) no --remove-label call"
+
+scenario "(m7) CRLF evaluation body: cleared like (m1)"
+SEED_EOL=$'\r\n' seed_label OWNER 09:00 09:00 Flagged 11:00 Approved
+run 7
+rc0 "(m7)"; expect_cleared "(m7)"
 
 # ---------------------------------------------------------------------------
 scenario "(g) failed check: exactly one rerun of the run id, then block-ci"

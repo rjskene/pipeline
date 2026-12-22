@@ -20,6 +20,8 @@
 #   TESTS_DIR=path scripts/run-test-suite.sh --chunk k/n
 #   scripts/run-test-suite.sh --changed-only [--base <ref>] [tests-dir]
 #   TESTS_DIR=path scripts/run-test-suite.sh --changed-only
+#   scripts/run-test-suite.sh --changed-only --chunk k/n     # k-th slice of the changed set
+#   PIPELINE_TEST_BUDGET_SECS=N scripts/run-test-suite.sh    # wall-clock budget (0 = off)
 #   PIPELINE_TEST_ROOT_OVERRIDE=1 scripts/run-test-suite.sh   # keep the caller's
 #     own PIPELINE_PROJECT_ROOT/CLAUDE_PLUGIN_ROOT/PIPELINE_USE_LOCAL_PLUGIN
 #     instead of scrubbing them (unused elsewhere in this repo today). ROOTS
@@ -44,14 +46,26 @@
 # An unresolved base or a non-repo TESTS_DIR fails OPEN to the
 # full suite with one `CHANGED-ONLY: <reason> — running the full suite` stderr
 # line and no summary. Otherwise prints one `CHANGED-ONLY: touched=<n>
-# selected=<k>/<total> scanners=<s> RESULT=pass|fail` line; mutually exclusive
-# with --chunk. When the diff touches any tests/-dir path, always-run SCANNER
+# selected=<k>/<total> scanners=<s> RESULT=pass|fail` line. Combined with
+# --chunk k/n (issue #1763) it runs only that stride slice of the selected set:
+# `selected=` still counts the whole set, ` chunk=k/n` precedes `RESULT=` to mark
+# the result partial, and the `CHUNK=` line prints too; on fail-open the slice is
+# of the full suite. When the diff touches any tests/-dir path, always-run SCANNER
 # tests are additionally selected — corpus tests whose text globs the tests
 # dir itself (e.g. `"$TESTS_DIR"/test*.sh`) and so name no single touched path
 # (issue #1339) — and counted in `scanners=<s>`.
 #
 # Each test is wrapped in `timeout 300` and `</dev/null` (mirrors the live
 # runner's hang-guard so an interactive `read` or a hang can't wedge a job).
+#
+# Clean stop + budget (issue #1763). That nested `timeout` owns its process
+# group, so a caller's `timeout N` around this script never reaches the tests by
+# itself; on TERM/INT/HUP the runner therefore kills every test it started
+# (TERM, then KILL), prints `STOPPED after <s>s` on stderr and exits 143 with NO
+# summary line: a stopped run has no verdict. PIPELINE_TEST_BUDGET_SECS is the
+# runner's own wall-clock budget in seconds, exit code 124 when it runs out;
+# 0 = off. Unset: 570 for --chunk/--changed-only (the agent foreground forms, just
+# under the 600s Bash cap), off for a default full run (CI).
 #
 # Post-suite worktree/branch leak guard (issue #1316). Fixture tests that drive
 # scripts/setup-worktree.sh once cut REAL worktrees + branches in the live repo
@@ -69,15 +83,28 @@
 # worktrees and branches — exactly where the leak lands);
 # PIPELINE_TEST_LEAK_GUARD_REPO=<path> redirects it (how the regression test
 # drives the guard against a throwaway repo) and an explicitly EMPTY value
-# disables it. Known false-positive shape: a legitimate, concurrently-started
-# orchestrator worktree (a real issue-number name such as wt-1317-<slug>, not a
-# wt-100-bar-style fixture name) landing mid-run — that is not a suite failure;
-# re-run, or set PIPELINE_TEST_LEAK_GUARD_REPO="" for that run. A guard repo
-# that is not a git repository is silently skipped.
+# disables it. Worktrees that scripts/setup-worktree.sh cuts OUTSIDE a test run
+# (a sibling orchestrator's) are exempt: it registers their branch in
+# <git-common-dir>/sibling-pipeline-branches, and only branches registered during
+# this run count (#1765). Worktrees made any other way mid-run (raw `git worktree
+# add`, path-c-split-worktree.sh leaves) are still reported; for those, re-run or
+# set PIPELINE_TEST_LEAK_GUARD_REPO="" for that run. A guard repo that is not a
+# git repository is silently skipped.
 
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+# Wall-clock budget (#1763): re-exec once under `timeout`. Before scrub_roots, so
+# the caller's PIPELINE_BASE_BRANCH survives; the 0 stops a second re-exec.
+_BUDGET="${PIPELINE_TEST_BUDGET_SECS:-}"
+if [ -z "$_BUDGET" ]; then
+  _BUDGET=0
+  for _a in "$@"; do case "$_a" in --chunk|--chunk=*|--changed-only) _BUDGET=570 ;; esac; done
+fi
+if [ "$_BUDGET" != 0 ]; then
+  exec env PIPELINE_TEST_BUDGET_SECS=0 timeout --foreground -k 15 "$_BUDGET" bash "${BASH_SOURCE[0]}" "$@"
+fi
 
 # Own-root scrub (#1389): every test this script spawns (default parallel
 # fan-out, --chunk, --changed-only — all inherit this exported process env)
@@ -106,6 +133,8 @@ scrub_roots() {
 # Caller-exported base is captured BEFORE the scrub; it still wins over config.
 _CALLER_BASE="${PIPELINE_BASE_BRANCH:-}"
 scrub_roots
+# Tells setup-worktree.sh that its caller is a test, so it does not register.
+export PIPELINE_TEST_SUITE_RUN=1
 
 # --chunk k/n (or --chunk=k/n), --changed-only, and --base <ref> parsing —
 # MUST happen before TESTS_DIR resolution so the positional tests-dir and the
@@ -154,13 +183,6 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
-
-# --changed-only and --chunk select mutually exclusive run modes (#1334).
-if [ "$CHUNK_MODE" -eq 1 ] && [ "$CHANGED_ONLY" -eq 1 ]; then
-  echo "run-test-suite.sh: --changed-only and --chunk are mutually exclusive" >&2
-  echo "usage: run-test-suite.sh [--chunk k/n | --changed-only [--base <ref>]] [tests-dir]" >&2
-  exit 2
-fi
 
 if [ "$CHUNK_MODE" -eq 1 ]; then
   if [[ "$CHUNK_RAW" =~ ^([0-9]+)/([0-9]+)$ ]]; then
@@ -316,7 +338,14 @@ leak_snapshot() {
 }
 
 LEAK_BEFORE=""
+SIB_REG=""
+SIB_SEEN=0
 if [ -n "$GUARD_REPO" ]; then
+  SIB_REG="$(git -C "$GUARD_REPO" rev-parse --git-common-dir)"
+  case "$SIB_REG" in /*) ;; *) SIB_REG="$GUARD_REPO/$SIB_REG" ;; esac
+  SIB_REG="$SIB_REG/sibling-pipeline-branches"
+  # Count BEFORE the snapshot: only branches registered during this run are exempt.
+  [ -f "$SIB_REG" ] && SIB_SEEN="$(wc -l < "$SIB_REG" | tr -d '[:space:]')"
   LEAK_BEFORE="$(mktemp)"
   leak_snapshot "$GUARD_REPO" > "$LEAK_BEFORE"
 fi
@@ -331,7 +360,63 @@ fi
 # tests CONFIRMED failing after a serial retry (the real failures).
 CANDIDATES="$(mktemp)"
 SENTINEL="$(mktemp)"
-export CANDIDATES
+RUN_LIST="$(mktemp)"
+RUN_PIDS="$(mktemp -d)"   # one file per running test, named by its PID
+XARGS_PID=""
+export CANDIDATES RUN_PIDS
+
+# proc_tree <pid...> — the live (non-zombie) PIDs among the arguments and all
+# their descendants.
+proc_tree() {
+  ps -A -o pid= -o ppid= -o stat= | awk -v roots="$*" '
+    BEGIN { n = split(roots, r, " "); for (i = 1; i <= n; i++) want[r[i]] = 1 }
+    $3 !~ /^Z/ { parent[$1] = $2 }
+    END {
+      do { grew = 0
+        for (p in parent) if (!(p in want) && (parent[p] in want)) { want[p] = 1; grew = 1 }
+      } while (grew)
+      for (p in want) if (p in parent) print p
+    }'
+}
+
+# Stop cleanly (#1763): kill every test this run started, then leave without a
+# summary line. Test PIDs come from RUN_PIDS because a caller's `timeout` may
+# already have killed xargs and the workers, orphaning the tests.
+stop_run() {
+  trap '' TERM INT HUP
+  local pids f i
+  pids="$XARGS_PID"
+  for f in "$RUN_PIDS"/*; do [ -e "$f" ] && pids="$pids ${f##*/}"; done
+  pids="$(proc_tree $pids)"
+  if [ -n "$pids" ]; then
+    kill -TERM $pids 2>/dev/null
+    sleep 1
+    # Re-walk from the same roots: a TERM-ignoring test may have forked since.
+    pids="$pids $(proc_tree $pids)"
+    kill -KILL $pids 2>/dev/null
+    for i in 1 2 3 4 5 6 7 8 9 10; do   # under load a killed PID can linger briefly
+      [ -n "$(proc_tree $pids)" ] || break
+      sleep 0.2
+    done
+  fi
+  rm -rf "$CANDIDATES" "$SENTINEL" "$RUN_LIST" "$RUN_PIDS" "${LEAK_BEFORE:-}"
+  echo "run-test-suite.sh: STOPPED after ${SECONDS}s - no verdict; split the run with --chunk k/n" >&2
+  exit 143
+}
+trap stop_run TERM INT HUP
+
+# run_timed <test> — run one test in the background under the hang-guard and
+# register its PID, so stop_run can reach it even when its worker is gone.
+run_timed() {
+  local pid rc=0
+  timeout 300 bash "$1" </dev/null &
+  pid=$!
+  : > "$RUN_PIDS/$pid"
+  wait "$pid" || rc=$?
+  rm -f "$RUN_PIDS/$pid"
+  return "$rc"
+}
+export -f run_timed
 
 # Per-file worker — exported so xargs-spawned bash subshells can call it.
 # Folds the Actions log per file (::group::/::endgroup::) and records any
@@ -341,7 +426,7 @@ run_one() {
   [ -f "$t" ] || return 0
   echo "::group::$t"
   local rc=0
-  timeout 300 bash "$t" </dev/null || rc=$?
+  run_timed "$t" || rc=$?
   echo "::endgroup::"
   if [ "$rc" -ne 0 ]; then
     printf '%s\t%s\n' "$rc" "$t" >> "$CANDIDATES"
@@ -352,14 +437,18 @@ export -f run_one
 
 # Phase 1 — PARALLEL fan-out. NUL-delimited to survive odd names; existence is
 # re-checked in run_one to dodge failglob/nullglob surprises.
-if [ "$CHUNK_MODE" -eq 1 ]; then
-  # Build the full sorted file list exactly as default mode does, then select
-  # a deterministic stride slice: 0-based index i belongs to chunk (i % n) + 1.
-  FULL_LIST="$(mktemp)"
+if [ "$CHANGED_ONLY" -eq 1 ]; then
+  cat "$SEL_LIST" > "$RUN_LIST"
+  rm -f "$SEL_LIST"
+else
   find "$TESTS_DIR" -maxdepth 1 -type f \
     \( -name 'test*.sh' -o -name 'test_*.sh' \) -print0 \
-    | sort -z > "$FULL_LIST"
+    | sort -z > "$RUN_LIST"
+fi
 
+if [ "$CHUNK_MODE" -eq 1 ]; then
+  # Deterministic stride slice of whatever this mode selected: 0-based index i
+  # belongs to chunk (i % n) + 1.
   CHUNK_LIST="$(mktemp)"
   i=0
   while IFS= read -r -d '' f; do
@@ -367,28 +456,19 @@ if [ "$CHUNK_MODE" -eq 1 ]; then
       printf '%s\0' "$f" >> "$CHUNK_LIST"
     fi
     i=$((i + 1))
-  done < "$FULL_LIST"
-  rm -f "$FULL_LIST"
-
-  if [ -s "$CHUNK_LIST" ]; then
-    FILE_COUNT="$(tr -cd '\0' < "$CHUNK_LIST" | wc -c | tr -d '[:space:]')"
-  else
-    FILE_COUNT=0
-  fi
-
-  xargs -0 -P "$PAR" -I{} bash -c 'run_one "$@"' _ {} < "$CHUNK_LIST"
-  rm -f "$CHUNK_LIST"
-elif [ "$CHANGED_ONLY" -eq 1 ]; then
-  if [ -s "$SEL_LIST" ]; then
-    xargs -0 -P "$PAR" -I{} bash -c 'run_one "$@"' _ {} < "$SEL_LIST"
-  fi
-  rm -f "$SEL_LIST"
-else
-  find "$TESTS_DIR" -maxdepth 1 -type f \
-    \( -name 'test*.sh' -o -name 'test_*.sh' \) -print0 \
-    | sort -z \
-    | xargs -0 -P "$PAR" -I{} bash -c 'run_one "$@"' _ {}
+  done < "$RUN_LIST"
+  mv -f "$CHUNK_LIST" "$RUN_LIST"
+  FILE_COUNT="$(tr -cd '\0' < "$RUN_LIST" | wc -c | tr -d '[:space:]')"
 fi
+
+if [ -s "$RUN_LIST" ]; then
+  # Background + wait: bash defers a trap while a foreground child runs.
+  xargs -0 -P "$PAR" -I{} bash -c 'run_one "$@"' _ {} < "$RUN_LIST" &
+  XARGS_PID=$!
+  wait "$XARGS_PID"
+  XARGS_PID=""
+fi
+rm -f "$RUN_LIST"
 
 # Phase 2 — SERIAL retry of every parallel-pass failure. The corpus is riddled
 # with `<producer> | grep -q` pipelines that, under `set -o pipefail`, return
@@ -406,7 +486,7 @@ if [ -s "$CANDIDATES" ]; then
     [ -n "$t" ] || continue
     echo "::group::retry $t"
     rc=0
-    timeout 300 bash "$t" </dev/null || rc=$?
+    run_timed "$t" || rc=$?
     echo "::endgroup::"
     if [ "$rc" -ne 0 ]; then
       printf '%s\t%s\n' "$rc" "$t" >> "$SENTINEL"
@@ -417,7 +497,7 @@ if [ -s "$CANDIDATES" ]; then
   done < <(cut -f2 "$CANDIDATES" | sort -u)
 fi
 
-rm -f "$CANDIDATES"
+rm -rf "$CANDIDATES" "$RUN_PIDS"
 
 CHUNK_RESULT="pass"
 if [ -s "$SENTINEL" ]; then
@@ -436,9 +516,14 @@ rm -f "$SENTINEL"
 if [ -n "$GUARD_REPO" ] && [ -n "$LEAK_BEFORE" ]; then
   LEAK_AFTER="$(mktemp)"
   LEAK_REPORT="$(mktemp)"
+  LEAK_SIBS="$(mktemp)"
   leak_snapshot "$GUARD_REPO" > "$LEAK_AFTER"
+  # Read AFTER the snapshot: setup-worktree.sh registers before it cuts.
+  [ -f "$SIB_REG" ] && tail -n "+$((SIB_SEEN + 1))" "$SIB_REG" > "$LEAK_SIBS"
   LC_ALL=C comm -13 "$LEAK_BEFORE" "$LEAK_AFTER" \
-    | awk -F'\t' '
+    | awk -F'\t' -v sibs="$LEAK_SIBS" '
+        BEGIN { while ((getline b < sibs) > 0) sib[b] = 1 }
+        ($1 == "W" && ($3 in sib)) || ($1 == "B" && ($2 in sib)) { next }
         $1 == "W" { printf "LEAK: worktree=%s branch=%s\n", $2, $3; consumed[$3] = 1; next }
         $1 == "B" { pending[++np] = $2; next }
         END {
@@ -455,11 +540,13 @@ if [ -n "$GUARD_REPO" ] && [ -n "$LEAK_BEFORE" ]; then
     echo "::error::leak guard: $leak_n new worktree/branch $leak_noun in $GUARD_REPO after the suite" >&2
     CHUNK_RESULT="fail"
   fi
-  rm -f "$LEAK_BEFORE" "$LEAK_AFTER" "$LEAK_REPORT"
+  rm -f "$LEAK_BEFORE" "$LEAK_AFTER" "$LEAK_REPORT" "$LEAK_SIBS"
 fi
 
 if [ "$CHANGED_ONLY" -eq 1 ]; then
-  echo "CHANGED-ONLY: touched=$TOUCHED_N selected=$SELECTED/$TOTAL scanners=$SCANNERS RESULT=$CHUNK_RESULT"
+  CO_CHUNK=""
+  [ "$CHUNK_MODE" -eq 1 ] && CO_CHUNK=" chunk=$CHUNK_K/$CHUNK_N"
+  echo "CHANGED-ONLY: touched=$TOUCHED_N selected=$SELECTED/$TOTAL scanners=$SCANNERS$CO_CHUNK RESULT=$CHUNK_RESULT"
 fi
 
 if [ "$CHUNK_MODE" -eq 1 ]; then

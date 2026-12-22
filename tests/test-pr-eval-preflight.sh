@@ -287,6 +287,30 @@ else
   fail_msg "case 2: the append CLOBBERED the original body"
 fi
 
+inc_scenario "Case 2a: an **Assumptions:** list under Summary is not a failure claim (#1722)"
+# The bullet carries the failure vocabulary the test-plan scan looks for; that
+# scan must not read it, with or without the pre-existing-failures section.
+BODY_ASSUMPTIONS='Closes #1445
+
+## Summary
+- did the thing
+
+**Assumptions:**
+- left the pre-existing failing parser test alone
+
+## Test plan
+- [x] `PIPELINE_TEST_CMD` — all tests pass
+'
+reset_env
+printf '%s\n## Pre-existing failures\nPRE-EXISTING: none\n' "$BODY_ASSUMPTIONS" > "$STUB_BODY_FILE"
+run_pf 1445 --pr 200 --worktree "$TMP/wt"
+expect_line "assumptions + section" "PREFLIGHT=ok REASON=none PR=200 FIXED=none"
+expect_shape "case 2a with section"
+printf '%s' "$BODY_ASSUMPTIONS" > "$STUB_BODY_FILE"
+run_pf 1445 --pr 200 --worktree "$TMP/wt"
+expect_line "assumptions, section absent" "PREFLIGHT=ok REASON=none PR=200 FIXED=body-contract"
+expect_shape "case 2a without section"
+
 inc_scenario "Case 2b: an UNREADABLE body never gets written -> block, body intact"
 #
 # The read is `gh pr view … --json body`; a `gh` blip returns rc!=0 with EMPTY

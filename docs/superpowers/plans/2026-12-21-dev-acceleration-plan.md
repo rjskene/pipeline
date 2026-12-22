@@ -1,6 +1,6 @@
 # Acceleration plan: order of work after the drill, the start table, and the brief for the pipeline-next briefs
 
-**Date:** 2026-12-21. **Status:** the owner approved the plan ("Approve everything", nine decisions, section 2) and then answered the three later decisions (section 9). Amended on 2026-12-21 for the owner's next direction, one standing build session (sections 13 to 15). Two spends before the weekly reset still need the owner's word, and the first campaign also needs the usage-gate mute put back (section 5); one small decision is new (section 13).
+**Date:** 2026-12-21. **Status:** the owner approved the plan ("Approve everything", nine decisions, section 2) and then answered the three later decisions (section 9). Amended on 2026-12-21 for the owner's next direction, one standing build session (sections 13 to 15). Amended on 2026-12-22 for more work at once (section 16); its four decisions are the owner's, and its pull request merges only after they are answered. Two spends before the weekly reset still need the owner's word, and the first campaign also needs the usage-gate mute put back (section 5); one small decision is new (section 13).
 **Baseline:** `staging` at `72a9937` (PR 1775 merged) for the counts; the state in sections 1 and 3 was read at `8639d16` (PR 1780 merged), and the usage gate's on the host at about 18:50 UTC on 2026-12-21.
 **Scope:** what runs after the proof drill, in what order, and on what condition the lead starts each piece, through WP9 of the [pipeline-next spec](../specs/2026-12-20-pipeline-next-design.md). The WP1 to WP9 briefs are not here: section 6 holds the brief for the work that writes them. Standing rules are in [docs/dev-structure.md](../../dev-structure.md) and are not repeated.
 **Source:** a draft made by read-only workflow agents inside the lead. This session checked it against the repository; section 12 lists what changed.
@@ -31,7 +31,7 @@
 **Stays one after another**
 
 - The structure-change package (section 14), before any work package.
-- WP1 alone; then the chain WP4, WP5, WP7, WP9.
+- WP1 alone. Then the pull requests of the chain WP4, WP5, WP6, WP7, WP9 open one after another; the packages before WP7 are built side by side (section 16).
 - The merge review: one `Agent` dispatch per pull request, because `merge-pr.sh` reads its audit record.
 - Code is written by slices, not by workflows.
 - The owner's approvals, and CI (3 to 4.5 minutes a run).
@@ -42,12 +42,12 @@
 |---|---|
 | #1722 runs in the first campaign, as WP1 starts | WP7 needs it in `staging` (spec 6.0); it and four bugs change files WP1 copies |
 | The spikes V1, V4, V5, V6, V8, V10, V11, V12 run while WP1 is built, not inside their packages | a failed spike changes a brief before its package starts |
-| WP8 runs beside WP7, not beside WP5 and WP6 | nothing depends on it; a measurement may not run beside a campaign |
-| A package starts when the pull requests it needs have merged, not when its group starts | idle slots are the main delay |
-| WP6 is built beside WP5 but opens its pull request after WP5's has merged | WP6's tests need files that ship in WP5 |
+| WP8 starts once the first campaign has reported (section 16) | nothing depends on it; a measurement may not run beside a campaign |
+| A package opens its pull request when the pull requests it needs have merged, not when its group does; WP5 and WP6 are sent before that (section 16) | idle slots are the main delay |
+| WP5 is built beside WP4, and WP6 beside WP5; each opens its pull request after the one before has merged | their tests need files the earlier package ships |
 | WP7 also waits for WP3 | the body validator runs at intake |
 
-**What each package needs merged first** (a reading of the spec; no code exists)
+**What each package needs merged before its pull request opens** (a reading of the spec; no code exists; when each is sent is in section 4)
 
 | Package | Needs | From the spec |
 |---|---|---|
@@ -100,7 +100,7 @@ Amended for the standing sessions (section 13).
 
 - **Sends:** the lead sends the brief to the standing session of that role as one message, after `get_session` shows the session at its row.
 - **Starts:** a new session. On a turn that a report began, the app turns this into a card for the owner.
-- **The lead counts no slots.** The build session queues the packages it is sent and keeps the limits itself: 3 slices at once in total, 2 while a campaign holds the lease, one full test run at a time.
+- **The lead counts no slots.** The build session queues the packages it is sent and keeps the limits itself: 6 slices at once in total, 4 while a campaign holds the lease, one full test run at a time (section 16).
 
 Every condition is one of six kinds. The lead reads the first four from a command under the table.
 
@@ -118,14 +118,14 @@ Every condition is one of six kinds. The lead reads the first four from a comman
 | #1722 split, the two pipeline issues and the note on #1763 of section 13 | `author`, starts once, then standing | the briefs document's pull request merged | done before the first campaign starts |
 | Structure change, after-merge check (section 14) | `build`, sends | the structure-change pull request merged; the main checkout level with `staging` | one `deep` dispatch and the self-test, on the live guard; the lead runs the self-test too (section 13) |
 | WP1 | `build`, sends | the after-merge check has reported; the briefs document's pull request merged | — |
-| First campaign: #1722, #1763 to #1767, #1770 | `trunk`, starts fresh | WP1 sent; `LEASE=free`; the split done; the usage gate, read with the config sourced, does not print `halt-7d` (before the weekly reset that needs the mute back); **owner's word** if before the weekly reset (section 5) | the build session runs at most 2 slices meanwhile |
+| First campaign: #1722, #1763 to #1767, #1770 | `trunk`, starts fresh | WP1 sent; `LEASE=free`; the split done; the usage gate, read with the config sourced, does not print `halt-7d` (before the weekly reset that needs the mute back); **owner's word** if before the weekly reset (section 5) | the build session runs at most 4 slices meanwhile |
 | Briefs work, stage 2 | this session, sends | WP1 sent; **owner's word** if before the weekly reset (section 5) | — |
 | WP1's merge | — | the first campaign has reported and `LEASE=free`; `staging` is an ancestor of WP1's branch; WP1's `guard` check is green on that head (it runs the build script's `--check`) | — |
 | WP2, WP3, WP4 | `build`, sends, in the order WP4, WP2, WP3 | WP1's pull request merged | side by side, within the slice limit |
-| WP5 | `build`, sends | WP4's pull request merged | — |
-| WP6 | `build`, sends | WP4's pull request merged | it opens its pull request only after WP5's has merged |
+| WP5 | `build`, sends | WP1's pull request merged | it opens its pull request only after WP4's has merged |
+| WP6 | `build`, sends | WP1's pull request merged | it opens its pull request only after WP5's has merged |
 | WP7 | `build`, sends | the pull requests of WP2, WP3, WP5 and WP6 merged; #1722 closed, and its pull request (named in the first campaign's report) merged with base `staging` | — |
-| WP8 | `lab` or the build session: the briefs document says which | WP7 sent; `LEASE=free` | no campaign while it measures |
+| WP8 | `lab` or the build session: the briefs document says which | the first campaign has reported; `LEASE=free` | no campaign while it measures; at most 4 headless sessions at a time |
 | WP9 | `build`, sends | WP7 sent | it opens its pull request only after WP7's has merged |
 | Simulation suite design | this session, sends | WP3's pull request merged; this session idle | — |
 | Second campaign: #1762, #1769, the new `next` issue, the two pipeline issues | `trunk`, starts fresh | WP1's and #1722's pull requests merged; `LEASE=free`; WP8 not measuring | lowest priority; its first step brings `next` up to `staging` (section 3) |
@@ -142,7 +142,8 @@ Every condition is one of six kinds. The lead reads the first four from a comman
 
 - Review and merge order inside a group follows the order the briefs were sent in.
 - The second campaign waits for WP1's merge: #1762 edits `.github/workflows/ci.yml`, which WP1 also edits.
-- "It opens its pull request only after ..." (WP6, WP9) is a rule in that package's brief, not a condition.
+- "It opens its pull request only after ..." (WP5, WP6, WP9) is a rule in that package's brief, not a condition.
+- Send order at WP1's merge: WP4, WP2, WP3, WP5, WP6 (section 16).
 - The drill's proof is no longer a condition: it is merged and accepted.
 
 ## 5. The weekly limit and paid credits
@@ -154,7 +155,7 @@ Every condition is one of six kinds. The lead reads the first four from a comman
 - So until the reset an unmuted gate stops every campaign before its first dispatch: the drill's step T (#1768) and the first campaign here.
 - The lead, the build session, this session and their subagents are not gated. They run on credits now.
 - The gate reads the plan's usage, not credit spend. With the weekly window muted nothing bounds a campaign's spend before the reset.
-- The mute is one line in the host's `pipeline.config`, a hand edit on the host: `PIPELINE_USAGE_GATE_SEVEN_DAY_ENABLED="false"`. Left in after the reset, it stops the next weekly limit from halting a campaign.
+- The mute is one line in the host's `pipeline.config`, a hand edit on the host: `PIPELINE_USAGE_GATE_SEVEN_DAY_ENABLED="false"`. It goes above the file's closing `set +a`: a line after it is set but not exported, and the gate, a child process, does not see it. Left in after the reset, it stops the next weekly limit from halting a campaign.
 - **Which reading counts.** The script reads only its environment, never `pipeline.config`. A campaign sources the file first (`skills/fullsend/SKILL.md`, "Boot"). So the reading that counts, here and in the start table, is the one with the file sourced: `( source ./pipeline.config && bash scripts/usage-gate.sh )`, run in the main checkout. Both run on this host with the mute in: the plain call prints `decision=halt-7d`; the sourced call prints `decision=proceed reason=seven-day-muted`.
 
 **Decided** (owner: "Yes, mute it"), **and where it stands now**
@@ -341,7 +342,7 @@ Still open, and blocking nothing here:
 | # | Decision | Where it lands |
 |---|---|---|
 | 1a | The drill-proof session (worktree `vibrant-colden-476610`, PR 1780), now titled `build: pipeline`, is the standing build session; the other three build sessions are archived | done; lead steps below |
-| 1b | Packages may run side by side inside it: 3 slices at once in total, 2 while a campaign holds the lease, one full test run at a time | section 4; section 14 puts it in the doc |
+| 1b | Packages may run side by side inside it: 3 slices at once in total, 2 while a campaign holds the lease, one full test run at a time | section 4; section 14 puts it in the doc; section 16 raises the numbers |
 | 1c | One standing session per role, except `trunk`: one fresh session per campaign | this section; section 14 |
 | 1d | A brief the lead sends by message is checked as G6 checks a start | section 14 |
 | 1e | A worker row at `xhigh`, kept only if one test dispatch runs at `xhigh` | section 14: the row goes in with the pull request; the dispatch is run after the merge, when the live guard has the row |
@@ -361,7 +362,7 @@ Still open, and blocking nothing here:
   The folder is removed once the pull request has merged.
 - **Serial work:** one `slice` at a time in the package's folder. The prompt names the folder, the files and the test files to run; the session checks the commit and dispatches the next.
 - **Parallel work in one package:** slices on disjoint files, each in its own slice worktree; the session merges their commits and runs the checks once. This is today's rule.
-- **Two packages at once:** each in its own folder, with its own slices and its own report, within the limits of decision 1b. Slices run in the background so the session can still answer the lead.
+- **Packages side by side:** each in its own folder, with its own slices and its own report, within the slice limits (section 16). Slices run in the background so the session can still answer the lead.
 - **The session itself** integrates, runs the full suite, opens the pull request and answers its review. It never reviews its own pull request.
 - **After compaction** the state is in the merged brief, the branch and the pull request. On each new package the session reads its brief from the document.
 
@@ -459,3 +460,102 @@ The lead sends this block to the standing build session as one message. It is th
 | 14, after the first review | every `DONE` line is a command, a named test or a quoted record |
 | 4, 13, 14, after the second review | the `deep` dispatch and the self-test move to a second report after the merge, because the live guard is the main checkout's; G7 is left alone; a decision on who brings the main checkout level |
 | 13, 14 | new |
+
+## 16. Amendment: more work at once
+
+**Owner, verbatim, in the lead's session and relayed by the lead:** "and increase parallelism as well", after "Go on all three" for the `author` session, the first campaign and stage 2. On usage: "weekly 2x usage that resets on Thursday".
+
+**Status:** the numbers and the order below are this session's proposal, and the four decisions at the end are the owner's.
+
+- **In force from this pull request's merge,** and not before: the standing rules, the start tables and the briefs change with it.
+- **It merges only after the owner has answered.** Until then the pull request is a draft, and `merge-pr.sh` refuses a draft (`state=DRAFT`, line 63).
+- **Four times yes:** the lead marks it ready and merges it as it is. **Any no:** it comes back to this session, which takes that part out before the merge. So `staging` never holds a value the owner has not approved.
+
+**What bounds work on this host** (read on 2026-12-22 at about 00:35 UTC)
+
+- 4 cores and 15 GB, shared with other projects' sessions. 9.4 GB was available with the lead, the build session, this session's stage 2 agents and those sessions running.
+- A full suite run takes every core: `scripts/run-test-suite.sh` fans out with `xargs -P` at the core count. With WP1's full run and six stage 2 agents going, the 1-minute load was 6.5.
+- Under a load of about 24, a quarter of the suite overran the 600 s cap (`docs/execute-issue-plan-design-notes.md`, #1708, the campaign of 2026-12-20).
+- A slice is a subagent inside the build session's own process. What it adds on the host is the few test files it runs. A headless child of a stage 2 spike took about 170 MB and 5% of one core.
+- Usage: the lead read the gate at `proceed` with the weekly window at 1%. Sessions and slices are not gated (section 5).
+- So the cores bound full test runs, and file ownership bounds slices. Usage bounds neither this week.
+
+**Limits**
+
+| Limit | Was | Proposed | Why |
+|---|---|---|---|
+| Slices at once, in total | 3 | 6 | five packages side by side (below); a slice costs little of a core |
+| Slices while a campaign holds the lease | 2 | 4 | a campaign's executors run test chunks on the same cores |
+| Full test runs | one at a time, by the build session | unchanged | one run takes every core |
+| Packages side by side in the build session | "two" in section 13, three in the start table | as many as the start table sends | the slice limit is the bound |
+| Agents that only read, or write only in a temp folder (a review, a search, a `plan` session's readers and spikes) | not stated | not slices, not counted | they run no tests in the repository |
+| WP8's headless sessions at a time | not stated | 4 | the cost measured above |
+| `trunk` sessions; `lab` measurements; a campaign beside a measurement | 1; 1; never | unchanged | the lease; usage is shared |
+
+- **Step back.** If a full suite run overruns the 600 s cap, or a test fails in the parallel pass and passes on the serial retry in two full runs in a row, the build session goes back to 3 and 2 and says so in its report. The rule is part of the limits bullet of `docs/dev-structure.md` and of rule 2.2 of the briefs document.
+- Nothing here is measured at 6 slices. The packages after WP1 are the measurement.
+
+**Order**
+
+| Change | Was | Proposed | What it removes | Risk |
+|---|---|---|---|---|
+| WP5 and WP6 are sent with WP4 | after WP4's pull request merged | when WP1's pull request has merged | the wait for WP4's build, full run, CI and review | WP5 is built against an interface, not merged code: the output line of `next-lock.sh verify`. The spec gives it in 6.5 under [Proposed], so WP4's brief now tells WP4 to keep it and pins it with a named case; WP5 tests against a stub until WP4 merges, then reads WP4's departures and has one case that runs the merged script |
+| WP8 starts earlier | WP7 sent | the first campaign has reported | a wait for packages it does not use | it delays the second campaign, which may not run beside a measurement |
+
+- **Pull requests still open one after another** along the chain WP4, WP5, WP6, WP7, WP9. Each takes `staging` in after the one before has merged, runs the full suite and then opens. So the table "What each package needs merged before its pull request opens" in section 3 holds as it was.
+- **Send order at WP1's merge:** WP4, WP2, WP3, WP5, WP6. The build session shares the six slices among them.
+- No two of the five own the same file (briefs document, section 4).
+- **Unchanged:** WP1 alone; WP7 after WP2, WP3, WP5 and WP6 have merged; WP9 after WP7 is sent; the suite design after WP3; the second campaign last.
+
+**Considered, not proposed**
+
+- **WP7 sent before WP5 and WP6 merge.** Its first three slices need only WP2 and WP3. But WP5 and WP7 both own `plugins/next/hooks/hooks.json`, and the standing rule is that no two live packages own the same file; and `next-step.sh` calls into four packages. Stage 2's brief check is reading what WP7 could build early. If it shows a clean split, that comes as its own amendment.
+- **A second full test run, or a second build session.** The first collides on the cores; the second is the owner's decision of section 13.
+- **Higher campaign caps** (`PIPELINE_CAMPAIGN_MAX_BC` 2, `PIPELINE_CAMPAIGN_MAX_AD` 5, in the host's `pipeline.config`). Each executor runs test chunks on the same cores; the overrun above was under a campaign.
+- **WP8 beside the first campaign.** `docs/dev-structure.md` rules out a campaign beside a measurement.
+
+**What the build session changes in WP1, which it is building now**
+
+- Nothing it has built. WP1's brief (5.3 of the briefs document) is unchanged.
+- From this amendment's merge its limit is 4 slices while the first campaign holds the lease, and 6 after. WP1's last three slices (doctor, init, the config example) may run at the same time.
+- Slices that are running finish as they are. No slice is split again.
+- The lead tells it in one message that quotes the whole limits bullet of `docs/dev-structure.md`, which carries the step-back rule. The message does not start with `ROLE:`, so the guard does not read it as a brief. The limit is text (rule R9): nothing waits for the main checkout to be level.
+
+**Lead steps this adds**
+
+1. When the owner has answered the four decisions: on four times yes, `gh pr ready <this pull request>`, then `merge-pr.sh`; on any no, back to this session first.
+1. After this pull request merges: the message to the build session, above.
+1. At WP1's merge: send WP4, WP2, WP3, WP5, WP6, each as its own brief.
+1. When the first campaign has reported and `LEASE=free`: start the `lab` session with brief 5.10. On a turn that a report began, that is a card for the owner.
+
+**Owner decisions**
+
+| # | Decision | Recommendation |
+|---|---|---|
+| 1 | Slices: 6 at once in total, 4 while a campaign holds the lease | yes; back to 3 and 2 on the step-back rule |
+| 2 | WP5 and WP6 are sent with WP4, at WP1's merge | yes |
+| 3 | WP8 starts when the first campaign has reported; the second campaign waits for it | yes: WP8 is the heavy user (15 cells of at least 30 dispatches) and usage is doubled until Thursday; the second campaign is the lowest priority |
+| 4 | The raised limits stay after Thursday | yes: the cores set them, not usage. The gate still stops a campaign at the weekly limit |
+
+**Where it lands, in this pull request**
+
+| File | Change |
+|---|---|
+| `docs/dev-structure.md` | packages side by side, not two; the limits bullet (6 and 4; what is not a slice; the step back); rule R9's "a slice over the limit" |
+| `tests/test-dev-structure-doc.sh` | the two cases that pin the numbers, one for what is not a slice and one for the step back; "3 slices at once" joins the old limits that must be gone. A gate file: `merge-pr.sh` merges it and names it in a comment |
+| this document | header; section 3 (order, departures); section 4 (the limits line, four rows, one bullet); section 13 (two lines); this section |
+| the briefs document | 2.2 (limits, the step back), 2.11 (WP8's sessions), 2.12 (WP5 added; departures read again; who uses a stub); the start table's rows for the first campaign, WP5, WP6 and WP8; section 4's table; WP4's brief (5.6: keep the lock's output line, one case); WP5's brief (5.7: built beside WP4, one case on the merged script) |
+
+**Verified**
+
+- `bash tests/test-dev-structure-doc.sh` exits 0 with the new numbers.
+- The guard's start check, dry run, allows the amended WP4, WP5 and WP6 briefs.
+- WP4, WP5 and WP6 share no path in `OWNS`, nor do they with WP2 or WP3 (a script over the briefs' `OWNS` lines).
+- `merge-pr.sh` does not hold a pull request for a gate file: it merges and posts a comment that names the file (lines 115 and 129 to 132).
+
+**Not verified**
+
+- That 6 slices and a full run fit on this host. No run at 6 exists.
+- That one build session keeps five packages apart over a long turn. The state is in the briefs, the branches and the pull requests.
+- How long WP8 measures, and so how long the second campaign waits.
+- When "Thursday" ends: the owner's words, no time read from the app.
