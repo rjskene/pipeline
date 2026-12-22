@@ -133,6 +133,9 @@ hook_named enforce-test-timeout.py "$(bash_event 'npm test')"
 next_check - "enforce-test-timeout.py knows the project's test command" '[ $RC -eq 2 ]'
 
 # --- the hand-written files -------------------------------------------------------------
+OUT="$(bash "$NEXT/scripts/fullsend-clear-block-label.sh" 7 8 2>&1)"; RC=$?
+next_check - "the merge loop finds the script that takes back a block label, which has nothing to do" \
+  '[ $RC -eq 0 ] && [ "$OUT" = "$(printf "CLEAR: issue=#%s pr=#none label=absent reason=none\n" 7 8)" ]'
 # hand_written PLUGIN: every file the build ledger does not list.
 hand_written() {
   (cd "$1" && find . -type f ! -name .assembled ! -path '*/__pycache__/*' | sed 's#^\./##' | grep -vxFf .assembled | sort)

@@ -8,8 +8,9 @@
 #   fullsend_resolve_merged_pr <N>   sets WT, BR, PR_NUM for issue <N>'s latest
 #                                    MERGED round PR (closed-issue re-entry)
 #
-# Derivation: EVERY worktree matching .claude/worktrees/${PIPELINE_WORKTREE_PREFIX:-wt}-<N>-*
-# under ${PIPELINE_PROJECT_ROOT:-$(pwd)} (newest mtime first) -> that worktree's
+# Derivation: EVERY registered worktree (`git worktree list`, from
+# ${PIPELINE_PROJECT_ROOT:-$(pwd)}) named ${PIPELINE_WORKTREE_PREFIX:-wt}-<N>[-*], else
+# the .claude/worktrees/ glob there (newest mtime first) -> that worktree's
 # branch -> `gh pr list --head <branch>`. Never recalled from orchestrator context.
 #
 # MULTI-ROUND (#1680): an issue that ships in rounds has one worktree + branch per
@@ -33,8 +34,21 @@
 # No top-level side effects — function definitions only.
 
 # _fullsend_round_worktrees <N> — the issue's worktree paths, newest mtime first.
+# Source: `git worktree list --porcelain` (the same from the main checkout and
+# from inside any linked worktree), basename `<prefix>-<N>` or `<prefix>-<N>-*`.
+# Only when git lists no match: the .claude/worktrees/ glob (standalone clones).
 _fullsend_round_worktrees() {
-  ls -dt "${PIPELINE_PROJECT_ROOT:-$(pwd)}/.claude/worktrees/${PIPELINE_WORKTREE_PREFIX:-wt}-$1-"* 2>/dev/null
+  local root="${PIPELINE_PROJECT_ROOT:-$(pwd)}" p="${PIPELINE_WORKTREE_PREFIX:-wt}-$1" line
+  local -a found=()
+  while IFS= read -r line; do
+    case "$line" in "worktree "*) line="${line#worktree }" ;; *) continue ;; esac
+    case "${line##*/}" in "$p"|"$p"-*) [ -d "$line" ] && found+=("$line") ;; esac
+  done < <(git -C "$root" worktree list --porcelain 2>/dev/null)
+  if [ "${#found[@]}" -gt 0 ]; then
+    ls -dt -- "${found[@]}"
+  else
+    ls -dt "$root/.claude/worktrees/$p-"* 2>/dev/null
+  fi
 }
 
 # shellcheck disable=SC2034  # WT/BR/PR_NUM/PR_CANDIDATES/PR_REFUSED are this function's outputs
