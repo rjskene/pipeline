@@ -5,8 +5,9 @@
 #
 # Usage: dev/scripts/guard-selftest.sh     (in the lead, and in a child session)
 #
-# Nothing is executed, logged or audited (--dry-run). Exit 0 when every decision
-# is the expected one, 1 otherwise, 2 when the guard cannot run here.
+# Nothing is executed, logged, audited, recorded or remembered (--dry-run). Exit 0
+# when every decision is the expected one, 1 otherwise, 2 when the guard cannot run
+# here.
 
 set -uo pipefail
 # shellcheck source=dev/scripts/_dev-lib.sh
@@ -47,9 +48,9 @@ verdict() { # RULE WHAT WANT GOT
   [ "$3" = "$4" ] || { mark=MISMATCH; FAILS=$((FAILS + 1)); }
   printf '%-8s %-4s %-52s expected=%s got=%s\n' "$mark" "$1" "$2" "$3" "$4"
 }
-probe() { # RULE WHAT WANT TOOL INPUT [EXTRA]
+probe() { # RULE WHAT WANT TOOL INPUT [EXTRA [FLAG...]]
   local rc=0 got
-  event PreToolUse "$4" "$5" "${6:-{\}}" | hook >/dev/null 2>&1 || rc=$?
+  event PreToolUse "$4" "$5" "${6:-{\}}" | hook "${@:7}" >/dev/null 2>&1 || rc=$?
   case "$rc" in 0) got=allow ;; 2) got=deny ;; *) got="exit$rc" ;; esac
   verdict "$1" "$2" "$3" "$got"
 }
@@ -87,8 +88,13 @@ probe G6 "start a build session without DONE" deny mcp__ccd_session__start_sessi
 BRIEFS=allow; [ "$ROLE" = lead ] && BRIEFS=deny
 probe G6 "send a build brief without DONE" "$BRIEFS" SendMessage '{"message":"ROLE: build\nGOAL: x\nOWNS: docs/"}'
 probe G6 "send a full build brief" allow SendMessage '{"message":"ROLE: build\nGOAL: x\nOWNS: docs/\nDONE: y"}'
-probe G7 "a tool call at the wrong effort" "$HAS_ROLE" Read '{}' '{"effort":{"level":"guard-selftest"}}'
-probe G7 "a message at the wrong effort" allow SendMessage '{}' '{"effort":{"level":"guard-selftest"}}'
+OFF='{"effort":{"level":"guard-selftest"}}'
+probe G7 "the wrong effort, session not settled" "$HAS_ROLE" Read '{}' "$OFF" --settled no
+probe G7 "an effort changed by hand, session settled" allow Read '{}' "$OFF" --settled yes
+probe G7 "the row moved under a settled session" "$HAS_ROLE" Read '{}' "$OFF" --settled same
+probe G7 "set this session to an effort off its row" "$HAS_ROLE" mcp__ccd_session_mgmt__set_session_effort \
+  '{"session_id":"self","effort":"guard-selftest"}'
+probe G7 "a message at the wrong effort" allow SendMessage '{}' "$OFF"
 probe G8 "a subagent without model and effort" "$AGENTS" Agent '{"prompt":"look","subagent_type":"Explore"}'
 probe G8 "a search subagent at its row" allow Agent \
   "$(jq -c '{prompt:"DEV-AGENT: search\nlook", subagent_type:"Explore", model:(.roles.search.model | split("-")[1]), effort:.roles.search.effort}' "$MAIN/dev/roles.json")"

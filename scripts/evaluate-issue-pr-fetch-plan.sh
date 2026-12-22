@@ -40,7 +40,9 @@ COMMENTS_JSON=$(bash "${CLAUDE_PLUGIN_ROOT}/scripts/filter-trusted-comments.sh" 
 PLAN=$(printf '%s' "$COMMENTS_JSON" | bash "${CLAUDE_PLUGIN_ROOT}/scripts/select-plan-comment.sh")
 printf '%s\n' "$PLAN"
 PLAN_EVAL=$(printf '%s' "$COMMENTS_JSON" | bash "${CLAUDE_PLUGIN_ROOT}/scripts/select-plan-eval-comment.sh")
-case "$PLAN_EVAL" in *'**Verdict:** Revise'*) printf 'PLAN-AMENDMENTS\n%s\n' "$PLAN_EVAL" ;; esac
+# The evaluation's own verdict: its first `**Verdict:**` line outside a fence.
+EVAL_VERDICT=$(awk '/^[[:space:]]*```/ { f = !f; next } !f && /^\*\*Verdict:\*\*/ { print; exit }' <<<"$PLAN_EVAL")
+case "$EVAL_VERDICT" in '**Verdict:** Revise'*) printf 'PLAN-AMENDMENTS\n%s\n' "$PLAN_EVAL" ;; esac
 # END-PLAN-FETCH
 
 if [ -z "$PLAN" ] || [ "$PLAN" = "null" ]; then
@@ -50,8 +52,8 @@ fi
 
 # Any other verdict: its Recommendations are advisory, printed so the evaluator
 # can verify them. The section is last in the template, so it runs to the end.
-case "$PLAN_EVAL" in
-  *'**Verdict:** Revise'*) ;;
+case "$EVAL_VERDICT" in
+  '**Verdict:** Revise'*) ;;
   *)
     RECS=$(printf '%s\n' "$PLAN_EVAL" | tr -d '\r' | awk '/^\*\*Recommendations:?\*\*/ { f = 1 } f')
     RECS_TEXT=$(printf '%s\n' "$RECS" | sed '1s/^\*\*Recommendations:*\*\*:*//' | tr -d '[:space:]')

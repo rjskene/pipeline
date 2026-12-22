@@ -9,6 +9,7 @@ set -uo pipefail
 #   T3  Approve + `None`, or no evaluation -> plan only
 #   T4  only the latest trusted evaluation is printed
 #   T5  no trusted plan -> STOP line rc 1, no advisory section
+#   T6  the verdict is the evaluation's own line, not one quoted in its body (#1787)
 #
 # `gh` is a PATH stub; fixtures live under one mktemp -d.
 
@@ -104,6 +105,34 @@ if [ "$rc" -eq 1 ] && out_has 'No implementation plan found for issue #77.' && !
   pass_msg "no trusted plan -> STOP line only"
 else
   fail_msg "no plan: $(dump)"
+fi
+
+# A verdict line quoted in the body is not the evaluation's own verdict: inline
+# code, plain text, blockquote, fence, and a bare line of its own.
+quoting() {
+  printf '\n- REC-ONE: inline `**Verdict:** %s` and plain **Verdict:** %s\n\n> **Verdict:** %s\n\n```\n**Verdict:** %s\n```\n\n**Verdict:** %s\n' "$1" "$1" "$1" "$1" "$1"
+}
+
+scenario "T6: a quoted verdict line is not the evaluation's own verdict"
+{ plan; evaluation OWNER Approve "$(quoting Revise)"; } | run_fetch; rc=$?
+if [ "$rc" -eq 0 ] && out_has 'PLAN-RECOMMENDATIONS (advisory' && out_has 'REC-ONE' \
+   && ! out_has 'PLAN-AMENDMENTS' && ! out_has 'SPEC-GAP-TEXT'; then
+  pass_msg "Approve quoting Revise -> advisory section only"
+else
+  fail_msg "Approve quoting Revise: $(dump)"
+fi
+{ plan; evaluation OWNER Revise "$(quoting Approve)"; } | run_fetch; rc=$?
+if [ "$rc" -eq 0 ] && out_has 'PLAN-AMENDMENTS' && out_has 'SPEC-GAP-TEXT' && out_has 'REC-ONE' \
+   && ! out_has 'PLAN-RECOMMENDATIONS'; then
+  pass_msg "Revise quoting Approve -> binding amendments"
+else
+  fail_msg "Revise quoting Approve: $(dump)"
+fi
+{ plan; comment OWNER $'## Plan Evaluation\n\n```\n**Verdict:** Revise\n```\n\n**Verdict:** Approve\n\n**Recommendations:**\n- REC-ONE\n'; } | run_fetch; rc=$?
+if [ "$rc" -eq 0 ] && out_has 'PLAN-RECOMMENDATIONS (advisory' && ! out_has 'PLAN-AMENDMENTS'; then
+  pass_msg "fenced Revise above the Approve line -> advisory section only"
+else
+  fail_msg "fenced Revise first: $(dump)"
 fi
 
 echo ""

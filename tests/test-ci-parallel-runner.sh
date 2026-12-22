@@ -10,8 +10,8 @@ set -uo pipefail
 #     exit codes by default, so the runner uses a mktemp sentinel file.
 #  2. .github/workflows/ci.yml wires the `tests` job to run-test-suite.sh (no
 #     inline `for t in tests/test` loop, no `|| true` swallow), caches the
-#     apt/jq setup (actions/cache present), and path-filters the heavy `tests`
-#     job while the `guard` job stays always-on (ungated).
+#     apt/jq setup (actions/cache present), and leaves both the `tests` and
+#     the `guard` job ungated, so both run on every diff (#1762).
 #  3. pipeline.config.example mirrors the parallel PIPELINE_TEST_CMD guidance
 #     and the gitignored-pipeline.config host-side hand-patch callout
 #     (dual-scan per CLAUDE.md #357 reference shape).
@@ -177,20 +177,40 @@ if [ -f "$CI_YML" ]; then
     fail_msg "ci.yml is missing an actions/cache step"
   fi
 
-  # Path-filter: the heavy `tests` job is path-scoped; `guard` stays ungated.
-  # The mechanism is a paths-filter action (job-level gate) rather than native
-  # on.pull_request.paths — native paths would make the required `tests` check
-  # silently DISAPPEAR on docs PRs (the #897 path-filter caveat). Instead the
-  # `tests` job always runs but short-circuits to no-op success on docs/prose
-  # diffs, so the required check still reports. Assert either the native
-  # paths/paths-ignore form OR the paths-filter action + a code-gated `if:`.
+  # No gate on `tests`: whole-tree tests read every tracked file, so a
+  # skill-only, agents-only or docs-only diff must run the suite too (#1762).
+  # Prints every gate that could keep the suite from running on some diff.
+  suite_gates() {
+    grep -nE '^[[:space:]]+(paths|paths-ignore):' "$1"
+    awk '/^  tests:/{f=1;next} f&&/^  [a-zA-Z_-]+:/{exit} f' "$1" | grep -E '^[[:space:]]+(- )?(if|needs):'
+  }
+
   inc
-  if grep -Eq '(paths|paths-ignore):' "$CI_YML" \
-     || { grep -q 'paths-filter' "$CI_YML" && grep -Eq 'needs\.changes\.outputs\.code' "$CI_YML"; }; then
-    pass_msg "ci.yml carries a path filter governing the tests job"
+  tests_block="$(awk '/^  tests:/{f=1;next} f&&/^  [a-zA-Z_-]+:/{exit} f' "$CI_YML")"
+  if grep -qF 'run: bash scripts/run-test-suite.sh' <<<"$tests_block"; then
+    pass_msg "tests job runs scripts/run-test-suite.sh"
   else
-    fail_msg "ci.yml has no path filter governing the tests job"
+    fail_msg "tests job block does not run scripts/run-test-suite.sh"
   fi
+
+  inc
+  gates="$(suite_gates "$CI_YML")"
+  if [ -z "$gates" ]; then
+    pass_msg "no gate keeps the suite from running on a skill-only, agents-only or docs-only diff"
+  else
+    fail_msg "ci.yml gates the tests job; gates found:"$'\n'"$gates"
+  fi
+
+  # Negative control: the guard sees a gate that is put back.
+  inc
+  gated_yml="$(mktemp)"
+  sed 's/^  tests:$/&\n    needs: changes/' "$CI_YML" > "$gated_yml"
+  if [ -n "$(suite_gates "$gated_yml")" ]; then
+    pass_msg "gate guard detects a 'needs: changes' put back on the tests job"
+  else
+    fail_msg "gate guard misses a 'needs: changes' put back on the tests job"
+  fi
+  rm -f "$gated_yml"
 
   # Guard always-on: assert no job-level `if:` gate sits inside the guard job.
   # Extract the guard job block (from `  guard:` to the next top-level job key).

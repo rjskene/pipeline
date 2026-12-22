@@ -42,6 +42,26 @@ check "one line per open PR" '[ "$(grep -c "^PR: " <<<"$OUT")" = 3 ]'
 check "one OVERLAP line for the shared file" '[ "$(grep "^OVERLAP: " <<<"$OUT")" = "OVERLAP: scripts/b #7 #8" ]'
 check "the audit mismatch" 'grep -F "AUDIT: t review pr=#7 ran=claude-opus-5-5/high want=claude-fable-5-2/high" <<<"$OUT" >/dev/null'
 
+mkdir -p "$STATE/sessions" "$MAIN/dev"
+echo '{"roles":{"lead":{"model":"claude-sonnet-5-6","effort":"medium"},"build":{"model":"claude-opus-5-6","effort":"high"}}}' > "$MAIN/dev/roles.json"
+seen() { jq -cn --arg s "$1" --arg r "$2" --arg m "${3:-}" --arg e "${4:-}" '{session:$s, host:"local_\($s)", role:$r, brief:{role:$r, model:$m, effort:$e}, last:null}' > "$STATE/sessions/$1.json"; }
+seen picked build; seen lead lead claude-haiku-5-5 low; seen reset build; seen based build; seen briefed build claude-fable-5-2 xhigh; seen gone ""
+{ echo '{"ts":"t1","session":"picked","model":"claude-opus-5-6","effort":"low","reason":"r","source":"app"}'
+  echo '{"ts":"t2","session":"local_lead","model":"claude-opus-5-6[1m]","effort":"high","reason":"owner: yes"}'
+  echo '{"ts":"t3","session":"reset","model":"claude-opus-5-6","effort":"low","reason":"r","source":"app"}'
+  echo 'not json'
+  echo '{"ts":"t4","session":"reset","reason":"r","source":"reset"}'
+  echo '{"ts":"t5","session":"based","model":"claude-opus-5-6","effort":"low","reason":"owner: yes"}'
+  echo '{"ts":"t6","session":"based","model":"claude-opus-5-6-20260101","effort":"high","reason":"owner: back"}'
+  echo '{"ts":"t7","session":"briefed","model":"claude-fable-5-2","effort":"xhigh","reason":"r"}'
+  echo '{"ts":"t8","session":"gone","model":"claude-fable-5-2","effort":"xhigh","reason":"r"}'
+  echo '{"ts":"t9","session":"unseen","model":"claude-fable-5-2","effort":"xhigh","reason":"r"}'; } > "$STATE/overrides.jsonl"
+run
+check "an accepted change prints an OVERRIDE line" 'grep -x "OVERRIDE: session=picked role=build model=claude-opus-5-6 effort=low source=app since=t1" <<<"$OUT" >/dev/null'
+check "a record written by role-override.sh prints one with source=lead" 'grep -x "OVERRIDE: session=lead role=lead model=claude-opus-5-6 effort=high source=lead since=t2" <<<"$OUT" >/dev/null'
+check "a session back at its base values prints none" '! grep -E "^OVERRIDE: session=(reset|based|briefed) " <<<"$OUT" >/dev/null'
+check "nor does a session without a role, or one the guard does not remember" '[ "$(grep -c "^OVERRIDE: " <<<"$OUT")" = 2 ]'
+
 git -C "$MAIN" checkout -q -- f; git -C "$MAIN" commit -q --allow-empty -m local; run
 check "a diverged main checkout" '[[ "$TOP" == *"trunk=clean level=diverged"* ]]'
 rm "$PRS"; run
