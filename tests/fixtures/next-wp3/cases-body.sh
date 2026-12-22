@@ -137,6 +137,8 @@ README.md src/export.py|- src/export.py and README.md
 setup.py src/export.py|- src/export.py and ./setup.py
 README.md|- docs/\n- README.md
 README.md|- docs/, README.md
+setup.py|- see https://x.org/a and setup.py
+lib/new.py|- docs/\n- src/new.rs\n  - lib/new.py
 README.md|- docs/:\n- src/, README.md
 README.md|- docs/: the manual\n- README.md
 src/export.py|- ./src/\n  - src/export.py
@@ -306,6 +308,7 @@ README.md|```\n.\n└── README.md\n```
 csv.py src/tsv.py|- src/tsv.py, csv.py
 express.js src/export.py|- src/export.py and `express.js`
 run.py src/export.py|- (src/export.py)\n  - run.py
+README.md|- docs/retros/new.rs, README.md
 README.md docs/retros/new.md|- docs/retros/new.md, README.md
 export/new.py|- plugins/\n  - export/new.py
 scripts/new.sh|- plugins/next/\n  - scripts/new.sh
@@ -353,6 +356,7 @@ next_check - "None, one word and what the template says the run passes over pass
 |- index.html, add a tag
 |- styles.css and theme.css
 |- .env.example add KEY
+|- .npmrc (new)
 |- CHANGELOG (entry)
 |- src/export (the folder)
 |- `Vagrantfile`: the box
@@ -404,7 +408,7 @@ next_check - "a file of the project is read whatever its extension or its charac
   'in_project ok "- the entry in src/main.rs" "- src/a,b.py" "- @types/new.d.ts" "- serve gets a flag" "- docs/a.md, express.js" "$(printf "%s\n" "- bin/build" "  - lib/new.py")" \
     && body_is affected-path "$(with_line "- the entry in src/main.rs")" && body_is affected-path "$(with_line "- serve gets a flag")"'
 next_check - "and it is refused where the run loses it" \
-  'in_project affected-path "- docs/a.md, package.json(scripts)" "- docs/a.md, src/main.rs:12" "- src/main.rs: do not change" "- docs/a.md, express.js:"'
+  'in_project affected-path "- docs/a.md, package.json(scripts)" "- docs/a.md, src/main.rs:12" "- docs/a.md (src/main.rs:12)" "$(printf "%s\n" "- src/main.rs" "- src/main.rs: do not change")" "- docs/a.md, express.js:"'
 MANY="$(for i in 1 2 3 4 5 6 7 8 9 10 11; do printf '### A%s: x\n- **Given:** a\n- **When:** b\n- **Expected:** c\n\n' "$i"; done)"
 MANY="$(awk -v many="$MANY" '/^## /{on=($0=="## Acceptance"); print; if(on) print "\n" many "\n"; next} !on' <<<"$GOOD")"
 next_check - "eleven cases count up to A11" \

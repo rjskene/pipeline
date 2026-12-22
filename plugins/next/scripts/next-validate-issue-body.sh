@@ -273,7 +273,7 @@ judge_other() {
   [[ "$path" =~ ^(.*[[:alnum:]])[^[:alnum:]/]*$ ]] && path="${BASH_REMATCH[1]}"
   if ! in_tree "$path"; then
     if tree_has "$path"; then folder="$path/"; near="$folder"
-    elif [[ "$path" == */* ]] && [[ -z "$first" || -z "$folder" ]]; then near="${path%/*}/"
+    elif [[ "$path" == */* ]]; then near="${path%/*}/"
     fi
     return 0
   fi
