@@ -38,7 +38,7 @@ for PART in "$@"; do
   next_repo "$T/$PART" || { echo "FAIL: no scratch project"; exit 1; }
   next_gh_stub "$T/$PART"
   P="$T/$PART/project"
-  source "$FIX/cases-$PART.sh"
+  ! next_has "$FIX/cases-$PART.sh" || source "$FIX/cases-$PART.sh"
 done
 next_check - "no part changed the commit, the identity or the core settings of this repository" '[ "$(here)" = "$BEFORE" ]'
 next_done

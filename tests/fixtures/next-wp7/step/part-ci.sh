@@ -9,11 +9,11 @@ ci_gone_later() { later "$1" 4 NONE; }
 repairs_ci() { rm "$G/ci-$(pr_of 3)"; work "$1" 'echo x > repaired'; }
 green_here() { in_wt "$1" 'git rm -qf check-red'; ci_breaks "$1"; }
 stays_red() { work "$1" 'touch check-red'; }
-# A run that failed, and one after it of the same name that is not over: twice, then it is green.
-runs_again() { good_executor "$1"; echo RERUN > "$G/ci-$(pr_of 6)"; echo 3 > "$G/reruns"; }
+# At the merge: a run that failed, and one after it of the same name that is not over yet.
+runs_again() { good_pr_eval "$1"; echo RERUN > "$G/ci-$(pr_of 6)"; echo 20 > "$G/reruns"; }
 rm -f "$D"/once-*
 ACT=([1/executor/implement]=ci_breaks [2/executor/implement]=ci_breaks [2/executor/ci-fix]=nothing [3/pr_eval]=ci_red_later [3/executor/ci-fix]=repairs_ci \
-  [4/pr_eval]=ci_gone_later [5/executor]=stays_red [5/executor_retry]=green_here [5/executor/ci-fix]=good_executor [6/executor/implement]=runs_again)
+  [4/pr_eval]=ci_gone_later [5/executor]=stays_red [5/executor_retry]=green_here [5/executor/ci-fix]=good_executor [6/pr_eval]=runs_again)
 UNTIL='task=ci-fix' drive
 FIXREPORT="$(cat "$(field "$(grep "issue=1 " <<<"$LINES")" report)")"
 drive
@@ -26,5 +26,5 @@ next_check WP7-1n "... also when the fresh executor was used before it" \
   'merged 5 && [ "$(sent "role=executor_retry issue=5 ")" = 1 ] && [ "$(sent "role=executor issue=5 attempt=1 task=ci-fix")" = 1 ] \
     && [ "$(grep "^DISPATCH .* issue=5 " <<<"$ALL" | sed -nE "s/.* role=([a-z_]+) .* task=([a-z-]+) .*/\1:\2/p" | paste -sd,)" = acceptance:acceptance,executor:implement,executor_retry:implement,executor:ci-fix,pr_eval:evaluate ]'
 next_check - "a failed check that runs again under its name is waited for, not repaired" \
-  'merged 6 && [ "$(sent "issue=6 .*task=ci-fix")" = 0 ] && [ "$(cat "$G/reruns")" = 0 ]'
+  'merged 6 && [ "$(sent "issue=6 .*task=ci-fix")" = 0 ] && [ "$(sent "role=pr_eval issue=6 ")" = 1 ] && [ "$(cat "$G/reruns")" = 0 ]'
 next_check WP7-1o "no check on the head at the merge: no-ci" 'parked 4 no-ci'
