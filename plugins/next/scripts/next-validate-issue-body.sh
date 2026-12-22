@@ -28,28 +28,38 @@
 #   placeholder          a `<...>` of the template is not filled in
 # Exit: 0 ok, 1 invalid, 2 usage error or unreadable input (no BODY= line).
 #
-# Affected areas: a file name is a word with an extension that _extract-body-paths.sh knows.
-# The run reads the names with that script's bp_body_paths, and this script asks it too:
+# Affected areas: a file name is a word with an extension that _extract-body-paths.sh knows,
+# or a file of the project. The run reads the names with that script's bp_body_paths, and
+# this script asks it too:
 #   - Each line: the run must read every file name on it, as it is written or completed from
 #     the project's files, and it must be one path from the project's root. So a name is
-#     refused with a line number, in quotes, bold or a link, joined to another name, with
-#     { } < > , ; : | or \ in it, or without a slash and with punctuation behind it
-#     (README.md,). One that starts with a mark, such as _ @ + or $, needs ./ before it. One
-#     beside or below a folder is refused when it may be meant from that folder. And the run
-#     drops a line with never, or with not behind do, does, must, should or will, if touch,
-#     change, edit, modify, alter or rewrite follows; "whenever" counts as never.
-#   - An item without a file name is refused unless it is None, or a single word, or starts
-#     with what the run passes over (see contract/issue-body.md): a folder, a pattern, a file
-#     with another extension, or a name that is in code marks or that the project has. A path
-#     without an extension, or a name in code marks, needs punctuation before any text.
+#     refused with a line number, in quotes, bold or a link, joined to another name or to
+#     text behind it, with { } < > , ; : | or \ in it, or without a slash and with punctuation
+#     behind it (README.md,). And the run drops a line with never, or with not behind do,
+#     does, must, should or will, if touch, change, edit, modify, alter or rewrite follows,
+#     also inside longer words such as whenever or unaltered.
+#   - A name needs ./ before it when the author may mean another file or no file: one that
+#     the project lacks and that starts with a mark such as _ @ + or $, or holds a second
+#     extension (lib/a.js/b.ts); one without a slash that follows a path in the same item
+#     (src/a.py, b.py), unless the project has it in its top folder and not beside that path;
+#     one without a slash below a folder, after a folder and a colon, or in a drawn tree; and
+#     a path below a folder that it does not start with, when it may start there.
+#   - An item without a file name is refused unless it is None, or a single word without
+#     marks, or starts with what the run passes over (see contract/issue-body.md): a folder,
+#     a pattern, a word with another extension, one of the names in LONE_FILE_RE, or a name
+#     that is in code marks or that the project has. A path without an extension, or a name
+#     in code marks, needs punctuation before any text.
 #   - An indented line below an item is part of it, and needs no name.
+#   - A word of more than 1000 characters is refused.
 #   - The whole body: the run must read no more and no less than from those lines. It reads
 #     more or less with a file name in a comment there, a second "Affected areas" or a
 #     "Files to change" anywhere, a level-1 heading in the section, or text beside its
 #     heading or in the next one that says not to change something.
-# Not judged, though the run may read them as paths: a URL, a --flag=value, a call such as
-# res.json(), a bare extension, and the products in PRODUCTS, unless one is first in its item,
-# in code marks or a file of the project. Not seen: that a name holds a space.
+# Not judged, though the run may read them as paths: a word with :// or --flag=, a json()
+# call such as res.json() if the project has no file res.json, bare extensions (.ts/.tsx),
+# and the products in PRODUCTS as a word of their own, unless one is first in its item, in
+# code marks or a file of the project. Not seen: that a name holds a space, that letters or
+# digits are joined to its front, or that it is meant from a folder named in another item.
 #
 # Headings, fields and placeholders inside a code fence or an HTML comment do not count.
 # Section and field names match in any case; CRLF line endings are fine.
@@ -161,15 +171,22 @@ EXT="${FILE_EXT_RE%\$}"
 NAME_RE="${EXT}(\$|[^[:alnum:].]|\\.(\$|[^[:alpha:]]|L[0-9]))"
 PRODUCTS='(node|next|nuxt|vue|react|ember|d3|three|p5|chart|express|discord|moment|alpine)\.js'
 # Words with an extension that are no file name: a URL, a flag, a call, a bare extension.
-NO_NAME_RE="^[^[:alnum:]]*(https?://|--[[:alnum:]-]+=)|^[^/]*\\.json\\(|^[[:punct:]]*(\\.(test|spec|d|min))?${EXT}([[:punct:]]*\$|/\\.)"
+NO_NAME_RE="^[^[:alnum:]]*([[:alpha:]]+://|--[[:alnum:]-]+=)|^([[:punct:]]*(\\.(test|spec|stories|d|min))?${EXT})+[[:punct:]]*\$"
+CALL_RE='^([^/]*|.*\))\.json\('
+# A path on its own, without the marks around it.
+PATH_RE='^[_(]*(.*[^_,.;:)])[_,.;:)]*$'
+# A line of a drawn tree.
+TREE_RE=$'^[[:space:]|]*[|+`]--|├|└'
 # Marks around a name; any other word with one of [ ] * ? is a pattern.
-MARKUP_RE="^\\(?(\\*\\*[^/]|\\[[^]]*(\$|\\][^/.]))|\\]\\(|${EXT}(\\?|[^[:alnum:]]*[]*])"
+MARKUP_RE="^\\(?(\\*\\*[^/]|\\[[^]]*(\$|\\][^/.]))|\\]\\(|^[^*]*${EXT}\\[|${EXT}[^[:alnum:]]*[]*]"
 NONE_RE='^[Nn](one|ONE)([^[:alnum:]]|$)'
 LONE_FILE_RE='^(Makefile|Dockerfile|Jenkinsfile|Gemfile|Procfile|Rakefile|Justfile|LICENSE|CODEOWNERS|CHANGELOG|README)$'
 affected_problems=()
 affected_lines=()         # the section's lines, without comments
 affected_paths=""         # what the run reads from them
-folder=""; items=0        # the folder that starts the item, and how many items there were
+items=0                   # how many items there were
+folder=""; near=""        # the folder that the item names, and that of its last path
+label=""                  # the folder that a colon follows, at once or at the item's end
 
 # in_tree <path>: a file of the project. tree_has <path>: a file or a folder of it.
 in_tree() { [[ $'\n'"$BP_TREE_INDEX"$'\n' == *$'\n'"$1"$'\n'* ]]; }
@@ -183,7 +200,7 @@ judge_affected() {
   affected_paths="$(bp_body_paths "$affected_paths")"
   for line in "${affected_lines[@]}"; do
     problem=""; negated=""
-    if [[ "$line" == *[Nn][OoEe\'][TtVv]* ]] && [ -z "$(bp_drop_negated_lines <<<"$line")" ]; then
+    if [[ "$line" == *[Nn][OoEe\'][TtVv]* ]] && [ -z "$(bp_drop_negated_lines <<<"$line" 2>/dev/null)" ]; then
       negated="the run drops a line that says not to touch, change or edit something"
     fi
     judge_item "$line"
@@ -198,39 +215,81 @@ judge_affected() {
   done < <(comm -23 <(sort -u <<<"$whole") <(sort -u <<<"$affected_paths"))
 }
 
+# read_by_run <path>: as it is written, or completed when one file of the project ends with it.
+read_by_run() {
+  local at=$'\n'"$affected_paths"$'\n' path
+  [[ "$at" != *$'\n'"$1"$'\n'* ]] || return 0
+  path="${at%%/"$1"$'\n'*}"; path="${path##*$'\n'}/$1"
+  [[ "$1" == */* && "$at" == *"/$1"$'\n'* ]] && in_tree "$path"
+}
+
 # judge_item <line>: sets $problem. It compares bytes, so that no locale makes a difference.
 judge_item() {
-  local LC_ALL=C item own=1 word words named=0 first=""
+  local LC_ALL=C item below=0 word words named=0 first="" name
   [[ "$1" =~ ^[[:space:]]*$BULLET(\[[ xX]\][[:space:]]+)?(.*)$ ]]; item="${BASH_REMATCH[4]}"
+  if [[ "$item" =~ $EXT\`[[:alnum:]] ]]; then problem="text is joined to a file name"; return; fi
   read -ra words <<<"${item//\`/}"
-  [[ "$1" != [[:space:]]* || "$items" = 0 ]] || own=0
-  if [ "$own" = 1 ]; then
-    items=$((items + 1)); folder=""; first="${words[0]-}"
+  [[ "$1" != [[:space:]]* || "$items" = 0 ]] || below=1
+  if [ "$below" = 0 ]; then
+    items=$((items + 1)); folder=""; near=""; first="${words[0]-}"
     [[ "$first" =~ ^[*_]*(.*[^*_,.\;:])[*_,.\;:]*$ ]] && first="${BASH_REMATCH[1]}"
-    [[ "$first" != */* || "$first" == *[][*?]* || "$first" =~ \.[[:alnum:]]+$ ]] || folder="${first%/}/"
-    folder="${folder#./}"
+    first="${first#./}"
+    if [[ "$first" == */* ]]; then
+      label=""
+      [[ "$first" == *[][*?]* || "$first" =~ \.[[:alnum:]]+$ ]] || in_tree "$first" || folder="${first%/}/"
+    elif [ -n "$first" ] && tree_has "$first" && ! in_tree "$first"; then
+      label=""; folder="$first/"
+    elif [ -n "$label" ]; then
+      folder="$label"
+    fi
+    near="$folder"
+    [ -z "$folder" ] || [[ "${words[0]}" != *: ]] || label="$folder"
   fi
   for word in "${words[@]+"${words[@]}"}"; do
     if [ "${#word}" -gt 1000 ]; then problem="'${word:0:40}...' is too long for a path"; return; fi
-    if [[ ! "$word" =~ $NAME_RE ]]; then
-      # Another extension, or none: the run reads it when the project has the file.
-      first=""; [[ "$word" == */* && "$word" =~ ^[_\(]*(.*[^_,.\;:\)])[_,.\;:\)]*$ ]] || continue
-      ! in_tree "${BASH_REMATCH[1]#./}" || named=1
-      continue
+    name=""; [[ "$word" =~ $PATH_RE ]] && name="${BASH_REMATCH[1]#./}"
+    if [[ "$name" =~ ^[[:alnum:]_@.-][^][*?,\;:\"\'\<\>{}|]*/$ ]] && ! in_tree "${name%/}"; then
+      folder="$name"; near="$name"
+      [[ "$word" != *: ]] || label="$name"
+    elif [[ "$word" =~ $NAME_RE ]]; then
+      judge_name "$word" "$1"
+      [ -z "$problem" ] || return 0
+    elif [[ "$word" == */* && ! "$word" =~ $NO_NAME_RE ]]; then
+      judge_other "$word"
+      [ -z "$problem" ] || return 0
     fi
-    judge_name "$word" "$1"
-    [ -z "$problem" ] || return 0
     first=""
   done
-  [ "$own" = 1 ] && [ "$named" = 0 ] && [[ ! "$item" =~ $NONE_RE ]] || return 0
+  [ "$below" = 1 ] || { label=""; [[ ! "$item" =~ :[*_\`]*[[:space:]]*$ ]] || label="$folder"; }
+  [ "$below" = 0 ] && [ "$named" = 0 ] && [[ ! "$item" =~ $NONE_RE ]] || return 0
   problem="$negated"
   [ -n "$problem" ] || passed_over "$item" || problem="no path is read"
 }
 
+# judge_other <word>: with another extension, or none, a path is read when the project has it.
+judge_other() {
+  local path="$1"
+  [[ "$path" =~ ^[^[:alnum:]_.@+]*(.*)$ ]]; path="${BASH_REMATCH[1]#./}"
+  [[ "$path" =~ ^(.*[[:alnum:]])(:[0-9]|#L[0-9]) ]] && path="${BASH_REMATCH[1]}"
+  [[ "$path" =~ ^(.*[[:alnum:]])[^[:alnum:]/]*$ ]] && path="${BASH_REMATCH[1]}"
+  if ! in_tree "$path"; then
+    if tree_has "$path"; then folder="$path/"; near="$folder"
+    elif [[ "$path" == */* ]] && [[ -z "$first" || -z "$folder" ]]; then near="${path%/*}/"
+    fi
+    return 0
+  fi
+  near="${path%/*}/"
+  if [ -n "$negated" ]; then problem="$negated"
+  elif read_by_run "$path"; then named=1
+  else problem="the run does not read '$1', write the bare path on a line of its own"
+  fi
+}
+
 # judge_name <word> <line>: sets $problem, or $named when the run reads the file name.
 judge_name() {
-  local word="$1" name lead tail path bare=0 at
+  local word="$1" name lead tail bare=0 at from="$near"
   [[ ! "$word" =~ $NO_NAME_RE ]] || return 0
+  if [[ "$word" =~ $CALL_RE ]]; then at="${BASH_REMATCH[1]}.json"; in_tree "${at#(}" || return 0; fi
   [[ ! "$word" =~ ^([^]]*)\]\(https?:// || "${BASH_REMATCH[1]}" =~ $NAME_RE ]] || return 0
   if [[ "$word" == *[][*?]* ]]; then
     [[ "$word" =~ $MARKUP_RE ]] || return 0
@@ -242,34 +301,37 @@ judge_name() {
   [[ "$name" != ./* ]] || { bare=1; name="${name#./}"; }
   if [[ -z "$first" && "${name,,}" =~ ^$PRODUCTS$ && "$2" != *"\`$name"* ]] && ! in_tree "$name"; then return 0; fi
   if [ -n "$negated" ]; then problem="$negated"; return; fi
-  # The run completes a path with a slash when one file of the project ends with it.
-  at=$'\n'"$affected_paths"$'\n'; path="${at%%/"$name"$'\n'*}"; path="${path##*$'\n'}/$name"
-  if [[ "$at" != *$'\n'"$name"$'\n'* ]] && ! { [[ "$name" == */* && "$at" == *"/$name"$'\n'* ]] && in_tree "$path"; }; then
+  if ! read_by_run "$name"; then
     problem="the run does not read '$word', write the bare path on a line of its own"; return
   fi
   named=1
+  [[ "$name" != */* ]] || near="${name%/*}/"
   if [[ "$lead" == *_* && "$tail" != *_* ]]; then problem="the run reads '$name' from '$word', write ./$word"; return; fi
-  ! in_tree "$name" || [ -n "$folder" ] || return 0
-  if [ "$bare" = 0 ] && ! in_tree "$name"; then
+  if ! in_tree "$name"; then
+    # Bytes C2, C3 97, C3 B7, E2, E3 80, EF and F0 start a sign, not a letter.
     # shellcheck disable=SC2101  # a class beside a range of bytes
-    if [[ "$name" != [$'\x80'-$'\xff'.[:alnum:]]* || "$name" == @($'\xe2'|$'\xe3\x80'|$'\xef'|$'\xf0')* ]] \
+    if [ "$bare" = 0 ] && [[ "$name" != [$'\x80'-$'\xff'.[:alnum:]]* \
+      || "$name" == @($'\xc2'|$'\xc3\x97'|$'\xc3\xb7'|$'\xe2'|$'\xe3\x80'|$'\xef'|$'\xf0')* ]] \
       && ! { [[ "$name" == */* ]] && tree_has "${name%%/*}"; }; then
-      problem="'$name' starts with a mark, write the bare path, or ./ before a name that starts so"; return
+      problem="'$word' starts with a mark, write the bare path, or ./ before a name that starts so"; return
+    fi
+    at="${name,,}"; at="${at//@(node|next|nuxt|vue|react|ember|d3|three|p5|chart|express|discord|moment|alpine).js\//x/}"
+    if [[ "$name" =~ //|(^|/)\.\.?\.?/|[]{}\<\>\"\|\\,\;:]|^[^/]*=|^[^\(]*\) ]] \
+      || { [ "$bare" = 0 ] && [[ "$at" =~ ${EXT}[^[:alnum:].] ]]; }; then
+      problem="'$word' is not one path from the project's root, or needs ./ before it"; return
     fi
   fi
-  at="${name,,}"; at="${at//@(node|next|nuxt|vue|react|ember|d3|three|p5|chart|express|discord|moment|alpine).js\//x/}"
-  if ! in_tree "$name" && [[ "$name" =~ //|(^|/)\.\.?\.?/|[]{}\<\>\"\|\\,\;:]|^[^/]*=|^[^\(]*\) || "$at" =~ ${EXT}[^[:alnum:].] ]]; then
-    problem="'$name' is not one path from the project's root"; return
+  [ "$bare" = 0 ] || return 0
+  # Another file may be meant: from the folder of the item or of the path before the name.
+  if [[ "$name" == */* ]]; then
+    at="${name%%/*}"
+    [ "$below" = 1 ] && [ -n "$folder" ] && [[ "$name" != "$folder"* ]] \
+      && { tree_has "$folder$at" || ! tree_has "$at"; } || return 0
+  elif [[ ! "$2" =~ $TREE_RE ]]; then
+    [ -n "$from" ] || return 0
+    [ -n "$folder" ] && [ "$below$label" != 0 ] || ! in_tree "$name" || in_tree "$from$name" || return 0
   fi
-  # Beside or below a folder, a name may be meant from there.
-  at="${name%%/*}"
-  if [[ -n "$folder" && "$bare" = 0 && "$name" != "$folder"* && ( "$own" = 0 || "$name" != */* ) ]] \
-    && { [ "$own$at" = "0$name" ] || tree_has "$folder$at" || ! tree_has "$at"; }; then
-    problem="is '$name' in $folder? write its path from the project's root, in an item of its own"; return
-  fi
-  if [[ "$2" == *[$'\xe2']$'\x94'[$'\x94\x9c']* && "$name" != */* ]] && ! in_tree "$name"; then
-    problem="write '$name' with its path from the project's root"
-  fi
+  problem="write '$name' with its path from the project's root, or ./$name if that is it"
 }
 
 # passed_over <item>: it is one word, or starts with a name that the run passes over.

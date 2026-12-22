@@ -130,10 +130,22 @@ docs/हिन्दी.md|- docs/हिन्दी.md
 docs/Übersicht.md|- docs/Übersicht.md: neu
 说明.md|- 说明.md
 react.js|- react.js
-express.js src/export.py|- src/export.py and `express.js`
 .test.ts src/export.py|- src/export.py, see .test.ts and .spec.ts, too
 src/export.py|- `src/export.py` - `data.json()` twice, res.status(400).json({ error })
 src/export.py|- src/export.py, src/export.py: do it well
+README.md src/export.py|- src/export.py and README.md
+setup.py src/export.py|- src/export.py and ./setup.py
+README.md|- docs/\n- README.md
+README.md|- docs/, README.md
+README.md|- `docs/` and `README.md`
+csv.py|- src/export/\n  - ./csv.py
+README.md|- docs/:\n- ./README.md
+README.md src/export.py|- docs/:\n- src/export.py\n- README.md
+tests/test-csv.sh|- src/export/:\n- tests/test-csv.sh
+vendor/hls.js/index.ts|- ./vendor/hls.js/index.ts
+(auth)/page.tsx|- ./(auth)/page.tsx
+.test.ts src/export.py|- src/export.py - reads *.ts,*.tsx and (.md|.sh), or .stories.tsx, .test.ts files
+src/export.py|- src/export.py - see ftp://x.org/a, then fetch(\x27/api\x27).json(x)
 .ts/.tsx src/export.py|- src/export.py (parse .json input, all .md files, .ts/.tsx)
 src/export.py|- src/export.py - calls `res.json()` once
 src/export.py|- src/export.py - upgrade node.js, then D3.js.
@@ -192,6 +204,9 @@ next_check WP3-1h "a line from which the run reads no path is refused" 'lines_ar
 |- src/export the folder
 |- [new]src/export.py
 |- `express.js`, the server
+|- src/export.py[1]
+|- src/export.py[^1]: quoting
+|- `src/export.py`s header
 |- App.js: the root
 |- `Config.json`: the root
 |- App.jsx, the root
@@ -266,6 +281,26 @@ docs/retros/README.md|- docs/retros/README.md and README.md.
 docs/cli.md|- docs/cli.md, "README.md"
 csv.py|- src/export\n  - csv.py
 a.py|- src/export/: a.py
+a.py|- In src/export/: a.py
+README.md|- docs/retros: README.md
+README.md|- docs: README.md
+README.md|- in docs/: README.md
+README.md|- see docs/retros, README.md
+README.md|- docs\n  - README.md
+README.md|- docs/:\n- README.md
+CHANGELOG.md README.md|- docs/:\n- `README.md`\n- CHANGELOG.md
+README.md|```\ndocs\n|-- README.md\n```
+README.md|```\n.\n└── README.md\n```
+csv.py src/tsv.py|- src/tsv.py, csv.py
+express.js src/export.py|- src/export.py and `express.js`
+run.py src/export.py|- (src/export.py)\n  - run.py
+README.md docs/retros/new.md|- docs/retros/new.md, README.md
+export/new.py|- plugins/\n  - export/new.py
+scripts/new.sh|- plugins/next/\n  - scripts/new.sh
+docs/cli.md|- docs/cli.md, src/export.py[1]
+§src/export.py|- §src/export.py
+×src/export.py|- ×src/export.py
+lib/a.js/b.ts|- lib/a.js/b.ts
 README.md|- docs/\n  - README.md
 csv.py|```\nsrc\n├── csv.py\n```
 src/a.py的b.py|- src/a.py的b.py
@@ -308,6 +343,8 @@ next_check - "None, one word and what the template says the run passes over pass
 |- src/export (the folder)
 |- `Vagrantfile`: the box
 |- src/ holds the cases
+|- packages/chart.js/
+|- src/, package.json(scripts)
 |- [ ] Makefile
 |- [x] src/new.rs
 |- **/*.py
@@ -341,9 +378,10 @@ next_check - "a word too long for a path is refused at once" \
 next_check - "the verdict on a path is the same with CRLF line endings" \
   'body_is ok "$(with_line "- \`src/export.py\`:" | sed "s/\$/\r/")" && body_is affected-path "$(with_line "- src/export.py:10" | sed "s/\$/\r/")"'
 # In a project that has the files, an extension or a character the run would not take is read.
-R="$T/rust"; mkdir -p "$R/src" "$R/@types" && : > "$R/@types/a.d.ts" && git -C "$R" init -q && : > "$R/src/main.rs" && : > "$R/src/a,b.py" && git -C "$R" add .
+R="$T/rust"; mkdir -p "$R/src" "$R/@types" && : > "$R/@types/a.d.ts" && git -C "$R" init -q && : > "$R/src/main.rs" && : > "$R/src/a,b.py" && : > "$R/package.json" && : > "$R/express.js" && git -C "$R" add .
 next_check - "a file of the project is read whatever its extension or its characters" \
-  '(cd "$R" && body_is ok "$(with_line "- the entry in src/main.rs")" && body_is ok "$(with_line "- src/a,b.py")" && body_is ok "$(with_line "- @types/new.d.ts")") && body_is affected-path "$(with_line "- the entry in src/main.rs")"'
+  '(cd "$R" && body_is affected-path "$(with_line "- docs/a.md, package.json(scripts)")" && body_is affected-path "$(with_line "- docs/a.md, src/main.rs:12")" \
+    && body_is affected-path "$(with_line "- src/main.rs: do not change")" && body_is affected-path "$(with_line "- docs/a.md, express.js:")" && body_is ok "$(with_line "- the entry in src/main.rs")" && body_is ok "$(with_line "- src/a,b.py")" && body_is ok "$(with_line "- @types/new.d.ts")") && body_is affected-path "$(with_line "- the entry in src/main.rs")"'
 MANY="$(for i in 1 2 3 4 5 6 7 8 9 10 11; do printf '### A%s: x\n- **Given:** a\n- **When:** b\n- **Expected:** c\n\n' "$i"; done)"
 MANY="$(awk -v many="$MANY" '/^## /{on=($0=="## Acceptance"); print; if(on) print "\n" many "\n"; next} !on' <<<"$GOOD")"
 next_check - "eleven cases count up to A11" \

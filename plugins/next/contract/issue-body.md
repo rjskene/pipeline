@@ -15,7 +15,8 @@ the issue is written and again when a run takes it in.
   comment included, to keep issues that touch the same file apart, so name no file that will
   not change. A note may follow after a space, without the words "do not change" or the like.
   No headings, links, line numbers, quotes, bold paths or sentences there. Put ./ before a
-  name that starts with a mark, as in ./_config.yml, and use no name with a space. The run
+  name that starts with a mark, as in ./_config.yml, and before a top-folder name that
+  follows another path in its item. Use no name with a space. The run
   passes over folders, names with [ ] * or ?, and a file in the top folder or not there yet
   whose extension it does not know, such as Makefile or src/new.rs.
 - Notes: a line "Blocked by #<number>" makes the run build that issue first.
