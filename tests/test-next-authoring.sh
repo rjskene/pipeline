@@ -51,7 +51,7 @@ sent_body() { cat "$(sed -E 's/.*--body-file ([^ ]+).*/\1/' <<<"$1")"; }
 # front <file> <key>: the value of a frontmatter key.
 front() { awk -v key="$2:" 'NR > 1 && $0 == "---" { exit } index($0, key) == 1 { print substr($0, length(key) + 2) }' "$1"; }
 
-for part in "$FIX"/cases-*.sh; do
-  source "$part"
+for part in body create-issues repro consolidate; do
+  source "$FIX/cases-$part.sh"
 done
 next_done

@@ -56,3 +56,8 @@ next_check - "when the new issue cannot be created, no source is closed" \
   '[ "$(tail -1 <<<"$OUT")" = "NEW=none" ] && [ "$(writes | wc -l)" = 1 ]'
 next_check - "the skill's text leaves the grouping and the cases to the owner" \
   'grep -q "The owner decides" "$CONS" && grep -q "Show the owner every case word for word. Only if they accept them," "$CONS"'
+
+# hooks_pass and $QUOTED are in cases-create-issues.sh.
+next_check - "the plugin's hooks let every command of the repro and consolidate skills through" \
+  '(for c in "$READ_FENCE" "$ROLE_FENCE" "$READY_FENCE" "$LIST_FENCE" "$GROUP_FENCE" "$CLOSE_FENCE"; do
+      [ -n "$c" ] && hooks_pass "$(fill "$c" "<N>" 12 "<numbers>" "21 22" "<sources>" "21 22" "<body>" "$QUOTED")" || exit 1; done)'
