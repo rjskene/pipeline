@@ -84,7 +84,7 @@ next_check - "a comment after a field's label is no text, on however many lines"
 next_check - "an open marker that its paragraph does not close hides nothing" \
   'body_is ok "$(without "s/^- \\*\\*Given:\\*\\* any store/- **Given:** a <!-- left open/; s/^- None\\./&\n-->/")"'
 next_check - "nor does one in a code span whose end marker is in another span" \
-  'body_is ok "$(without "s/^(- \\*\\*Given:\\*\\*) any store/\\1 \`<!--\` and\n\`-->\` in a cell\n- **When:** x/; /^- \\*\\*When:.. the owner runs .shop export --format xml/d")"'
+  'body_is ok "$(without "s/^(- \\*\\*Given:\\*\\*) any store/\\1 a \`<!--\` marker/; s/^- \\*\\*Expected:\\*\\* exit code 2/- **Expected:** no \`-->\` and exit code 2/")"'
 next_check - "a numbered list may hold a code block and the fields" \
   'body_is ok "$(without "s/^- None\\./1. \`\`\`sh\n   x\n## Notes\n   \`\`\`\n2) done/; s/^- \\*\\*Given:\\*\\*/1. **Given:**/; s/^- \\*\\*When:\\*\\*/2) __When:__/; s/^- \\*\\*Expected:/- __Expected__:/; s/^- (__Expected__:)\\*\\*/\\1/")"'
 next_check - "other spellings of a field, a heading and a bullet pass" \
