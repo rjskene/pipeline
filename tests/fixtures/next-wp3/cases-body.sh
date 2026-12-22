@@ -83,7 +83,7 @@ lines_are() {
   done
   wait; cat "$TMP_LINES"/*.out
   # Each line left its file, and none says a word.
-  [ "$n" -gt 0 ] && [ "$(ls "$TMP_LINES" | grep -c '\.out$')" = "$n" ] && ! cat "$TMP_LINES"/*.out | grep -q .
+  [ "$n" -gt 0 ] && [ "$(ls "$TMP_LINES" | grep -c '\.out$')" = "$n" ] && [ -z "$(cat "$TMP_LINES"/*.out)" ]
 }
 next_check WP3-1g "a path passes in or out of code marks, whatever punctuation or note follows, and the run reads it" 'lines_are ok <<"L"
 src/export.py|- `src/export.py`: quote every field
@@ -116,6 +116,22 @@ app/(shop)/cart.tsx|- app/(shop)/cart.tsx
 src/export.py|```\nsrc/export.py\n```
 src/export.py|- src/export.py <!-- the exporter -->
 src/export.py|- ### src/export.py
+.ts/.tsx src/export.py|- src/export.py (parse .json input, all .md files, .ts/.tsx)
+src/export.py|- src/export.py - calls `res.json()` once
+src/export.py|- src/export.py - upgrade node.js, then D3.js.
+src/export.py|- src/export.py - the glob "*.md"
+docs](https://x.org/a.md src/export.py|- src/export.py, see [the docs](https://x.org/a.md)
+src/export.py|- __src/export.py__
+src/export.py|- src/export.py must not be modified
+src/export.py|| src/export.py | quoting |
+src/export.py|- src/\n  - src/export.py
+_config.yml|- ./_config.yml
+__tests__/a.test.ts|- `./__tests__/a.test.ts`: new
+App.js|- App.js
+src/routes/+page.ts|- src/routes/+page.ts, new
+a.json|- ./a.json
+README.md docs/new.md|- docs/new.md and README.md for the rest
+plugins/next/contract/issue-body.md|- contract/issue-body.md
 src/export.py|```\n# src/export.py\n```
 L'
 next_check WP3-1h "a line from which the run reads no path is refused" 'lines_are refused <<"L"
@@ -145,6 +161,33 @@ next_check WP3-1h "a line from which the run reads no path is refused" 'lines_ar
 |- the exporter
 |1. the exporter
 |- Backend:
+|- Backend (all of it)
+|- App.js: the root
+|- `Config.json`: the root
+|- App.jsx, the root
+|- _README.md_ - the intro
+|- __README.md__
+|- **README.md**
+|- *README.md*
+|- `README.md`-intro
+|- src/export.py-12
+|- src/export.py-L12
+|- src/export.py_12
+|- src/export.py/12
+|- src/export.py.12
+|- src/export.ts/tsx
+|- package.json/yarn.lock
+|- [x]src/export.py
+|- src/export.py\x27s header
+|- (see README.md)
+|- **src/export.py (new)**
+|**Files to change:** src/export.py
+|  the exporter and its manual
+|- Next.js: the pages
+|- the caf\xe9 exporter
+|- caf\xe9
+|- src/new.rs:10, new
+|- src/<name>/new.rs
 |- execute/export skill text
 |The exporter and its page
 |- `exportCsv` quotes every field
@@ -167,6 +210,32 @@ https://x.org/a.md|- https://x.org/a.md
 ~/export.py|- ~/export.py
 ../export.py|- ../export.py
 -src/export.py|-src/export.py
+tests__/a.test.ts|- __tests__/a.test.ts
+config.yml|- _config.yml
+src/export.py/docs/cli.md|- `src/export.py`/`docs/cli.md`
+src/export.py+docs/cli.md|- src/export.py+docs/cli.md
+src/export.py&docs/cli.md|- src/export.py&docs/cli.md
+src/export.py-docs/cli.md|- src/export.py-docs/cli.md
+README.md/CHANGELOG.md|- README.md/CHANGELOG.md
+src/export.py→docs/cli.md|- src/export.py→docs/cli.md
+@src/export.py|- @src/export.py
+•src/export.py|•src/export.py
+→src/export.py|- →src/export.py
+1)src/export.py|1)src/export.py
++src/export.py|+src/export.py
+new)src/export.py|- (new)src/export.py
+.../export.py|- .../export.py
+src/.../export.py|- src/.../export.py
+@/src/export.ts|- @/src/export.ts
+$ROOT/src/export.py|- $ROOT/src/export.py
+src/../src/export.py|- src/../src/export.py
+src//export.py|- src//export.py
+src/<name>.py|- src/<name>.py
+src\export.py|- src\\export.py
+docs/cli.md|- docs/cli.md, App.jsx:12
+docs/cli.md|- docs/cli.md and **src/export.py (new)**
+export.py|- src/\n  - export.py
+cli.md|- `docs/`\n  - `cli.md`
 L'
 next_check - "None, one word and what the template says the run passes over pass without a path" 'lines_are ok <<"L"
 |None.
@@ -186,12 +255,39 @@ next_check - "None, one word and what the template says the run passes over pass
 |- src/[id]/page.tsx
 |- src/**
 |- .gitignore
+|- Makefile (new target)
+|- Makefile - add a target
+|- Dockerfile, Makefile
+|- src/new.rs add a handler
+|- src/ holds the cases
+|- [ ] Makefile
+|- [x] src/new.rs
+|- **/*.py
 L'
-next_check - "a line starting with ## in a comment ends the section for the run, so a path below it is refused" \
-  'body_is affected-path "$(with_line $'"'"'<!--\n## old\n-->\n- src/export.py'"'"')" && grep -q "a line above that starts with ## ends the section for the run: - src/export.py" "$T/err" \
-    && [ -z "$(run_reads "$(with_line $'"'"'<!--\n## old\n-->\n- src/export.py'"'"')")" ]'
+# The body as a whole: what a comment or another section adds to or takes from the run's list.
+PROTECTED=$'\n\n## Files that must not change\n\n- src/legacy.py'
+SAMPLE=$'\n\n## How to try it\n\n```md\n## Affected areas\n\n- src/sample.py\n```'
+bad=""
+while IFS='|' read -r word b; do
+  b="$(printf '%b' "$b")"
+  body_is affected-path "$b" && grep -q "^affected-path: the run .*$word" "$T/err" || bad+=" [$word: $(cat "$T/err" | head -2)]"
+done <<L
+does not read src/export.py: |$(with_line '<!--\n## old\n-->\n- src/export.py' | sed 's/$/\\n/' | tr -d '\n')
+does not read src/export.py: |$(with_line '- src/export.py<!-- the exporter -->' | sed 's/$/\\n/' | tr -d '\n')
+does not read src/export.py: |$(with_line '- src/export.py <!-- never change the header -->' | sed 's/$/\\n/' | tr -d '\n')
+does not read docs/export.md: |$(without 's/^## Affected.*/<!-- files -->&/' | sed 's/$/\\n/' | tr -d '\n')
+does not read docs/export.md: |$(without 's/^## Affected.*/& <!-- do not change this heading -->/' | sed 's/$/\\n/' | tr -d '\n')
+also reads src/old.py, |$(with_line '- src/export.py\n<!-- - src/old.py -->' | sed 's/$/\\n/' | tr -d '\n')
+also reads src/legacy.py, |$(without '/^## Notes/,$d' | sed 's/$/\\n/' | tr -d '\n')\n## Files that must not change\n\n- src/legacy.py\n\n## Notes\n\n- None.
+also reads src/sample.py, |$(sed 's/$/\\n/' <<<"$GOOD$SAMPLE" | tr -d '\n')
+also reads src/extra.py, |$(sed 's/$/\\n/' <<<"$GOOD" | tr -d '\n')\n**Files to change:**\n\n- src/extra.py
+does not end the section at: # Tests|$(with_line '- src/export.py\n\n# Tests' | sed 's/$/\\n/' | tr -d '\n')
+L
+next_check WP3-1i "a body from which the run reads less or more than its lines under Affected areas name is refused" '[ -z "$bad" ] || { echo "   $bad"; false; }'
+next_check - "a section after it that says not to change something may follow Notes" \
+  'body_is ok "$GOOD$PROTECTED"'
 next_check - "the refusal quotes the name that the run does not read" \
-  'body_is affected-path "$(with_line "- docs/cli.md, src/export.py:10")" && grep -q "^affected-path: the run does not read '"'"'src/export.py:10'"'"'," "$T/err"'
+  'body_is affected-path "$(with_line "- docs/cli.md, src/export.py:10")" && grep -q "^affected-path: the run does not read '"'"'src/export.py'"'"'," "$T/err"'
 next_check - "the verdict on a path is the same with CRLF line endings" \
   'body_is ok "$(with_line "- \`src/export.py\`:" | sed "s/\$/\r/")" && body_is affected-path "$(with_line "- src/export.py:10" | sed "s/\$/\r/")"'
 # In a project that has the files, an extension or a character the run would not take is read.

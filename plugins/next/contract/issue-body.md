@@ -3,18 +3,20 @@ The body of a pipeline-next issue. scripts/next-validate-issue-body.sh checks it
 the issue is written and again when a run takes it in.
 
 - Keep the five level-2 headings. Replace every <...>. Write "None." where a section has
-  nothing to say. Other level-2 sections may be added.
+  nothing to say. Other level-2 sections may be added, but no "Files to change", and right
+  after Affected areas none whose heading says not to change something.
 - Number the cases A1, A2, A3 without a gap. Each has its own level-3 heading, at the
   start of the line and in Acceptance, as below: the run finds no other. Each states Given,
   When and Expected; a field may run over several lines or hold a code block.
 - Mark a case (review), as A2 is below, only when nothing can be executed to test it:
   documentation, configuration, a pure refactor. Otherwise leave the mark out.
 - Affected areas: one file per line, with its path from the project's root, bare or in code
-  marks; a note may follow after a space. The run reads them to keep issues that touch the
-  same file apart, so name no file here that will not change. No headings, links, line
-  numbers, quotes, bold paths or sentences there. The run passes over folders, names with
-  [ ] * or ?, and a file in the top folder or not there yet whose extension it does not
-  know, such as Makefile or src/new.rs.
+  marks; a note may follow after a space. The run reads every file name there, one in a note
+  or in a comment too, to keep issues that touch the same file apart, so name no file that
+  will not change. No headings, links, line numbers, quotes, bold paths or sentences there.
+  Write ./_config.yml for a name that starts with _, and no name with a space. The run
+  passes over folders, names with [ ] * or ?, and a file in the top folder or not there yet
+  whose extension it does not know, such as Makefile or src/new.rs.
 - Notes: a line "Blocked by #<number>" makes the run build that issue first.
 - Leave this comment out of the issue.
 -->

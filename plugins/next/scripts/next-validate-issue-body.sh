@@ -28,18 +28,25 @@
 #   placeholder          a `<...>` of the template is not filled in
 # Exit: 0 ok, 1 invalid, 2 usage error or unreadable input (no BODY= line).
 #
-# Affected areas: _extract-body-paths.sh, with which the run reads them, is asked about each
-# line, so a line passes when that script reads its file names, whatever stands around them.
-# Refused are a line that starts with ##, a sentence without a path, a line that says not to
-# change a file, and a file name (one with an extension that script knows) that it loses or
-# misreads:
-#   - with a line number, in quotes, in bold or in a link
-#   - without a slash and with a colon, comma, full stop or bracket right after it: README.md,
-#   - two names without a space between them, {a,b}, or a path from outside the project
-# A line without such a name passes when it is None, or names what the run passes over (see
-# contract/issue-body.md): a folder, a pattern or another file, at its start, and text after
-# it only behind punctuation or code marks; or one word, such as Makefile.
-# An indented line without a bullet belongs to the line above it: it needs no path.
+# Affected areas: a file name is a word with an extension that _extract-body-paths.sh knows.
+# The run reads the names with that script's bp_body_paths, and this script asks it too:
+#   - Each line: the run must read every file name on it, just as it is written or completed
+#     from the project's files. So a name is refused with a line number, in quotes, bold or
+#     a link, joined to another name, outside the project, below a folder that it leaves
+#     out, without a slash and with punctuation behind it (README.md,), or starting with _
+#     (./_config.yml is read). So is every name on a line that the run drops: one with do,
+#     does, must, should or will and not, or never, and then touch, change, edit, modify,
+#     alter or rewrite.
+#   - A line without a file name is refused unless it is None, a single word, or starts with
+#     what the run passes over (see contract/issue-body.md): a folder, a pattern, or another
+#     file, whose name needs a slash or code marks if text follows. An indented line without
+#     a bullet, below an item, needs no name.
+#   - The whole body: the run must read no more and no less than from those lines. It reads
+#     more or less with a file name in a comment there, a second "Affected areas" or a
+#     "Files to change" anywhere, a level-1 heading in the section, or text beside its
+#     heading or in the next one that says not to change something.
+# Not taken for a file name: a URL, a --flag=value, Node.js and the like, a pattern, a bare
+# extension. Not seen: that a name holds a space.
 #
 # Headings, fields and placeholders inside a code fence or an HTML comment do not count.
 # Section and field names match in any case; CRLF line endings are fine.
@@ -141,26 +148,43 @@ FIELD_RE="^[[:space:]]*$BULLET"'[*_]*(given|when|expected)[*_]*:[*_]*(.*)$'
 # the mark, because `- A1: 12` may be a cell. Elsewhere: a heading like that of a case.
 STRAY_RE="^[[:space:]]*$BULLET"'((#+[[:space:]]*[*_]*|\*\*|__)A[0-9]+([^[:alnum:]]|$)|A[0-9]+[[:space:]]*\(review\)[[:space:]]*:)|^[[:space:]]*A[0-9]+[[:space:]]*:'
 ELSEWHERE_RE='^[[:space:]]*#+[[:space:]]*A[0-9]+[[:space:]]*(\(review\))?[[:space:]]*:'
-# A word that holds a file name with an extension the run knows; not Node.js, a flag, a URL.
-NAME_RE="${FILE_EXT_RE%\$}(\\.?\$|[^[:alnum:]_./-]|\\.[^[:alnum:]])"
-NO_NAME_RE='^\(?([A-Z][a-z]+\.js|--[[:alpha:]]|<?https?://)'
-# What the run may read as a path and is none, unless the project has a file of that name.
-MISREAD_RE="^([-/~]|\\.\\./)|[],:;|\"'<>{}=\\\\]"
-# Bold text, an open bracket or a link; anything else with one of [ ] * ? is a pattern.
-MARKUP_RE='^\(?(\*\*[^/]|\[[^]]*$)|\]\('
 # A whole value in angle brackets that reads as words, not as a tag, a link or an image.
 # Nor as an object that a program printed: <Response [200]>, <class 'int'>.
 NOT="][<>=\"'\`"
 PLACEHOLDER_RE="(^|:[*_]*|[-*+])[[:space:]]*<([[:alpha:]][^$NOT/]* [^$NOT]*[^$NOT/]|path|file|number|title|action|result)>\\.?[[:space:]]*\$|blocked by #<[[:alpha:]]+>"
 
-# paths_in <text>: the paths the run reads from it as a line under Affected areas.
-paths_in() {
-  local path
-  while IFS= read -r path; do
-    if [ -n "$path" ] && { [[ ! "$path" =~ $MISREAD_RE ]] || grep -Fxq -- "$path" <<<"$BP_TREE_INDEX"; }; then
-      printf '%s\n' "$path"
-    fi
-  done < <(bp_body_paths "## Affected areas"$'\n'"$1")
+# --- Affected areas ---
+EXT="${FILE_EXT_RE%\$}"
+NONE_RE='^[Nn](one|ONE)([^[:alnum:]]|$)'
+LONE_FILE_RE='^(Makefile|Dockerfile|Jenkinsfile|Gemfile|Procfile|Rakefile|Justfile|LICENSE|CODEOWNERS)$'
+affected_problems=()
+affected_paths=""         # what the run reads from the section's lines, one by one
+folder=""; items=0        # the folder of the item above, and how many items there were
+
+in_tree() { grep -Fxq -- "$1" <<<"$BP_TREE_INDEX"; }
+
+# names_in <text>: the file names that a reader sees in it, one per line.
+names_in() {
+  local name
+  # First out goes what is no file name, then the marks of emphasis around one; then the
+  # text is cut behind every extension and at every character that no file name has.
+  sed -E "s#https?://[^[:space:])>]*# #g; s/(^|[[:space:](])--[[:alnum:]-]+=[^[:space:]]*/\1 /g
+    s/(^|[^[:alnum:]_.@/-])(node|next|nuxt|vue|react|d3|three|express|chart|alpine|p5)\.js(\$|[^[:alnum:]/])/\1 \3/Ig
+    s/(^|[^[:alnum:]_.@/-])(r|res|resp|response|req|request)\.json\(/\1 (/Ig
+    s/\*\*([^*/])/ \1/g; s/(^|[[:space:](])[*_]+([^[:space:]*]*$EXT)[*_]/\1\2 /g
+    s/($EXT)(\$|\.\$|[^[:alnum:].]|\.[^[:alpha:]])/\1\n\3/g" <<<"$1" |
+    sed -E "s/.*[^][[:alnum:]_.+@()*?/-]//" | grep -E "$FILE_EXT_RE" |
+    while IFS= read -r name; do
+      name="${name#./}"
+      [[ "$name" =~ ^\[[xX]?\](.*)$ ]] && name="${BASH_REMATCH[1]}"
+      # Brackets belong to the name in pairs only.
+      while [[ "$name" =~ ^[^\(]*\)(.*)$ || "$name" =~ ^[^\[]*\](.*)$ || "$name" =~ ^[\(]([^\)]*)$ || "$name" =~ ^\[([^]]*)$ ]]; do
+        name="${BASH_REMATCH[1]}"
+      done
+      # What stands before a name; a folder may be called @types.
+      [[ "$name" == @[[:alnum:]]*/* && $'\n'"$BP_TREE_INDEX" == *$'\n'"${name%%/*}/"* ]] || name="${name##*([-+@\/])}"
+      [[ "$name" == *[][*?]* || "$name" =~ ^$EXT$ || -z "$name" ]] || printf '%s\n' "$name"
+    done
 }
 
 # passed_over <item>: it starts with a name that the run passes over.
@@ -175,47 +199,67 @@ passed_over() {
     [[ "$name" =~ ^(.*[^,.\;:])([,.\;:]+)$ ]] && { name="${BASH_REMATCH[1]}"; note="${BASH_REMATCH[2]}$note"; }
   fi
   note="${note#"${note%%[![:space:]]*}"}"
-  [[ ! "$name" =~ [[:space:]:#\"\'\<\>\|{}=()] && ! "$name" =~ $MARKUP_RE ]] || return 1
-  if [[ "$name" =~ [][/*?]|\.[[:alnum:]] ]]; then
+  [[ ! "$name" =~ [[:space:]:#\"\'\<\>\|{}=()] && ! "$name" =~ ^\*\*[^/]|\]\( ]] || return 1
+  [[ ! "$name" =~ $EXT$ || "$name" == *[][*?]* ]] || return 1
+  if [[ "$name" =~ $LONE_FILE_RE || "$name" =~ /$|[][*?]|/.*\.[[:alnum:]]+$ ]] || in_tree "$name"; then return 0; fi
+  if [[ "$name" =~ /|\.[[:alnum:]] ]]; then
     [ "$marked" = 1 ] || [[ ! "$note" =~ ^[[:alnum:]] ]]
   else
     [[ -z "$note" || "$note" == . ]] || { [ "$marked" = 1 ] && [[ ! "$note" =~ ^[[:alnum:]] ]]; }
   fi
 }
 
-# judge_affected <line> <the same as GitHub has it>: names what the run does not read from it.
-affected_problems=()
-cut=0                     # 1 below a line in a comment that ends the section for the run
+# judge_affected <line>: names what the run does not read from it.
 judge_affected() {
-  local problem
+  local problem=""
   shopt -u nocasematch
   bp_tree_index >/dev/null     # once, for every reading below
-  problem="$(affected_problem "$@")"
+  affected_problem "$1"
   [ -z "$problem" ] || affected_problems+=("affected-path|$problem: $1")
   shopt -s nocasematch
 }
+# affected_problem <line>: sets $problem.
 affected_problem() {
-  local item own=1 none=0 paths=0 word words bare
-  [[ "$1" != '##'* ]] || { echo "the run takes a line that starts with ## for the section's end"; return; }
-  [[ "$1" =~ ^[[:space:]]*$BULLET(.*)$ ]]; item="${BASH_REMATCH[3]}"
-  [[ "$1" != [[:space:]]* || -n "${BASH_REMATCH[1]}" ]] || own=0
-  [[ ! "$item" =~ ^[Nn](one|ONE)([^[:alnum:]]|$) ]] || none=1
-  read -ra words <<<"${item//\`/}"
-  for word in "${words[@]+"${words[@]}"}"; do
-    [[ "$word" =~ $NAME_RE && ! "$word" =~ $NO_NAME_RE ]] || continue
-    if [ -n "$(paths_in "$word")" ]; then paths=1; continue; fi
-    bare="${word%%+([_,.;:)])}"
-    if [[ "$word" != *[]*?[]* || ! "$bare" =~ $FILE_EXT_RE || "$bare" =~ $MARKUP_RE ]]; then
-      echo "the run does not read '$word', give the bare path a line of its own"; return
+  local item text paths path name names own=1 negated=""
+  if [[ "$1" == '##'* ]]; then problem="the run takes a line that starts with ## for the section's end"; return; fi
+  [[ "$1" =~ ^[[:space:]]*$BULLET(\[[ xX]\][[:space:]]+)?(.*)$ ]] || { problem="a character that cannot be read"; return; }
+  item="${BASH_REMATCH[4]}"
+  [[ "$1" != [[:space:]]* || -n "${BASH_REMATCH[1]}" || "$items" = 0 ]] || own=0
+  items=$((items + own))
+  paths="$(bp_body_paths "## Affected areas"$'\n'"$1")"
+  [ -z "$paths" ] || affected_paths+="$paths"$'\n'
+  text="${1//\`/}"
+  if [[ "$text" =~ [}\>][^[:space:]]*${EXT}([^[:alnum:]]|$) ]]; then problem="write out each file name"; return; fi
+  # A file of the project may have a name that would look like two.
+  while IFS= read -r path; do
+    [[ ! "$path" =~ ${EXT}[^[:alnum:].]|[^][:alnum:]_.+@()/-] ]] || ! in_tree "$path" || text="${text//"$path"/}"
+  done <<<"$paths"
+  names="$(names_in "$text")"
+  [ -n "$(bp_drop_negated_lines <<<"$1")" ] || negated="the run passes over a line that says not to change something"
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    if [[ "$name" =~ //|(^|/)\.\.\.?/ ]]; then problem="'$name' is no path from the project's root"; return; fi
+    if [[ -n "$folder" && "$1" == [[:space:]]* && "$name" != "$folder"* ]]; then
+      problem="write '$name' with its path from the project's root"; return
     fi
-  done
-  if [ -z "$(bp_drop_negated_lines <<<"$2")" ]; then
-    [ "$paths" = 0 ] && [ "$none$own" != 01 ] || echo "the run passes over a line that says not to change something"
-  elif [ "$paths" = 1 ]; then
-    [ "$cut" = 0 ] || echo "a line above that starts with ## ends the section for the run"
-  elif [ "$own" = 1 ] && [ "$none" = 0 ] && [ -z "$(paths_in "$item")" ] && ! passed_over "$item"; then
-    echo "no path is read"
-  fi
+    grep -Fxq -- "$name" <<<"$paths" && continue
+    # The run completes a part of a path that only one of the project's files ends with.
+    path="$(awk -v s="/$name" 'length($0) > length(s) && substr($0, length($0) - length(s) + 1) == s' <<<"$paths")"
+    [ -n "$path" ] && in_tree "$path" && continue
+    if [ -n "$negated" ]; then
+      problem="$negated"
+    elif [[ "$name" == _* ]]; then
+      problem="the run does not read '$name', write ./$name"
+    else
+      problem="the run does not read '$name', write the bare path on a line of its own"
+    fi
+    return
+  done <<<"$names"
+  [[ "$1" == [[:space:]]* ]] || { folder=""; [[ ! "$item" =~ ^\`?([^[:space:]\`]+/)\`?([^[:alnum:]]|$) ]] || folder="${BASH_REMATCH[1]#./}"; }
+  [ -z "$names" ] && [ "$own" = 1 ] && [[ ! "$item" =~ $NONE_RE ]] || return 0
+  while IFS= read -r path; do [ -z "$path" ] || ! in_tree "$path" || return 0; done <<<"$paths"
+  problem="$negated"
+  [ -n "$problem" ] || passed_over "$item" || problem="no path is read"
 }
 
 shopt -s nocasematch extglob
@@ -228,7 +272,7 @@ for ((at = 0; at < ${#lines[@]}; at++)); do
       fence=""
     else
       mark_text "$line"
-      [ "$section" != affected-areas ] || ! has_text "$line" || judge_affected "$line" "$line"
+      [ "$section" != affected-areas ] || ! has_text "$line" || judge_affected "$line"
     fi
     continue
   fi
@@ -244,6 +288,7 @@ for ((at = 0; at < ${#lines[@]}; at++)); do
   if [[ "$line" =~ $HEADING_RE ]]; then
     level="${BASH_REMATCH[1]}"; name="${BASH_REMATCH[2]}"
     close_case
+    [ "$section$level" != affected-areas# ] || affected_problems+=("affected-path|the run does not end the section at: $line")
     section=""
     [ "$level" = '##' ] || continue
     [[ "$name" =~ ^(.*[^#[:space:]])[[:space:]#]*$ ]] && name="${BASH_REMATCH[1]}"
@@ -262,8 +307,7 @@ for ((at = 0; at < ${#lines[@]}; at++)); do
   if [ -n "$section" ] && [[ "$line" =~ $PLACEHOLDER_RE && "$line" != *'<details '* ]]; then
     placeholders+=("placeholder|not filled in: $line")
   fi
-  if [ "$section" = affected-areas ] && [[ "${lines[at]}" == '##'* && "$line" != '##'* ]]; then cut=1; fi
-  if [ "$section" = affected-areas ] && has_text "$line"; then judge_affected "$line" "${lines[at]}"; fi
+  if [ "$section" = affected-areas ] && has_text "$line"; then judge_affected "$line"; fi
   if [ "$section" = acceptance ]; then
     if [[ "$line" =~ ^###[[:space:]] ]]; then
       close_case
@@ -290,6 +334,15 @@ for ((at = 0; at < ${#lines[@]}; at++)); do
 done
 close_case
 shopt -u nocasematch
+if [[ "$seen" == *" affected-areas "* ]]; then
+  whole="$(bp_body_paths "$body" | sort -u)"; affected_paths="$(sort -u <<<"${affected_paths%$'\n'}")"
+  while IFS= read -r name; do
+    [ -z "$name" ] || affected_problems+=("affected-path|the run does not read $name: the section's heading, a comment or a line that starts with ## is in the way")
+  done < <(comm -13 <(printf '%s\n' "$whole") <(printf '%s\n' "$affected_paths"))
+  while IFS= read -r name; do
+    [ -z "$name" ] || affected_problems+=("affected-path|the run also reads $name, from a comment, another Affected areas or Files to change, or below a heading that says not to change something")
+  done < <(comm -23 <(printf '%s\n' "$whole") <(printf '%s\n' "$affected_paths"))
+fi
 
 # --- The verdict: structure first, then the cases, then what was left unfilled ------
 if [ -z "${body//[[:space:]]/}" ]; then
