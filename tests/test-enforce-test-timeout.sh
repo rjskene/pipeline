@@ -83,6 +83,15 @@ DENY_CMDS=(
   'bash -c "bash tests/test-a.sh"'
   'eval "$PIPELINE_TEST_CMD"'
   '$PIPELINE_TEST_CMD'
+  # #1764: a substitution the shell expands runs its body
+  'OUT=$(bash tests/test-a.sh)'
+  'echo "$(bash tests/test-a.sh)"'
+  'OUT="$(cd /x && bash tests/test-a.sh 2>&1 | tail -5)"'
+  'OUT=`bash tests/test-a.sh`'
+  'echo "`bash tests/test-a.sh`"'
+  'echo "$(echo "$(bash "tests/test-a.sh")")"'
+  'echo "${X:-$($PIPELINE_TEST_CMD)}"'
+  $'bash <<\'EOF\'\nX="$(bash tests/test-a.sh)"\nEOF'
 )
 
 echo "Task 1: deny matrix (no timeout)"
@@ -105,6 +114,8 @@ expect_rc 0 "allow run_in_background" \
 
 echo "Task 1: allow non-test commands"
 HEREDOC_CMD=$'cat > /tmp/x.sh <<\'EOF\'\nbash tests/test-a.sh\nEOF'
+SUBST_HEREDOC_CMD=$'git commit -m "$(cat <<\'EOF\'\nrun `bash tests/test-a.sh` and $(bash tests/test-a.sh)\nEOF\n)"'
+# shellcheck disable=SC2016  # literal $VARS are test payload, not expansions
 ALLOW_CMDS=(
   'cat tests/test-foo.sh'
   'grep -n x tests/test-a.sh'
@@ -117,6 +128,17 @@ ALLOW_CMDS=(
   'sh -c "wc -l scripts/run-test-suite.sh"'
   'bash -lc "grep -n x /abs/tests/test_b.sh"'
   'bash -n tests/test-a.sh'
+  # #1764: substitution text the shell never expands, or that runs no test
+  "echo '\$(bash tests/test-a.sh)'"
+  "echo '\`bash tests/test-a.sh\`'"
+  'echo "run \`bash tests/test-a.sh\`"'
+  'echo "\$(bash tests/test-a.sh)"'
+  'N="$(grep -c x tests/test-a.sh)"'
+  'echo "$(bash -n tests/test-a.sh)"'
+  'ls # see `bash tests/test-a.sh`'
+  'echo `bash tests/test-a.sh'
+  "$SUBST_HEREDOC_CMD"
+  $'python3 - <<\'PY\'\ns = "run `bash tests/test-a.sh`"\nPY'
 )
 for c in "${ALLOW_CMDS[@]}"; do
   expect_rc 0 "allow: ${c//$'\n'/\\n}" "$(payload "$c")"
@@ -187,6 +209,7 @@ BG_DENY_CMDS=(
   'bash tests/test-a.sh >| a.log 2>&1'
   'bash tests/test-a.sh >| a.log 2>&1 & wait'
   'bash tests/test-a.sh | tee ">| a.log" &'
+  'X="$(bash tests/test-a.sh)"; bash tests/test-b.sh > b.log 2>&1 &'
 )
 for c in "${BG_DENY_CMDS[@]}"; do
   expect_rc 2 "bg deny: $c" "$(payload "$c")"
