@@ -1,0 +1,32 @@
+# --- The merge, rows r to t ----------------------------------------------------------------------------
+fresh; config 'PIPELINE_REBASE_FIX_MAX="1"'; for n in 1 2 3; do issue $n; done
+base_conflicts() { # approves, and then the base changes the same file
+  local n; n="$(field "$1" issue)"; report "$1" yes
+  [ "$n" = 1 ] && [ -e "$D/once-1" ] || { touch "$D/once-$n"; on_staging "mkdir -p src; echo base-\$RANDOM > src/$n.txt"; }
+}
+rm -f "$D"/once-*
+ACT=([1/pr_eval]=base_conflicts [2/pr_eval]=base_conflicts)
+drive
+next_check WP7-1r "a conflict with the base: a rebase fix that is not the fresh executor, a new evaluation, then the merge" \
+  'merged 1 && [ "$(sent "role=executor issue=1 attempt=1 task=rebase-fix")" = 1 ] && [ "$(sent "role=executor_retry issue=1 ")" = 0 ] && [ "$(sent "role=pr_eval issue=1 ")" = 2 ] && [ "$(count_on "prs/$(pr_of 1)" "\*\*Verdict:\*\* Superseded")" = 1 ]'
+next_check WP7-1r "... and when the fixes are used up: rebase-conflict" 'parked 2 rebase-conflict && [ "$(sent "issue=2 .*task=rebase-fix")" = 1 ]'
+
+fresh; issue 1; issue 2; issue 3
+UNTIL='role=pr_eval' drive; play
+for n in 1 3; do echo PENDING > "$G/ci-$(pr_of $n)"; done
+printf '%s\n' 'pr comment 101 *|down, once' > "$G/fail"
+step; next_check - "a verdict that could not be posted is posted by the next call" '[ "$LAST" = "WAIT reason=ci" ] && [ "$(count_on "prs/$(pr_of 2)" "## PR Evaluation")" = 0 ]'
+: > "$G/fail"
+step PIPELINE_MERGE_LOOP_WALL_SECS=1 PIPELINE_MERGE_LOOP_CI_WAIT_SECS=9; DEFERRED="$LAST $(grep -c 'outcome=deferred' <<<"$OUT")"
+"$D/bin/gh" pr comment "$(pr_of 2)" --body '## PR Evaluation
+
+**Verdict:** Approved'
+jq '.comments[-1].authorAssociation = "NONE"' "$G/prs/$(pr_of 2).json" > "$D/x" && mv "$D/x" "$G/prs/$(pr_of 2).json"
+step; ONE="$LAST"; step; ONE+=" $LAST $(state 1 .stage) $(labels 1)"
+i_since() { jq --argjson t "$(( $(date +%s) - 5 * 3600 ))" '.pending.since = $t' "$STATE/issue-$1.json" > "$D/x" && mv "$D/x" "$STATE/issue-$1.json"; }
+rm "$G/ci-$(pr_of 1)"; i_since 3
+drive
+next_check WP7-1s "CI pending or deferred: the loop is called again and nothing is parked; green CI is merged" \
+  'merged 1 && [ "$DEFERRED" = "WAIT reason=ci 3" ] && [ "$ONE" = "WAIT reason=ci WAIT reason=ci merge pr-open" ]'
+next_check WP7-1s "... CI that never ends is parked after four hours" 'parked 3 gate-ci-pending'
+next_check WP7-1t "any other answer of the gate parks with its token" 'parked 2 gate-verdict-untrusted'
