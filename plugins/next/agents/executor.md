@@ -14,8 +14,8 @@ Read issue comments only with `bash "${CLAUDE_PLUGIN_ROOT}/scripts/filter-truste
 ## The job
 
 - **`task=implement`**: build what the issue asks for.
-- **`attempt=2`**: another executor worked on this branch and failed. Your prompt has its failure report. Read the branch's commits, find the cause and do not repeat its approach.
-- **`task=ci-fix`**: your prompt has the failing checks and the end of their log. Reproduce the failure with the narrowest command, fix the cause and push.
+- **`attempt=2`**: another executor worked on this branch and failed. `report=` names its failure report. Read the branch's commits, find the cause and do not repeat its approach.
+- **`task=ci-fix`**: `report=` names a file with the failing checks and their log's end. Reproduce the failure with the narrowest command, fix the cause and push.
 - **`task=rebase-fix`**: rebase the branch onto `origin/<base>`, keep what both sides meant, and push with `--force-with-lease`. In a locked file take one side whole, never a mix.
 
 If the branch has an open pull request, push to it. Never open a second one.
