@@ -38,7 +38,7 @@ All [Exists].
 | Its tests | seven files, `tests/test-calib*.sh` and `tests/test-calibration*.sh` | Hermetic: every network and launch call goes through one function that `--dry-run` replaces. |
 | Usage records | `skills/tokenomics/`, `agent-costs.jsonl` | Per-agent cost and latency, written only when `PIPELINE_LOGS_ENABLED` is true. |
 | The evolve loop | `scripts/evolve-*.sh`; spec of 2026-09-05, section 8 | The loop the slate was built for: measure, file an issue, run it, measure again. |
-| Replay material | 21 closed issues, #1701 to #1715, #1734 to #1736, #1754 to #1756 | All carry `merged`. Four (#1706, #1707, #1710, #1714) were closed by one pull request, 1772. The other 17 show no closing pull request on GitHub; #1703's was found by a search of pull request bodies (1741), and its branch name does not carry the issue number. |
+| Replay material | 21 closed issues, #1701 to #1715, #1734 to #1736, #1754 to #1756 | All carry `merged`. GitHub's closing reference is no guide to the fix: 17 have none, and four (#1706, #1707, #1710, #1714) point at 1772, the release pull request (`chore(main): release 0.26.2`, base `main`), whose changelog says "closes #N". A search of merged pull request bodies for the issue number finds one to four per issue. Of those, exactly one per issue has base `staging` and a body line that starts with `Closes #<N>`: checked for all 21. Three of those fixes changed no test file (#1711, #1735, #1755). The largest, #1701's, changed 236 files. |
 
 **What the suite cannot take over as it is**
 
@@ -61,12 +61,12 @@ All [Exists].
   | `solution.patch` | New. A fix that makes the reference test pass. |
   | `fixture.env` | New. `TIER=`, `EXPECT=`, `PLANTED=`, `BASE=`, `NEEDS=`, and one line on what the fixture probes. |
 
-- **F3 [Default]. A validity test without a model.** For every invented fixture: the reference test fails on the base, and passes with `solution.patch` applied. It runs in CI with the other tests. Today the first half is a written rule and the second half is not checked.
+- **F3 [Default]. A validity test without a model.** For every invented fixture: the reference test fails on the base, and passes with `solution.patch` applied. It runs in CI with the other tests. The first half exists today for the slate: `tests/test-calib-template-slate.sh` runs every reference test against the untouched template and fails if one passes. The second half is new.
 - **F4 [Waits: WP3]. The body follows pipeline-next's issue contract:** `## Context`, `## Scope`, `## Acceptance`, `## Affected areas`, `## Notes`, with numbered cases. The exact wording, and the script that checks it, arrive with WP3. The ten bodies of the slate are converted once and stored; the conversion is not repeated per run.
-- **F5 [Default]. `EXPECT` names the outcome,** not only a merge: `merged`, `tests-only`, `parked:<reason>`, `refused`. A fixture passes when the run reaches that outcome and, for a merge, the reference test passes on the merged head.
+- **F5 [Default]. `EXPECT` names the outcome,** not only a merge: `merged`, `tests-only`, `parked:<reason>`, `skipped:<reason>`, `refused` (the run does not start). The list follows the next spec's outcome table and is final only as WP7 builds it. A fixture passes when the run reaches that outcome and, for a merge, the reference test passes on the merged head.
 - **F6 [Default]. Three kinds of fixture.**
   - **Invented, on the sandbox project:** the ten of the slate, converted.
-  - **Outcome fixtures [Waits: WP7 for the tokens]:** each reaches one row of the next spec's outcome table that is not a plain merge. First five: a case that cannot be made to fail for its stated reason; every case already passes; an issue with no Acceptance section; an issue blocked by one that parks; two issues that name the same file.
+  - **Outcome fixtures [Waits: WP7 for the tokens]:** each reaches one row of the next spec's outcome table that is not a plain merge. First five: a case that cannot be made to fail for its stated reason; every case already passes; an issue with no Acceptance section (skipped by the validator); an issue blocked by one that parks (skipped and left `ready`); two issues that name the same file.
   - **Replayed:** real issues of this repository (next section).
 - **F7 [Default]. Three tiers.** `smoke`: three invented fixtures (documentation only, a feature, a planted defect). `core`: all invented and outcome fixtures. `full`: core and the replayed ones. A `lab` brief names the tier.
 - **F8 [Default]. The reference test stays hidden.** pipeline-next's acceptance agent writes its own tests from the issue's cases. The reference test is the suite's independent check that those cases, turned into tests and then into a fix, give the behaviour the issue meant.
@@ -80,15 +80,17 @@ All [Exists].
   | `title.txt`, `body.md` | The issue as filed. |
   | `BASE` in `fixture.env` | The first parent of the pull request's merge commit. |
   | `reference-test.sh` | Runs the test files the pull request added or changed. |
-  | `expected-files.txt` | The pull request's file list. |
-  | `solution.patch` | The pull request's diff. |
+  | `expected-files.txt` | The files the merge commit changed against its first parent, read from git. |
+  | `solution.patch` | That same diff. |
 
-- **H2 [Default]. It finds the pull request by search,** not by GitHub's closing reference, which 17 of the 21 issues lack. It stops and says so when it finds none or more than one.
-- **H3 [Default]. It rejects a fixture whose harvested tests pass on the base.** Such a pull request shipped no test that fails first, and the fixture could not tell a fix from no fix.
+  The file list is read from git because GitHub's list of a pull request's files stops at 100, and one fix has 236 [Exists].
+
+- **H2 [Default]. It finds the fix by one rule,** not by GitHub's closing reference: a merged pull request with base `staging` whose body has a line that starts with `Closes #<N>`. It stops and says so when the rule gives none or more than one. For each of the 21 issues the rule gives exactly one [Exists]; a plain search of bodies for the number does not, since the release pull request, the promotion to `main` and other fixes name the issues too.
+- **H3 [Default]. It rejects a fix that changed no test file, and a fixture whose harvested tests pass on the base.** Such a pull request shipped no test that fails first, and the fixture could not tell a fix from no fix. Three of the 21 fall to the first half already (#1711, #1735, #1755).
 - **H4 [Default]. Replay grades are reported apart from the invented ones.** The merged tests can pin a detail the issue never asked for (a file name, a message), so a correct but different fix can fail them. The report says "agrees with the merged fix", not "correct".
 - **H5 [Default]. A second sandbox repository for replay** (decision 3). The harvest tool pushes each fixture's base commit there as its own branch, with nothing later in history. The driver files the issue there and runs the pipeline with that branch as the base. This repository's CI file comes with the commit, which pipeline-next needs: it refuses a project with no CI.
 - **H6 [Waits: WP3]. The Acceptance cases of a replayed issue are written once and stored.** The old bodies have no such section. The rule for whoever writes them: from the issue as filed, never from the merged fix.
-- **H7 [Default]. First set: six,** picked for spread and confirmed by H3 at harvest. Candidates: #1703 (a parser in a script), #1701 (test files only), #1709 (waiting on CI), #1712 (a skill's wording read by a script), #1756 (documentation), #1755 (a word budget). The four issues of pull request 1772 make one grouped fixture later.
+- **H7 [Default]. First set: six,** picked for spread in what the fix changed, and confirmed by H3 at harvest. Candidates, with the files of each fix [Exists]: #1702 (two files, both tests), #1706 (one script, one test), #1712 (one skill, one test), #1703 (one script, one skill, two tests), #1709 (nine files, mostly scripts, skills and tests), #1714 (22 files, 18 of them skills). #1701 is left out of the first set: its fix changed 236 files, 199 of them tests.
 
 ## Runs and measures
 
@@ -120,7 +122,7 @@ Session-lane work, one pull request each. None starts before the owner approves 
 
 | Package | What | Role | Waits for |
 |---|---|---|---|
-| SP1 | The fixture format, the validity test (F3), `solution.patch` for the ten fixtures. | `build` | nothing in pipeline-next |
+| SP1 | The fixture format; `solution.patch` for the ten fixtures; the validity test (F3), of which the half that fails on the base is carried over from the slate's test and the half that passes with the solution is new. | `build` | nothing in pipeline-next |
 | SP2 | The harvest tool (H1 to H3) and its tests, against recorded `gh` output. | `build` | nothing in pipeline-next |
 | SP3 | The ten bodies converted to the contract, checked by WP3's script; the Acceptance cases of the first six replayed issues. | `author`, with the owner where they want to shape the texts | WP3 merged; SP1, SP2 |
 | SP4 | The driver, arms, measures and the report format (R1 to R7), with hermetic tests. The replay sandbox. | `build` | WP7 merged; SP1 |
@@ -143,7 +145,7 @@ None of the three blocks other work now. They are needed before SP1 starts.
 | # | Default | The other way |
 |---|---|---|
 | F1 | A new folder; the calibration slate stays frozen. | Convert the slate in place, and lose comparison with its 20 results. |
-| F2, F3 | Every fixture carries a solution, and a test proves the fixture without a model. | Trust the written rule, as today. |
+| F2, F3 | Every fixture carries a solution, and a test proves that the reference test passes with it. | Prove only that the reference test fails on the base, as today. |
 | F5, F6 | Fixtures that expect a park or a refusal. | Merges only, and the outcome table is never exercised end to end. |
 | F7 | Three tiers. | One slate, always run whole. |
 | H3, H4 | Replay only where the merged tests fail first; graded apart. | Take every closed issue and grade it like an invented one. |
@@ -168,6 +170,6 @@ None of the three blocks other work now. They are needed before SP1 starts.
 ## Not verified
 
 - That a body in pipeline-next's contract is still accepted by the current plugin. G3 needs it, and it can be tried only after WP3.
-- That the six replay candidates pass H3. Only #1703's pull request was looked up.
+- That the six replay candidates pass the second half of H3: no harvest was run. The fix of each of the 21 issues was looked up and its files counted.
 - That this repository's CI runs in a private copy without changes (secrets, runners, minutes).
 - Any usage figure for a pipeline-next run.
