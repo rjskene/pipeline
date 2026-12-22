@@ -21,16 +21,20 @@ printf '%s\n' 'pr comment 101 *|down, once' > "$G/fail"
 step; next_check - "a verdict that could not be posted is posted by the next call" '[ "$LAST" = "WAIT reason=ci" ] && [ "$(count_on "prs/$(pr_of 2)" "## PR Evaluation")" = 0 ]'
 : > "$G/fail"
 step PIPELINE_MERGE_LOOP_WALL_SECS=1 PIPELINE_MERGE_LOOP_CI_WAIT_SECS=9; DEFERRED="$LAST $(grep -c 'outcome=deferred' <<<"$OUT")"
+next_check - "... and only once" '[ "$(count_on "prs/$(pr_of 2)" "## PR Evaluation")" = 1 ]'
 "$D/bin/gh" pr comment "$(pr_of 2)" --body '## PR Evaluation
 
 **Verdict:** Approved'
 jq '.comments[-1].authorAssociation = "NONE"' "$G/prs/$(pr_of 2).json" > "$D/x" && mv "$D/x" "$G/prs/$(pr_of 2).json"
 step; ONE="$LAST"; step; ONE+=" $LAST $(state 1 .stage) $(labels 1)"
-i_since() { jq --argjson t "$(( $(date +%s) - 5 * 3600 ))" '.pending.since = $t' "$STATE/issue-$1.json" > "$D/x" && mv "$D/x" "$STATE/issue-$1.json"; }
-rm "$G/ci-$(pr_of 1)"; i_since 3
+i_since() { # <issue> <minutes ago>
+  jq --argjson t "$(( $(date +%s) - $2 * 60 ))" '.pending.since = $t' "$STATE/issue-$1.json" > "$D/x" && mv "$D/x" "$STATE/issue-$1.json"
+}
+i_since 3 230; step; EARLY="$(state 3 .stage) $(labels 3)"
+rm "$G/ci-$(pr_of 1)"; i_since 3 241
 drive
 next_check WP7-1s "CI pending or deferred: the loop is called again and nothing is parked; green CI is merged" \
   'merged 1 && [ "$DEFERRED" = "WAIT reason=ci 3" ] && [ "$ONE" = "WAIT reason=ci WAIT reason=ci merge pr-open" ]'
-next_check WP7-1s "... CI that never ends is parked after four hours" 'parked 3 gate-ci-pending'
+next_check WP7-1s "... CI that never ends is parked after four hours" '[ "$EARLY" = "merge pr-open" ] && parked 3 gate-ci-pending'
 next_check - "the merge loop's own limit leaves room for the gate's waits before the session's timeout" '[ "$(sort -nu "$G/walls" | paste -sd,)" = 1,400 ]'
 next_check WP7-1t "any other answer of the gate parks with its token" 'parked 2 gate-verdict-untrusted'

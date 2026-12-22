@@ -29,18 +29,19 @@ while IFS='|' read -r pattern message; do
   }
 done < "$S/fail"
 
-filter="." prev="" label="" head="" base="" title="" body="" state=open add=() remove=()
+filter="." fields="" prev="" label="" head="" base="" title="" body="" state=open add=() remove=()
 for a in "$@"; do
   case "$prev" in
-    --jq|-q) filter="$a" ;; --label) label="$a" ;; --head) head="$a" ;; --base) base="$a" ;;
+    --jq|-q) filter="$a" ;; --json) fields="$a" ;; --label) label="$a" ;; --head) head="$a" ;; --base) base="$a" ;;
     --title) title="$a" ;; --body|--comment) body="$a" ;; --body-file) body="$(cat "$a")" ;; --state) state="$a" ;;
     --add-label) add+=("$a") ;; --remove-label) remove+=("$a") ;;
   esac
   prev="$a"
 done
-answer() { # <jq program> [jq args]: what gh prints for it with this --jq; null as nothing
+CUT='def cut: if type == "array" then map(cut) elif type == "object" and $fields != "" then with_entries(select(.key | IN($fields | split(",")[]))) else . end;'
+answer() { # <jq program> [jq args]: what gh prints for it: the fields of --json, with this --jq; null as nothing
   local program="$1"; shift
-  jq -r "($program) | ($filter) | if . == null then \"\" else . end" "$@"
+  jq --arg fields "$fields" -r "$CUT ($program) | cut | ($filter) | if . == null then \"\" else . end" "$@"
 }
 change() { # <file> <jq args>
   local file="$1"; shift

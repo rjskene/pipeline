@@ -27,11 +27,15 @@ a_run() { jq -n --arg s "$1" --arg st "$2" --arg u "$3" --argjson i "$4" '{v: 1,
 a_run old done 2026-01-01T00:00:00Z '[1]'
 a_run held-up paused 2026-01-02T00:00:00Z '[2,3]'
 a_run last done 2026-01-03T00:00:00Z '[]'
+a_run spent halted 2026-01-01T06:00:00Z '[5,6,7]'
+jq '. + {campaign: true, waves: [{issues: [6, 5]}, {issues: [7]}], issues: {"5": {state: "merged"}, "6": {state: "open"}, "7": {state: "open"}}}' "$STATE/run-spent.json" > "$T/x" \
+  && mv "$T/x" "$STATE/run-spent.json"; touch -d 2026-01-01T06:00:00Z "$STATE/run-spent.json"
 echo '{' > "$STATE/run-torn.json"; touch -d 2026-01-01T12:00:00Z "$STATE/run-torn.json"
 status
 next_check - "runs: the newest one and those not done, with how to resume" \
   'has "  done session=last updated=2026-01-03T00:00:00Z issues=none" \
     && has "  paused session=held-up updated=2026-01-02T00:00:00Z issues=#2,#3 resume: /pipeline-next:run --resume" && ! grep -q session=old <<<"$OUT"'
+next_check - "a halted run goes on by the names of its open issues, in their order" 'has "  halted session=spent updated=2026-01-01T06:00:00Z issues=#5,#6,#7 resume: /pipeline-next:run 6 7 --campaign"'
 next_check - "a run file that cannot be read is named" 'has "  unreadable: $STATE/run-torn.json"'
 
 { an_issue 1 OWNER "Low" ready,priority/P2; an_issue 2 MEMBER "High" ready,priority/P0; an_issue 3 OWNER "None" ready

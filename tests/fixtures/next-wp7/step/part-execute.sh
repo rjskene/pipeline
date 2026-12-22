@@ -21,7 +21,7 @@ next_check WP7-1i "still red: one fresh executor with the failure report, which 
 next_check WP7-1j "a fresh executor that is red too: check-red, and no third one" \
   'parked 3 check-red && [ "$(sent "role=executor.* issue=3 ")" = 2 ] && grep -q "    .*check-red" <<<"$(said_on issues/3)"'
 next_check WP7-1k "a changed locked file is a red check that names it, and it counts as a try" \
-  'merged 4 && [ "$RC4" = 20 ] && grep -q "tests/a4.sh" <<<"$HOOK4" && [ "$(sent "role=executor.* issue=4 ")" = 1 ]'
+  'merged 4 && [ "$RC4" = 20 ] && grep -q "tests/a4.sh" <<<"$HOOK4" && grep -q "try 1 of 2" <<<"$HOOK4" && [ "$(sent "role=executor.* issue=4 ")" = 1 ]'
 next_check - "a parked issue does not stop the others, and no issue is missing from the summary" \
   '[ "$(grep -c "^- #" <<<"$(summary)")" = 4 ]'
 

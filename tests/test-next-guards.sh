@@ -100,8 +100,13 @@ done
 run_file s4 running; stops 5 s4
 exec 9> "$STATE/run-s4.lock"; flock 9
 stop s4
-next_check - "while next-step.sh holds the run's lock its file is not written, and the stop is allowed" 'allows && [ "$(status s4)" = running ]'
+next_check - "while next-step.sh holds the run's lock its file is not written, the stop is allowed and the owner is told" \
+  '[ $RC -eq 0 ] && [ "$(status s4)" = running ] && [[ "$(jq -r .systemMessage <<<"$OUT")" == *"still at work"*"--resume"* ]]'
+run_file s4 running; stop s4 "[$SHELL_TASK]"
+next_check - "a call that goes on in the background holds the lock: the stop is allowed, and it is not counted" 'allows && [ ! -e "$STATE/guard-s4.json" ]'
+stop s4; next_check - "... but not when nothing runs in the background that would wake the session" 'denies "run not finished"'
 exec 9>&-
+stop s4 "[$SHELL_TASK]"; next_check - "... nor once the call has ended, and the message points at what it printed" 'denies "ended in the background"'
 
 # --- questions and permission prompts ---------------------------------------------------
 ask_event() { # SESSION [AGENT TYPE]
@@ -184,7 +189,7 @@ deny_all() { # [VAR=value]: each hook once; CODES is their exit codes
 }
 deny_all PIPELINE_LOGS_ENABLED=true
 next_check - "each of the four new hooks writes a denial record" \
-  '[ "$CODES" = 2222 ] && [ "$(jq -r "select(.session == \"s1\" and .reason != \"\") | .hook" "$LOG" | sort | xargs)" = "next-agent-guard next-no-ask next-on-agent-stop next-run-guard" ]'
+  '[ "$CODES" = 2222 ] && [ "$(jq -r "select(.session == \"s1\" and (.reason // \"\") != \"\") | .hook" "$LOG" | sort | xargs)" = "next-agent-guard next-no-ask next-on-agent-stop next-run-guard" ]'
 hook next-no-ask "$(prompt_event s1)" PIPELINE_LOGS_ENABLED=true; LAST="$(tail -n 1 "$LOG")"
 next_check - "a refused permission prompt is recorded with its tool and command" \
   '[ "$(jq -r "[.hook,.tool,.command] | join(\"|\")" <<<"$LAST")" = "next-no-ask|Bash|touch x" ]'

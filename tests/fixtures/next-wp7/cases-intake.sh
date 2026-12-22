@@ -127,7 +127,7 @@ state() { mkdir -p "$SCRATCH/pipeline-next" "$SCRATCH/issue-$1"; echo '{}' | tee
 # parked <N>: a fresh GitHub with a parked issue; the caller adds its worktrees.
 parked() { fresh; issue "$1" OWNER block-failed,priority/P1; state "$1"; }
 REQUEUED="INTAKE: issue=#7 state=requeued reason=none"
-gone() { ! ls -d "$TREES"/wt-7-* "$SCRATCH/issue-7" "$SCRATCH"/pipeline-next/*-7.json >/dev/null 2>&1 && [[ "$(refs)" != *seven* ]]; }
+gone() { [ -z "$(ls -d "$TREES"/wt-7-* "$SCRATCH/issue-7" "$SCRATCH"/pipeline-next/*-7.json 2>/dev/null)" ] && [[ "$(refs)" != *seven* ]]; }
 
 base_refs="$(refs)"
 parked 7; issue 70 OWNER in-progress; state 70
@@ -142,7 +142,7 @@ next_check WP7-9 "requeue: its pull requests are closed; another issue's and a f
 git -C "$P" branch -q -D feature/7-by-hand
 next_check WP7-9 "requeue: every round's worktree and branch is gone, here and on origin; the rest is untouched" \
   'gone && [ "$(refs)" = "$neighbours" ] && [ -f "$TREES/wt-70-other/work" ]'
-next_check WP7-9 "requeue: its counters and scratch folder are gone, another issue's are not" '[ "$(ls "$SCRATCH/pipeline-next" | xargs)" = "check-70.json issue-70.json" ] && [ -d "$SCRATCH/issue-70" ]'
+next_check WP7-9 "requeue: its counters and scratch folder are gone, another issue's are not" '[ "$(ls "$SCRATCH/pipeline-next" | xargs)" = "check-70.json issue-70.json" ] && [ -d "$SCRATCH/issue-70" ] && [ ! -e "$SCRATCH/issue-7" ]'
 next_check - "requeue: the label is the last change on GitHub, and the issue is not closed" \
   '[[ "$(grep -E "^(issue (edit|close)|pr close)" "$LOG" | tail -n 1)" == "issue edit 7 "*"--add-label ready --remove-label block-failed"* ]] && ! grep -q "^issue close" "$LOG"'
 intake 7

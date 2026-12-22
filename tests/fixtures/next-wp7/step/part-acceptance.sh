@@ -42,5 +42,5 @@ next_check - "the Parked comment holds the note of the agent" 'grep -q "^    AGE
 next_check - "every agent type on a DISPATCH line is an agent the plugin ships" \
   '[ "$(agents_sent | paste -sd,)" = pipeline-next:acceptance,pipeline-next:executor,pipeline-next:pr-eval ] && [ -z "$(agents_sent | unshipped)" ]'
 next_check - "... each role's type is one, and a type that is not is found wherever it sorts" \
-  '[ -z "$(for r in acceptance executor executor_retry pr_eval repro; do python3 "$NEXT/hooks/next-run-guard.py" --agent-type $r; done | unshipped)" ] \
+  'TYPES="$(for r in acceptance executor executor_retry pr_eval repro; do python3 "$NEXT/hooks/next-run-guard.py" --agent-type $r; done)"; [ "$(wc -l <<<"$TYPES")" = 5 ] && [ -z "$(unshipped <<<"$TYPES")" ] \
     && [ "$(printf "%s\n" general-purpose pipeline-next:a pipeline-next:pr-eval | unshipped | paste -sd,)" = general-purpose,pipeline-next:a ]'

@@ -9,11 +9,8 @@ quiet() {
     && [ "$(seen)" = "$before" ] && [ "$(wc -l < "$G/log")" = "$calls_before" ]
 }
 planned() { grep '^SLATE=' <<<"$OUT"; }
-# may_stop: the plugin's own Stop hook lets the session go.
-may_stop() {
-  jq -cn --arg s "$S" '{hook_event_name: "Stop", session_id: $s, background_tasks: []}' \
-    | (cd "$P" && env -i PATH="$PATH" HOME="$T" CLAUDE_PROJECT_DIR="$P" python3 "$NEXT/hooks/next-run-guard.py" 2>/dev/null)
-}
+may_stop() { guard; [ "$GRC" = 0 ]; }
+PLAIN=1
 
 # The review's example: the run was for #1, and #2 is ready too.
 fresh; issue 1; issue 2; drive -- --start 1
@@ -38,8 +35,18 @@ next_check - "... also after an earlier run of the session" '[ "$FIRST" = 1 ] &&
 fresh; issue 1; issue 2; touch "$G/no-ci"; step -- --start 1; FIRST="$LAST"; rm "$G/no-ci"; step -- 2
 next_check - "... and after a refusal, once there is CI" \
   '[ "$FIRST" = "REFUSED reason=no-ci" ] && [ "$(planned)" = "SLATE=1" ] && [ "$(labels 2)" = ready ] && grep -q ignored <<<"$ERR"'
-fresh; issue 1; step -- --idle
-next_check - "--idle in a session without a run starts none" '[ $RC -eq 1 ] && [ -z "$OUT" ] && [ "$(labels 1)" = ready ]'
+nothing_starts() { [ $RC -eq 1 ] && [ -z "$OUT" ] && [ "$(labels 1),$(labels 2)" = ready,ready ]; }
+fresh; issue 1; issue 2
+for form in "" --resume --idle 2; do
+  # shellcheck disable=SC2086
+  step -- $form; next_check - "in a session that never had a run nothing starts without --start: ${form:-plain}" 'nothing_starts && grep -q "only --start begins one" <<<"$ERR"'
+done
+step -- --start 1,2; FIRST=$RC; step
+next_check - "a mistyped list of issues, and then the plain call: nothing starts" '[ "$FIRST" = 2 ] && nothing_starts'
+echo if >> "$P/pipeline.config"; step -- --start 1; FIRST="$RC"; config; step
+next_check - "... the same after a config that could not be read" '[ "$FIRST" = 1 ] && nothing_starts'
+mkdir -p "$STATE"; echo '{}' > "$STATE/request-$S.json"; step
+next_check - "... and after a call killed while it kept the request" nothing_starts
 
 # After a halt, and with another session's run about.
 fresh; issue 1; issue 2; usage 10 100; step -- --start 1; HALTED="$(run_state .status)"; usage 10 10
