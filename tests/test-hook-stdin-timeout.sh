@@ -140,6 +140,7 @@ PY_HOOKS=(
   "enforce-comment-trust.py|"
   "check-ci-skip-markers.py|"
   "enforce-test-timeout.py|"
+  "enforce-headless-no-ask.py|PIPELINE_HEADLESS=true"
   "permission-bridge.py|PIPELINE_PERMISSION_BRIDGE_DIR=$BRIDGE_Q PIPELINE_PERMISSION_BRIDGE_TIMEOUT=1"
 )
 

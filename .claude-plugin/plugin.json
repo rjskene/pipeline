@@ -50,6 +50,15 @@
             "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/enforce-test-timeout.py"
           }
         ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/enforce-headless-no-ask.py"
+          }
+        ]
       }
     ],
     "PostToolUse": [
