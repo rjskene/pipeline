@@ -12,6 +12,9 @@ may stop. The file is the session's own, so a run does not bind other sessions.
   counts as agents out. An empty or absent one blocks, but without `--idle` in the
   command, because the guard has then not seen that no agent runs.
 
+  A call that was moved to the background holds the run's lock, and the harness wakes the
+  session when it ends. So a lock that is held and a task of type `shell` allow the stop.
+
 PreToolUse on Agent: a prompt that opens with `PN-DISPATCH ` may go only to the agent type
 of its `role=`, whether or not a run is on. An unknown role is denied, and so is a prompt
 that still has next-step.sh's `DISPATCH agent=` in front. A call without that line passes.
@@ -86,16 +89,35 @@ def running(session):
 
 # --- Stop ---------------------------------------------------------------------------
 
+def free(lock):
+    """Take the run's lock, an open file; False when a call of next-step.sh has it."""
+    from subagent_log_utils import fcntl
+    if fcntl is not None:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+    return True
+
+
+def at_work(session):
+    """Whether a call of next-step.sh has the run's lock."""
+    path = state_file("run", session).with_suffix(".lock")
+    if not path.exists():
+        return False
+    with open(path, "a", encoding="utf-8") as lock:
+        return not free(lock)
+
+
 def stall(session, updated):
     """Set the status to `stalled`, unless next-step.sh is at work or has written since."""
     path = state_file("run", session)
-    from subagent_log_utils import fcntl
     with open(path.with_suffix(".lock"), "a", encoding="utf-8") as lock:
-        if fcntl is not None:
-            try:
-                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                return
+        if not free(lock):
+            print(json.dumps({"systemMessage": "next-run-guard: a call of next-step.sh is still at "
+                              "work and nothing waits for it. Later, go on with "
+                              "/pipeline-next:run --resume"}))
+            return
         run = read_json(path)
         if run and run.get("status") == "running" and run.get("updated") == updated:
             stop_hook().write_json(path, dict(run, status="stalled"))
@@ -115,6 +137,9 @@ def on_stop(event):
     if any(isinstance(t, dict) and t.get("type") == "subagent" for t in tasks) if seen \
             else run.get("out"):
         return 0
+    if seen and any(isinstance(t, dict) and t.get("type") == "shell" for t in tasks) \
+            and at_work(session):
+        return 0
 
     counter, updated = state_file("guard", session), run.get("updated")
     count = read_json(counter) or {}
@@ -124,7 +149,8 @@ def on_stop(event):
         return 0
     stop_hook().write_json(counter, {"v": 1, "updated": updated, "blocks": blocks + 1})
     message = (
-        "run not finished, call next-step.sh in the foreground, with the Bash timeout at "
+        "run not finished, call next-step.sh (but if a call has just ended in the background, do "
+        "what its last lines say instead) in the foreground, with the Bash timeout at "
         "600000, and do what it prints: bash %s --session %s%s" % (
             shlex.quote(str(HERE.parent / "scripts" / "next-step.sh")), session,
             " --idle" if seen else ""))
