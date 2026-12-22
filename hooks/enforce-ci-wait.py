@@ -9,13 +9,21 @@ also blocked.
 
 ORCHESTRATOR branch (#1424) — entered for any other session, but only acts
 when PIPELINE_HEADLESS is true (env first, then pipeline.config) AND the
-transcript's first user message is a `/pipeline:fullsend` invocation. It parses
-that slate and denies Stop while any slate issue is `in-progress`, or `pr-open`
-with no parked label (`block-*`, `manual-merge`, PIPELINE_LABELS_HUMAN,
-PIPELINE_LABELS_EXCLUDED; `--manual-merge` on the command parks `pr-open` too,
-because no label records that flag). Print mode exits the moment the model
-stops calling tools, so a narrated "waiting on CI" strands the slate — the
-denial tells the orchestrator to poll CI in the FOREGROUND instead. Capped at
+transcript's first user message is a `/pipeline:fullsend` or
+`/pipeline:campaign` invocation. It parses that slate and denies Stop while any
+slate issue is `in-progress`, or `pr-open` with no parked label (`block-*`,
+`manual-merge`, PIPELINE_LABELS_HUMAN, PIPELINE_LABELS_EXCLUDED;
+`--manual-merge` on the command parks `pr-open` too, because no label records
+that flag). Print mode exits the moment the model stops calling tools, so a
+narrated "waiting on CI" strands the slate — the denial tells the orchestrator
+to poll CI in the FOREGROUND instead.
+
+It also denies Stop while an open slate issue has not reached execute (#1722):
+no lifecycle label, `plan-pending`, `plan-reviewed` or `plan-approved`. The
+denial names the next stage. Active work is reported first. Allowed anyway:
+an issue parked with `block-*` or the human / excluded / later / brainstorm
+label, a session whose last usage-gate decision was a pause or halt, and a
+session with a background agent running (its return wakes the session). Capped at
 ORCH_BLOCK_CAP blocks per session, then fail-open: a genuinely wedged session
 must still be able to end.
 
@@ -35,6 +43,7 @@ import subprocess
 import sys
 import time
 import traceback
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -50,19 +59,32 @@ except ImportError:
 GH_TIMEOUT_SECONDS = 10
 # Orchestrator branch (#1424): how many Stop denials before fail-open.
 ORCH_BLOCK_CAP = 40
-FULLSEND_CMD = "/pipeline:fullsend"
-FULLSEND_CMD_RE = re.compile(re.escape(FULLSEND_CMD))
+SLATE_CMD = r"/pipeline:(?:fullsend|campaign)\b"
+SLATE_CMD_RE = re.compile(SLATE_CMD)
 COMMAND_NAME_RE = re.compile(r"<command-name>")
 # The slash-command shape, bound to the INVOKED command: <command-args> is read
-# only when it belongs to a `/pipeline:fullsend` <command-name>, so another
-# command's args (e.g. `/pipeline:evolve start --cycles 101`) are never parsed as
-# a slate and a bare MENTION of fullsend in the prose does not pull a session
-# into scope.
-FULLSEND_INVOCATION_RE = re.compile(
-    r"<command-name>\s*" + re.escape(FULLSEND_CMD) + r"\s*</command-name>\s*"
+# only when it belongs to a slate-taking <command-name>, so another command's
+# args (e.g. `/pipeline:evolve start --cycles 101`) are never parsed as a slate
+# and a bare MENTION of fullsend in the prose does not pull a session into scope.
+SLATE_INVOCATION_RE = re.compile(
+    r"<command-name>\s*" + SLATE_CMD + r"\s*</command-name>\s*"
     r"(?:<command-args>(.*?)</command-args>)?",
     re.DOTALL,
 )
+# Pre-execute stages, most advanced first: (label, what the orchestrator does next).
+PRE_EXECUTE = (
+    ("plan-approved", "set up its worktree and dispatch execute-issue-plan"),
+    ("plan-reviewed", "approve it with scripts/fullsend-approve.sh"),
+    ("plan-pending", "dispatch evaluate-issue-plan, or apply its verdict"),
+)
+NO_LABEL = ("no lifecycle label",
+            "dispatch plan-issue (PATH D: its collapsed execute)")
+# scripts/usage-gate.sh's complete stdout line, so the `<tok>` template in its
+# docs never matches.
+USAGE_GATE_RE = re.compile(
+    r"usage-gate: decision=(proceed|pause-5h|halt-7d|skip)(?: reason=\S+)? "
+    r"five_hour=\S+ seven_day=\S+ threshold=\S+ resume_at=([^\s\"\\]+)")
+RESUME_GRACE_SECONDS = 600
 ISSUE_ID_RE = re.compile(r"\b(\d{1,7})\b")
 ROLLUP_RE = re.compile(r"\bgh\s+pr\s+view\s+(\d+)\b.*--json\s+statusCheckRollup")
 WATCH_RE = re.compile(r"\bgh\s+pr\s+checks\s+(\d+)\b.*--watch\b")
@@ -289,23 +311,23 @@ def _slate_from_transcript(path) -> tuple[list[str], set[str]]:
     The real slash-command shape is
       <command-name>/pipeline:fullsend</command-name>
       <command-args>1421 1418 --manual-merge</command-args>
-    so <command-args> is read when it belongs to a fullsend <command-name>, with
-    the bare-prose remainder (`/pipeline:fullsend 1421 1418`) as the fallback for
-    a message carrying no command tags at all. A message that invoked a
-    DIFFERENT slash command is out of scope even when its prose mentions
-    fullsend. Only bare integers become issue ids; `--`-prefixed tokens become
+    (or /pipeline:campaign), so <command-args> is read when it belongs to one of
+    those two, with the bare-prose remainder (`/pipeline:fullsend 1421 1418`) as
+    the fallback for a message carrying no command tags at all. A message that
+    invoked a DIFFERENT slash command is out of scope even when its prose
+    mentions fullsend. Only bare integers become issue ids; `--`-prefixed tokens become
     flags.
     """
     if not path:
         return [], set()
     text = _first_user_text(path)
-    match = FULLSEND_INVOCATION_RE.search(text)
+    match = SLATE_INVOCATION_RE.search(text)
     if match:
         argtext = match.group(1) or ""
     elif COMMAND_NAME_RE.search(text):
         return [], set()          # a different slash command was invoked
-    elif FULLSEND_CMD_RE.search(text):
-        tail = text.split(FULLSEND_CMD, 1)[1].splitlines()
+    elif SLATE_CMD_RE.search(text):
+        tail = SLATE_CMD_RE.split(text, maxsplit=1)[1].splitlines()
         argtext = tail[0] if tail else ""
     else:
         return [], set()
@@ -316,14 +338,18 @@ def _slate_from_transcript(path) -> tuple[list[str], set[str]]:
 
 
 def _gh_issue_labels(issue_number: str):
-    """Label names for an issue, or None on any gh failure (fail-open signal)."""
+    """Label names for an issue, or None on any gh failure (fail-open signal).
+
+    A closed issue also yields the pseudo-label `state:CLOSED`.
+    """
     try:
         result = subprocess.run(
             [
                 "gh", "issue", "view", issue_number,
                 "--repo", _read_config("PIPELINE_REPO", ""),
-                "--json", "labels",
-                "--jq", ".labels[].name",
+                "--json", "labels,state",
+                "--jq",
+                '.labels[].name, (select(.state == "CLOSED") | "state:CLOSED")',
             ],
             capture_output=True,
             text=True,
@@ -334,6 +360,12 @@ def _gh_issue_labels(issue_number: str):
         return [ln.strip() for ln in result.stdout.splitlines() if ln.strip()]
     except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
         return None
+
+
+def _parked(*knobs) -> set[str]:
+    """Label names held by these label knobs; a value may be `a|b`."""
+    return {name for knob in knobs
+            for name in _read_config(knob, knob.rsplit("_", 1)[1].lower()).split("|")}
 
 
 def _unfinished(labels, manual_merge: bool) -> str | None:
@@ -358,21 +390,81 @@ def _unfinished(labels, manual_merge: bool) -> str | None:
         return None
     if any(name.startswith("block-") for name in labels):
         return None
-    parked = {
-        "manual-merge",
-        _read_config("PIPELINE_LABELS_HUMAN", "human"),
-        _read_config("PIPELINE_LABELS_EXCLUDED", "excluded"),
-    }
+    parked = {"manual-merge"} | _parked("PIPELINE_LABELS_HUMAN",
+                                        "PIPELINE_LABELS_EXCLUDED")
     if parked & set(labels):
         return None
     return "pr-open"
 
 
+def _pre_execute(labels) -> tuple[str, str] | None:
+    """(stage, next step) for a slate issue that has not reached execute.
+
+    `manual-merge` does not park here: it opts out of the merge, not of planning.
+    """
+    if {"merged", "in-progress", "pr-open", "state:CLOSED"} & set(labels):
+        return None
+    if any(name.startswith("block-") for name in labels):
+        return None
+    if _parked("PIPELINE_LABELS_HUMAN", "PIPELINE_LABELS_EXCLUDED",
+               "PIPELINE_LABELS_LATER", "PIPELINE_LABELS_BRAINSTORM") & set(labels):
+        return None
+    return next((s for s in PRE_EXECUTE if s[0] in labels), NO_LABEL)
+
+
+def _usage_paused(path) -> bool:
+    """True when the session's last usage-gate decision told it to stop.
+
+    Reads tool RESULTS only. `skip` is ignored (a paused re-check that cannot
+    read usage must still be able to stop); a pause expires at resume_at + 10
+    min, when the re-check contract resumes even on `skip`.
+    """
+    last = None
+    with open(path) as f:
+        for line in f:
+            if "usage-gate: decision=" not in line:
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(entry, dict) or entry.get("type") != "user":
+                continue
+            content = (entry.get("message") or {}).get("content")
+            for block in content if isinstance(content, list) else []:
+                if not isinstance(block, dict) or block.get("type") != "tool_result":
+                    continue
+                for m in USAGE_GATE_RE.finditer(json.dumps(block.get("content"))):
+                    if m.group(1) != "skip":
+                        last = m
+    if last is None or last.group(1) == "proceed":
+        return False
+    if last.group(1) == "halt-7d":
+        return True
+    try:
+        resume = datetime.fromisoformat(last.group(2).replace("Z", "+00:00"))
+        return time.time() < resume.timestamp() + RESUME_GRACE_SECONDS
+    except ValueError:
+        return True
+
+
+def _subagent_running(data) -> bool:
+    """A backgrounded stage agent will wake the session when it returns."""
+    return any(isinstance(t, dict) and t.get("type") == "subagent"
+               for t in data.get("background_tasks") or [])
+
+
 def _orchestrator_stop(session_id: str, data) -> int:
-    """Deny a headless fullsend Stop while the slate is still unfinished."""
+    """Deny a headless fullsend/campaign Stop while the slate is unfinished.
+
+    An issue in execute or review blocks at once; one still before execute blocks
+    only after the whole slate was read, and not while a usage-gate pause or a
+    background agent explains the stop.
+    """
     if not _headless():
         return 0
-    if os.environ.get("CLAUDE_PIPELINE_SKILL", "").strip() not in ("", "fullsend"):
+    if os.environ.get("CLAUDE_PIPELINE_SKILL", "").strip() not in (
+            "", "fullsend", "campaign"):
         return 0
     slate, flags = _slate_from_transcript(data.get("transcript_path", ""))
     if not slate:
@@ -380,6 +472,7 @@ def _orchestrator_stop(session_id: str, data) -> int:
     manual_merge = "--manual-merge" in flags
     if _read_count(session_id) >= ORCH_BLOCK_CAP:
         return 0
+    waiting = None
     for issue_number in slate:
         labels = _gh_issue_labels(issue_number)
         if labels is None:
@@ -398,6 +491,21 @@ def _orchestrator_stop(session_id: str, data) -> int:
                 "background the wait\n",
                 escalate=False,
             )
+        if waiting is None and (stage := _pre_execute(labels)) is not None:
+            waiting = (issue_number, *stage)
+    if waiting is not None:
+        if _subagent_running(data) or _usage_paused(data["transcript_path"]):
+            return 0
+        issue_number, stage, step = waiting
+        return _block(
+            session_id, [],
+            f"slate unfinished: #{issue_number} {stage} — next: {step}, in wave "
+            "order. If this run has given up on it, park it instead: "
+            f"`transition-issue.sh {issue_number} --to "
+            f"{_read_config('PIPELINE_LABELS_HUMAN', 'human')} --comment "
+            '"<reason>"`\n',
+            escalate=False,
+        )
     _clear_count(session_id)
     return 0
 
