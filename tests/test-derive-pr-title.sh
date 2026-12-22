@@ -268,5 +268,46 @@ else
   fail_msg "single source: the passthrough regex comes from check-conventional-title.sh" "got '$pin_out'"
 fi
 
+# #1766 Task 2: --summary replaces only the text after `: `. The issue title and
+# labels still decide type, scope and the breaking marker.
+assert_stdout \
+  "--summary: scoped title keeps type and scope" \
+  "fix(a): count skipped tests" \
+  999 --title-override 'fix(a): suite reports 2000/2000' --labels-override '' --summary 'count skipped tests'
+
+assert_stdout \
+  "--summary: bug label still decides the type" \
+  "fix(general): count skips" \
+  999 --title-override 'Something is broken' --labels-override 'bug' --summary 'count skips'
+
+assert_stdout \
+  "--summary: breaking marker survives" \
+  "feat(a)!: y" \
+  999 --title-override 'feat!(a): x' --labels-override '' --summary 'y'
+
+assert_stdout \
+  "--summary: a type prefix in the summary is dropped" \
+  "fix(a): y: z" \
+  999 --title-override 'fix(a): x' --labels-override '' --summary 'docs(b): y: z'
+
+assert_stdout \
+  "--summary: newlines collapse to one line" \
+  "fix(a): l1 l2" \
+  999 --title-override 'fix(a): x' --labels-override '' --summary $'l1\nl2'
+
+assert_stdout \
+  "--summary: ../ is rewritten to U+2044" \
+  $'fix(a): see ..\xe2\x81\x84b' \
+  999 --title-override 'fix(a): x' --labels-override '' --summary 'see ../b'
+
+assert_stdout \
+  "--summary: a blank summary falls back to the issue title" \
+  "fix(a): x" \
+  999 --title-override 'fix(a): x' --labels-override '' --summary ' '
+
+assert_refusal \
+  "--summary: an epic title is still refused" \
+  999 --title-override 'epic(a): x' --labels-override '' --summary 'y'
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]

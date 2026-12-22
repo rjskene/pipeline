@@ -7,6 +7,11 @@
 #
 # Usage: derive-pr-title.sh <issue-number> [--title-override <str>]
 #                                          [--labels-override <comma-or-space-list>]
+#                                          [--summary <str>]
+#
+# --summary is the delivered change: it replaces the text after `: `, while the
+# issue title and labels still decide type, scope and `!`. A type prefix in it
+# is dropped; a blank one falls back to the issue title.
 #
 # The overrides are for unit testing; in production the helper fetches title
 # and labels via `gh issue view "$N" --repo "$PIPELINE_REPO" --json title,labels`.
@@ -22,13 +27,14 @@ source "$(dirname "${BASH_SOURCE[0]}")/check-conventional-title.sh"
 
 N="${1:-}"
 if [ -z "$N" ]; then
-  echo "usage: derive-pr-title.sh <issue-number> [--title-override <str>] [--labels-override <list>]" >&2
+  echo "usage: derive-pr-title.sh <issue-number> [--title-override <str>] [--labels-override <list>] [--summary <str>]" >&2
   exit 64
 fi
 shift || true
 
 TITLE_OVERRIDE=""
 LABELS_OVERRIDE=""
+SUMMARY=""
 TITLE_OVERRIDDEN=0
 LABELS_OVERRIDDEN=0
 
@@ -44,12 +50,19 @@ while [ "$#" -gt 0 ]; do
       LABELS_OVERRIDDEN=1
       shift 2
       ;;
+    --summary)
+      SUMMARY="${2:-}"
+      shift 2
+      ;;
     *)
       echo "derive-pr-title: unknown argument '$1'" >&2
       exit 64
       ;;
   esac
 done
+
+SUMMARY=$(printf '%s' "$SUMMARY" | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//')
+if [[ "$SUMMARY" =~ $CONVENTIONAL_TITLE_REGEX ]]; then SUMMARY="${SUMMARY#*: }"; fi
 
 # Neutralize set -u for callers that don't source pipeline.config first
 # (e.g. the test harness, or ad-hoc invocations). The explicit guard below
@@ -98,7 +111,9 @@ refuse_tracker() {
 # survives round-trip through GitHub's PR title field unchanged. Every other
 # shell metachar ($, backticks, single quotes, ;, &&) is left to the
 # executor's quoting boundary. See issue #361 for the full rationale.
+# Every exit path emits through here, so --summary is applied here once.
 emit_title() {
+  [ -z "$SUMMARY" ] || set -- "${1%%: *}: $SUMMARY"
   printf '%s\n' "$1" | sed $'s|\\.\\./|..\xe2\x81\x84|g'
 }
 
