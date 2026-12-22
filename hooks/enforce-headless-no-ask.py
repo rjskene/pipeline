@@ -1,8 +1,9 @@
 """
-PreToolUse hook (#1722) - denies the AskUserQuestion tool while
-PIPELINE_HEADLESS is true (env first, then pipeline.config).
+PreToolUse hook (#1722) - denies the AskUserQuestion tool while headless mode is
+on: the default in a project with a pipeline.config, unless PIPELINE_HEADLESS is
+"false" there or in the environment (env first).
 
-Nobody can answer a question in a headless run, so asking one ends the slate.
+A run must not wait on an answer: in print mode a question ends the slate.
 `## Headless contract` in skills/fullsend/SKILL.md already bans it in prose, but
 a skill body can be lost at compaction in a long session; this hook cannot.
 
@@ -23,9 +24,11 @@ except ImportError:
 
 ASK_TOOL = "AskUserQuestion"
 DENY_MSG = (
-    "BLOCKED: PIPELINE_HEADLESS=true, nobody can answer. Apply the named "
-    "default and log `HEADLESS-DEFAULT: <site> decision=<what> reason=<why>` "
-    "(skills/fullsend/SKILL.md, Headless contract), then continue."
+    "BLOCKED: headless mode is on (PIPELINE_HEADLESS defaults to true). Apply "
+    "the named default and log `HEADLESS-DEFAULT: <site> decision=<what> "
+    "reason=<why>` (skills/fullsend/SKILL.md, Headless contract), then continue. "
+    "Only the operator restores prompts, with PIPELINE_HEADLESS=\"false\" in "
+    "pipeline.config."
 )
 
 

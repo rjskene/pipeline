@@ -44,12 +44,17 @@ def read(key: str, default: str = "", project_dir=None) -> str:
 
 
 def headless() -> bool:
-    """True when PIPELINE_HEADLESS is "true": env first, then pipeline.config.
+    """True unless PIPELINE_HEADLESS opts out: env first, then pipeline.config.
 
-    ENV FIRST: the launchers inject the knob into the child environment, and
-    pipeline.config.example declares it COMMENTED, so a config-only read would
-    return "" on every real headless run. The config fallback covers an
-    operator who uncomments it.
+    On by default in a project that has a pipeline.config; an explicit "false"
+    opts out. Without a pipeline.config only the environment can turn it on: an
+    installed plugin's hooks run in every project, and one that never set up the
+    pipeline has no knob to opt out with.
+
+    ENV FIRST: the launchers inject the knob into the child environment, so it
+    must win over whatever the config says.
     """
     raw = os.environ.get("PIPELINE_HEADLESS", "").strip()
-    return (raw or read("PIPELINE_HEADLESS").strip()).lower() == "true"
+    if not raw and (_project_dir() / "pipeline.config").is_file():
+        raw = read("PIPELINE_HEADLESS").strip() or "true"
+    return raw.lower() == "true"

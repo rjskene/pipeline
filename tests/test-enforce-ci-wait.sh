@@ -19,8 +19,9 @@ set -euo pipefail
 #     .claude/logs/enforce-ci-wait-errors.log and exits 0.
 #
 # Issue #1424 added a second, ORCHESTRATOR branch (Tests 9a-9l). For a session
-# that is NOT the PR evaluator it exits 0 unless PIPELINE_HEADLESS is true (env
-# first, then pipeline.config) and the transcript's first user message is a
+# that is NOT the PR evaluator it exits 0 unless PIPELINE_HEADLESS is on (env
+# first, then pipeline.config; unset means on since #1785, `false` opts out) and
+# the transcript's first user message is a
 # `/pipeline:fullsend` or `/pipeline:campaign` invocation; then it exits 2 while
 # any slate issue is `in-progress`, or `pr-open` with no parked label. Capped at
 # 40 blocks per session, then fail-open.
@@ -338,11 +339,11 @@ fi
 # ---------------------------------------------------------------------------
 # Tests 9a-9l: the ORCHESTRATOR branch (issue #1424).
 #
-# Under PIPELINE_HEADLESS=true a Stop from the orchestrator session itself
+# Unless PIPELINE_HEADLESS=false, a Stop from the orchestrator session itself
 # (CLAUDE_PIPELINE_SKILL unset, or =fullsend) is DENIED while any slate issue is
 # still `in-progress`, or `pr-open` with no parked label. The slate comes from
 # the transcript's first user message. Everything else stays exit 0: a
-# non-headless session, a first message that is not /pipeline:fullsend, the
+# session that opted out, a first message that is not /pipeline:fullsend, the
 # 40-block cap, and any `gh` failure (fail-open + errors.log). Plan-stage issues
 # are covered by Tests 10a-10k below.
 # ---------------------------------------------------------------------------
@@ -423,13 +424,25 @@ seed_transcript "$SLATE_CONTENT"
 RC=$(run_hook "$(orch_payload orch-9e)" PIPELINE_HEADLESS=true STUB_GH_LABELS=$'pr-open\nhuman')
 if [ "$RC" = "0" ]; then pass_msg "exit 0 (human parked)"; else fail_msg "expected exit 0, got $RC"; fi
 
-# --- Test 9f: PIPELINE_HEADLESS absent -> exit 0 (every interactive session) ---
-echo "Test 9f: PIPELINE_HEADLESS absent + in-progress slate -> exit 0"
+# --- Test 9f: PIPELINE_HEADLESS absent -> exit 2 (on by default, #1785) ---
+echo "Test 9f: PIPELINE_HEADLESS absent + in-progress slate -> exit 2"
 inc
 reset_state
 seed_transcript "$SLATE_CONTENT"
 RC=$(run_hook "$(orch_payload orch-9f)" STUB_GH_LABELS="in-progress")
-if [ "$RC" = "0" ]; then pass_msg "exit 0 (not headless)"; else fail_msg "expected exit 0, got $RC"; fi
+if [ "$RC" = "2" ] && grep -qF "slate unfinished: #101" "$WORKDIR/err.txt"; then
+  pass_msg "exit 2 (on by default)"
+else
+  fail_msg "expected exit 2 with slate-unfinished stderr, got $RC"
+fi
+
+# --- Test 9f2: PIPELINE_HEADLESS=false is the opt-out -> exit 0 ---
+echo "Test 9f2: PIPELINE_HEADLESS=false + in-progress slate -> exit 0"
+inc
+reset_state
+seed_transcript "$SLATE_CONTENT"
+RC=$(run_hook "$(orch_payload orch-9f2)" PIPELINE_HEADLESS=false STUB_GH_LABELS="in-progress")
+if [ "$RC" = "0" ]; then pass_msg "exit 0 (opted out)"; else fail_msg "expected exit 0, got $RC"; fi
 
 # --- Test 9g: first user message is not /pipeline:fullsend -> exit 0 ---
 echo "Test 9g: headless session whose first message is prose -> exit 0"

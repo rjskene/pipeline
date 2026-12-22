@@ -3,10 +3,10 @@ set -uo pipefail
 
 # Tests for hooks/enforce-headless-no-ask.py (issue #1722).
 #
-# Under PIPELINE_HEADLESS=true (env first, then pipeline.config) nobody can
-# answer a question, so the PreToolUse hook denies the AskUserQuestion tool
+# Headless mode (PIPELINE_HEADLESS, env first, then pipeline.config) is on by
+# default since #1785: the PreToolUse hook denies the AskUserQuestion tool
 # (exit 2) and points at the headless contract's named defaults. Every other
-# tool, a session without the knob, and any malformed event stay exit 0.
+# tool, an explicit `false`, and any malformed event stay exit 0.
 
 HOOK="$(cd "$(dirname "$0")/.." && pwd)/hooks/enforce-headless-no-ask.py"
 
@@ -38,7 +38,8 @@ expect() {
 
 expect 2 "env true denies the ask tool" "$ASK" "" PIPELINE_HEADLESS=true
 expect 2 "config true, env unset" "$ASK" 'PIPELINE_HEADLESS="true"  # unattended'
-expect 0 "knob unset" "$ASK" ""
+expect 2 "knob unset" "$ASK" ""
+expect 0 "config false, env unset" "$ASK" 'PIPELINE_HEADLESS="false"'
 expect 0 "env false" "$ASK" "" PIPELINE_HEADLESS=false
 expect 0 "env false over config true" "$ASK" 'PIPELINE_HEADLESS="true"' PIPELINE_HEADLESS=false
 expect 0 "another tool" "$BASH_CALL" "" PIPELINE_HEADLESS=true

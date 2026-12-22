@@ -8,7 +8,8 @@ agent attempts to Stop. An Approved verdict with a failing final rollup is
 also blocked.
 
 ORCHESTRATOR branch (#1424) — entered for any other session, but only acts
-when PIPELINE_HEADLESS is true (env first, then pipeline.config) AND the
+when headless mode is on (the default in a project with a pipeline.config;
+PIPELINE_HEADLESS="false" opts out, env first, then pipeline.config) AND the
 transcript's first user message is a `/pipeline:fullsend` or
 `/pipeline:campaign` invocation. It parses that slate and denies Stop while any
 slate issue is `in-progress`, or `pr-open` with no parked label (`block-*`,
