@@ -177,9 +177,9 @@ next_check - "PR_EVAL below EXECUTOR_RETRY alone is violated" 'is MODEL=opus && 
 role PR_EVAL ${R}_PR_EVAL_MODEL=haiku ${R}_GATE_FLOOR=false
 next_check - "with the floor off nothing is flagged" 'is MODEL=haiku && is FLOOR=n/a'
 role PR_EVAL 7
-next_check WP2-4c "a PR_EVAL model that the fallback lowered is not raised again" 'is MODEL=opus EFFORT=xhigh REASON=keyword && is FLOOR=ok'
+next_check - "on a matching issue PR_EVAL and both executors are level" 'is MODEL=opus EFFORT=xhigh REASON=keyword && is FLOOR=ok'
 role PR_EVAL 7 ${R}_EXECUTOR_MODEL=fable
-next_check - "nor when the user raised the executor to Fable; it is no violation" 'is MODEL=opus EFFORT=xhigh REASON=keyword && is FLOOR=n/a'
+next_check WP2-4c "a PR_EVAL model that the fallback lowered below the executor's is neither raised again nor a violation" 'is MODEL=opus EFFORT=xhigh REASON=keyword && is FLOOR=n/a'
 role PR_EVAL 7 ${R}_KEYWORD_FALLBACK_MODEL=sonnet
 next_check - "a fallback model the user set below the executor's is unchanged and flagged" 'is MODEL=sonnet EFFORT=xhigh REASON=keyword && is FLOOR=violated'
 role PR_EVAL ${R}_EXECUTOR_MODEL=nope
