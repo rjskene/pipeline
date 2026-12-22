@@ -35,7 +35,7 @@ Arm 1's auto-fix APPENDS, never replaces: an unreadable or empty body is fatal `
 | `block REASON=<other>` | no dispatch; report a `block-<REASON>` row in the Step 8 table |
 | `FIXED=body-contract` | surface the token in the wave report so the pipeline's body write stays auditable |
 
-`ok` with `REASON=no-ci` / `ci-disabled` / `ci-pending` is NOT green: the evaluator's `ROLLUP_GREEN` holds only for `none` / `mergeable`, keeping its local-test fallback armed — "nothing ran" is never "CI green".
+`ok` with `REASON=no-ci` / `ci-disabled` / `ci-pending` is NOT green: the evaluator's `ROLLUP_GREEN` holds only for `none` / `mergeable`, keeping its local-test fallback armed — "nothing ran" is never "CI green". `ci-pending` runs only touched tests or the slice and leaves the full suite to PR CI.
 
 ## Hook consequence
 
