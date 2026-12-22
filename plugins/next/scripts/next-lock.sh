@@ -40,6 +40,7 @@
 #                     what git merges by itself from the two. Where that is a conflict,
 #                     it may hold either side whole; a mix written by hand cannot be told
 #                     from an edit, so it is a mismatch.
+#                     That merge needs git 2.38 or newer.
 #           error     no manifest, a malformed one, or a failed git or gh call.
 #         In files=, a space, a comma and a `%` in a path are written %20, %2C and %25.
 #
@@ -210,20 +211,34 @@ files() {
 }
 
 # --- verify -----------------------------------------------------------------------
-# merged <old> <locked> <base>: sets MERGED to what git makes of the two changes to a
-# file, or to the base's version when they conflict. Returns 1 when git failed.
+# commit_of <file> [<parent>]: prints a commit that holds $path alone, as <file>, or
+# nothing when <file> is `absent`. The fixed author and date give the same commit each time.
+commit_of() {
+  local tree
+  rm -f "$tmp/index"
+  tree="$({ [ "$1" = absent ] || printf '%s 0\t%s\0' "$1" "$path"; } \
+    | GIT_INDEX_FILE="$tmp/index" git update-index -z --index-info 2>"$tmp/err" \
+    && GIT_INDEX_FILE="$tmp/index" git write-tree 2>"$tmp/err")" || return 1
+  GIT_AUTHOR_NAME=next-lock GIT_AUTHOR_EMAIL=next-lock@localhost GIT_AUTHOR_DATE='@0 +0000' \
+    GIT_COMMITTER_NAME=next-lock GIT_COMMITTER_EMAIL=next-lock@localhost \
+    GIT_COMMITTER_DATE='@0 +0000' \
+    git commit-tree ${2:+-p "$2"} -m next-lock "$tree" </dev/null 2>"$tmp/err"
+}
+# merged <old> <locked> <base>: sets MERGED to what git makes of the two changes to $path,
+# or to the base's version when they conflict. Returns 1 when git failed. The merge is the
+# one `git rebase` does: `git merge-file` compares lines in another way, and can report a
+# conflict where a rebase has none.
 merged() {
-  local blob mode="${2%% *}"
+  local root ours theirs tree
   MERGED="$3"
   [ "$2" != "$1" ] || return 0
-  [[ "$1" == 100* && "$2" == 100* && "$3" == 100* ]] || return 0
-  git cat-file blob "${1#* }" > "$tmp/old" 2>"$tmp/err" \
-    && git cat-file blob "${2#* }" > "$tmp/locked" 2>"$tmp/err" \
-    && git cat-file blob "${3#* }" > "$tmp/base" 2>"$tmp/err" || return 1
-  git merge-file -p "$tmp/locked" "$tmp/old" "$tmp/base" > "$tmp/merged" 2>/dev/null || return 0
-  blob="$(git hash-object --no-filters -- "$tmp/merged")" || return 1
-  [ "$mode" != "${1%% *}" ] || mode="${3%% *}"
-  MERGED="$mode $blob"
+  root="$(commit_of "$1")" && ours="$(commit_of "$3" "$root")" \
+    && theirs="$(commit_of "$2" "$root")" || return 1
+  tree="$(git merge-tree --write-tree --no-messages "$ours" "$theirs" 2>"$tmp/err")"
+  case $? in 0) ;; 1) return 0 ;; *) return 1 ;; esac
+  MERGED=absent
+  git ls-tree -z "$tree" -- "$path" > "$tmp/tree" 2>"$tmp/err" || return 1
+  while IFS=$'\t' read -r -d '' root _; do MERGED="${root%% *} ${root##* }"; done < "$tmp/tree"
 }
 join_csv() {
   local path out=""
