@@ -17,7 +17,7 @@ If `CURRENT_BRANCH` does not equal `EXPECTED_BASE`:
 - If yes: `git checkout "${EXPECTED_BASE}" && git pull --quiet origin "${EXPECTED_BASE}"`
 - If no: abort the pipeline run — running on the wrong branch will cause PRs to target the wrong base and create orphan worktrees.
 
-Also print a reminder: *"PRs created by spawned agents will target `${EXPECTED_BASE}`. The enforce-base-branch hook blocks any `gh pr create` without `--base ${EXPECTED_BASE}`."*
+Also print a reminder: *"PRs created by spawned agents will target `${EXPECTED_BASE}`, or `${PIPELINE_NEXT_BRANCH:-next}` for issues routed there. The enforce-base-branch hook blocks any `gh pr create` whose `--base` names neither, or that has none."*
 
 ## 2. Base-branch hook wiring advisory
 

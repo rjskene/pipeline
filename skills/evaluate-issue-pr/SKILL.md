@@ -109,7 +109,7 @@ A guard that passes is not evidence until you have seen it fail on something.
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/evaluate-issue-pr-rebase-check.sh" <PR>
    ```
-   Only on `REBASE=needed`: `git rebase origin/$PIPELINE_BASE_BRANCH`, push, re-arm Step 5. Textual conflict ⇒ `git rebase --abort`, evaluate the un-rebased branch, record `REBASE=conflict`. Flag semantic conflicts.
+   Only on `REBASE=needed`: `git rebase origin/<base>`, `<base>` being the PR's own target (`gh pr view <PR> --repo $PIPELINE_REPO --json baseRefName --jq .baseRefName`), push, re-arm Step 5. Textual conflict ⇒ `git rebase --abort`, evaluate the un-rebased branch, record `REBASE=conflict`. Flag semantic conflicts.
 
 9. **Post** on the PR only — the gate reads only `## Evaluation` comments (else `no-verdict`); no issue mirror: `gh pr comment <PR> --repo $PIPELINE_REPO --body "<evaluation>"`:
 
@@ -141,5 +141,5 @@ A guard that passes is not evidence until you have seen it fail on something.
 
 ## Constraints
 - Never read executor logs. Only inputs: the trust-gated plan comment plus its trusted `## Plan Evaluation` when the verdict is `Revise`, PR diff, worktree code.
-- Never skip tsc or tests. Commits go to the feature branch; PRs target `PIPELINE_BASE_BRANCH`.
+- Never skip tsc or tests. Commits go to the feature branch; PRs target `PIPELINE_BASE_BRANCH`, or `PIPELINE_NEXT_BRANCH` for an issue with the next label.
 - Never merge, close issues, or change `pr-open` labels.

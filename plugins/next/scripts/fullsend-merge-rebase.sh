@@ -25,7 +25,9 @@ Prints ONE stdout line, exit 0 on every decision:
                                  rebase needed but tracked files carry uncommitted
                                  changes — nothing rebased, pushed or stashed
   REBASE=error REASON=<line>     git refused to start the rebase (no rebase in
-                                 progress); REASON = its first stderr line
+                                 progress); REASON = its first stderr line.
+                                 Also when the rebase check named no base branch:
+                                 nothing is rebased or pushed
 The rebase-check diagnostic line goes to stderr. Exit 2 on usage errors or when
 <worktree-dir> is the main checkout (never touched).
 <base> is the branch the rebase check compared with: PIPELINE_NEXT_BRANCH for a
