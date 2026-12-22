@@ -20,6 +20,10 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NEXT="$REPO_ROOT/plugins/next"
 LEDGER="$NEXT/.assembled"
 
+# Named here because tests/test-plan-issue-namespace.sh takes the name after a slash for
+# a slash command without its plugin prefix.
+REBASE_CHECK=evaluate-issue-pr-rebase-check.sh
+
 # <source (repo-relative)>|<dest (relative to plugins/next)>, copied verbatim.
 ASSEMBLY=(
   # Worktree
@@ -52,7 +56,7 @@ ASSEMBLY=(
   "scripts/await-pr-checks.sh|scripts/await-pr-checks.sh"
   "scripts/fullsend-merge-green.sh|scripts/fullsend-merge-green.sh"
   "scripts/fullsend-merge-rebase.sh|scripts/fullsend-merge-rebase.sh"
-  "scripts/evaluate-issue-pr-rebase-check.sh|scripts/evaluate-issue-pr-rebase-check.sh"
+  "scripts/$REBASE_CHECK|scripts/$REBASE_CHECK"
   "scripts/detect-merge-overlap.sh|scripts/detect-merge-overlap.sh"
   "scripts/_fullsend-resolve-pr.sh|scripts/_fullsend-resolve-pr.sh"
   "scripts/check-conventional-title.sh|scripts/check-conventional-title.sh"
