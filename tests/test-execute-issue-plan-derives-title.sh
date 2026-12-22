@@ -38,5 +38,13 @@ else
   fail_msg "skill documents tracker refusal path" "neither 'exit 2' nor 'tracker (epic title)' found"
 fi
 
+# (d) Step 9a passes the delivered-change summary, so the PR title (the
+# CHANGELOG line) is not the symptom-shaped issue title. See issue #1766.
+if grep -F 'execute-issue-plan-pre-pr.sh" <N>' "$SKILL" | grep -qF -- "--summary '"; then
+  pass_msg "skill passes --summary to the pre-PR helper"
+else
+  fail_msg "skill passes --summary to the pre-PR helper" "the 9a call has no --summary '...'"
+fi
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
