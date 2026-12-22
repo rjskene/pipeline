@@ -28,6 +28,7 @@ MANIFEST_HOOKS=(
   enforce-base-branch.py
   check-ci-skip-markers.py
   enforce-test-timeout.py
+  enforce-headless-no-ask.py
   enforce-ci-wait.py
   log-tool-use.sh
   log_subagent.py

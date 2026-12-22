@@ -25,6 +25,7 @@ block_deletions.py|retired: the plugin no longer ships this hook — delete the 
 enforce-base-branch.py|capability preserved: plugin manifest registers ${CLAUDE_PLUGIN_ROOT}/hooks/enforce-base-branch.py
 check-ci-skip-markers.py|capability preserved: plugin manifest registers ${CLAUDE_PLUGIN_ROOT}/hooks/check-ci-skip-markers.py
 enforce-test-timeout.py|capability preserved: plugin manifest registers ${CLAUDE_PLUGIN_ROOT}/hooks/enforce-test-timeout.py
+enforce-headless-no-ask.py|capability preserved: plugin manifest registers ${CLAUDE_PLUGIN_ROOT}/hooks/enforce-headless-no-ask.py
 enforce-path-c-delegation.py|retired: the plugin no longer ships this hook — delete the local copy
 restrict_paths.py|retired: the plugin no longer ships this hook — delete the local copy
 enforce-ci-wait.py|capability preserved: plugin manifest registers ${CLAUDE_PLUGIN_ROOT}/hooks/enforce-ci-wait.py
