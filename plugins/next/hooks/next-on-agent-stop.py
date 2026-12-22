@@ -97,7 +97,9 @@ def parse_dispatch(line: str):
     fields = dict(pairs)
     if len(fields) != len(pairs) or fields.get("v") != "1" or not fields.get("role"):
         return None
-    if not re.fullmatch(r"[1-9][0-9]{0,9}", fields.get("issue", "")):
+    issue = fields.get("issue", "")
+    # A repro may run before there is an issue.
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", issue) and (issue, fields["role"]) != ("0", "repro"):
         return None
     return fields
 
@@ -223,7 +225,7 @@ def log_tail(path: str) -> str:
 def check_loop(event: dict, fields: dict, main: Path, state: Path) -> int:
     issue = fields["issue"]
     worktree = checked_worktree(main, fields.get("worktree", ""))
-    if worktree is None:
+    if worktree is None or issue == "0":
         say("issue #%s was not checked: %r is not a worktree under %s/.claude/worktrees."
             % (issue, fields.get("worktree", "")[:200], main))
         return 0

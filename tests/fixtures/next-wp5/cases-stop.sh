@@ -73,7 +73,7 @@ next_check - "a cap in the environment wins over the file" '[ $RC -eq 2 ] && [[ 
 echo 'exit 0' > "$W/tests/b.sh"; ck_commit "fix: green"; st_hook "$(st_event a5)"
 next_check - "a red agent that repaired it: exit 0, a green receipt" '[ $RC -eq 0 ] && [ "$(ck_receipt .check)" = green ]'
 echo mismatch > "$D/lock/verify"; st_transcript a6 "$(st_line)" claude-opus-5-6; st_hook "$(st_event a6)" PIPELINE_NEXT_CHECK_RETRY_MAX=3
-next_check - "a lock mismatch: exit 2, naming the files and how to restore them" '[ $RC -eq 2 ] && [[ "$ERR" == *"tests/a one.sh,tests/b.sh"*"git checkout"* ]]'
+next_check - "a lock mismatch: exit 2, naming the files and how to restore them" '[ $RC -eq 2 ] && [[ "$ERR" == *"tests/a one.sh"*"tests/b.sh"*"git checkout"* ]]'
 for tok in recheck error; do
   echo "$tok" > "$D/lock/verify"; st_transcript "a7$tok" "$(st_line)" claude-opus-5-6; st_hook "$(st_event "a7$tok")"
   next_check - "the lock says $tok: the agent may stop, the user is told, the receipt is not green" '[ $RC -eq 0 ] && st_shown "could not run" && [ "$(ck_receipt .check)" = error ]'
@@ -91,6 +91,9 @@ for role in acceptance pr-eval repro; do
   next_check WP5-3b "a $role stop: a line in dispatches.jsonl, and no check runs" \
     '[ $RC -eq 0 ] && [ -z "$OUT$ERR" ] && [ "$(DISPATCHES | tail -n 1 | jq -r "\"\(.agent_id) \(.role)\"")" = "r-$role $role" ] && [ "$(ck_ran)" -eq 0 ]'
 done
+st_transcript r0 "PN-DISPATCH v=1 role=repro issue=0 attempt=1 task=repro model=opus effort=high reason=default" claude-opus-5-6; st_hook "$(st_event r0 repro)"
+next_check WP5-3g "a repro stop with issue=0 and no worktree: a line in dispatches.jsonl, and nothing is said" \
+  '[ $RC -eq 0 ] && [ -z "$OUT$ERR" ] && [ "$(DISPATCHES | tail -n 1 | jq -c "[.agent_id,.role,.issue]")" = "[\"r0\",\"repro\",0]" ]'
 # st_match <requested model> <effort> <event effort> [model...]: actual model, effort, match.
 st_match() {
   N=$((${N:-0} + 1)); local m="$1" e="$2" h="$3"; shift 3
@@ -123,6 +126,15 @@ for i in $(seq 1 20); do st_transcript "p$i" "$(st_line)" claude-opus-5-6; done
 for i in $(seq 1 20); do (st_hook "$(st_event "p$i" acceptance)") & done; wait
 next_check - "twenty agents that finish at once: twenty whole lines" \
   '[ "$(tail -n +$((BEFORE + 2)) "$STATE/dispatches.jsonl" | jq -r .agent_id | sort | uniq -c | awk "\$1 == 1" | wc -l)" -eq 20 ]'
+
+# Another writer holds the file's lock until $D/release is there.
+python3 -c 'import fcntl, os, sys, time
+f = open(sys.argv[1], "a"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[2] + "/held", "w")
+while not os.path.exists(sys.argv[2] + "/release"): time.sleep(0.05)' "$STATE/dispatches.jsonl" "$D" &
+while [ ! -e "$D/held" ]; do sleep 0.1; done
+BEFORE="$(DISPATCHES | wc -l)"; st_transcript q1 "$(st_line)" claude-opus-5-6
+(st_hook "$(st_event q1 acceptance)") & sleep 2; DURING="$(DISPATCHES | wc -l)"; touch "$D/release"; wait
+next_check - "a hook waits for another that is writing" '[ "$DURING" -eq "$BEFORE" ] && [ "$(DISPATCHES | wc -l)" -eq $((BEFORE + 1)) ]'
 
 # --- events that cannot be used. None may exit 1, hold the agent or leave a green receipt.
 ck_project odd

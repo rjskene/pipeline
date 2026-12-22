@@ -56,7 +56,7 @@ next_check WP5-6a "control: all green, the check command runs" '[ $RC -eq 0 ] &&
 rm "$D/check-ran"; echo mismatch > "$D/lock/verify"; ck_run
 next_check WP5-6b "a lock mismatch: red, and no command runs" \
   '[ $RC -eq 1 ] && [[ "$OUT" == CHECK=red\ * ]] && [ "$(ck_ran)" -eq 0 ] && [ ! -e "$D/check-ran" ] && [ "$(ck_receipt "\"\(.reason) \(.step) \(.lock)\"")" = "lock-mismatch lock mismatch" ]'
-next_check - "its log names the files and says to restore them" 'tail -n 8 "$LOG" | grep "tests/a one.sh,tests/b.sh" >/dev/null && grep -qi "^restore each one" "$LOG"'
+next_check - "its log names the files and says to restore them" '[ "$(grep -A 2 "^A locked file" "$LOG" | tail -n 2)" = "$(printf "  tests/a one.sh\n  tests/b.sh")" ] && grep -qi "^restore each one" "$LOG"'
 for tok in recheck error silent nonsense; do
   echo "$tok" > "$D/lock/verify"; ck_run
   want=lock-error; [ "$tok" != recheck ] || want=lock-recheck
@@ -152,7 +152,7 @@ if [ -f "$NEXT/scripts/next-lock.sh" ]; then
   BASE_SHA="$(git -C "$P" rev-parse staging)"
   jq -cn --arg base "$BASE_SHA" --arg acc "$(ck_head)" --arg a "$(git -C "$W" rev-parse "HEAD:tests/a one.sh")" --arg b "$(git -C "$W" rev-parse HEAD:tests/b.sh)" \
     '{v:1, issue:7, base_sha:$base, acceptance_sha:$acc,
-      files:[{path:"tests/a one.sh", blob:$a, kind:"acceptance"}, {path:"tests/b.sh", blob:$b, kind:"acceptance"}],
+      files:[{path:"tests/a one.sh", blob:$a, kind:"acceptance", mode:"100644"}, {path:"tests/b.sh", blob:$b, kind:"acceptance", mode:"100644"}],
       cases:[{id:"A1", mode:"fail-first", path:"tests/a one.sh", test:"a"}, {id:"A2", mode:"fail-first", path:"tests/b.sh", test:"b"}]}' > "$D/manifest"
   # Its comment, in each shape gh returns comments in.
   BODY="$(printf '## Acceptance tests\n\n| Case | Test |\n|---|---|\n| A1 | a |\n\n```json\n%s\n```\n' "$(cat "$D/manifest")")"

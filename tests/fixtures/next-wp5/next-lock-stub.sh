@@ -8,7 +8,7 @@ token="$(cat "$STUB_LOCK/verify" 2>/dev/null || echo ok)"
 case "$*" in
   "verify "[0-9]*)
     [ ! -f "$STUB_LOCK/hang" ] || sleep 60
-    csv="$(paste -sd, "$STUB_LOCK/files")"
+    csv="$(sed 's/%/%25/g; s/ /%20/g; s/,/%2C/g' "$STUB_LOCK/files" | paste -sd, -)"
     # Exit 0 for every token: callers must read the line.
     [ "$token" = silent ] || echo "LOCK=$token issue=#$2 files=${csv:-none}" ;;
   "files "[0-9]*" --kind acceptance")

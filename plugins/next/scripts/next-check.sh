@@ -117,7 +117,7 @@ child=""
 # kill_step: end the step's process group and every descendant that left it (a browser
 # started by a test runner has its own group).
 kill_step() {
-  local tree pid tries sig
+  local tree pid sig
   [ -n "$child" ] || return 0
   tree="$(ps -eo pid=,ppid= | awk -v top="$child" '
     { kids[$2] = kids[$2] " " $1 }
@@ -127,7 +127,7 @@ kill_step() {
   for sig in TERM KILL; do
     kill -"$sig" -- "-$child" 2>/dev/null
     for pid in $tree; do kill -"$sig" "$pid" 2>/dev/null; done
-    for tries in 1 2 3 4 5 6 7 8 9 10; do
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
       local left=0
       kill -0 -- "-$child" 2>/dev/null && left=1
       for pid in $tree; do kill -0 "$pid" 2>/dev/null && left=1; done
@@ -194,14 +194,18 @@ cat "$lines" >> "$log"
 line="$(grep -E "^LOCK=[a-z]+ issue=#$issue( |\$)" "$lines" | tail -n 1)"
 lock="${line#LOCK=}"; lock="${lock%% *}"
 [ "$timed_out" = 0 ] || lock=error
+# The line writes a space, a comma and a percent sign in a name as %20, %2C and %25.
+locked="$(sed 's/,/\n/g; s/%20/ /g; s/%2C/,/g; s/%25/%/g' <<<"${line##* files=}" | sed 's/^/  /')"
 case "$lock" in
   ok) ;;
-  mismatch) finish red lock-mismatch "A locked file differs from the acceptance commit: ${line##* files=}
-Restore each one, then commit and push:
-  git log --oneline -- <file>            the oldest commit on this branch is the acceptance commit
-  git checkout <that commit> -- <file>
+  mismatch) finish red lock-mismatch "A locked file has changed:
+$locked
+Restore each one to its version from before any executor's commit, then commit and push:
+  git log --oneline -- <file>
+  git checkout <commit> -- <file>
 Never change, skip or delete a locked file. If a locked test is wrong, say so in your report." ;;
-  recheck) finish error lock-recheck "The base branch changed a locked file: ${line##* files=}
+  recheck) finish error lock-recheck "The base branch changed a locked file:
+$locked
 The acceptance agent looks at the tests again. Nothing for an executor to repair." ;;
   *) lock=error; finish error lock-error "next-lock.sh could not verify the lock. Nothing for an executor to repair." ;;
 esac
@@ -244,5 +248,5 @@ step=tree
 Commit each one by name and push, add it to .gitignore, or delete it:
 $(head -n 40 <<<"$dirty")"
 [ "$moved" = 0 ] || finish red head-moved "The branch moved while the check ran. Leave the worktree alone until it ends."
-step=done
+step=end
 finish green ok
