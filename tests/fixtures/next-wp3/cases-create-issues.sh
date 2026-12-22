@@ -58,3 +58,6 @@ hooks_pass() {
 next_check - "the plugin's hooks let the create command through, whatever the body quotes" \
   'hooks_pass "$(fill "$CREATE_FENCE" "<label>" ready "<title>" t "<body>" "$QUOTED")"'
 next_check - "control: they do block a raw comment read" '! hooks_pass "gh issue view 1 --json comments" >/dev/null'
+next_check - "the plugin's hooks let every command of the repro and consolidate skills through" \
+  '(for c in "$READ_FENCE" "$ROLE_FENCE" "$READY_FENCE" "$LIST_FENCE" "$GROUP_FENCE" "$CLOSE_FENCE"; do
+      [ -n "$c" ] && hooks_pass "$(fill "$c" "<N>" 12 "<numbers>" "21 22" "<sources>" "21 22" "<body>" "$QUOTED")" || exit 1; done)'
