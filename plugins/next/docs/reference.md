@@ -102,7 +102,7 @@ What you set for a role wins over every rule here. `/pipeline-next:status` print
 | Setting | Default | Meaning |
 |---|---|---|
 | `PIPELINE_LOGS_ENABLED` | `false` | `true` writes logs under `.claude/logs/`, a hook's denials among them |
-| `PIPELINE_PERMISSION_BRIDGE_DIR` | empty | a folder in which permission prompts of an unattended session wait for your answer |
+| `PIPELINE_PERMISSION_BRIDGE_DIR` | empty | a folder in which permission prompts of an unattended session wait for your answer. Set it in the environment that Claude Code starts in: a value in `pipeline.config` has no effect |
 | `PIPELINE_PERMISSION_BRIDGE_TIMEOUT` | `840` | how many seconds such a prompt waits before it is denied |
 
 ### Labels
@@ -152,7 +152,7 @@ The export drops the header row, so spreadsheets show the first customer as a ti
 - All five sections are there, once each. Write "None." where there is nothing to say.
 - Cases count A1, A2, A3 without a gap, each with Given, When and Expected.
 - `(review)` only where nothing can be executed.
-- Affected areas has one path per line. Issues that name the same path are kept apart, so name no file that will not change.
+- Affected areas has one path per line. Issues that name the same path are kept apart, so name no file that will not change. If the issue has a comment `## Implementation Plan` from the `pipeline` plugin, the files listed there are used instead.
 - `Blocked by #<number>` in the notes makes the run build that issue first.
 
 ## The run
@@ -160,7 +160,7 @@ The export drops the header row, so spreadsheets show the first customer as a ti
 | Part | What it does |
 |---|---|
 | `/pipeline-next:run` | takes every open issue labelled `ready` |
-| `/pipeline-next:run 12 15` | takes these, whatever their stage. A parked one starts over: its pull request is closed and its branch deleted |
+| `/pipeline-next:run 12 15` | takes these. They need not have the label `ready`, but whatever else keeps an issue out still does. A parked one starts over: its pull request is closed and its branch deleted |
 | `--campaign` | cuts the list into legs of at most `PIPELINE_CAMPAIGN_MAX_BC` issues, 2 by default, and finishes one before the next |
 | `--resume` | continues a paused, halted or stalled run, and takes over issues that are `in-progress` or `pr-open` |
 

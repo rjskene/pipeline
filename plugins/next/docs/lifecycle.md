@@ -29,7 +29,7 @@ An issue has five sections: Context, Scope, Acceptance, Affected areas and Notes
 
 ### Intake
 
-The run first checks who opened each issue. An opener without write access gets one refusal comment, and nothing they wrote is read. The run also leaves out, and lists with the reason:
+The run first checks who opened each issue. An opener without write access gets one refusal comment and the label `human`, and nothing they wrote is read. The run also leaves out, and lists with the reason:
 
 - an issue with a label that holds it (see [Labels](#labels)) or one for the next major version
 - a closed issue, or one that is already merged
