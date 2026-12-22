@@ -231,7 +231,7 @@ tail -n 40 "$(ls -t .claude/scratch/pipeline-next/check-12-*.log | head -n 1)"
 | `red: lock-mismatch` | A locked file differs from the locked version |
 | `red: acceptance-red` | An acceptance test of the issue fails. Its output is above |
 | `red: check-red` | `PIPELINE_NEXT_CHECK_CMD` fails |
-| `red: timeout` | The check took longer than `PIPELINE_NEXT_CHECK_TIMEOUT_SECS` |
+| `red: timeout` | The check took longer than `PIPELINE_NEXT_CHECK_TIMEOUT_SECS`, or than 480 seconds when the run itself checked |
 | `red: uncommitted` | The tests passed, but some files are not committed |
 | `red: head-moved` | A commit was made while the check ran |
 | `error: lock-recheck` | The base branch changed a locked file. The acceptance agent looks again |

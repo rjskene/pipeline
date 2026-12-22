@@ -76,7 +76,7 @@ The others bind only part of the work:
 | `next-on-agent-stop.py` | the plugin's stage agents | Records what each ran on, and checks an executor's work |
 | `next-run-guard.py` | the session of a run while it is running; and any agent started with a run's own prompt | Keeps the session from stopping halfway, and refuses a step on the wrong agent type |
 | `next-no-ask.py` | the session of a run while it is running, and its agents | Refuses questions, and answers every permission prompt with no |
-| `permission-bridge.py` | every session, when `PIPELINE_PERMISSION_BRIDGE_DIR` is set | Leaves the prompt as a file for you to answer. No answer in time is a no |
+| `permission-bridge.py` | every session, when `PIPELINE_PERMISSION_BRIDGE_DIR` is set | Leaves the prompt as a file for you to [answer](reference.md#logs-and-permissions). No answer in time is a no |
 
 `PIPELINE_PERMISSION_BRIDGE_DIR` must be in the environment that Claude Code starts in; a value in `pipeline.config` has no effect on these two hooks. When it is set, `next-no-ask.py` leaves the permission prompts of a run to the bridge.
 

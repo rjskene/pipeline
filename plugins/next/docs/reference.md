@@ -2,7 +2,7 @@
 
 ## Settings
 
-Settings live in `pipeline.config` in the project's main checkout, as shell assignments between `set -a` and `set +a`. The file is ignored by git: it belongs to one machine. `/pipeline-next:init` writes it. To change a setting, edit the file; the next script call reads it. A `PIPELINE_*` variable in the environment wins over the file, so do not export one in your shell profile. The doctor names those that are set.
+Settings live in `pipeline.config` in the project's main checkout, as shell assignments between `set -a` and `set +a`. The file is ignored by git: it belongs to one machine. `/pipeline-next:init` writes it. To change a setting, edit the file; the next script call reads it. A `PIPELINE_*` variable in the environment wins over the file, so do not export one in your shell profile. Nothing warns you about one; `env | grep ^PIPELINE_` shows them.
 
 ### Project
 
@@ -24,7 +24,7 @@ Settings live in `pipeline.config` in the project's main checkout, as shell assi
 | `PIPELINE_NEXT_ACCEPTANCE_CMD` | empty: `PIPELINE_TEST_CMD` followed by one file at a time | runs only the issue's acceptance tests. `{files}` marks where the list of files goes; the command then runs once for all of them |
 | `PIPELINE_NEXT_CHECK_CMD` | empty | a fast local check, such as a linter, that runs after the acceptance tests pass. Never put the whole suite here |
 | `PIPELINE_NEXT_CHECK_RETRY_MAX` | `3` | how many checks one executor gets |
-| `PIPELINE_NEXT_CHECK_TIMEOUT_SECS` | `600` | the time limit of one check, in seconds |
+| `PIPELINE_NEXT_CHECK_TIMEOUT_SECS` | `600` | the time limit of one check, in seconds. When the run checks a branch again itself, it takes at most 480 |
 | `PIPELINE_NEXT_LOCK_PATHS` | empty | more files or folders to lock, separated by spaces: your check script, the test runner's configuration |
 | `PIPELINE_NEXT_LOCK_RECHECK_MAX` | `2` | how often the acceptance agent may check an issue's tests again after the base branch changed them |
 
@@ -82,10 +82,10 @@ What you set for a role wins over every rule here. `/pipeline-next:status` print
 | `PIPELINE_CI_REGISTER_WAIT_SECS`, `PIPELINE_CI_REGISTER_POLL_SECS` | `90`, `5` | how long to wait for the first check of a new commit to appear, and how often to look |
 | `PIPELINE_MERGEABILITY_POLL_MAX`, `PIPELINE_MERGEABILITY_POLL_SECS` | `12`, `5` | how often, and how far apart, to ask again while GitHub has no answer yet |
 | `PIPELINE_MERGE_RETRY_MAX` | `3` | how often to try a merge again that GitHub refused because the branch was out of date |
-| `PIPELINE_MERGE_LOOP_CI_WAIT_SECS` | `300` | the longest single wait for CI on a pull request |
+| `PIPELINE_MERGE_LOOP_CI_WAIT_SECS` | `300` | the longest single wait for CI on a pull request, in seconds. Keep it well below the 400 seconds of a merge call: a pull request is put off when a full wait no longer fits, so with more than that nothing gets merged |
 | `PIPELINE_MERGE_LOOP_CI_RERUN` | `1` | how often to start failed CI jobs again before calling them red |
 | `PIPELINE_MERGE_LOOP_DEFER_MAX` | `3` | how often to come back to a pull request whose state does not settle |
-| `PIPELINE_MERGE_LOOP_WALL_SECS` | `540` | the longest one merge call may take. Keep it below 600, the limit of one Bash call |
+| `PIPELINE_MERGE_LOOP_WALL_SECS` | `540`, of which a run uses at most 400 | the longest one merge call may take, in seconds. Only a value below 400 changes anything, and it must stay above the wait for CI |
 | `PIPELINE_HELPER_PARALLEL` | `4` | how many GitHub reads run at the same time |
 
 ### Usage limits
@@ -102,8 +102,8 @@ What you set for a role wins over every rule here. `/pipeline-next:status` print
 | Setting | Default | Meaning |
 |---|---|---|
 | `PIPELINE_LOGS_ENABLED` | `false` | `true` writes logs under `.claude/logs/`, a hook's denials among them |
-| `PIPELINE_PERMISSION_BRIDGE_DIR` | empty | a folder in which permission prompts of an unattended session wait for your answer. Set it in the environment that Claude Code starts in: a value in `pipeline.config` has no effect |
-| `PIPELINE_PERMISSION_BRIDGE_TIMEOUT` | `840` | how many seconds such a prompt waits before it is denied |
+| `PIPELINE_PERMISSION_BRIDGE_DIR` | empty | a folder in which permission prompts of an unattended session wait for your answer: next to the prompt's `<id>.json`, write a file `<id>.answer` with `allow` or `deny` on its first line. Set it in the environment that Claude Code starts in: a value in `pipeline.config` has no effect |
+| `PIPELINE_PERMISSION_BRIDGE_TIMEOUT` | `840` | how many seconds such a prompt waits before it is denied; 840 is also the most |
 
 ### Labels
 

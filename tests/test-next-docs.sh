@@ -33,23 +33,25 @@ skills_not_in_readme() {
 }
 # A label's row in lifecycle.md starts with its name. The priority tiers share one row.
 labels_not_in_lifecycle() {
-  local name
+  local name rows
+  rows="$(grep -E '^\| `' "$1/docs/lifecycle.md" | cut -d'|' -f2)"
   while IFS='|' read -r _ name _; do
-    grep -E '^\| `' "$1/docs/lifecycle.md" | cut -d'|' -f2 | grep -qF "\`$name\`" || echo "$name"
+    grep -qF "\`$name\`" <<<"$rows" || echo "$name"
   done < <(grep -vE '^(#|$)' "$1/contract/labels.psv")
 }
 # Relative links, outside code fences: the file is there, inside the plugin, and so is the
 # heading a link names.
 broken_links() {
-  local file link path root
+  local file link path root headings
   root="$(cd "$1" && pwd -P)"
   while IFS= read -r file; do
     while IFS= read -r link; do
       path="${link%%#*}"
       if [ -n "$path" ]; then path="$(realpath -m "$(dirname "$file")/$path")"; else path="$file"; fi
       if [[ "$path" != "$root"/* ]] || [ ! -e "$path" ]; then echo "${file#"$root/"}: $link"; continue; fi
-      [[ "$link" != *'#'* ]] || sed -nE 's/^#+ +//p' "$path" | tr 'A-Z ' 'a-z-' | tr -cd 'a-z0-9\n_-' \
-        | grep -qxF -- "${link#*#}" || echo "${file#"$root/"}: $link"
+      [[ "$link" == *'#'* ]] || continue
+      headings="$(sed -nE 's/^#+ +//p' "$path" | tr 'A-Z ' 'a-z-' | tr -cd 'a-z0-9\n_-')"
+      grep -qxF -- "${link#*#}" <<<"$headings" || echo "${file#"$root/"}: $link"
     done < <(awk '/^ *```/ {f = !f; next} !f' "$file" | grep -oE '\]\([^) ]+\)' | sed 's/^](//; s/)$//' | grep -vE '^[a-z]+:')
   done < <(docs "$root")
 }
