@@ -111,8 +111,10 @@ Set one without the other and the run silently exercises the wrong harness.
 The session is launched with `env -u ALLOW_ORCHESTRATOR_EDIT` — a harmless
 legacy scrub of the retired PATH C guard's override (no shipped hook reads it
 since #1635; its removal is #1636) — and with
-`PIPELINE_HEADLESS=true` — the seam the fullsend headless contract (#1286) will
-read. Nothing consumes that marker yet.
+`PIPELINE_HEADLESS=true`, the marker of the fullsend headless contract (#1286).
+Two hooks read it: `enforce-headless-no-ask.py` denies a question to the user, and
+`enforce-ci-wait.py` denies a stop while the slate is unfinished. The fullsend,
+`execute-issue-plan` and evolve skills apply their headless defaults under it.
 
 The launcher scrubs every inherited `PIPELINE_*` env var before setting only
 what the run needs; sourcing the clone config in the launching shell is

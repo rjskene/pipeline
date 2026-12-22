@@ -13,6 +13,8 @@ set -uo pipefail
 #      CONFLICTING/DIRTY -> needed
 #   S5 REBASE_CHECK_VIEW_JSON=UNKNOWN view -> zero gh calls, needed (no poll)
 #   S6 static: poll query is mergeable,mergeStateStatus; never the rollup
+#   S7 PR base next (live baseRefName, else .claude/base-branch): overlap is
+#      against origin/next; same output line, no extra gh call
 #
 # Fixture: bare origin + main checkout (git_init_sandbox) + feature worktree.
 # `gh` is a PATH stub that logs one line per call to $TMP/calls.
@@ -49,7 +51,7 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.t GIT_COMMITTER_NAME=t GIT_COMMITT
 export PIPELINE_BASE_BRANCH=main
 export PIPELINE_REPO=fake/repo
 export PIPELINE_MERGEABILITY_POLL_SECS=0
-unset REBASE_CHECK_VIEW_JSON PIPELINE_MERGEABILITY_POLL_MAX
+unset REBASE_CHECK_VIEW_JSON PIPELINE_MERGEABILITY_POLL_MAX PIPELINE_NEXT_BRANCH
 
 # make_fixture <name> <base-file>: feature edits a.txt; main then edits <base-file>.
 make_fixture() {
@@ -140,6 +142,31 @@ if out_has 'REBASE=needed' && [ "$(calls)" = 0 ]; then
   pass_msg "override view -> zero gh calls, REBASE=needed"
 else
   fail_msg "S5 calls=$(calls) out=[$(tr '\n' ' ' < "$TMP/out")]"
+fi
+
+scenario "S7: a PR into next is compared with origin/next"
+NEXT_VIEW='{"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","baseRefName":"next"}'
+make_fixture next a.txt
+git -C "$TMP/next/main" push -q origin main~1:refs/heads/next 2>/dev/null
+SKIP_LINE='MERGEABLE=MERGEABLE MERGE_STATE=CLEAN OVERLAP=none REBASE=skip'
+run "$TMP/next/wt" UNKNOWN_READS=1 SETTLED_VIEW="$NEXT_VIEW"
+if [ "$(cat "$TMP/out")" = "$SKIP_LINE" ] && [ "$(calls)" = 2 ]; then
+  pass_msg "live baseRefName=next: main's change is no overlap"
+else
+  fail_msg "S7 live calls=$(calls) out=[$(tr '\n' ' ' < "$TMP/out")]"
+fi
+mkdir -p "$TMP/next/wt/.claude"; echo next > "$TMP/next/wt/.claude/base-branch"
+run "$TMP/next/wt" UNKNOWN_READS=0 REBASE_CHECK_VIEW_JSON="$CLEAN"
+if [ "$(cat "$TMP/out")" = "$SKIP_LINE" ] && [ "$(calls)" = 0 ]; then
+  pass_msg "view without baseRefName: .claude/base-branch is read, no gh call"
+else
+  fail_msg "S7 file calls=$(calls) out=[$(tr '\n' ' ' < "$TMP/out")]"
+fi
+run "$TMP/next/wt" UNKNOWN_READS=0 SETTLED_VIEW="${NEXT_VIEW/next/main}"
+if out_has 'OVERLAP=a.txt REBASE=needed'; then
+  pass_msg "retargeted to main: the live base wins over the file"
+else
+  fail_msg "S7 stale file out=[$(tr '\n' ' ' < "$TMP/out")]"
 fi
 
 scenario "S6: static — mergeability query only, never the rollup"

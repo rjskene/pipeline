@@ -17,11 +17,17 @@ Run from the feature worktree. Prints one line:
 REBASE=needed unless the PR is MERGEABLE (any merge state but DIRTY) and no
 file changed on this branch also changed on origin/<base> since the merge-base.
 An UNKNOWN mergeable is settled by polling first; still UNKNOWN => needed.
-Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH.
+<base> is PIPELINE_NEXT_BRANCH (default next) when the PR targets it, else
+PIPELINE_BASE_BRANCH. The PR's target is baseRefName from the view; without that
+field, the worktree's .claude/base-branch.
+Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH, PIPELINE_NEXT_BRANCH.
      PIPELINE_MERGEABILITY_POLL_SECS (default 5) — sleep between UNKNOWN reads.
      PIPELINE_MERGEABILITY_POLL_MAX (default 12) — total reads, first included.
-     REBASE_CHECK_VIEW_JSON — a {"mergeable":..,"mergeStateStatus":..} object;
-     when set it replaces the gh pr view call (fixtures, fullsend-merge-rebase.sh --no-gh).
+     REBASE_CHECK_VIEW_JSON — a {"mergeable":..,"mergeStateStatus":..} object
+     (baseRefName optional); when set it replaces the gh pr view call (fixtures,
+     fullsend-merge-rebase.sh --no-gh).
+     REBASE_CHECK_BASE_FILE — when set, <base> is written to this file, so that
+     fullsend-merge-rebase.sh rebases onto the branch that was checked.
 USAGE
 }
 
@@ -37,7 +43,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE="${PIPELINE_BASE_BRANCH:?PIPELINE_BASE_BRANCH unset}"
 
 read_view() {
-  VIEW=$(gh pr view "$PR" --repo "${PIPELINE_REPO:-}" --json mergeable,mergeStateStatus)
+  VIEW=$(gh pr view "$PR" --repo "${PIPELINE_REPO:-}" --json mergeable,mergeStateStatus,baseRefName)
 }
 parse_view() {
   MERGEABLE=$(printf '%s' "$VIEW" | jq -r '.mergeable // "UNKNOWN"')
@@ -59,6 +65,15 @@ else
     reads=$((reads + 1))
   done
 fi
+
+# Only the next branch can replace the configured base; any other target keeps it.
+NEXT="${PIPELINE_NEXT_BRANCH:-next}"
+PR_BASE=$(printf '%s' "$VIEW" | jq -r '.baseRefName // empty' 2>/dev/null)
+if [ -z "$PR_BASE" ]; then
+  read -r PR_BASE 2>/dev/null < "$(git rev-parse --show-toplevel)/.claude/base-branch"
+fi
+[ "$PR_BASE" = "$NEXT" ] && BASE="$NEXT"
+[ -z "${REBASE_CHECK_BASE_FILE:-}" ] || echo "$BASE" > "$REBASE_CHECK_BASE_FILE"
 
 git fetch -q origin "$BASE"
 OVERLAP=$(comm -12 \

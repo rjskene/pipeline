@@ -28,6 +28,14 @@ set -uo pipefail
 #       HEAD=<H0>, clean abort
 #   S15 --onto rebases even when the check would say skip (MERGEABLE/CLEAN)
 #   S16 --from without --onto -> usage exit 2
+#   S17 PR into next, overlap with main only -> REBASE=skip
+#   S18 PR into next, overlap with next -> REBASE=done onto origin/next; main's own
+#       commit is not in the history
+#   S19 --no-gh, no baseRefName: .claude/base-branch gives next, no gh call
+#   S20 any other base -> PIPELINE_BASE_BRANCH, as before
+#   S21 origin/next missing -> REBASE=error, nothing rebased or pushed
+#   S22 live PR base wins over a stale .claude/base-branch; one gh call
+#   S23 the rebase check dies before it chose a base -> REBASE=error
 #
 # Fixtures: a bare origin, a main checkout (git_init_sandbox) and a feature
 # checkout via `git worktree add`. Runs with --no-gh + REBASE_CHECK_VIEW_JSON; a
@@ -57,6 +65,7 @@ chmod +x "$TMP/bin/gh"
 
 # Identity for the script's own rebase (committer) as well as fixture commits.
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.t
+unset PIPELINE_NEXT_BRANCH
 export PIPELINE_BASE_BRANCH=main
 export PIPELINE_REPO=fake/repo
 export GH_CALLED_MARK="$TMP/gh-called"
@@ -361,6 +370,139 @@ fi
 scenario "S16: --from without --onto -> usage exit 2"
 run --no-gh --from "$Y" "$TMP/s15/wt" 116
 [ "$RC" -eq 2 ] && pass_msg "--from alone rc 2" || fail_msg "S16 rc=$RC"
+
+# make_next_fixture <name> <next-edit>: a branch `next` cut from main, and
+# feature/x cut from next (changes line 2 of f.txt). Then main changes line 9 of
+# f.txt, and next gets <next-edit> on f.txt (empty: it changes g.txt).
+# Sets d, H0 (feature tip), M (main's own commit), NX (next's tip).
+make_next_fixture() {
+  d="$TMP/$1"
+  mkdir -p "$d/main"
+  git init -q --bare "$d/origin.git"
+  git_init_sandbox "$d/main"
+  git -C "$d/main" checkout -q -b main
+  seq 1 10 > "$d/main/f.txt"; printf 'g\n' > "$d/main/g.txt"
+  git -C "$d/main" add f.txt g.txt
+  git -C "$d/main" commit -q -m base
+  git -C "$d/main" remote add origin "$d/origin.git"
+  git -C "$d/main" branch next
+  git -C "$d/main" worktree add -q -b feature/x "$d/wt" next 2>/dev/null
+  sed -i 's/^2$/two/' "$d/wt/f.txt"
+  git -C "$d/wt" commit -q -am feature
+  sed -i 's/^9$/nine/' "$d/main/f.txt"
+  git -C "$d/main" commit -q -am "main edit"
+  git -C "$d/main" checkout -q next
+  if [ -n "$2" ]; then sed -i "$2" "$d/main/f.txt"; else printf 'g2\n' >> "$d/main/g.txt"; fi
+  git -C "$d/main" commit -q -am "next edit"
+  git -C "$d/main" push -q origin main next feature/x 2>/dev/null
+  mkdir -p "$d/wt/.claude"
+  H0=$(git -C "$d/wt" rev-parse HEAD)
+  M=$(git -C "$d/main" rev-parse main)
+  NX=$(git -C "$d/main" rev-parse next)
+}
+has_commit() { git -C "$d/wt" merge-base --is-ancestor "$1" HEAD; }
+remote_tip() { git -C "$d/wt" ls-remote origin refs/heads/feature/x | cut -f1; }
+view_for() { printf '{"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","baseRefName":"%s"}' "$1"; }
+state() { echo "rc=$RC out=[$(cat "$TMP/out")] err=[$(tr '\n' ' ' < "$TMP/err")]"; }
+
+scenario "S17: PR into next, overlap with main only -> REBASE=skip"
+make_next_fixture s17 ""
+REBASE_CHECK_VIEW_JSON="$(view_for next)" run --no-gh "$d/wt" 117
+if [ "$RC" -eq 0 ] && [ "$(cat "$TMP/out")" = "REBASE=skip" ] && grep -q 'OVERLAP=none' "$TMP/err" \
+   && [ "$(git -C "$d/wt" rev-parse HEAD)" = "$H0" ] && [ "$(remote_tip)" = "$H0" ]; then
+  pass_msg "main's change to the same file is not an overlap for a next PR"
+else
+  fail_msg "S17 $(state)"
+fi
+
+scenario "S18: PR into next, overlap with next -> rebased onto origin/next"
+make_next_fixture s18 's/^6$/six/'
+REBASE_CHECK_VIEW_JSON="$(view_for next)" run --no-gh "$d/wt" 118
+if [ "$RC" -eq 0 ] && [ "$(cat "$TMP/out")" = "REBASE=done" ] \
+   && has_commit "$NX" && ! has_commit "$M" \
+   && [ "$(remote_tip)" = "$(git -C "$d/wt" rev-parse HEAD)" ]; then
+  pass_msg "next is in the history, main's own commit is not, pushed"
+else
+  fail_msg "S18 $(state)"
+fi
+
+scenario "S19: --no-gh and no baseRefName: .claude/base-branch gives the base"
+make_next_fixture s19 's/^6$/six/'
+echo next > "$d/wt/.claude/base-branch"
+rm -f "$GH_CALLED_MARK"
+run --no-gh "$d/wt" 119
+if [ "$(cat "$TMP/out")" = "REBASE=done" ] && has_commit "$NX" && ! has_commit "$M"; then
+  pass_msg "rebased onto origin/next"
+else
+  fail_msg "S19 $(state)"
+fi
+[ ! -e "$GH_CALLED_MARK" ] && pass_msg "gh never invoked" || fail_msg "S19 gh was invoked"
+make_next_fixture s19b 's/^6$/six/'
+echo integration > "$d/wt/.claude/base-branch"
+git -C "$d/main" push -q origin next:integration 2>/dev/null
+PIPELINE_NEXT_BRANCH=integration run --no-gh "$d/wt" 119
+if [ "$(cat "$TMP/out")" = "REBASE=done" ] && has_commit "$NX" && ! has_commit "$M"; then
+  pass_msg "PIPELINE_NEXT_BRANCH names the branch"
+else
+  fail_msg "S19 PIPELINE_NEXT_BRANCH $(state)"
+fi
+
+scenario "S20: any other base -> PIPELINE_BASE_BRANCH"
+for c in live-main live-other file-other none; do
+  make_next_fixture "s20-$c" ""
+  case "$c" in
+    live-main)  v=$(view_for main) ;;
+    live-other) v=$(view_for feature/y) ;;
+    *)          v="$REBASE_CHECK_VIEW_JSON" ;;
+  esac
+  [ "$c" = file-other ] && echo feature/y > "$d/wt/.claude/base-branch"
+  REBASE_CHECK_VIEW_JSON="$v" run --no-gh "$d/wt" 120
+  if [ "$RC" -eq 0 ] && [ "$(cat "$TMP/out")" = "REBASE=done" ] && has_commit "$M"; then
+    pass_msg "$c: rebased onto origin/main"
+  else
+    fail_msg "S20 $c $(state)"
+  fi
+done
+
+scenario "S21: origin/next missing -> nothing rebased"
+make_next_fixture s21 's/^6$/six/'
+git -C "$d/main" push -q origin :next 2>/dev/null
+REBASE_CHECK_VIEW_JSON='{"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY","baseRefName":"next"}' run --no-gh "$d/wt" 121
+if [ "$RC" -eq 0 ] && grep -q '^REBASE=error REASON=.*origin/next' "$TMP/out" \
+   && [ "$(git -C "$d/wt" rev-parse HEAD)" = "$H0" ] && [ "$(remote_tip)" = "$H0" ]; then
+  pass_msg "REBASE=error, branch and remote unchanged"
+else
+  fail_msg "S21 $(state)"
+fi
+
+scenario "S22: the live PR base wins over .claude/base-branch"
+make_next_fixture s22 's/^6$/six/'
+echo main > "$d/wt/.claude/base-branch"
+mkdir -p "$TMP/ghview"
+printf '#!/bin/bash\necho "$*" >> "%s"\necho %s\n' "$TMP/ghview.log" "'$(view_for next)'" > "$TMP/ghview/gh"
+chmod +x "$TMP/ghview/gh"
+RC=0
+env -u REBASE_CHECK_VIEW_JSON PATH="$TMP/ghview:$PATH" bash "$SCRIPT" "$d/wt" 122 > "$TMP/out" 2> "$TMP/err" || RC=$?
+if [ "$(cat "$TMP/out")" = "REBASE=done" ] && has_commit "$NX" && ! has_commit "$M" \
+   && [ "$(wc -l < "$TMP/ghview.log")" -eq 1 ]; then
+  pass_msg "baseRefName=next used, one gh call"
+else
+  fail_msg "S22 $(state)"
+fi
+
+scenario "S23: the rebase check dies before it chose a base -> REBASE=error"
+make_next_fixture s23 's/^6$/six/'
+mkdir -p "$TMP/scripts"
+cp "$SCRIPT" "$TMP/scripts/"
+printf '#!/bin/bash\nexit 1\n' > "$TMP/scripts/evaluate-issue-pr-rebase-check.sh"
+RC=0
+bash "$TMP/scripts/fullsend-merge-rebase.sh" --no-gh "$d/wt" 123 > "$TMP/out" 2> "$TMP/err" || RC=$?
+if [ "$RC" -eq 0 ] && grep -q '^REBASE=error REASON=' "$TMP/out" && [ "$(git -C "$d/wt" rev-parse HEAD)" = "$H0" ]; then
+  pass_msg "no base named, nothing rebased"
+else
+  fail_msg "S23 $(state)"
+fi
+
 echo ""
 echo "=============================="
 echo "  PASS: $PASS   FAIL: $FAIL"

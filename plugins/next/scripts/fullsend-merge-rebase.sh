@@ -28,12 +28,14 @@ Prints ONE stdout line, exit 0 on every decision:
                                  progress); REASON = its first stderr line
 The rebase-check diagnostic line goes to stderr. Exit 2 on usage errors or when
 <worktree-dir> is the main checkout (never touched).
+<base> is the branch the rebase check compared with: PIPELINE_NEXT_BRANCH for a
+PR that targets it, else PIPELINE_BASE_BRANCH.
 --no-gh: no gh call; REBASE_CHECK_VIEW_JSON defaults to MERGEABLE/CLEAN.
 --onto <ref>: skip the rebase check and run `git rebase <ref>` (with --from
   <sha>: `git rebase --onto <ref> <sha>`, dropping the commits up to <sha>);
   REBASE=skip when HEAD is unchanged (no push), else push => REBASE=done.
   Conflicts are listed against <ref>. --from without --onto is a usage error.
-Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH, REBASE_CHECK_VIEW_JSON.
+Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH, PIPELINE_NEXT_BRANCH, REBASE_CHECK_VIEW_JSON.
 USAGE
 }
 
@@ -79,12 +81,19 @@ if [ -z "$ONTO" ]; then
   # Name held in a variable so the path never reads as a bare slash command
   # (tests/test-plan-issue-namespace.sh).
   REBASE_CHECK_SH=evaluate-issue-pr-rebase-check.sh
-  CHECK=$(cd "$WT" && bash "$SELF_DIR/$REBASE_CHECK_SH" "$PR")
+  BASE_FILE=$(mktemp)
+  CHECK=$(cd "$WT" && REBASE_CHECK_BASE_FILE="$BASE_FILE" bash "$SELF_DIR/$REBASE_CHECK_SH" "$PR")
   echo "$CHECK" >&2
+  BASE=$(cat "$BASE_FILE"); rm -f "$BASE_FILE"
   DECISION=$(printf '%s\n' "$CHECK" | sed -n 's/.*REBASE=\([a-z]*\).*/\1/p' | tail -1)
 
   if [ "$DECISION" = skip ]; then
     echo "REBASE=skip"
+    exit 0
+  fi
+  # The check died before it chose a base: never guess one.
+  if [ -z "$BASE" ]; then
+    echo "REBASE=error REASON=the rebase check named no base branch"
     exit 0
   fi
 fi
