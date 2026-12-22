@@ -39,8 +39,8 @@ set -uo pipefail
 #      token at all (negative control — green before and after the impl).
 #  10. Step 6b of skills/execute-issue-plan/SKILL.md names `--changed-only` as
 #      the primary form (`When base CI is green …`), reads the `CHANGED-ONLY:`
-#      summary, and keeps `--chunk 1/8` as the fallback, also when the call
-#      overruns the 600s cap (#1708).
+#      summary, adds `--chunk 1/4` when that call overruns (#1763), and keeps
+#      `--chunk 1/8` for a red base CI or an unresolved base (#1708).
 #  13. Step 7 of skills/evaluate-issue-pr/SKILL.md re-runs the dogfood suite
 #      with `--changed-only`, `--chunk k/8` on overrun, and names PR CI as the
 #      full-suite backstop (#1708).
