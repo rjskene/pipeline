@@ -153,15 +153,15 @@ def _extract_base(words):
     return None
 
 
-# `-B X`, `-B=X`, `-BX`, also after gh's flags without a value (`-dB X`).
-_SHORT_BASE = re.compile(r"-[defw]*B=?(.*)", re.DOTALL)
+# `-B X`, `-B=X`, `-BX`, also after gh's flags without a value (`-dB X`), and the long flag.
+_ANY_BASE = re.compile(r"(?:-[defw]*B=?|--base=|--base$)(.*)", re.DOTALL)
 
 
-def _extract_short_bases(words):
-    """Return every value given with the short flag -B."""
+def _extract_all_bases(words):
+    """Return every value given with -B or --base."""
     values = []
     for j, w in enumerate(words):
-        match = _SHORT_BASE.fullmatch(w)
+        match = _ANY_BASE.fullmatch(w)
         if match:
             values.append(match.group(1) or "".join(words[j + 1:j + 2]))
     return values
@@ -229,8 +229,10 @@ def _legacy_scan(command: str, tool_name: str = "Bash", session_id=None) -> int:
     # legacy stays fail-closed.
     rc, message = _decide(kind, actual_base)
     if rc == 0:
-        for value in re.findall(
-                r"\bgh\s+pr\s+(?:create|edit)\b[^\n;|&]*?\s-[defw]*B[=\s]*(\S+)", command):
+        # Every -B and --base from the first such command to the end of the text: without a
+        # parse nothing tells where the command ends, so a `grep -B 3` after it denies too.
+        rest = re.split(r"\bgh\s+pr\s+(?:create|edit)\b", command, maxsplit=1)[1]
+        for value in re.findall(r"[\s'\"](?:-[defw]*B|--base\b)['\"=\s]*(\S+)", rest):
             rc, message = _decide("edit", value)
             if rc != 0:
                 break
@@ -261,8 +263,8 @@ def main() -> int:
             continue
         head = _extract_head(words)
         rc, message = _decide(kind, _extract_base(words), head)
-        # gh takes the last of several, so each -B must name an accepted branch.
-        for value in _extract_short_bases(words):
+        # gh takes the last of several, so each must name an accepted branch.
+        for value in _extract_all_bases(words):
             if rc == 0:
                 rc, message = _decide("edit", value, head)
         if rc != 0:
