@@ -87,7 +87,7 @@ cp "$P/pipeline.config" "$D/orig"
 init_run --base staging --test-cmd 'npm test' --install-cmd 'npm ci' --check-cmd 'npm run lint'
 next_check - "an existing config keeps its text, and only missing keys are appended" \
   '[ "$RC" = 0 ] && cmp -n "$(stat -c %s "$D/orig")" "$D/orig" "$P/pipeline.config" \
-     && [ "$(init_values BASE_BRANCH TEST_CMD SEED_CMD EXTRA WORKTREE_PREFIX INSTALL_CMD NEXT_CHECK_CMD)" = "<main><make test><make seed><1><wt><npm ci><npm run lint>" ]'
+     && [ "$(init_values BASE_BRANCH TEST_CMD SEED_CMD LOGS_ENABLED WORKTREE_PREFIX INSTALL_CMD NEXT_CHECK_CMD)" = "<main><make test><make seed><1><wt><npm ci><npm run lint>" ]'
 next_check - "an answer that differs from the file is reported with the kept value" \
   'init_says config ok "kept PIPELINE_TEST_CMD=make test" && init_says config ok "kept PIPELINE_BASE_BRANCH=main"'
 next_check - "the kept base branch is the one the branches phase uses" \
