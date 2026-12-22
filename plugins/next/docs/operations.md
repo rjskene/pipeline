@@ -22,7 +22,7 @@ P="$(ls -dt ~/.claude/plugins/cache/claude-pipeline/pipeline-next/* | head -n 1)
 /pipeline-next:run --campaign
 ```
 
-The first lines show the models in use, then one line for each issue that was looked at:
+The first lines show the models in use. A line `MISMATCH orchestrator` says that your session runs on another model or effort than the settings name; the run goes on. Then comes one line for each issue that was looked at:
 
 ```
 INTAKE: issue=#12 state=new reason=none
@@ -43,13 +43,15 @@ SLATE=12
 | `closed`, `merged`, `not-found`, `pull-request` | There is nothing to build |
 | `gh-error` | GitHub could not be read. Try again |
 
-An issue can also be left out later, while the order is made:
+An issue can also be left out later:
 
 | Reason | What it means |
 |---|---|
 | `blocked-by-#<n>` | It waits for an issue that is open and not in this run, or that is itself left out |
 | `blocker-not-found-#<n>` | The issue it waits for does not exist |
 | `dependency-cycle` | Issues wait for each other |
+| `depends-on-#<n>` | The issue it depends on was parked during the run, or names a file that the parked one names. It is `ready` again |
+| `in-other-run` | Another run that has not ended has this issue |
 | `leftover-branch` | A branch from earlier work on this issue holds commits that are not in the base branch. Nothing was changed. Merge or delete the branch, and its worktree |
 
 `REFUSED reason=no-ci` means that no check was found on recent pull requests, or that GitHub could not be read. The message says which. Nothing was created or labelled.
@@ -87,7 +89,8 @@ To keep one pull request from merging while the rest goes on, put the label of t
 ```
 
 - In the same session it continues the run where it was. Numbers and `--campaign` are then ignored.
-- In a new session it takes over every issue that is `in-progress` or `pr-open`, and those that are `ready`. To leave the `ready` ones for later, name the issues: `/pipeline-next:run 12 15 --resume`.
+- In a new session it takes over the runs that did not end, with their order, and prints `TAKEOVER:`. Issues that became `ready` since then are not added; the next run takes them.
+- If there is no such run, for instance after one that ended as `halted`, it starts a new one with every issue that is `in-progress`, `pr-open` or `ready`. To leave the `ready` ones for later, name the issues: `/pipeline-next:run 12 15 --resume`.
 
 Stages are read from GitHub and the worktrees, so no finished stage is done again. First make sure that the old session is closed: two sessions would work on the same issues.
 
@@ -193,6 +196,7 @@ The label `block-failed` stays in the last two cases. It does no harm on a close
 | Reason | What it means | What to do |
 |---|---|---|
 | `gate-ci-pending` | A CI check has been pending for four hours | See whether the job hangs or has no runner |
+| `gate-ci`, `gate-browser-ci` | A check is neither green nor red nor running. Most often it was skipped | Make the check run on every pull request, or start it again and merge by hand |
 | `gate-lock-error` | The lock could not be checked: the `## Acceptance tests` comment is missing or damaged, the worktree is gone, or the branch on GitHub is not at the worktree's commit | If someone pushed to the branch, look at that commit first |
 | `gate-verdict-untrusted` | The last evaluation comment is by someone without write access | Delete that comment |
 | `gate-label` | The issue has the label that holds back a merge | Remove it, or merge by hand |
