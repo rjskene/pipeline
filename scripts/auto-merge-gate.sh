@@ -77,6 +77,8 @@
 # Verdict-source filter (file scope so tests can run it with real jq). jq `^`
 # anchors to string start only, hence `(^|\n)` for a line-anchored heading.
 _AMG_EVAL_JQ='[.comments[] | select(.body | test("(^|\\n)## (PR )?Evaluation\\b"))] | last | .body'
+# Verdict line, shared with fullsend-clear-block-label.sh.
+_AMG_VERDICT_RE='\*\*Verdict:\*\* (Approved|Flagged[^[:space:]|]*|Revise|Reject)([[:space:]]|$)'
 
 auto_merge_should_fire() {
   local issue="$1" pr="$2"
@@ -129,7 +131,7 @@ auto_merge_should_fire() {
     verdict=$(gh pr view "$pr" --repo "$PIPELINE_REPO" --json comments \
       --jq "$_AMG_EVAL_JQ" \
       2>/dev/null \
-      | grep -oE '\*\*Verdict:\*\* (Approved|Flagged[^[:space:]|]*|Revise|Reject)([[:space:]]|$)' \
+      | grep -oE "$_AMG_VERDICT_RE" \
       | head -1 | awk '{print $2}' | tr -d '\r')
     if [ -z "$verdict" ]; then
       echo no-verdict

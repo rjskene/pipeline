@@ -5,13 +5,16 @@ Without it the harness auto-backgrounds the call at 120s, and the agent
 then narrates "I'll wait" instead of reading the exit code.
 
 Triggers (matched by argument structure via hooks/command_mask.py, never
-raw text, so `cat`/`grep`/`git add` on a test file, quoted strings and
-heredoc bodies never trip it):
+raw text, so `cat`/`grep`/`git add` on a test file, single-quoted strings,
+literal text in double quotes and quoted-delimiter heredoc bodies not fed
+to a shell never trip it):
   - a segment whose head word is `run-test-suite.sh` or a test path
   - a `bash`/`sh` segment whose first non-flag operand is one of those
   - a segment headed by `$PIPELINE_TEST_CMD` / `${PIPELINE_TEST_CMD}`
   - a segment whose words start with the configured PIPELINE_TEST_CMD
     (env var, else $CLAUDE_PROJECT_DIR/pipeline.config), e.g. `npm test`
+  - a `$(...)` or backtick substitution the shell expands, inside double
+    quotes too, whose body holds any of the above (#1764)
   (`bash -c "..."` / `eval ...` operands are recursed by segments()).
 
 Exempt: `run_in_background: true` (deliberate backgrounding is governed by
@@ -20,8 +23,10 @@ Exempt (#1708): every top-level test list ends in a bare `&` with stdout
 sent to a file, sits outside `(`/`{` grouping, and is followed only by
 instant commands (`echo`, `printf`, `true`, `:`) - the call returns at once.
 Anything else after it (`wait`, `sleep`, `fg`, `tail`, a loop, ...) keeps
-the timeout required. Fail-open: unreadable/malformed event, unparseable command,
-non-numeric timeout, or any exception -> exit 0. Deny -> exit 2.
+the timeout required. A test inside a substitution is never exempt: the
+shell waits for it.
+Fail-open: unreadable/malformed event, unparseable command, non-numeric
+timeout, or any exception -> exit 0. Deny -> exit 2.
 """
 import os
 import re
@@ -50,14 +55,20 @@ TEST_PATH_RE = re.compile(r"(^|/)tests/test[^/]*\.sh$")
 TEST_CMD_VARS = {"$PIPELINE_TEST_CMD", "${PIPELINE_TEST_CMD}"}
 SHELLS = {"bash", "sh"}
 _NO_SCRIPT_FLAG_RE = re.compile(r"^-[a-zA-Z]*[cn][a-zA-Z]*$")
-_STDOUT_FILE_RE = re.compile(r"(?:^|[\s;])(?:1?>{1,2}(?!&)|&>{1,2})\s*[^\s&|;]")
+_STDOUT_FILE_RE = re.compile(r"(?:^|[\s;])(?:1?>[>|]?(?!&)|&>{1,2})\s*[^\s&|;]")
 _GROUP_CHARS = set("(){}")
 _PARAM_EXP_RE = re.compile(r"\$\{[^{}()]*\}")  # `${VAR}` is not a group
+# A quoted-delimiter heredoc fed to a non-shell interpreter: the shell
+# expands nothing in it, and mask_heredoc_bodies() leaves it unmasked.
+_INTERP_HEREDOC_RE = re.compile(
+    r"(?ms)^([^\n]*\b(?:python[0-9.]*|node|perl|ruby)\b[^\n]*"
+    r"<<-?[ \t]*(['\"])([A-Za-z_]\w*)\2[^\n]*\n).*?^\t*\3$")
 INSTANT = {"echo", "printf", "true", ":"}
 DENY_MSG = (
-    "BLOCKED: test run without Bash timeout >= 600000 — re-issue this exact "
-    "call with the Bash tool parameter timeout: 600000 (the harness "
-    "auto-backgrounds at 120s otherwise)."
+    "BLOCKED: test run without Bash timeout >= 600000 — the whole call was "
+    "rejected and nothing in it ran (no file write, no other command); "
+    "re-issue this exact call with the Bash tool parameter timeout: 600000 "
+    "(the harness auto-backgrounds at 120s otherwise)."
 )
 
 
@@ -101,6 +112,72 @@ def _is_test_segment(words: list, configured: list) -> bool:
                 return False
         return False
     return False
+
+
+def _scan_substitutions(text: str, i: int, closer: str, bodies: list) -> int:
+    """Append to `bodies` the text of each `$(...)` / backtick substitution
+    the shell expands in text[i:], up to the unquoted `closer` (")" for a
+    `$(` body, "" for end of text); returns the closer's index. Skips single
+    quotes, `$'...'`, escapes and comments. ValueError when unterminated."""
+    n, depth, in_dq = len(text), 0, False
+    while i < n:
+        ch = text[i]
+        if ch == "\\":
+            i += 2
+        elif ch == "`":
+            end = i + 1
+            while end < n and text[end] != "`":
+                end += 2 if text[end] == "\\" else 1
+            if end >= n:
+                raise ValueError("unterminated backtick")
+            body = re.sub(r"\\([`$\\])", r"\1", text[i + 1:end])
+            bodies.append(body)
+            _scan_substitutions(body, 0, "", bodies)
+            i = end + 1
+        elif text.startswith("$(", i):
+            end = _scan_substitutions(text, i + 2, ")", bodies)
+            bodies.append(text[i + 2:end])
+            i = end + 1
+        elif ch == '"':
+            in_dq = not in_dq
+            i += 1
+        elif in_dq:
+            i += 1
+        elif text.startswith("$'", i):
+            i += 2
+            while i < n and text[i] != "'":
+                i += 2 if text[i] == "\\" else 1
+            i += 1
+        elif ch == "'":
+            i = text.index("'", i + 1) + 1
+        elif ch == "#" and (i == 0 or text[i - 1] in " \t\n;&|()"):
+            while i < n and text[i] != "\n":
+                i += 1
+        elif ch == "(":
+            depth += 1
+            i += 1
+        elif ch == ")" and closer and depth == 0:
+            return i
+        else:
+            depth -= ch == ")"
+            i += 1
+    if closer:
+        raise ValueError("unterminated substitution")
+    return n
+
+
+def _substitution_runs_test(command: str, configured: list) -> bool:
+    """True when a `$(...)` or backtick substitution runs a test. Heredoc
+    bodies the shell does not run are dropped first. Any doubt -> False
+    (fail-open)."""
+    bodies: list = []
+    try:
+        text = _INTERP_HEREDOC_RE.sub(r"\1\3", mask_heredoc_bodies(command))
+        _scan_substitutions(text, 0, "", bodies)
+    except ValueError:
+        pass  # keep the substitutions closed before the malformed part
+    return any(_is_test_segment(words, configured)
+               for body in bodies for _, words in segments(body) or [])
 
 
 def _top_level_lists(command: str):
@@ -219,9 +296,11 @@ def _run(data: dict) -> int:
     if segs is None:
         return 0
     configured = _configured_test_words()
-    if not any(_is_test_segment(words, configured) for _, words in segs):
+    in_substitution = _substitution_runs_test(command, configured)
+    if not in_substitution and not any(
+            _is_test_segment(words, configured) for _, words in segs):
         return 0
-    if _backgrounded_exempt(command, configured):
+    if not in_substitution and _backgrounded_exempt(command, configured):
         return 0
     timeout = tool_input.get("timeout")
     if timeout is not None:

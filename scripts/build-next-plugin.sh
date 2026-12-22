@@ -85,6 +85,7 @@ HAND_WRITTEN=(
   "scripts/usage-gate.sh"
   "scripts/auto-merge-gate.sh"
   "scripts/fullsend-block-merge.sh"
+  "scripts/fullsend-clear-block-label.sh"
   "scripts/check-cross-cutting-guards.sh"
 )
 
