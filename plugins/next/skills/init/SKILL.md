@@ -25,7 +25,7 @@ Work in the project's main checkout, with the owner present.
 
    The acceptance command defaults to the test command followed by the file list. `{files}` marks another place for the list. Have the owner confirm that the command runs only the files given, not the whole suite.
 
-   If there is a browser surface but no suite, leave out the browser flags and suggest an ordinary issue that adds one; the owner then runs init again.
+   If there is a browser surface but no suite, pass `--browser-surface true` alone. Doctor then fails until there is one: suggest an ordinary issue that adds it, after which the owner runs init again with the command.
 
 3. Run the script with the answers, each value in single quotes:
 

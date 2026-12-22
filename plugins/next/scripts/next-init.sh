@@ -33,7 +33,7 @@ Usage: next-init.sh [flag <value>]...
   --install-cmd <cmd>        installs dependencies in a new worktree
   --seed-cmd <cmd>           seeds a database in a new worktree
   --test-cmd <cmd>           the test command
-  --browser-surface <bool>   true or false; true needs --browser-test-cmd
+  --browser-surface <bool>   true or false; with true and no command, doctor fails
   --browser-test-cmd <cmd>   runs the browser suite
   --browser-ci-check <name>  the CI check that runs the browser suite
   --acceptance-cmd <cmd>     runs only the files given; {files} marks where they go
@@ -121,9 +121,9 @@ effective() { printf '%s' "${CFG[$1]-${ANSWER[$1]:-${2:-}}}"; }
 
 if [ "${ANSWER[PIPELINE_NEXT_BROWSER_SURFACE]+x}" ]; then
   case "${ANSWER[PIPELINE_NEXT_BROWSER_SURFACE]}" in
-    false) ;;
-    true) [ -n "$(effective PIPELINE_NEXT_BROWSER_TEST_CMD)" ] \
-            || die "--browser-surface true needs --browser-test-cmd, or a non-empty PIPELINE_NEXT_BROWSER_TEST_CMD in pipeline.config" ;;
+    # True without a command is recorded all the same: doctor then fails until the
+    # project has a browser suite, and leaving it out would hide that.
+    true|false) ;;
     *) die "--browser-surface takes true or false" ;;
   esac
 fi
