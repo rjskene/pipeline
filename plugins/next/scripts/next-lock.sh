@@ -40,7 +40,10 @@
 #                     what git merges by itself from the two. Where that is a conflict,
 #                     it may hold either side whole; a mix written by hand cannot be told
 #                     from an edit, so it is a mismatch.
-#                     That merge needs git 2.38 or newer.
+#                     That merge needs git 2.38 or newer. It is one merge from base_sha to
+#                     the base that the branch holds now. Two rebases without a record in
+#                     between can, with many repeated lines, give another text than that;
+#                     it then reads as a mismatch.
 #           error     no manifest, a malformed one, or a failed git or gh call.
 #         In files=, a space, a comma and a `%` in a path are written %20, %2C and %25.
 #
