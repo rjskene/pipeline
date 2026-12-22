@@ -3,7 +3,7 @@
 **Date:** 2026-12-22. **Status:** revised after two reviews; the owner decided its three questions on 2026-12-22 (see "Decisions for the owner"). Written before WP3 of pipeline-next merged. Every part that depends on pipeline-next as built is marked **[Waits]** and listed in the last table. Nothing here is built.
 **Sources:** [structure plan](../plans/2026-12-21-dev-structure-plan.md), section 11; [acceleration plan](../plans/2026-12-21-dev-acceleration-plan.md), decision 9; [pipeline-next design](2026-12-20-pipeline-next-design.md) ("the next spec"); brief 5.12 of the [briefs document](../plans/2026-12-21-pipeline-next-build.md).
 
-**Tags.** [Exists]: read in the repository or on GitHub on 2026-12-22. [Default]: a choice made here, to correct if wrong. [Decided]: the owner's decision of 2026-12-22. [Proposed]: goes further than what the owner was asked, and waits for their word. [Waits]: depends on a pipeline-next package.
+**Tags.** [Exists]: read in the repository or on GitHub, or run on it, on 2026-12-22. [Default]: a choice made here, to correct if wrong. [Decided]: the owner's decision of 2026-12-22. [Proposed]: goes further than what the owner was asked, and waits for their word. [Waits]: depends on a pipeline-next package.
 
 **In one paragraph.** The suite is a fixed set of issues run against a sandbox, so that the harness is the only thing that changes between two runs. It extends the calibration slate that exists: the same idea, pointed at pipeline-next, with fixtures that expect a park as well as a merge, with real past issues beside the invented ones, and with repeated runs so that a difference is not read from one sample.
 
