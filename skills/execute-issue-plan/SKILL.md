@@ -111,10 +111,10 @@ Argument: issue number. CWD: the feature worktree (table above).
 
 9. **Open a pull request.**
 
-   **9a. Derive the title and run the guards.** One call from inside the worktree: `scripts/derive-pr-title.sh` yields a Conventional-Commits title (its rule table is the source of truth; `exit 2` = tracker (epic title), never a PR), then ONE `check-cross-cutting-guards.sh` call runs `scripts/check-branch-cruft.sh`, `scripts/check-config-drift.sh` and the namespace / golden-seed / README-anchor invariants. Any ABORT line (including an INERT cruft arm) stops the open; add no standalone guard fences. Success ends with `PR_TITLE=<title>`:
+   **9a. Derive the title and run the guards.** One call from inside the worktree: `scripts/derive-pr-title.sh` yields a Conventional-Commits title (its rule table is authoritative; `exit 2` = tracker (epic title), never a PR), then ONE `check-cross-cutting-guards.sh` call runs `scripts/check-branch-cruft.sh`, `scripts/check-config-drift.sh` and the namespace / golden-seed / README-anchor invariants. Any ABORT line (INERT cruft arm included) stops the open; add no standalone guard fences. `--summary` is the CHANGELOG line: state the delivered change, not the symptom; no type prefix; single-quoted, no apostrophe; omit it only when the issue title already says it. Success ends with `PR_TITLE=<title>`:
 
    ```bash
-   PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/execute-issue-plan-pre-pr.sh" <N>
+   PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/execute-issue-plan-pre-pr.sh" <N> --summary '<what this PR delivers>'
    ```
 
    **9b. Open the PR.** Quote `--base` and guard an unset base: even when `enforce-base-branch.py` is absent, `auto-merge-gate.sh` (`skills/fullsend/references/auto-merge-gate.md`) needs a real base. Pass the 9a `PR_TITLE` (normalized by `scripts/derive-pr-title.sh`); if its summary misstates the delivered scope, rewrite only the summary and re-check with `scripts/check-conventional-title.sh`:

@@ -54,6 +54,7 @@
 - Pre-PR guards (#1028, #1102, #1132): one aggregator call runs the cruft and config-drift arms; its cruft arm prints `INERT:` without failing, so 9a aborts on INERT too — otherwise the #1028 guard degrades from fail-closed to fail-open.
 - `--base` is quoted and guarded even without `enforce-base-branch.py`: it is the second of three defense-in-depth layers (PreToolUse hook → skill guard → eval-time `baseRefName` check in `auto-merge-gate.sh`) (#1323).
 - `derive-pr-title.sh` rewrites `../` to `..⁄` (U+2044) as defense-in-depth against path-escape scanners.
+- `--summary` (#1766): issue titles describe the symptom, and the PR title becomes the CHANGELOG line, so 9a passes the delivered change explicitly. The issue title and labels still decide type, scope and `!`. It is a flag, not parsed from the plan: plans have no summary line, and the executor knows what it delivered.
 
 ## Terminal
 
