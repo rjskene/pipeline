@@ -59,7 +59,7 @@ except ImportError:
 GH_TIMEOUT_SECONDS = 10
 # Orchestrator branch (#1424): how many Stop denials before fail-open.
 ORCH_BLOCK_CAP = 40
-SLATE_CMD = r"/pipeline:(?:fullsend|campaign)\b"
+SLATE_CMD = r"(?:/pipeline:fullsend|/pipeline:campaign)\b"
 SLATE_CMD_RE = re.compile(SLATE_CMD)
 COMMAND_NAME_RE = re.compile(r"<command-name>")
 # The slash-command shape, bound to the INVOKED command: <command-args> is read
