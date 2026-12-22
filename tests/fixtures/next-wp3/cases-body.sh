@@ -55,7 +55,7 @@ next_check - "an unreadable file or an unknown flag exits 2 and prints no verdic
 next_check - "case numbers that repeat, skip or start late are refused" \
   'body_is case-number "$(without "s/^### A2/### A1/")" && body_is case-number "$(without "s/^### A3/### A4/")" && body_is case-number "$(without "/^### A1/,/^### A2/{/^### A2/!d}")"'
 next_check - "a case heading in another form is refused, not passed over" \
-  '(for h in "### Case 2: x" "### a2: x" "### A2 (Review): x" "### A2(review): x" "### 2. x"; do body_is case-heading "$(without "s/^### A2.*/$h/")" || exit 1; done)'
+  '(for h in "### Case 2: x" "### a2: x" "### A2 (Review): x" "### A2(review): x" "### 2. x" "### A2" "### A2:" "### A2 (review)"; do body_is case-heading "$(without "s/^### A2.*/$h/")" || exit 1; done)'
 FENCED=$'```md\n## Notes\n### A9: not a case\n- **Given:** <a value here>\n```'
 next_check - "headings and fields inside a code fence do not count" \
   'body_is ok "$GOOD"$'"'"'\n'"'"'"$FENCED" && body_is missing-notes "$(without "/^## Notes/d")"$'"'"'\n'"'"'"$FENCED" \

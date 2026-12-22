@@ -46,6 +46,9 @@ next_check WP3-5d "each source is closed with a link to it, and no other issue i
 close_group "$(sed 's/^### A3/### A1/' <<<"$MERGED")" "21 22 23"
 next_check - "cases that are not renumbered create and close nothing" \
   'grep -qx "BODY=invalid reason=case-number" <<<"$OUT" && [ "$(tail -1 <<<"$OUT")" = "NEW=none" ] && [ -z "$(writes)" ]'
+close_group "$(cat "$FIX/body-bug-declined.md")" "21 22 23"
+next_check - "a group without a case creates and closes nothing" \
+  'grep -qx "BODY=invalid reason=no-case" <<<"$OUT" && [ -z "$(writes)" ]'
 next_gh_rule "$D" 'issue close 22 *' 1 $'HTTP 502\n'
 close_group "$MERGED" "21 22 23"
 next_check - "a source that cannot be closed is named, and the others are closed" \

@@ -17,7 +17,7 @@
 #   duplicate-<section>  the section is there twice
 #   empty-<section>      the section holds no text (an HTML comment is no text)
 #   no-case              the Acceptance section holds no case
-#   case-heading         a level-3 heading there is not `### A<n>: ...` or `### A<n> (review): ...`
+#   case-heading         a level-3 heading there is not `### A<n>: <title>` or `### A<n> (review): <title>`
 #   case-number          the cases do not count A1, A2, A3 without a gap or a repeat
 #   case-given, case-when, case-expected   a case lacks that field, or the field is empty
 #   placeholder          a `<...>` of the template is not filled in
@@ -99,7 +99,7 @@ strip_comments() {
 
 FENCE_RE='^[[:space:]]*([-*+][[:space:]]+)?(```+|~~~+)(.*)$'
 HEADING_RE='^(#{1,2})[[:space:]]+(.*)$'
-CASE_RE='^###[[:space:]]+A([0-9]+)( \(review\))?(:.*)?$'
+CASE_RE='^###[[:space:]]+A([0-9]+)( \(review\))?(:.*[^[:space:]].*)$'
 FIELD_RE='^[[:space:]]*([-*+][[:space:]]+)?\**(given|when|expected)\**:\**(.*)$'
 # A whole value in angle brackets that reads as words, not as a tag, a link or an image.
 PLACEHOLDER_RE='(^|:\**|[-*+])[[:space:]]*<[[:alpha:]][^<>="/`]* [^<>="`]*[^<>="/`]>[[:space:]]*$'

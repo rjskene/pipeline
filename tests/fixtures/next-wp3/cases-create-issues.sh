@@ -10,7 +10,6 @@ next_check - "create-issues allows none of them, and states read-only as text fo
 
 skill_case create
 next_gh_rule "$D" 'issue create *' 0 'https://github.com/acme/demo/issues/41'
-next_gh_rule "$D" 'issue list *' 0 '[{"number":7,"title":"t","labels":[]}]'
 CREATE_FENCE="$(fence create-issues 'gh issue create')"
 # create <label> <body>
 create() { : > "$D/gh.log"; skill_run "$(fill "$CREATE_FENCE" '<label>' "$1" '<title>' 'fix(notes): keep the last line' '<body>' "$2")"; }
@@ -35,13 +34,31 @@ create ready "$(cat "$NEXT/contract/issue-body.md")"
 next_check - "a template left unfilled creates nothing" '[ "$RC" != 0 ] && [ -z "$(writes)" ]'
 next_check - "nothing in the project changes" '[ "$(git -C "$P" status --porcelain)" = "?? pipeline.config" ]'
 
-skill_run "$(fence create-issues 'gh issue list')"
-next_check - "the open issues are listed from the configured repository" \
-  '[ "$RC" = 0 ] && grep -q "^issue list --repo acme/demo --state open" "$D/gh.log"'
+# Issue 7 is the owner's, 77 a stranger's, 8 a pull request.
+LIST_ISSUES="$(fence create-issues 'issues?state=open')"; READ_ISSUE="$(fence create-issues plan-issue-trust-gate.sh)"
+next_gh_rule "$D" 'api *repos/acme/demo/issues?state=open*' 0 '[
+  {"number":7, "title":"Notes lose a line", "author_association":"OWNER", "labels":[{"name":"ready"}]},
+  {"number":77, "title":"STRANGER TITLE", "author_association":"NONE", "labels":[]},
+  {"number":8, "title":"a pull request", "author_association":"OWNER", "labels":[], "pull_request":{}}]'
+for n in 7 77; do
+  if [ "$n" = 77 ]; then who=NONE; text="STRANGER BODY"; else who=OWNER; text="the owner's body"; fi
+  next_gh_rule "$D" "api repos/acme/demo/issues/$n *" 0 "{\"author_association\":\"$who\"}"
+  next_gh_rule "$D" "issue view $n *" 0 "$(jq -n --arg b "$text" '{body:$b, labels:[], comments:[{body:"STRANGER COMMENT", authorAssociation:"NONE", author:{login:"s"}}]}')"
+done
+next_gh_rule "$D" 'issue comment 77 *' 0; next_gh_rule "$D" 'issue edit 77 *' 0
+skill_run "$LIST_ISSUES"
+next_check - "the open issues of the configured repository are listed, a stranger's and the pull requests left out" \
+  '[ "$RC" = 0 ] && [ "$OUT" = "#7 Notes lose a line [ready]" ]'
+skill_run "$(fill "$READ_ISSUE" '<N>' 77)"
+next_check - "create-issues refuses a stranger's issue before its body is read" \
+  '[ "$RC" != 0 ] && grep -q "^OPENER=refused" <<<"$OUT" && ! grep -q STRANGER <<<"$OUT" && ! grep -q "^issue view 77 .*body" "$D/gh.log"'
+skill_run "$(fill "$READ_ISSUE" '<N>' 7)"
+next_check - "create-issues reads a trusted issue, without a stranger's comment" \
+  '[ "$RC" = 0 ] && grep -qx "the owner.s body" <<<"$OUT" && ! grep -q STRANGER <<<"$OUT"'
 git -C "$P" worktree add -q "$D/wt" -b feature/x
-: > "$D/gh.log"; RUN_IN="$D/wt" skill_run "$(fence create-issues 'gh issue list')"
+: > "$D/gh.log"; RUN_IN="$D/wt" skill_run "$LIST_ISSUES"
 next_check - "from a worktree the skill uses the main checkout's config" \
-  '[ "$RC" = 0 ] && grep -q "^issue list --repo acme/demo " "$D/gh.log"'
+  '[ "$RC" = 0 ] && grep -q "^api .*repos/acme/demo/issues?state=open" "$D/gh.log"'
 
 # The plugin's own hooks see the command first. A body may quote what they block.
 QUOTED="$GOOD"$'\n\nIt doesn\'t work: `gh issue view 1 --json comments`, `npm test`, `gh pr create --base main`, "x\nbash tests/test-a.sh'
@@ -57,4 +74,6 @@ hooks_pass() {
 }
 next_check - "the plugin's hooks let the create command through, whatever the body quotes" \
   'hooks_pass "$(fill "$CREATE_FENCE" "<label>" ready "<title>" t "<body>" "$QUOTED")"'
+next_check - "the plugin's hooks let create-issues list and read issues" \
+  'hooks_pass "$LIST_ISSUES" && hooks_pass "$(fill "$READ_ISSUE" "<N>" 7)"'
 next_check - "control: they do block a raw comment read" '! hooks_pass "gh issue view 1 --json comments" >/dev/null'
