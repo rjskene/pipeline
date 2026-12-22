@@ -1,6 +1,7 @@
 # cost-latency-report fixtures
 
-Static fixtures consumed by `tests/test-cost-latency-report.sh` (issue #643).
+Static fixtures consumed by `tests/test-cost-latency-report.sh` (issue #643) and
+`tests/test-cost-latency-report-modes.sh` (Scenarios 42-53).
 They join merged-PR data (`gh`) with #642's capture log to exercise every
 report branch: per-issue rows, ceremony detection, over-served flagging,
 missing-token `--` rendering, per-PATH / per-stage aggregates, TOP-N, and
