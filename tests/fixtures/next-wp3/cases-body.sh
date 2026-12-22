@@ -63,13 +63,141 @@ next_check - "a case in another section is refused" \
   'body_is case-heading "$GOOD"$'"'"'\n\n### A4: x\n\n- **Given:** a\n- **When:** b\n- **Expected:** c'"'"' && body_is case-heading "$(without "s/^- Quote every/### A9 (review): x\n&/")"'
 next_check - "a text that only mentions a case or a paper size passes" \
   'body_is ok "$(without "s/^- None\\./### A4 paper\n\nA2 goes first. See A1: it is **bold**./; s/^- \\*\\*When:\\*\\* a reader/A2 goes first, then A1.\n- A1: 12\n&/")"'
-next_check - "a line under Affected areas from which the run reads no path is refused" \
-  '(for l in "### Backend" "- src\/export.py - the header must not change" "- [src\/export.py](https:\/\/x)" "- src\/export.py:10-20" "- src\/export.py: do not touch it" "- src\/export.py, which we never edit" "#src\/export.py" "- the exporter" "The exporter and its page"; do
-      body_is affected-path "$(without "s/^- src\/export.py/$l/")" || { echo "    passed: $l"; exit 1; }; done)'
-next_check - "paths with a note, code marks, several on a line and None pass, and the run reads them" \
-  '(for l in "- \`src\/export.py\` (new)" "* src\/export.py: quoting" "- src\/export.py port:80" "src\/export.py" "- docs\/x.md, src\/export.py" "- src\/export.py — two\n  sentences about it"; do
-      b="$(without "s/^- src\/export.py/$l/")"; body_is ok "$b" && (source "$NEXT/scripts/_extract-body-paths.sh"; bp_body_paths "$b") | grep -qx src/export.py || { echo "    refused: $l"; exit 1; }; done) \
-    && body_is ok "$(without "s/^- src\/export.py/None./; /^- docs\/export.md/d")" && body_is ok "$(without "s/^- src\/export.py/- Makefile/")" && body_is ok "$(without "s/^- src\/export.py/- None yet, see Notes/; /^- docs\/export.md/d")"'
+# with_line <line>: the good body with that line in place of `- src/export.py`.
+with_line() { while IFS= read -r l; do if [ "$l" = "- src/export.py" ]; then printf '%s\n' "$1"; else printf '%s\n' "$l"; fi; done <<<"$GOOD"; }
+# run_reads <body>: the paths the run reads from it, but for the body's own docs/export.md.
+run_reads() { (cd "$REPO_ROOT" && source "$NEXT/scripts/_extract-body-paths.sh" && bp_body_paths "$1") | grep -vx docs/export.md | xargs -d '\n'; }
+# line_is <ok|token> <what the run reads> <line>: the verdict, and that the run reads just that.
+line_is() {
+  local T b got; T="$(mktemp -d "$1.XXXX" -p "$TMP_LINES")"
+  b="$(with_line "$3")"; got="$(run_reads "$b")"
+  body_is "$1" "$b" && [ "$got" = "$2" ] || echo "    wrong: $3 (the run reads '$got')"
+}
+# lines_are <ok|refused> < lines `<what the run reads>|<line>`, six at a time.
+lines_are() {
+  local want="$1" reads line n=0; [ "$want" = ok ] || want=affected-path
+  TMP_LINES="$T/lines"; rm -rf "$TMP_LINES"; mkdir "$TMP_LINES"
+  while IFS='|' read -r reads line; do
+    n=$((n + 1)); line_is "$want" "$reads" "$(printf '%b' "$line")" > "$TMP_LINES/$n.out" 2>&1 &
+    [ $((n % 6)) != 0 ] || wait
+  done
+  wait; cat "$TMP_LINES"/*.out
+  # Each line left its file, and none says a word.
+  [ "$n" -gt 0 ] && [ "$(ls "$TMP_LINES" | grep -c '\.out$')" = "$n" ] && ! cat "$TMP_LINES"/*.out | grep -q .
+}
+next_check WP3-1g "a path passes in or out of code marks, whatever punctuation or note follows, and the run reads it" 'lines_are ok <<"L"
+src/export.py|- `src/export.py`: quote every field
+src/export.py|- `src/export.py`, quote every field
+src/export.py|- `src/export.py`.
+src/export.py|- `src/export.py`; quote every field
+src/export.py|- `src/export.py:` quote every field
+docs/cli.md src/export.py|- `src/export.py`, `docs/cli.md`
+docs/cli.md src/export.py|- docs/cli.md, src/export.py
+src/export.py|- src/export.py: quote every field
+src/export.py|- src/export.py.
+src/export.py|- `src/export.py` (new)
+src/export.py|- (src/export.py)
+src/export.py|* src/export.py
+src/export.py|+ src/export.py
+src/export.py|1. `src/export.py`: quoting
+src/export.py|src/export.py
+src/export.py|  - src/export.py
+src/export.py|- [ ] src/export.py
+src/export.py|- src/export.py port:80
+src/export.py|- src/export.py — two\n  sentences about it
+src/export.py|- src/export.py (new)\n- src/export.py
+src/export.py|- src/export.py needs Node.js, (--config=x.json) and https://x.org/a
+--config=x.json https://x.org/a.md src/export.py|- src/export.py, see --config=x.json and https://x.org/a.md
+src/export.py|- quoting in `src/export.py`
+src/export.py|- src/export.py and its tests, tests/*.py
+README.md|- `README.md`
+README.md|- README.md (new)
+app/(shop)/cart.tsx|- app/(shop)/cart.tsx
+src/export.py|```\nsrc/export.py\n```
+src/export.py|- src/export.py <!-- the exporter -->
+src/export.py|- ### src/export.py
+src/export.py|```\n# src/export.py\n```
+L'
+next_check WP3-1h "a line from which the run reads no path is refused" 'lines_are refused <<"L"
+|- src/export.py#L10-L20
+|- `src/export.py#L10`
+|- src/export.py:10
+|- `src/export.py:10-20`: quoting
+|- **src/export.py**
+|- **`src/export.py`**: quoting
+|- *src/export.py*
+|- "src/export.py"
+|- \x27src/export.py\x27,
+|- [src/export.py](https://x)
+|- [src/export.py]
+|- `README.md`: a new part
+|- README.md, quoting
+|- (README.md)
+|### src/export.py
+|```\n## src\nsrc/export.py\n```
+|### Backend
+|#src/export.py
+|- src/export.py - the header must not change
+|- src/export.py: do not touch it
+|- src/export.py, which we never edit
+|- src/export.py <!-- never change the header -->
+|- src/new.rs: do not touch it
+|- the exporter
+|1. the exporter
+|- Backend:
+|- execute/export skill text
+|The exporter and its page
+|- `exportCsv` quotes every field
+|- src/new.rs:10
+|- src/new.rs#L10
+|- **src/new.rs**
+|- "src/new.rs"
+|```\nsrc/export.py:10\n```
+L'
+next_check - "so is one of which the run loses a file name, or reads something else" 'lines_are refused <<"L"
+docs/cli.md|- src/export.py:10 and docs/cli.md
+docs/cli.md|- docs/cli.md, `src/export.py#L10`
+docs/cli.md|- docs/cli.md, README.md.
+docs/cli.md|- docs/cli.md and\n  "src/export.py"
+src/export.py,docs/cli.md|- src/export.py,docs/cli.md
+src/{a,b}.py|- src/{a,b}.py
+exporter](src/export.py|- [the exporter](src/export.py)
+https://x.org/a.md|- https://x.org/a.md
+/src/export.py|- /src/export.py
+~/export.py|- ~/export.py
+../export.py|- ../export.py
+-src/export.py|-src/export.py
+L'
+next_check - "None, one word and what the template says the run passes over pass without a path" 'lines_are ok <<"L"
+|None.
+|- None
+|- None yet, see Notes
+|- None: we never change a file
+|- Makefile
+|- `Makefile`: a new target
+|- src/new.rs
+|- src/new.rs (new)
+|- `src/new.rs`: new
+|- `src/new.rs` quotes every field
+|- src/
+|- `tests/` — the cases
+|- tests/*.sh, scripts/*.sh
+|- `tests/test-*.sh` (the names)
+|- src/[id]/page.tsx
+|- src/**
+|- .gitignore
+L'
+next_check - "a line starting with ## in a comment ends the section for the run, so a path below it is refused" \
+  'body_is affected-path "$(with_line $'"'"'<!--\n## old\n-->\n- src/export.py'"'"')" && grep -q "a line above that starts with ## ends the section for the run: - src/export.py" "$T/err" \
+    && [ -z "$(run_reads "$(with_line $'"'"'<!--\n## old\n-->\n- src/export.py'"'"')")" ]'
+next_check - "the refusal quotes the name that the run does not read" \
+  'body_is affected-path "$(with_line "- docs/cli.md, src/export.py:10")" && grep -q "^affected-path: the run does not read '"'"'src/export.py:10'"'"'," "$T/err"'
+next_check - "the verdict on a path is the same with CRLF line endings" \
+  'body_is ok "$(with_line "- \`src/export.py\`:" | sed "s/\$/\r/")" && body_is affected-path "$(with_line "- src/export.py:10" | sed "s/\$/\r/")"'
+# In a project that has the files, an extension or a character the run would not take is read.
+R="$T/rust"; mkdir -p "$R/src" && git -C "$R" init -q && : > "$R/src/main.rs" && : > "$R/src/a,b.py" && git -C "$R" add .
+next_check - "a file of the project is read whatever its extension or its characters" \
+  '(cd "$R" && body_is ok "$(with_line "- the entry in src/main.rs")" && body_is ok "$(with_line "- src/a,b.py")") && body_is affected-path "$(with_line "- the entry in src/main.rs")"'
 MANY="$(for i in 1 2 3 4 5 6 7 8 9 10 11; do printf '### A%s: x\n- **Given:** a\n- **When:** b\n- **Expected:** c\n\n' "$i"; done)"
 MANY="$(awk -v many="$MANY" '/^## /{on=($0=="## Acceptance"); print; if(on) print "\n" many "\n"; next} !on' <<<"$GOOD")"
 next_check - "eleven cases count up to A11" \

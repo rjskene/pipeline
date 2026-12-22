@@ -9,11 +9,12 @@ the issue is written and again when a run takes it in.
   When and Expected; a field may run over several lines or hold a code block.
 - Mark a case (review), as A2 is below, only when nothing can be executed to test it:
   documentation, configuration, a pure refactor. Otherwise leave the mark out.
-- Affected areas: one file per line, with its path from the project's root. The run reads
-  them to keep issues that touch the same file apart, so name no file here that will not
-  change. No headings, links, line numbers or sentences there. The run passes over folders,
-  names with [ ] * or ?, and a file in the top folder or not there yet whose extension it
-  does not know, such as Makefile or src/new.rs.
+- Affected areas: one file per line, with its path from the project's root, bare or in code
+  marks; a note may follow after a space. The run reads them to keep issues that touch the
+  same file apart, so name no file here that will not change. No headings, links, line
+  numbers, quotes, bold paths or sentences there. The run passes over folders, names with
+  [ ] * or ?, and a file in the top folder or not there yet whose extension it does not
+  know, such as Makefile or src/new.rs.
 - Notes: a line "Blocked by #<number>" makes the run build that issue first.
 - Leave this comment out of the issue.
 -->

@@ -48,8 +48,12 @@ skill_run() {
 writes() { grep -E '^(issue (create|edit|close|comment)|label|api .*(-X|--method))' "$D/gh.log"; }
 # sent_body <gh.log line>: the body file that call named.
 sent_body() { cat "$(sed -E 's/.*--body-file ([^ ]+).*/\1/' <<<"$1")"; }
-# front <file> <key>: the value of a frontmatter key.
-front() { awk -v key="$2:" 'NR > 1 && $0 == "---" { exit } index($0, key) == 1 { print substr($0, length(key) + 2) }' "$1"; }
+# front <file> <key>: the value of a frontmatter key, a list on the lines below included.
+front() {
+  awk -v key="$2:" 'NR > 1 && $0 == "---" { exit }
+    index($0, key) == 1 { on = 1; print substr($0, length(key) + 2); next }
+    /^[^[:space:]#-]/ { on = 0 } on' "$1"
+}
 
 for part in body create-issues repro consolidate; do
   source "$FIX/cases-$part.sh"
