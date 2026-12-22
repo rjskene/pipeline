@@ -11,7 +11,7 @@ Settings live in `pipeline.config` in the project's main checkout, as shell assi
 | `PIPELINE_REPO` | set by init | `owner/repo` on GitHub |
 | `PIPELINE_BASE_BRANCH` | `staging`, set by init | the branch that pull requests go into |
 | `PIPELINE_RELEASE_BRANCH` | `main` | the release branch; stage agents may not commit to it either |
-| `PIPELINE_INSTALL_CMD` | empty | installs dependencies in a new worktree |
+| `PIPELINE_INSTALL_CMD` | empty | installs dependencies in a new worktree, in at most eight minutes |
 | `PIPELINE_SEED_CMD` | empty | prepares a database in a new worktree |
 | `PIPELINE_SYNC_ENVS`, `PIPELINE_SYNC_VENVS` | empty | files to copy, and virtual environments to link, into a new worktree; separated by spaces |
 | `PIPELINE_WORKTREE_PREFIX` | `wt` | worktrees are `.claude/worktrees/<prefix>-<issue>-<name>` |
@@ -162,7 +162,7 @@ The export drops the header row, so spreadsheets show the first customer as a ti
 | `/pipeline-next:run` | takes every open issue labelled `ready` |
 | `/pipeline-next:run 12 15` | takes these. They need not have the label `ready`, but whatever else keeps an issue out still does. A parked one starts over: its pull request is closed and its branch deleted |
 | `--campaign` | cuts the list into legs of at most `PIPELINE_CAMPAIGN_MAX_BC` issues, 2 by default, and finishes one before the next |
-| `--resume` | continues a paused, halted or stalled run, and takes over issues that are `in-progress` or `pr-open` |
+| `--resume` | continues a run that is paused or stalled, or whose session is gone, and takes over issues that are `in-progress` or `pr-open` |
 
 ## Agents
 

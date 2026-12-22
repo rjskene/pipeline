@@ -68,7 +68,7 @@ works in any session and changes nothing. It lists the runs that are not done, a
 |---|---|
 | `running` | At work, or its session is gone. The session tells you which |
 | `paused` | Waits for the five-hour usage limit; goes on by itself |
-| `halted` | Ended at the weekly usage limit |
+| `halted` | Ended at the weekly usage limit. The line has the command to go on with |
 | `stalled` | The session tried to stop six times without going on. The run let it |
 | `done` | Finished. The summary is written |
 
@@ -90,7 +90,9 @@ To keep one pull request from merging while the rest goes on, put the label of t
 
 - In the same session it continues the run where it was. Numbers and `--campaign` are then ignored.
 - In a new session it takes over the runs that did not end, with their order, and prints `TAKEOVER:`. Issues that became `ready` since then are not added; the next run takes them.
-- If there is no such run, for instance after one that ended as `halted`, it starts a new one with every issue that is `in-progress`, `pr-open` or `ready`. To leave the `ready` ones for later, name the issues: `/pipeline-next:run 12 15 --resume`.
+- An issue you name beside `--resume` that those runs do not have is left out, and a `NOTE:` line says so. Start it with a run of its own.
+- A `halted` run has ended, so there is nothing to take over. Its summary and `/pipeline-next:status` print the command to go on with: `/pipeline-next:run` with the issues that are left.
+- If there is no run to take over, it starts a new one with every issue that is `in-progress`, `pr-open` or `ready`. To leave the `ready` ones for later, name the issues: `/pipeline-next:run 12 15 --resume`.
 
 Stages are read from GitHub and the worktrees, so no finished stage is done again. First make sure that the old session is closed: two sessions would work on the same issues.
 
@@ -102,7 +104,7 @@ Before each wave the run asks how much of your account's usage limits is gone.
 |---|---|
 | `proceed` | Goes on |
 | `pause-5h` | Waits for its agents, sets up a cron and stops. The cron looks twice an hour and continues the run when there is room. It lives in the session, so **leave the session open**. If you closed it, resume by hand |
-| `halt-7d` | Waits for its agents and ends with a summary. Resume by hand after the weekly reset |
+| `halt-7d` | Waits for its agents and ends with a summary. After the weekly reset, give the command that the summary prints |
 | `skip` | The limits could not be read. The run goes on |
 
 To ask yourself:
@@ -181,7 +183,7 @@ The label `block-failed` stays in the last two cases. It does no harm on a close
 | Reason | What it means | What to do |
 |---|---|---|
 | `acceptance-blocked` | A case cannot be made to fail for the reason it gives. The case or the code is not what the issue says | Correct the case, or close the issue if the work is done |
-| `acceptance-failed` | Two agents in a row left no usable tests, or a step after them kept failing | Read the comment. Often the case is vague, or the acceptance command does not run a single file. `Body is too long` means that the issue locks more files than fit in a comment, about 500: split it, or shorten `PIPELINE_NEXT_LOCK_PATHS` |
+| `acceptance-failed` | Two agents in a row left no usable tests, or a step after them kept failing | Read the comment. Often the case is vague, or the acceptance command does not run a single file. `not done after 480 seconds` means that `PIPELINE_INSTALL_CMD` took too long. `Body is too long` means that the issue locks more files than fit in a comment, about 500: split it, or shorten `PIPELINE_NEXT_LOCK_PATHS` |
 | `check-red` | Both executors ended with a red check | Read [the check's log](#read-a-failed-check). If a case asks for something impossible, correct it. If the issue is too big, split it |
 | `executor-incomplete` | No finished pull request: something is not committed or not pushed, or git or GitHub kept failing | The comment names what is missing |
 | `ci-red` | CI is still red after the repairs allowed | Read the failed job. If it fails on the base branch too, repair that first |
@@ -195,8 +197,8 @@ The label `block-failed` stays in the last two cases. It does no harm on a close
 
 | Reason | What it means | What to do |
 |---|---|---|
-| `gate-ci-pending` | For four hours a CI check was pending, or GitHub did not show the last push on the pull request | See whether the job hangs or has no runner |
-| `gate-ci`, `gate-browser-ci` | A check is neither green nor red nor running. Most often it was skipped | Make the check run on every pull request, or start it again and merge by hand |
+| `gate-ci-pending` | For four hours a CI check was pending, or the state of the merge did not settle | See whether the job hangs or has no runner |
+| `gate-ci`, `gate-browser-ci` | A check is neither green nor red nor running. Most often it was skipped. Or GitHub did not let the run read the pull request, or did not show its last push; the comment then says so | Make the check run on every pull request, or start it again and merge by hand. If GitHub was the cause, merge by hand |
 | `gate-lock-error` | The lock could not be checked: the `## Acceptance tests` comment is missing or damaged, the worktree is gone, the branch on GitHub is not at the worktree's commit, or the pull request is from a fork with the same branch name | If someone pushed to the branch, look at that commit first. Close the fork's pull request |
 | `gate-supersede` | After an approval the pull request had to be repaired, and the approval could not be withdrawn. No agent went on, so that nothing new merges under the old approval | The comment has GitHub's message. Start over |
 | `gate-verdict-untrusted` | The last evaluation comment is by someone without write access | Delete that comment |
