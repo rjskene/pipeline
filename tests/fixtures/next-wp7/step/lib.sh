@@ -50,7 +50,7 @@ step() {
   local vars=() start=()
   while [ $# -gt 0 ] && [ "$1" != -- ]; do vars+=("$1"); shift; done
   [ $# -eq 0 ] || shift
-  [ -n "${PLAIN:-}" ] || [ -e "$STATE/run-$S.json" ] || [[ " $* " == *" --start "* ]] || start=(--start)
+  [ -n "${PLAIN:-}" ] || [ -e "$STATE/run-$S.json" ] || [[ " $* " == *" --start "* ]] || start=(--start "")
   run "$NEXT/scripts/next-step.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null TMPDIR="$D/tmp" "${vars[@]}" -- --session "$S" "${start[@]}" "$@"
   LINES="$(grep '^DISPATCH ' <<<"$OUT")"; LAST="$(tail -n 1 <<<"$OUT")"; ALL+="$OUT"$'\n' DUE+="$LINES"$'\n'
   [ -z "${STEP_LOG:-}" ] || printf '== %s\n%s\n%s\n' "$*" "$OUT" "$ERR" >> "$STEP_LOG"

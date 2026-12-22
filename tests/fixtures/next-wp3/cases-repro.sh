@@ -50,6 +50,8 @@ if [ -f "$NEXT/scripts/next-resolve-role.sh" ]; then
 else
   echo "  WAIT: the repro skill reads the line the shipped next-resolve-role.sh prints (needs next-resolve-role.sh, WP2)"
 fi
+next_check - "the skill stops when the resolver's line lacks one of them" \
+  'grep -qF "\`effort\` the value of \`EFFORT=\`. If either is missing, stop and report the line." "$REPRO"'
 next_check - "the skill dispatches pipeline-next:repro with both values on the Agent call" \
   'grep "Dispatch the agent .pipeline-next:repro." "$REPRO" | grep -F "On the Agent call pass both" >/dev/null'
 

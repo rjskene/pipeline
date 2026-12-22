@@ -10,6 +10,7 @@ quiet() {
 }
 planned() { grep '^SLATE=' <<<"$OUT"; }
 may_stop() { guard; [ "$GRC" = 0 ]; }
+nothing_starts() { [ $RC -eq 1 ] && [ -z "$OUT" ] && [ "$(labels 1),$(labels 2)" = ready,ready ]; }
 PLAIN=1
 
 # The review's example: the run was for #1, and #2 is ready too.
@@ -21,8 +22,46 @@ next_check - "... with --idle" 'quiet -- --idle'
 next_check - "... and with an issue but without --start, which says what is missing" 'quiet -- 2 && grep -q -- "only --start begins another" <<<"$ERR"'
 rm "$STATE/summary-$S.md"
 step; next_check - "a summary that is gone is written again" '[ "$LAST" = "DONE summary=$STATE/summary-$S.md" ] && merged 1 && [ "$(labels 2)" = ready ]'
-drive -- --start
+drive -- --start ""
 next_check - "--start begins the next run of the session, over what is ready" 'merged 2 && [ "$(run_state ".slate[]")" = 2 ]'
+
+# What the owner types reaches the script through the skill's line, where the harness puts it in
+# place of $ARGUMENTS as it stands. types <text>: that line, run by a shell.
+SKILL_LINE="$(sed -n '/next-step[.]sh/{p;q}' "$NEXT/skills/run/SKILL.md")"
+types() {
+  local line="${2-$SKILL_LINE}"
+  line="${line//'${CLAUDE_PLUGIN_ROOT}'/"$NEXT"}"; line="${line//'${CLAUDE_SESSION_ID}'/"$S"}"
+  printf '%s\n' "${line//'$ARGUMENTS'/"$1"}" > "$D/line.sh"
+  run "$D/line.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null TMPDIR="$D/tmp"
+}
+three() { fresh; issue 1; issue 2; issue 3 block-failed; }
+three; types '#3'
+next_check - "/pipeline-next:run #3 through the skill's line: the named park starts over, and no other issue" \
+  '[ "$(planned)" = "SLATE=3" ] && [ "$(labels 1),$(labels 2),$(labels 3)" = ready,ready,in-progress ]'
+bad=""
+while IFS='|' read -r want campaign text; do
+  three; types "$(printf '%b' "$text")"
+  [ "$(planned)" = "SLATE=$want" ] && [ "$(run_state .campaign)" = "$campaign" ] || bad+=" [$text: $(planned)]"
+done <<'L'
+1,2|false|#1 #2
+2|false|2
+2|true|#2 --campaign
+2|true|--campaign\t#2
+1|false|\n#1\n
+1,2|false|
+1,2|true|--campaign
+L
+next_check - "... with and without the number sign, flags beside them, or nothing: the slate is what was typed" '[ -z "$bad" ] || { echo "   $bad"; false; }'
+bad=""
+three
+for text in '#1, #2' '#1 and #2' '*' '#' '#1#2' "'#1" '#1 --all'; do
+  types "$text"; [ $RC -ne 0 ] && [ -z "$OUT" ] && [ "$(labels 1),$(labels 2),$(labels 3)" = ready,ready,block-failed ] || bad+=" [$text]"
+done
+types '#1 #2' "${SKILL_LINE//"'"/}"
+next_check - "words it does not know start nothing, nor does the line without its quotes, which says why" \
+  '[ -z "$bad" ] && [ $RC -eq 2 ] && [ -z "$OUT" ] && grep -q "in quotes" <<<"$ERR" && [ ! -e "$STATE/run-$S.json" ] || { echo "   $bad $RC $ERR"; false; }'
+for form in '' '#1'; do step -- $form; done
+next_check - "... and leave no request behind that a later call would start" 'nothing_starts'
 
 # The first call fails, before and in a session that has a run behind it.
 fresh; issue 1; issue 2; echo 'issue view 1 *|down' > "$G/fail"
@@ -35,7 +74,6 @@ next_check - "... also after an earlier run of the session" '[ "$FIRST" = 1 ] &&
 fresh; issue 1; issue 2; touch "$G/no-ci"; step -- --start 1; FIRST="$LAST"; rm "$G/no-ci"; step -- 2
 next_check - "... and after a refusal, once there is CI" \
   '[ "$FIRST" = "REFUSED reason=no-ci" ] && [ "$(planned)" = "SLATE=1" ] && [ "$(labels 2)" = ready ] && grep -q ignored <<<"$ERR"'
-nothing_starts() { [ $RC -eq 1 ] && [ -z "$OUT" ] && [ "$(labels 1),$(labels 2)" = ready,ready ]; }
 fresh; issue 1; issue 2
 for form in "" --resume --idle 2; do
   # shellcheck disable=SC2086

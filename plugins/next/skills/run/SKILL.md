@@ -12,10 +12,10 @@ A script decides every step. You call it, start the agents it names, and call it
 ## The call
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/next-step.sh" --session "${CLAUDE_SESSION_ID}" --start $ARGUMENTS
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/next-step.sh" --session "${CLAUDE_SESSION_ID}" --start '$ARGUMENTS'
 ```
 
-Run it in the foreground with the Bash `timeout` at `600000`, alone, without a pipe. Later calls, also after an error, are the same one without `--start` and the arguments. Calling that once too often is safe.
+Keep the single quotes, also when there is nothing between them. Run it in the foreground with the Bash `timeout` at `600000`, alone, without a pipe. Later calls, also after an error, are the same one without `--start` and what follows it. Calling that once too often is safe.
 
 If a call is moved to the background, end your turn. When it finishes, read its output and do what its last lines say. Do not call again before that.
 

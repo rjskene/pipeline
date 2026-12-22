@@ -57,14 +57,15 @@ hold() { jq -n --arg s "$1" --arg r "${2:-campaign}" '{session_id:$s, role:$r}' 
 
 # fire SESSION TOOL INPUT [EXTRA] — session ids are the transcript names; the
 # event carries that role's row unless EXTRA says otherwise. HW= sets the
-# worktree variable, CWD= the shell's folder.
+# worktree variable, CWD= the shell's folder, HOST= the app's id for the session
+# (local_<name>), ARGS= the guard's flags.
 fire() {
   local model=claude-opus-5-6 effort=high
-  case "$1" in lead) model=claude-sonnet-5-6 effort=medium ;; trunk) effort=medium ;; plan|pinned) model=claude-fable-5-2 ;; esac
+  case "$1" in lead*) model=claude-sonnet-5-6 effort=medium ;; trunk*) effort=medium ;; plan*|pinned) model=claude-fable-5-2 ;; esac
   OUT="$(jq -cn --arg s "$1" --arg t "$2" --argjson i "$3" --argjson x "${4:-{\}}" --arg p "$T/$1.jsonl" \
       --arg c "${CWD:-$MAIN}" --arg m "$model" --arg e "$effort" \
       '{session_id:$s, transcript_path:$p, cwd:$c, hook_event_name:"PreToolUse", tool_name:$t, tool_input:$i, model:$m, effort:{level:$e}} + $x' \
-    | env ${HW:+CLAUDE_CODE_HOST_WORKTREE="$HW"} CLAUDE_PROJECT_DIR="$MAIN" PIPELINE_LOGS_ENABLED=true python3 "$HOOK" 2>&1)"
+    | env ${HW:+CLAUDE_CODE_HOST_WORKTREE="$HW"} CLAUDE_PROJECT_DIR="$MAIN" CLAUDE_CODE_HOST_SESSION_ID="${HOST-local_$1}" PIPELINE_LOGS_ENABLED=true python3 "$HOOK" ${ARGS:-} 2>&1)"
   RC=$?
 }
 denied() { check "$1" "[ \$RC -eq 2 ] && [[ \"\$OUT\" == 'BLOCKED ($2): '* ]] && [ \"\$(wc -l <<<\"\$OUT\")\" = 1 ]"; }
@@ -200,30 +201,144 @@ message lead SendMessage "$TRUNK"; allowed "G6: a trunk brief by message while t
 rm "$STATE/lease.json"
 
 # --- G7 ----------------------------------------------------------------------------
+# A denial of a session that starts off its row uses a session of its own: one
+# that has passed a checked call may change its values.
 LOW='{"effort":{"level":"low"}}'
+for s in effort model version load replaced; do transcript "off-$s" "$BRIEF"; done
+transcript lead-off "hello"
+transcript plan-off $'ROLE: plan\nGOAL: x'
 fire build Read '{}'; allowed "G7: a session at its row"
-fire build Read '{}' "$LOW"; denied "G7: the wrong effort" G7
-fire build Read '{}' '{"model":"claude-sonnet-5-5"}'; denied "G7: the wrong model" G7
-fire build Read '{}' '{"model":"claude-opus-5-5"}'; denied "G7: an older version of the row's model" G7
+fire off-effort Read '{}' "$LOW"; denied "G7: the wrong effort" G7
+fire off-model Read '{}' '{"model":"claude-sonnet-5-5"}'; denied "G7: the wrong model" G7
+fire off-version Read '{}' '{"model":"claude-opus-5-5"}'; denied "G7: an older version of the row's model" G7
 fire build Read '{}' '{"model":"claude-opus-5-6[1m]"}'; allowed "G7: a context-window suffix is the same model"
 fire build SendMessage '{"to":"lead"}' "$LOW"; allowed "G7: a message to the lead"
 fire build ToolSearch '{"query":"select:SendMessage"}' "$LOW"; allowed "G7: loading the message tool"
-fire build ToolSearch '{"query":"select:WebSearch"}' "$LOW"; denied "G7: loading another tool" G7
+fire off-load ToolSearch '{"query":"select:WebSearch"}' "$LOW"; denied "G7: loading another tool" G7
 fire build Read '{}' '{"effort":{"level":"low"},"agent_id":"a1"}'; allowed "G7: a subagent's own call"
-fire lead Read '{}' "$LOW"; denied "G7: the lead against its own row" G7
+pin() { jq -n --arg s "$1" '{session_id:$s}' > "$STATE/lead.json"; }
+pin lead-off
+fire lead-off Read '{}' "$LOW"; denied "G7: the lead against its own row" G7
+pin lead
 fire none Read '{}' "$LOW"; allowed "G7: a session with no role"
 fire plan Read '{}'; allowed "G7: a plan session at its row"
 fire pinned Read '{}'; allowed "G7: a brief's MODEL and EFFORT lines"
 transcript later "$BRIEF"
 jq -cn --arg t "$BRIEF"$'\nMODEL: claude-opus-5-6\nEFFORT: xhigh' '{type:"user", message:{role:"user", content:$t}}' >> "$T/later.jsonl"
 fire later Read '{}'; allowed "G7: a later brief's MODEL and EFFORT lines do not move the row"
-fire later Read '{}' '{"effort":{"level":"xhigh"}}'; denied "G7: the level a later brief names" G7
-jq -c '. + {type:"assistant"}' <<<'{"message":{"model":"claude-haiku-5-5"}}' >> "$T/plan.jsonl"
-fire plan Read '{}' '{"model":null}'; denied "G7: the transcript's model when the event has none" G7
+cp "$T/later.jsonl" "$T/off-later.jsonl"
+fire off-later Read '{}' '{"effort":{"level":"xhigh"}}'; denied "G7: the level a later brief names" G7
+jq -c '. + {type:"assistant"}' <<<'{"message":{"model":"claude-haiku-5-5"}}' >> "$T/plan-off.jsonl"
+fire plan-off Read '{}' '{"model":null}'; denied "G7: the transcript's model when the event has none" G7
 echo '{"session":"build","model":"claude-opus-5-6","effort":"low"}' > "$STATE/overrides.jsonl"
 fire build Read '{}' "$LOW"; allowed "G7: a recorded exception"
-fire build Read '{}'; denied "G7: the table's row once an exception replaced it" G7
+echo '{"session":"off-replaced","model":"claude-opus-5-6","effort":"low"}' > "$STATE/overrides.jsonl"
+fire off-replaced Read '{}'; denied "G7: the table's row once an exception replaced it" G7
 rm "$STATE/overrides.jsonl"
+
+# --- G7: a change by hand in a settled session, and an agent's set call ---------------
+OVERRIDES="$STATE/overrides.jsonl"; SEEN="$STATE/sessions"
+HIGH='{"effort":{"level":"high"}}'; XHIGH='{"effort":{"level":"xhigh"}}'
+SONNET='{"model":"claude-sonnet-5-6"}'; SONNET_LOW='{"model":"claude-sonnet-5-6","effort":{"level":"low"}}'
+fresh() { transcript "$1" "${2:-$BRIEF}"; G=""; : > "$OVERRIDES"; } # a new session, no records
+# try SESSION TOOL INPUT [EXTRA] — fire, and add one mark to G: . passed, x denied by G7, ? else
+try() {
+  fire "$@"
+  case "$RC:$OUT" in "0:") G+=. ;; "2:BLOCKED (G7): "*) G+=x ;; *) G+='?' ;; esac
+}
+records() { wc -l < "$OVERRIDES"; }
+newest() { tail -1 "$OVERRIDES" | jq -r "$1"; }
+except() { jq -cn --arg s "$1" --arg m "$2" --arg e "$3" '{ts:"t", session:$s, model:$m, effort:$e, reason:"owner: yes"}' >> "$OVERRIDES"; }
+# A second copy of the guard, whose table a case may change.
+mkdir -p "$T/copy/dev"; cp -r "$REPO_ROOT/dev/hooks" "$REPO_ROOT/dev/roles.json" "$T/copy/dev/"; cp -r "$REPO_ROOT/hooks" "$T/copy/"
+jq '.roles.build.effort = "medium"' "$REPO_ROOT/dev/roles.json" > "$T/copy/dev/roles.json"
+moved_table() { local HOOK="$T/copy/dev/hooks/session-guard.py"; "$@"; }
+
+fresh changed; try changed Read '{}'
+try changed Read '{}' '{"model":"claude-sonnet-5-6[1m]","effort":{"level":"low"}}'
+check "G7: a change in a settled session is accepted and recorded" \
+  '[ "$G" = .. ] && [ "$(records)" = 1 ] && [ "$(newest "\"\(.session) \(.model) \(.effort) \(.source) \(.reason) \(.ts | length)\"")" = "changed claude-sonnet-5-6 low app changed in the session 20" ]'
+try changed Read '{}' "$SONNET_LOW"; ARGS=--role fire changed Read '{}'
+check "G7: the accepted values are the row from then on" '[ "$G" = ... ] && [ "$(records)" = 1 ] && [ "$OUT" = "build claude-sonnet-5-6 low" ]'
+fresh lead-hand "hello"; pin lead-hand; try lead-hand Read '{}'; try lead-hand Read '{}' "$HIGH"; pin lead
+check "G7: a change in the settled lead is accepted" '[ "$G" = .. ] && [ "$(newest "\"\(.model) \(.effort) \(.source)\"")" = "claude-sonnet-5-6 high app" ]'
+fresh said; try said SendMessage '{"to":"lead"}'; try said ToolSearch '{"query":"select:SendMessage"}'; try said Read '{}' "$LOW"
+check "G7: a message let through does not settle a session" '[ "$G" = ..x ] && [ "$(records)" = 0 ]'
+fresh unread; try unread Read '{}' '{"effort":null}'; try unread Read '{}' "$LOW"; try unread Read '{}' '{"model":null}'; try unread Read '{}' "$LOW"
+check "G7: a call whose values could not be read does not settle a session" '[ "$G" = .x.x ] && [ "$(records)" = 0 ]'
+fresh back; try back Read '{}'; try back Read '{}' "$LOW"; try back Read '{}'
+check "G7: a change back right after an accepted change is accepted" '[ "$G" = ... ] && [ "$(records)" = 2 ]'
+check "G7: a change back to the base values is recorded as a reset" '[ "$(newest "\"\(.session) \(.source) \(.reason) \(.model) \(.effort)\"")" = "back reset changed in the session null null" ]'
+try back Read '{}'; moved_table try back Read '{}'; moved_table try back Read '{}' '{"effort":{"level":"medium"}}'
+check "G7: after a reset a changed table row blocks the session" '[ "$G" = ....x. ] && [ "$(records)" = 2 ]'
+fresh suffix; try suffix Read '{}' '{"model":"claude-opus-5-6[1m]"}'; try suffix Read '{}' '{"model":"claude-opus-5-6-20260101"}'; N="$(records)"
+except suffix claude-sonnet-5-6 high; try suffix Read '{}'
+check "G7: a context-window suffix is no change" '[ "$G" = ..x ] && [ "$N" = 0 ] && [ "$(records)" = 1 ]'
+fresh hostless; HOST="" try hostless Read '{}'; HOST="" try hostless Read '{}' "$LOW"; try hostless Read '{}' "$LOW"
+check "G7: a session without a host id is never settled" '[ "$G" = .xx ] && [ "$(records)" = 0 ]'
+fresh parent; try parent Read '{}' '{"agent_id":"a1"}'; try parent Read '{}' "$LOW"
+check "G7: a call of a subagent does not settle a session" '[ "$G" = .x ] && [ "$(records)" = 0 ]'
+fresh half; try half Read '{}'; try half Read '{}' '{"model":null,"effort":{"level":"low"}}'
+check "G7: an unread model does not excuse a wrong effort" '[ "$G" = .x ] && [ "$(records)" = 0 ]'
+
+fresh plan-pin $'ROLE: author\nGOAL: x'; try plan-pin Read '{}'; pin plan-pin
+try plan-pin Read '{}'; try plan-pin Read '{}' "$LOW"; try plan-pin Read '{}' '{"model":"claude-sonnet-5-6","effort":{"level":"medium"}}'
+check "G7: a settled session that becomes the lead is blocked at its old values" '[ "$G" = .xx. ] && [ "$(records)" = 0 ]'
+fresh lead-lapse "hello"; pin lead-lapse; try lead-lapse Read '{}'
+pin lead; try lead-lapse Read '{}' '{"agent_id":"a1"}'; pin lead-lapse; try lead-lapse Read '{}' "$LOW"
+check "G7: a role that lapses and returns does not keep a session settled" '[ "$G" = ..x ] && [ "$(records)" = 0 ]'
+pin lead
+fresh excepted; try excepted Read '{}'; except local_excepted claude-opus-5-6 low; try excepted Read '{}'; try excepted Read '{}' "$LOW"
+check "G7: a recorded exception blocks a settled session at its old values" '[ "$G" = .x. ] && [ "$(records)" = 1 ]'
+fresh both; try both Read '{}'; except both claude-sonnet-5-6 low
+try both Read '{}'; try both Read '{}' "$SONNET"; try both Read '{}' "$LOW"
+try both Read '{}' '{"model":"claude-haiku-5-5"}'; try both Read '{}' "$SONNET_LOW"
+check "G7: an exception for model and effort blocks until both have landed" '[ "$G" = .xxxx. ] && [ "$(records)" = 1 ]'
+fresh table; try table Read '{}'; moved_table try table Read '{}'; moved_table try table Read '{}' '{"effort":{"level":"medium"}}'
+check "G7: a changed table row blocks a settled session at its old values" '[ "$G" = .x. ] && [ "$(records)" = 0 ]'
+fresh again; try again Read '{}'; try again Read '{}' "$LOW"; try again Read '{}'
+except again claude-opus-5-6 xhigh; try again Read '{}'; try again Read '{}' "$XHIGH"
+check "G7: a lead exception after a reset holds" '[ "$G" = ...x. ] && [ "$(records)" = 3 ]'
+fresh dry; try dry Read '{}'; B="$(cat "$SEEN/dry.json")"; ARGS=--dry-run try dry Read '{}' "$LOW"
+transcript dry-new "$BRIEF"; ARGS=--dry-run try dry-new Read '{}'; ARGS=--dry-run try dry-new Read '{}' "$LOW"
+check "G7: a dry run remembers and records nothing" '[ "$G" = ...x ] && [ "$(records)" = 0 ] && [ -n "$B" ] && [ "$(cat "$SEEN/dry.json")" = "$B" ] && [ ! -e "$SEEN/dry-new.json" ]'
+G=""; for a in no yes same; do HOST="" ARGS="--dry-run --settled $a" try dry Read '{}' "$LOW"; done
+check "G7: the settled flag stands in for what is remembered and for the host id" '[ "$G" = x.x ] && [ "$(records)" = 0 ]'
+G=""; ARGS="--settled yes" fire dry Read '{}'
+check "G7: the settled flag without a dry run is refused" '[ $RC -eq 2 ] && [[ "$OUT" == "Usage: "*"--dry-run"* ]] && [ "$(wc -l <<<"$OUT")" = 1 ]'
+
+# set_ CALLER model|effort TARGET VALUE [EXTRA]
+set_() { try "$1" "mcp__ccd_session_mgmt__set_session_$2" "$(jq -cn --arg f "$2" --arg t "$3" --arg v "$4" '{session_id:$t} + {($f):$v}')" "${5:-{\}}"; }
+fresh target; try target Read '{}'; G=""
+set_ lead effort target high; set_ lead effort target xhigh
+check "G7: a set call off the row is blocked" '[ "$G" = .x ] && [[ "$OUT" == *" high"*role-override.sh* ]] && [ "$(records)" = 0 ]'
+G=""; set_ lead model target "claude-opus-5-6[1m]"; set_ lead model target claude-sonnet-5-6
+check "G7: a set call for a model is judged like one for an effort" '[ "$G" = .x ] && [[ "$OUT" == *claude-opus-5-6* ]]'
+except target claude-sonnet-5-6 low; G=""; set_ lead effort target low; set_ lead model target claude-sonnet-5-6
+check "G7: a set call to a recorded exception passes" '[ "$G" = .. ] && [ "$(records)" = 1 ]'
+G=""; set_ lead effort target high; set_ lead model target claude-opus-5-6
+check "G7: a set call to a base value that is not the expected one is blocked" '[ "$G" = xx ]'
+fresh plan-own $'ROLE: plan\nMODEL: claude-opus-5-6\nEFFORT: max'; fire plan-own Read '{}' '{"model":"claude-opus-5-6","effort":{"level":"max"}}'
+set_ lead effort plan-own max; set_ lead model plan-own claude-opus-5-6; set_ lead effort plan-own high
+check "G7: a set call to the values of the target's own brief passes" '[ "$G" = ..x ]'
+fresh target; G=""; set_ target effort self high; set_ target effort self low; set_ target effort target low; set_ target model local_target claude-sonnet-5-6
+check "G7: a set call on self off the row is blocked" '[ "$G" = .xxx ]'
+G=""; set_ target effort self low '{"agent_id":"a1"}'; set_ lead effort target low '{"agent_id":"a1"}'; set_ target effort self high '{"agent_id":"a1"}'
+check "G7: a set call by a subagent off the row is blocked" '[ "$G" = xx. ]'
+G=""; set_ none effort target low; set_ none effort target high; set_ none effort self low
+check "G7: a set call by a session with no role off the row is blocked" '[ "$G" = x.. ]'
+transcript shared-old "$BRIEF"; transcript trunk-shared $'ROLE: trunk\nGOAL: x'
+HOST=local_shared fire shared-old Read '{}'; HOST=local_shared fire trunk-shared Read '{}'
+G=""; set_ lead effort target low; set_ lead effort local_target low; set_ lead effort local_shared high; set_ lead effort local_shared medium; set_ lead effort shared-old high
+check "G7: a set call finds its target by either id" '[ "$G" = xxx.. ]'
+G=""; set_ lead effort never-seen low; set_ lead model local_never-seen claude-haiku-5-5
+check "G7: a set call for a session the guard does not remember passes" '[ "$G" = .. ]'
+fresh trunk-once "hello"; hold trunk-once; try trunk-once Read '{}'; set_ lead effort trunk-once low
+rm "$STATE/lease.json"; set_ lead effort trunk-once low
+check "G7: a set call for a session with no role now passes" '[ "$G" = .x. ]'
+fresh picked; try picked Read '{}'; set_ picked effort self high "$LOW"
+check "G7: a set call on self cannot undo a change it brings to light" '[ "$G" = .x ] && [ "$(newest .effort)" = low ]'
+rm "$OVERRIDES"
 
 # --- G8 ----------------------------------------------------------------------------
 agent() { fire "$1" Agent "$(jq -cn --arg p "$2" --arg m "${3:-}" --arg e "${4:-}" '{prompt:$p, subagent_type:"general-purpose"} + (if $m != "" then {model:$m} else {} end) + (if $e != "" then {effort:$e} else {} end)' | jq -c "${5:-.}")"; }
@@ -243,6 +358,10 @@ agent build $'DEV-AGENT: deep\nbuild' opus high; denied "G8: a deep subagent at 
 agent build $'DEV-AGENT: slice\nbuild' opus high '.isolation = "worktree"'; denied "G8: an isolated slice lands outside the worktree" G8
 fire build Agent '{"subagent_type":"web-fetch","prompt":"x"}'; allowed "G8: the built-in fetch agent"
 agent none "look"; allowed "G8: a session with no role"
+fresh slicer; try slicer Read '{}'; try slicer Read '{}' "$LOW"
+slice() { try slicer Agent "$(jq -cn --arg e "$1" '{prompt:"DEV-AGENT: slice\nbuild", subagent_type:"general-purpose", model:"opus", effort:$e}')" "$LOW"; }
+slice low; slice high
+check "G8: a slice takes an accepted row" '[ "$G" = "...?" ] && [[ "$OUT" == "BLOCKED (G8): "*"effort=low"* ]]'
 agent trunk "look"; allowed "G8: a trunk session"
 
 # --- G9 ----------------------------------------------------------------------------
@@ -278,7 +397,7 @@ check "each denial appends one record" '[ "$(wc -l < "$LOG")" = $((N+1)) ] && [ 
 mkdir -p "$MAIN/dev" "$T/home/.claude/projects/p"
 cp -r "$REPO_ROOT/dev/hooks" "$REPO_ROOT/dev/scripts" "$REPO_ROOT/dev/roles.json" "$MAIN/dev/"; cp -r "$REPO_ROOT/hooks" "$MAIN/"
 cp "$T"/{lead,build,none}.jsonl "$T/home/.claude/projects/p/"
-selftest() { OUT="$(cd "$MAIN" && HOME="$T/home" CLAUDE_CODE_SESSION_ID="$1" bash "$MAIN/dev/scripts/guard-selftest.sh" 2>&1)"; RC=$?; }
+selftest() { OUT="$(cd "$MAIN" && HOME="$T/home" CLAUDE_CODE_SESSION_ID="$1" CLAUDE_CODE_HOST_SESSION_ID="local_$1" bash "$MAIN/dev/scripts/guard-selftest.sh" 2>&1)"; RC=$?; }
 N="$(wc -l < "$LOG")"; A="$(wc -l < "$AUDIT")"
 for who in lead none; do
   selftest "$who"; check "selftest passes as $who" '[ $RC -eq 0 ] && [[ "$OUT" == "ROLE=$who "* ]]'

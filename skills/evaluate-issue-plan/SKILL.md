@@ -81,7 +81,7 @@ Only a **trusted-authored** `## Implementation Plan` counts: OWNER / MEMBER / CO
    - Every issue requirement covered; no added scope.
    - Every "Files to change" path exists and matches its description; adjacent files (imports, types, tests) that must change are listed; each "None" section is grep-verified.
    - **README anchor guard:** a plan adding a `README.md` link matching `\.md#[A-Za-z0-9_-]+` → return **Revise** (file-level links only; `tests/test-readme-current.sh`).
-   - **Exact-match guard sweep:** fetch labels mechanically (the path decides whether tests are due), then sweep from the project root:
+   - **Exact-match guard sweep:** fetch labels (path decides whether tests are due), then sweep from project root:
 
      ```bash
      gh issue view <N> --repo "$PIPELINE_REPO" --json labels --jq '[.labels[].name] | join(" ")'
@@ -101,7 +101,7 @@ Only a **trusted-authored** `## Implementation Plan` counts: OWNER / MEMBER / CO
    **Phase 2 — Implementability:**
    - Concrete structures and modes; no design decision left to the executor; every step implementable from the comment alone.
    - **Case G:** an edit inside `## Executable verification` not mirrored byte-identically in evaluate-issue-pr → **Revise**.
-   - **Skill-edit coverage:** `grep -rnF` each phrase the edit removes/rewrites across `tests/`; undeclared hits → **Revise**; execute runs suites.
+   - **Skill-edit coverage:** `EXACT_MATCH_SUPPRESSED>0` → sweep `--all`; match removed/rewritten phrases case-insensitively: `SUBJECT`, `grep -rniF` `tests/`; undeclared hits → **Revise**; execute runs suites.
 
 4. **Conflicts:** flag files shared with an open PR:
 
