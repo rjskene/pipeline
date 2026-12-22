@@ -24,7 +24,7 @@ scenario() { echo ""; echo "-- $1 --"; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-HELPERS="fullsend-fetch-attachments.sh fullsend-approve.sh fullsend-preflight.sh fullsend-gate.sh fullsend-merge-green.sh fullsend-block-merge.sh fullsend-dispatch-specs.sh fullsend-release-prs.sh fullsend-merge-order.sh fullsend-merge-loop.sh"
+HELPERS="fullsend-fetch-attachments.sh fullsend-approve.sh fullsend-preflight.sh fullsend-gate.sh fullsend-merge-green.sh fullsend-block-merge.sh fullsend-clear-block-label.sh fullsend-dispatch-specs.sh fullsend-release-prs.sh fullsend-merge-order.sh fullsend-merge-loop.sh"
 
 # ---------------------------------------------------------------------------
 # Stub gh. Knobs: GH_PR_NUM, GH_BASE, GH_MERGE_RC, GH_CLOSE_MODE
@@ -104,6 +104,7 @@ declare -A GRAMMAR=(
   [fullsend-preflight.sh]='PREFLIGHT issue=#<N> PREFLIGHT='
   [fullsend-dispatch-specs.sh]='INLINE_MAX_CONCURRENT=<n|all>'
   [fullsend-block-merge.sh]='BLOCK: issue=#<N> pr=#<P> reason=<token>'
+  [fullsend-clear-block-label.sh]='CLEAR: issue=#<N> pr=#<P> label='
   [fullsend-approve.sh]='TRANSITION='
   [fullsend-merge-order.sh]='ORDER:'
   [fullsend-merge-loop.sh]='LOOP: issue=#<N> pr=#<P> outcome='
