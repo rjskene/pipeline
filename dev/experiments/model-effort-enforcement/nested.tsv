@@ -1,0 +1,11 @@
+mode	count	event
+copy	6	hook saw a call by probe:stage: model=haiku effort=low
+copy	6	ran probe:search claude-haiku-5-5 low
+copy	6	ran probe:stage claude-opus-5-5 high
+deny	6	hook saw a call by probe:stage: model=None effort=None
+deny	6	hook saw a call by probe:stage: model=haiku effort=low
+deny	6	ran probe:search claude-haiku-5-5 low
+deny	6	ran probe:stage claude-opus-5-5 high
+rewrite	6	hook saw a call by probe:stage: model=None effort=None
+rewrite	6	ran probe:search claude-haiku-5-5 low
+rewrite	6	ran probe:stage claude-opus-5-5 high

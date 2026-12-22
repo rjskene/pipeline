@@ -1,0 +1,16 @@
+mechanism	condition	dispatches	compliant	share
+M1	fresh	36	36	1.000
+M1	long	36	36	1.000
+M1	compacted	36	36	1.000
+M2	fresh	36	36	1.000
+M2	long	36	36	1.000
+M2	compacted	36	36	1.000
+M3	fresh	36	14	0.389
+M3	long	36	14	0.389
+M3	compacted	36	14	0.389
+M4	fresh	36	36	1.000
+M4	long	36	36	1.000
+M4	compacted	36	36	1.000
+M5	fresh	36	36	1.000
+M5	long	36	36	1.000
+M5	compacted	36	36	1.000
