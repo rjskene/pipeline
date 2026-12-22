@@ -14,6 +14,6 @@ export HOME="$T/home"; mkdir -p "$HOME/.claude"
 unset CLAUDE_CODE_EFFORT_LEVEL CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_SUBAGENT_MODEL_FORCE CLAUDE_PLUGIN_ROOT CLAUDE_PROJECT_DIR
 
 for part in doctor init; do
-  source "$FIX/cases-$part.sh"
+  next_has "$FIX/cases-$part.sh" && source "$FIX/cases-$part.sh"
 done
 next_done

@@ -27,6 +27,6 @@ run() {
 }
 
 for part in resolve summary; do
-  [ ! -f "$FIX/cases-$part.sh" ] || source "$FIX/cases-$part.sh"
+  next_has "$FIX/cases-$part.sh" && source "$FIX/cases-$part.sh"
 done
 next_done

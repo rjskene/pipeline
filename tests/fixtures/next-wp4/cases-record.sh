@@ -54,6 +54,18 @@ echo more >> "$W/tests/test_cart.py"; record
 next_check - "record refuses a test file with an edit that is not committed" \
   '[ "$RC" -eq 4 ] && [ -z "$OUT" ] && [[ "$ERR" == *"tests/test_cart.py"* ]]'
 
+# git reads a leading `:` in a path it is given as the start of a pattern.
+lock_project colon
+mkdir "$W/:(glob)x"; echo new > "$W/:(glob)x/test_a.py"; echo new > "$W/:test_b.py"; branch_commit
+TABLE="${KEEP/tests\/test_cart.py/:(glob)x\/test_a.py}"; TABLE="${TABLE/tests\/test_old.py/:test_b.py}"; record
+next_check - "record takes test files whose path starts with a colon" \
+  '[ "$RC" -eq 0 ] && [ "$(json "$OUT" | jq -r ".files[] | select(.kind == \"acceptance\").path" | sort | xargs)" = ":(glob)x/test_a.py :test_b.py" ]'
+post "$OUT"
+next_check - "... and verify reads them" 'verdict ok 0 none'
+echo edit >> "$W/:test_b.py"
+next_check - "... and sees an edit to one" 'verdict mismatch 1 :test_b.py'
+TABLE="$KEEP"
+
 # Helpers, guard files and what a project may put in its config.
 lock_project guards
 mkdir -p "$P/ci/deep" "$P/.claude/skills/"{verify,verifier-web,run-app,other}
