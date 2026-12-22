@@ -422,6 +422,44 @@ next_check - "a longer fence, a tilde fence and a one-line fence close where the
   'body_is ok "$(printf "%s\n" "## Context" "~~~~" "\`\`\`" "~~~" "## Scope" "~~~~~" "\`\`\`one line\`\`\`" "$(sed 1d <<<"$GOOD")")"'
 next_check - "a case inside an HTML comment does not count" \
   'body_is no-case "$(without "s/^### A1/<!--\n&/; s/^## Affected/-->\n&/")"'
+# The run's own reader of the cases: its lines, taken out of next-post-eval.sh.
+READER="$(sed -n '/^outside_fences() {$/,/^}$/p; /^trim() {/p; /^section=""$/,/^done < <(tr /p' "$NEXT/scripts/next-post-eval.sh")"
+# run_cases <body>: the cases that the run counts, such as `A1=test A3=review`.
+run_cases() {
+  local issue_body="$1" id section line mark; local -A in_issue=(); eval "$READER"
+  for id in $(printf '%s\n' "${!in_issue[@]}" | sort -V); do printf '%s=%s ' "$id" "${in_issue[$id]}"; done | sed 's/ $//'
+}
+# Each line: the verdict, what the run counts, and what is put before a line of the good body,
+# which starts with the text in brackets.
+THREE="A1=test A2=test A3=review"
+bad=""
+[ "$(run_cases "$GOOD")" = "$THREE" ] || bad+=" good"
+while IFS='|' read -r want reads before text; do
+  B="$(before="$before" text="$text" awk 'BEGIN { b = ENVIRON["before"] } index($0, b) == 1 && !n++ { t = ENVIRON["text"]; gsub(/\\n/, "\n", t); print t } 1' <<<"$GOOD")"
+  [ "$B" != "$GOOD" ] && [ "$(run_cases "$B")" = "$reads" ] && body_is "$want" "$B" || bad+=$'\n'"    $want $before: $text ($(run_cases "$B"))"
+  [ "$want" != ok ] || [ "$reads" = "$THREE" ] || bad+=" row: $text"
+done <<L
+case-heading|$THREE A4=test|## Affected|<!--\n### A4: later, when the API is there\n\n- **Given:** x\n-->
+case-heading|$THREE A4=review|## Affected|<!-- later\n### A4 (review): x -->
+case-heading|$THREE A7=test|## Affected|<!--\n##### A7\n-->
+case-heading|$THREE A4=test|- None.|<!--\n## Acceptance\n### A4: x\n-->
+case-heading|A1=test A2=test A3=test|### A3|<!--\n### A3: x\n-->
+case-heading|A1=test A2=test|### A3|<!--\n## Old cases\n-->
+case-heading|A1=test|### A2|<!-- the output:\n\`\`\`\n-->
+case-heading||## Acceptance|<!--\n~~~\n-->
+case-heading|A1=test|### A2|1. \`\`\`\n   x\n   \`\`\`
+ok|$THREE|### A3|<!--\n### A2: x\n-->
+ok|$THREE|### A3|<!-- ### A4: x -->
+ok|$THREE|### A3|<!--\n ### A4: x\n### Case 5\n\`\`\`\n### A6: x\n\`\`\`\n-->
+ok|$THREE|## Affected|<!--\n## Old\n### A4: x\n-->
+ok|$THREE|## Acceptance|<!--\n### A4: x\n-->
+L
+next_check - "a comment that changes which cases the run counts is refused, any other passes" '[ -z "$bad" ] || { echo "   $bad"; false; }'
+next_check - "and stderr names each of those cases" \
+  'body_run <<<"${GOOD/"## Affected"/$'"'"'<!--\n### A4: x\n### A5: x\n-->\n'"'"'## Affected}"; [ "$RC" = 1 ] && [ "$(grep -oE "^case-heading: the run also counts A[45]," "$T/err" | wc -l)" = 2 ]'
+next_check - "the validator finds the run's cases with the same lines as next-post-eval.sh" \
+  '[ -n "$READER" ] && diff <(sed "s/in_issue/run/g; s/^section=\"\"\$//; s/<<<\"\$issue_body\"/<<<\"\$body\"/; s/^ *//; /^\$/d" <<<"$READER") \
+    <(sed -n "/^outside_fences() {\$/,/^}\$/p; /^trim() {/p; /^read_as_run() {\$/,/^}\$/p" "$VALIDATE" | sed "s/^ *//" | awk "/^read_as_run/ { getline; on = 1; next } on && /^}\$/ { exit } 1")'
 next_check - "a comment marker in a code span opens no comment" \
   'body_is ok "$(without "s/^- None\\./- Keep the \`<!-- pipeline --> \` and \`<!--\` markers/; s/^The export/A \`<!--\` in a cell breaks it. &/")"'
 next_check - "a comment after a field's label is no text, on however many lines" \
@@ -437,6 +475,9 @@ next_check - "other spellings of a field, a heading and a bullet pass" \
   'body_is ok "$(without "s/^- \\*\\*Given:\\*\\*/* **given**:/; s/^- \\*\\*When:\\*\\*/When:/; s/^## Scope/## SCOPE ##  /; s/^## Notes/## How to check\n\nx\n\n&/")"'
 next_check - "a value on the lines below its label passes" \
   'body_is ok "$(without "s/^(- \\*\\*Given:\\*\\*) any store/\\1\n  - a store/")"'
+
+next_check - "an item without a word gets a verdict, also after a folder with a colon" \
+  '(for l in "- [ ] " "- \`\`" "- [x]  " "- [ ] \`\`" "- \` \`"; do for f in "- docs/:" "- docs/" "- src/export.py"; do body_is affected-path "$(with_line "$f"$'"'"'\n'"'"'"$l")" || { echo "    after $f: $l"; exit 1; }; done; done)'
 
 next_check WP3-1f "the unfilled template is refused as placeholder" 'body_is placeholder "$(cat "$NEXT/contract/issue-body.md")"'
 FILLED="$(sed -E 's/<path [^>]*>/src\/a.py/; s/<[[:alpha:]][^>]*>/filled in/' "$NEXT/contract/issue-body.md")"
@@ -456,3 +497,20 @@ next_check - "HTML tags, links and code in angle brackets are not placeholders" 
 next_check - "--draft accepts a body without a case, and nothing else that is wrong" \
   'body_is ok "$NO_CASE" --draft && body_is missing-notes "$(sed "/^## Notes/d" <<<"$NO_CASE")" --draft \
     && body_is empty-acceptance "$(sed "/^No case yet/d" <<<"$NO_CASE")" --draft && body_is case-when "$(without "/When:.. a reader/d")" --draft'
+
+# This test with other files of cases: one case each, or as given.
+# parts_run [<part> <text>]: with that part's file holding <text>, or gone when it is empty.
+parts_run() {
+  local d="$T/parts" part
+  rm -rf "$d"; mkdir -p "$d/tests/fixtures/next-wp3" "$d/plugins"; ln -s "$NEXT" "$d/plugins/next"
+  cp -r "$REPO_ROOT/tests/_lib" "$REPO_ROOT/tests/test-next-authoring.sh" "$d/tests/"
+  for part in body create-issues repro consolidate; do echo 'next_check - "one" true' > "$d/tests/fixtures/next-wp3/cases-$part.sh"; done
+  if [ $# -gt 0 ]; then
+    if [ -n "$2" ]; then echo "$2"; fi > "$d/tests/fixtures/next-wp3/cases-$1.sh"
+    [ -n "$2" ] || rm "$d/tests/fixtures/next-wp3/cases-$1.sh"
+  fi
+  bash "$d/tests/test-next-authoring.sh" >"$T/parts.out" 2>&1
+}
+next_check - "this test fails when a file of its cases is missing or does not parse" \
+  'parts_run && grep -q "RESULT: 4 passed, 0 failed" "$T/parts.out" \
+    && (for part in body create-issues repro consolidate; do ! parts_run "$part" "" && ! parts_run "$part" "$(printf "%s\n" "next_check - \"one\" true" fi)" || { echo "    passed: $part"; exit 1; }; done)'

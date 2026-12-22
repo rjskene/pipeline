@@ -1,8 +1,7 @@
 #!/bin/bash
 # test-lite-plugin-fresh — the committed plugins/lite/ tree is fresh against its
 # canonical sources (#1628): `build-lite-plugin.sh --check` on the live repo
-# exits 0. CI also runs the same check in the always-on `guard` job, because the
-# `tests` job short-circuits on docs-only diffs (how the contract doc drifts).
+# exits 0. CI also runs the same check in the always-on `guard` job.
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CI_YML="$REPO_ROOT/.github/workflows/ci.yml"

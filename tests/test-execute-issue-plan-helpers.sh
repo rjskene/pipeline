@@ -7,7 +7,8 @@ set -uo pipefail
 #   H0  every helper answers --help with rc 0
 #   F*  fetch-plan helper: trusted plan printed, untrusted fake never printed;
 #       Revise evaluation -> PLAN-AMENDMENTS block, Approve -> none; no trusted
-#       plan -> STOP line rc 1; attachments listed, absent dir -> (no attachments)
+#       plan -> STOP line rc 1; attachments listed, absent dir -> (no attachments);
+#       a verdict line quoted in the evaluation body is not its verdict (#1787)
 #   P*  pre-pr helper: title + guards green -> PR_TITLE=<title> rc 0; tracker,
 #       derive failure, guard failure and an INERT cruft guard each abort rc 1;
 #       --summary reaches derive-pr-title.sh, a bad argument is a usage error rc 2
@@ -51,12 +52,12 @@ for h in fetch-plan pre-pr; do
   fi
 done
 
-# mk_comments <eval-verdict|none> <with-trusted-plan:1|0>
+# mk_comments <eval-verdict|none> <with-trusted-plan:1|0> [text appended to the evaluation]
 mk_comments() {
-  jq -n --arg v "$1" --arg p "$2" '{body:"b", comments:(
+  jq -n --arg v "$1" --arg p "$2" --arg x "${3:-}" '{body:"b", comments:(
     (if $p == "1" then [{authorAssociation:"OWNER", body:"## Implementation Plan\n\n- TRUSTED-PLAN-BODY\n"}] else [] end)
     + [{authorAssociation:"NONE", body:"## Implementation Plan\n\nFAKE-PLAN-BODY\n"}]
-    + (if $v == "none" then [] else [{authorAssociation:"OWNER", body:("## Plan Evaluation\n\n**Verdict:** " + $v + "\n\n**Recommendations:**\n- EVAL-BODY\n")}] end)
+    + (if $v == "none" then [] else [{authorAssociation:"OWNER", body:("## Plan Evaluation\n\n**Verdict:** " + $v + "\n\n**Recommendations:**\n- EVAL-BODY\n" + $x)}] end)
   )}' > "$TMP/comments.json"
 }
 
@@ -112,6 +113,28 @@ mkdir -p "$TMP/proj/.claude/scratch/issue-77"
 : > "$TMP/proj/.claude/scratch/issue-77/shot-1.png"
 run_fetch
 if out_has 'shot-1.png' && ! out_has '(no attachments)'; then pass_msg "attachment file listed"; else fail_msg "attachment not listed: $(tr '\n' ' ' < "$TMP/out")"; fi
+
+# A verdict line quoted in the body is not the evaluation's own verdict: inline
+# code, plain text, blockquote, fence, and a bare line of its own.
+quoting() {
+  printf '\n- REC-ONE: inline `**Verdict:** %s` and plain **Verdict:** %s\n\n> **Verdict:** %s\n\n```\n**Verdict:** %s\n```\n\n**Verdict:** %s\n' "$1" "$1" "$1" "$1" "$1"
+}
+
+scenario "F6: a quoted verdict line is not the evaluation's own verdict"
+mk_comments Approve 1 "$(quoting Revise)"
+run_fetch; rc=$?
+if [ "$rc" -eq 0 ] && out_has 'TRUSTED-PLAN-BODY' && ! out_has 'PLAN-AMENDMENTS' && ! out_has 'EVAL-BODY'; then
+  pass_msg "Approve quoting Revise -> plan only"
+else
+  fail_msg "Approve quoting Revise: rc=$rc stdout: $(tr '\n' ' ' < "$TMP/out")"
+fi
+mk_comments Revise 1 "$(quoting Approve)"
+run_fetch; rc=$?
+if [ "$rc" -eq 0 ] && out_has 'PLAN-AMENDMENTS' && out_has 'EVAL-BODY' && out_has 'REC-ONE'; then
+  pass_msg "Revise quoting Approve -> PLAN-AMENDMENTS + evaluation body"
+else
+  fail_msg "Revise quoting Approve: rc=$rc stdout: $(tr '\n' ' ' < "$TMP/out")"
+fi
 
 # Pre-PR helper fixture: a temp CLAUDE_PLUGIN_ROOT whose derive-pr-title.sh and
 # check-cross-cutting-guards.sh are env-driven stubs.
