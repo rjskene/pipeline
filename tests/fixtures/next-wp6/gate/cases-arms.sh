@@ -52,6 +52,8 @@ next_gh_rule "$D" 'pr list *' 0 '[{"number":70}]'
 echo fork > "$D/head-7"
 gate; next_check - "the pull request is from a fork with the same branch name: block-lock-error" \
   'blocked block-lock-error && [[ "$ERR" == *"at a fork"* ]] && [ ! -s "$D/sleep.log" ]'
+echo unsaid > "$D/head-7"
+gate; next_check - "GitHub does not say whether it is from a fork: block-lock-error" 'blocked block-lock-error'
 OLD=1111111111111111111111111111111111111111
 printf '%s\n' $OLD $OLD > "$D/head-7"
 gate; next_check - "the pull request's head lags behind a push: read again, then the core is called" \

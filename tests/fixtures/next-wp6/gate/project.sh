@@ -23,7 +23,7 @@ gate_project() {
   D="$T/$1"; P="$D/project"
   next_repo "$D"; next_gh_stub "$D"
   # The pull request's head is the branch on origin, unless a line of head-N says otherwise:
-  # read by read a commit, `fork`, or `fail` for a call that prints it and fails.
+  # read by read a commit, `fork`, `unsaid` for a fork or not, or `fail` for a call that prints it and fails.
   mv "$D/bin/gh" "$D/bin/gh-rules"; cp "$FIX/gh-head.sh" "$D/bin/gh"; chmod +x "$D/bin/gh"
   # `sleep` is logged and not waited for; on-sleep is what happens in the meantime.
   { echo '#!/bin/bash'; printf 'D=%q\n' "$D"; echo 'echo "$1" >> "$D/sleep.log"; [ ! -f "$D/on-sleep" ] || . "$D/on-sleep"'; } > "$D/bin/sleep"
