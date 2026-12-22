@@ -80,7 +80,7 @@ next_check - "guard files are the configured paths and folders, REVIEW.md and th
   '[[ " $(kinds guard) " == *" .claude/skills/run-app/SKILL.md .claude/skills/verifier-web/SKILL.md .claude/skills/verify/SKILL.md REVIEW.md ci/deep/a.yml run-tests.sh "* ]] && [[ "$M" != *skills/other* ]]'
 next_check - "only a file that a case names is an acceptance file, also inside a configured folder" \
   '[ "$(kinds acceptance)" = "tests/test_cart.py tests/test_old.py" ] && [[ " $(kinds guard) " == *" tests/data/cart.json "* ]]'
-next_check - "a deleted file is not locked" '[[ "$M" != *app.py* ]]'
+next_check - "a deleted file is not locked" '[ -n "$M" ] && [[ "$M" != *app.py* ]]'
 next_check - "a configured path that is not there is reported" '[[ "$ERR" == *"missing.cfg (PIPELINE_NEXT_LOCK_PATHS)"* ]]'
 echo 'if then' >> "$P/pipeline.config"; record
 next_check - "a config that cannot be loaded stops record" '[ "$RC" -eq 4 ] && [ -z "$OUT" ]'

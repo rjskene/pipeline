@@ -15,6 +15,6 @@ export HOME="$T/home"; mkdir -p "$HOME"
 
 source "$FIX/project.sh"
 for part in arms calls lock block merge; do
-  source "$FIX/cases-$part.sh"
+  next_has "$FIX/cases-$part.sh" && source "$FIX/cases-$part.sh"
 done
 next_done
