@@ -116,7 +116,7 @@ fi
 # --- Next-branch routing (#1128) -------------------------------------------
 # The hook is branch-agnostic: it reads whatever setup-worktree.sh wrote into
 # .claude/base-branch as EXPECTED_BASE. For a next-labelled worktree that file
-# contains `next`, so --base next is the only allowed create target. EXPECTED_BASE
+# contains `next`, so --base next is the only allowed create target there. EXPECTED_BASE
 # resolves at hook import, so each case runs in a FRESH hook process against a
 # project whose base-branch is `next`.
 NEXT_PROJ="$WORKDIR/proj-next"
@@ -310,6 +310,91 @@ fi
 echo "Case Y: unterminated quote (legacy scan) — --base main --head staging still blocks (fail-closed)"
 inc; rc=$(run_hook 'gh pr create --base main --head staging --title "T')
 [ "$rc" != "0" ] && pass_msg "Case Y: blocked (legacy scan has no release lane)" || fail_msg "Case Y: expected rc!=0, got rc=$rc"
+
+# --- Next branch accepted from any checkout --------------------------------
+# PIPELINE_NEXT_BRANCH (default next) is accepted as well as EXPECTED_BASE.
+
+# expect <allow|deny> <desc> <project> <command>
+expect() {
+  local want="$1" desc="$2" got rc
+  inc; rc=$(run_hook_in "$3" "$4")
+  case "$rc" in 0) got=allow ;; 2) got=deny ;; *) got="rc=$rc" ;; esac
+  if [ "$got" = "$want" ]; then
+    pass_msg "$desc: $want"
+  else
+    fail_msg "$desc: expected $want, got $got, stderr: $(cat "$WORKDIR/err")"
+  fi
+}
+# next_proj <name> [config line]... — print a new project whose base is staging
+next_proj() {
+  local dir="$WORKDIR/$1"; shift
+  mkdir -p "$dir"
+  printf '%s\n' 'PIPELINE_BASE_BRANCH="staging"' "$@" > "$dir/pipeline.config"
+  echo "$dir"
+}
+
+echo "Case Z: base staging, PIPELINE_NEXT_BRANCH unset"
+expect allow "Z1 create --base next" "$PROJ" 'gh pr create --base next --title T --body B'
+expect allow "Z2 create --base=next" "$PROJ" 'gh pr create --base=next --title T --body B'
+expect allow "Z3 create --base quoted next" "$PROJ" 'gh pr create --base "next" --title T --body B'
+expect allow "Z4 edit --base next" "$PROJ" 'gh pr edit 1 --base next'
+expect allow "Z5 create --base staging" "$PROJ" 'gh pr create --base staging --title T'
+expect deny "Z6 create --base other" "$PROJ" 'gh pr create --base other --title T'
+inc
+if grep -q "'staging' or 'next'" "$WORKDIR/err"; then
+  pass_msg "Z7 denial names both accepted branches"
+else
+  fail_msg "Z7 denial does not name both accepted branches: $(cat "$WORKDIR/err")"
+fi
+expect deny "Z8 edit --base other" "$PROJ" 'gh pr edit 1 --base other'
+expect deny "Z9 create without --base" "$PROJ" 'gh pr create --title next'
+# The hook reads only the long flag, for next as for the base branch.
+expect deny "Z10 create -B next" "$PROJ" 'gh pr create -B next --title T'
+expect deny "Z11 create -B staging" "$PROJ" 'gh pr create -B staging --title T'
+expect deny "Z12 release branch with head next" "$PROJ" 'gh pr create --base main --head next --title T'
+
+echo "Case AA: PIPELINE_NEXT_BRANCH names another branch"
+P=$(next_proj aa 'PIPELINE_NEXT_BRANCH="v5"  # note')
+expect allow "AA1 --base v5" "$P" 'gh pr create --base v5 --title T'
+expect deny "AA2 --base next" "$P" 'gh pr create --base next --title T'
+P=$(next_proj aa-empty 'PIPELINE_NEXT_BRANCH=""')
+expect allow "AA3 empty value means next" "$P" 'gh pr create --base next --title T'
+expect deny "AA4 empty value admits no empty base" "$P" 'gh pr create --base "" --title T'
+
+echo "Case AB: PIPELINE_NEXT_BRANCH in the environment; pipeline.config wins"
+for row in "$PROJ|0" "$WORKDIR/aa|2"; do
+  inc
+  set +e
+  echo '{"tool_input":{"command":"gh pr create --base v6 --title T"}}' | env -i \
+    HOME="$HOME" \
+    PATH="/usr/bin:/bin" \
+    PIPELINE_NEXT_BRANCH=v6 \
+    CLAUDE_PROJECT_DIR="${row%|*}" \
+    python3 "$HOOK" >"$WORKDIR/out" 2>"$WORKDIR/err"
+  rc=$?
+  set -e
+  if [ "$rc" = "${row#*|}" ]; then
+    pass_msg "AB $(basename "${row%|*}"): rc=$rc"
+  else
+    fail_msg "AB $(basename "${row%|*}"): expected rc=${row#*|}, got rc=$rc, stderr: $(cat "$WORKDIR/err")"
+  fi
+done
+
+echo "Case AC: a next branch named like the release branch opens nothing"
+P=$(next_proj ac-default 'PIPELINE_NEXT_BRANCH="main"')
+expect deny "AC1 --base main" "$P" 'gh pr create --base main --title T'
+expect deny "AC2 --base main --head feature/x" "$P" 'gh pr create --base main --head feature/x --title T'
+expect deny "AC3 edit --base main" "$P" 'gh pr edit 1 --base main'
+expect allow "AC4 release lane" "$P" 'gh pr create --base main --head staging --title T'
+P=$(next_proj ac-named 'PIPELINE_NEXT_BRANCH="release"' 'PIPELINE_RELEASE_BRANCH="release"')
+expect deny "AC5 named release branch" "$P" 'gh pr create --base release --title T'
+P=$(next_proj ac-empty 'PIPELINE_NEXT_BRANCH="main"' 'PIPELINE_RELEASE_BRANCH=""')
+expect deny "AC6 empty release setting" "$P" 'gh pr create --base main --title T'
+
+echo "Case AD: a next branch named like the base branch"
+P=$(next_proj ad 'PIPELINE_NEXT_BRANCH="staging"')
+expect allow "AD1 --base staging" "$P" 'gh pr create --base staging --title T'
+expect deny "AD2 --base next" "$P" 'gh pr create --base next --title T'
 
 echo ""
 echo "================================"

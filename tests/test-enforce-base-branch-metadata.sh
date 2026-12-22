@@ -92,9 +92,9 @@ else
   fail_msg "Case C: expected rc=0, got rc=$rc, stderr: $(cat "$WORKDIR/err")"
 fi
 inc
-rc=$(run_hook "$(payload_base next)" "$PROJ")
+rc=$(run_hook "$(payload_base other)" "$PROJ")
 if [ "$rc" = "2" ]; then
-  pass_msg "Case C: missing metadata -> blocked --base next"
+  pass_msg "Case C: missing metadata -> blocked --base other"
 else
   fail_msg "Case C: expected rc=2, got rc=$rc, stderr: $(cat "$WORKDIR/err")"
 fi

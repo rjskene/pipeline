@@ -1,6 +1,6 @@
 """
 PreToolUse hook — ensures all PRs target the worktree's configured base
-branch.
+branch or the next-integration branch.
 
 EXPECTED_BASE is resolved at hook-invocation time by reading
 ``$CLAUDE_PROJECT_DIR/.claude/base-branch`` (written by
@@ -10,9 +10,15 @@ hook falls back to ``PIPELINE_BASE_BRANCH`` read from
 a worktree cut from ``next`` (or any other non-default base) correctly
 gate its own ``gh pr create`` calls.
 
+NEXT_BRANCH is ``PIPELINE_NEXT_BRANCH``: ``pipeline.config`` first, then
+the environment, then ``"next"``; an empty value counts as unset. It is
+accepted from any checkout, because issues with the next label are routed
+there. The hook does not read the issue: auto-merge-gate.sh refuses to
+merge into that branch for an issue that is not routed there.
+
 Strict allowlist: blocks ``gh pr create`` unless it explicitly uses
-``--base <EXPECTED_BASE>``. Also blocks ``gh pr edit --base <X>`` when
-``X`` differs from ``EXPECTED_BASE`` (defense-in-depth against
+``--base`` with EXPECTED_BASE or NEXT_BRANCH. Also blocks
+``gh pr edit --base <X>`` for any other ``X`` (defense-in-depth against
 post-creation retargeting); ``gh pr edit`` without ``--base`` is
 unaffected because it represents a title/body-only edit.
 
@@ -65,6 +71,24 @@ def _resolve_release_branch() -> str:
 
 
 RELEASE_BRANCH = _resolve_release_branch()
+
+
+def _resolve_next_branch() -> str:
+    """Return the next-integration branch, or "" when it is named like the
+    release branch: that name must not open the release lane. An empty
+    release setting counts as "main" here."""
+    root = Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()))
+    value = (_read_config("PIPELINE_NEXT_BRANCH", project_dir=root).strip()
+             or os.environ.get("PIPELINE_NEXT_BRANCH", "").strip()
+             or "next")
+    return "" if value == (RELEASE_BRANCH.strip() or "main") else value
+
+
+NEXT_BRANCH = _resolve_next_branch()
+
+ACCEPTED_BASES = [EXPECTED_BASE]
+if NEXT_BRANCH and NEXT_BRANCH != EXPECTED_BASE:
+    ACCEPTED_BASES.append(NEXT_BRANCH)
 
 
 def _extract_head(words):
@@ -134,12 +158,13 @@ def _decide(kind, actual_base, actual_head=None):
     $PIPELINE_BASE_BRANCH token) is blocked unless it is the #1356 release
     promotion lane; `edit` without --base is a title/body-only edit and is
     allowed."""
+    use = " or ".join(f"--base {b}" for b in ACCEPTED_BASES)
     if actual_base is None:
         if kind == "create":
             # Without --base, `gh pr create` silently falls back to the
             # repo's default branch on GitHub.
             return 2, (
-                f"BLOCKED: PRs must explicitly use --base {EXPECTED_BASE}. "
+                f"BLOCKED: PRs must explicitly use {use}. "
                 f"Without --base, `gh pr create` defaults to the repo's default branch on GitHub."
             )
         return 0, None
@@ -149,13 +174,13 @@ def _decide(kind, actual_base, actual_head=None):
     # If PIPELINE_BASE_BRANCH is unset in the hook's env, the token is
     # equal-by-construction (the shell expands it from the same
     # pipeline.config EXPECTED_BASE was resolved from) and is allowed. If it
-    # IS exported, compare THAT value to EXPECTED_BASE — an exported
-    # override that disagrees with the config still denies.
+    # IS exported, check THAT value like a literal one — an exported
+    # override that names no accepted branch still denies.
     if actual_base in ("$" + _BASE_VAR, "${" + _BASE_VAR + "}"):
         env_value = os.environ.get(_BASE_VAR)
         actual_base = EXPECTED_BASE if env_value is None else env_value
 
-    if actual_base != EXPECTED_BASE:
+    if actual_base not in ACCEPTED_BASES:
         if _is_release_promotion(actual_base, actual_head):
             return 0, None
         subcommand = "gh pr create" if kind == "create" else "gh pr edit"
@@ -163,9 +188,10 @@ def _decide(kind, actual_base, actual_head=None):
         if actual_base == RELEASE_BRANCH:
             hint = (f" Release promotion is the only exception: "
                     f"--base {RELEASE_BRANCH} --head {EXPECTED_BASE}.")
+        names = " or ".join(f"'{b}'" for b in ACCEPTED_BASES)
         return 2, (
-            f"BLOCKED: `{subcommand}` must target '{EXPECTED_BASE}', not '{actual_base}'. "
-            f"Use --base {EXPECTED_BASE}.{hint}"
+            f"BLOCKED: `{subcommand}` must target {names}, not '{actual_base}'. "
+            f"Use {use}.{hint}"
         )
     return 0, None
 
