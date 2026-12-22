@@ -11,11 +11,12 @@ Work with the owner present. A run asks no questions, so settle them here.
 
 **Read-only, for the whole session:** change nothing in the project, with any tool. In Bash that means no redirect into it, no `sed -i`, no install or build, and only git commands that read. If asked to implement something, offer an issue instead.
 
-1. **Understand.** Read the code. Ask one question at a time. Look for an open issue that already covers it. This lists those that someone with write access opened:
+1. **Understand.** Read the code. Ask one question at a time. Look for an open issue that already covers it; this lists those of owners, members and collaborators:
 
    ```bash
    export PIPELINE_PROJECT_ROOT="${PIPELINE_PROJECT_ROOT:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}"
    . "${CLAUDE_PLUGIN_ROOT}/scripts/_resolve-config.sh"
+   : "${PIPELINE_REPO:?run /pipeline-next:init}"
    gh api --paginate "repos/$PIPELINE_REPO/issues?state=open&per_page=100" --jq '.[]
      | select((has("pull_request") | not) and (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")))
      | "#\(.number) \(.title) [\([.labels[].name] | join(", "))]"'
@@ -26,6 +27,7 @@ Work with the owner present. A run asks no questions, so settle them here.
    ```bash
    export PIPELINE_PROJECT_ROOT="${PIPELINE_PROJECT_ROOT:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}"
    . "${CLAUDE_PLUGIN_ROOT}/scripts/_resolve-config.sh"
+   : "${PIPELINE_REPO:?run /pipeline-next:init}"
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/plan-issue-trust-gate.sh" <N> &&
      bash "${CLAUDE_PLUGIN_ROOT}/scripts/filter-trusted-comments.sh" <N>
    ```
@@ -34,7 +36,7 @@ Work with the owner present. A run asks no questions, so settle them here.
 
 3. **Write** the body from `${CLAUDE_PLUGIN_ROOT}/contract/issue-body.md`; its comment holds the rules. Cases:
    - Expected is a result an outsider can observe, not how the code gets there. Include failures and edge cases.
-   - Browser behavior is an ordinary case; its test joins the project's browser suite. Design and visual issues are written like any other: say what must be visible.
+   - Browser behavior and design are ordinary cases: say what must be visible.
    - `(review)` marks a case with nothing executable to test: documentation, configuration, a pure refactor.
 
 4. **Bugs.** Offer a reproduction. If the owner agrees, invoke `pipeline-next:repro` with the description. Put the case it returns under Acceptance, its steps and evidence under Notes. If the owner declines, or it fails, the issue gets `needs-repro`, never `ready`. With no case to write, Acceptance says `No case yet: waiting for a reproduction.`
@@ -52,19 +54,23 @@ Work with the owner present. A run asks no questions, so settle them here.
 
 ## Create
 
-Take a conventional-commit title and run:
+Take a conventional-commit title. For `<random>` make up eight letters, new each time, that the body does not hold. Run:
 
 ```bash
 export PIPELINE_PROJECT_ROOT="${PIPELINE_PROJECT_ROOT:-$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")}"
 . "${CLAUDE_PLUGIN_ROOT}/scripts/_resolve-config.sh"
+: "${PIPELINE_REPO:?run /pipeline-next:init}"
 label='<label>'
 draft=; [ "$label" != needs-repro ] || draft=--draft
 body="$(mktemp)"
-cat > "$body" <<'ISSUE_BODY'
+IFS= read -r title <<'END_<random>'
+<title>
+END_<random>
+cat > "$body" <<'END_<random>'
 <body>
-ISSUE_BODY
+END_<random>
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/next-validate-issue-body.sh" $draft "$body" &&
-  gh issue create --repo "$PIPELINE_REPO" --title '<title>' --label "$label" --body-file "$body"
+  gh issue create --repo "$PIPELINE_REPO" --title "$title" --label "$label" --body-file "$body"
 ```
 
 On `BODY=invalid`, fix what it names and run it again; a changed case goes back to step 5. Give the owner each URL.

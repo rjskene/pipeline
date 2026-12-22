@@ -17,7 +17,9 @@
 #   duplicate-<section>  the section is there twice
 #   empty-<section>      the section holds no text (an HTML comment is no text)
 #   no-case              the Acceptance section holds no case
-#   case-heading         a level-3 heading there is not `### A<n>: <title>` or `### A<n> (review): <title>`
+#   case-heading         a level-3 heading there is not `### A<n>: <title>` or `### A<n> (review): <title>`,
+#                        or a case stands where the run does not look: indented, under
+#                        another heading level, as bold text, or in another section
 #   case-number          the cases do not count A1, A2, A3 without a gap or a repeat
 #   case-given, case-when, case-expected   a case lacks that field, or the field is empty
 #   placeholder          a `<...>` of the template is not filled in
@@ -76,10 +78,21 @@ close_case() {
   case_id=""; field=""; fields=" "
 }
 
-# strip_comments: take the HTML comments out of $line. Only one that starts a line runs
-# on over the next lines; an open marker further in, such as a quoted one, is text.
+# closes_below: the paragraph that $line is in holds a `-->` further down.
+closes_below() {
+  local i
+  for ((i = at + 1; i < ${#lines[@]}; i++)); do
+    [ -n "${lines[i]//[[:space:]]/}" ] || return 1
+    [[ "${lines[i]}" != *'-->'* ]] || return 0
+  done
+  return 1
+}
+
+# strip_comments: take the HTML comments out of $line. One that starts a line runs on to
+# its end marker, wherever that is. One further in ends in the same paragraph; without an
+# end marker there, or in a code span, the open marker is text.
 strip_comments() {
-  local rest="$line" out="" before
+  local rest="$line" out="" before ticks
   if [ "$in_comment" = 1 ]; then
     [[ "$rest" == *'-->'* ]] || { line=""; return; }
     rest="${rest#*-->}"; in_comment=0
@@ -88,25 +101,34 @@ strip_comments() {
     before="${rest%%<!--*}"; rest="${rest#*<!--}"
     if [[ "$rest" == *'-->'* ]]; then
       out+="$before"; rest="${rest#*-->}"
-    elif ! has_text "$out$before"; then
-      in_comment=1; rest=""
     else
-      out+="$before<!--"
+      out+="$before"; ticks="${out//[^\`]/}"
+      if ! has_text "$out" || { [ $((${#ticks} % 2)) = 0 ] && closes_below; }; then
+        in_comment=1; rest=""
+      else
+        out+="<!--"
+      fi
     fi
   done
   line="$out$rest"
 }
 
-FENCE_RE='^[[:space:]]*([-*+][[:space:]]+)?(```+|~~~+)(.*)$'
+BULLET='(([-*+]|[0-9]+[.)])[[:space:]]+)?'
+FENCE_RE="^[[:space:]]*$BULLET"'(```+|~~~+)(.*)$'
 HEADING_RE='^(#{1,2})[[:space:]]+(.*)$'
 CASE_RE='^###[[:space:]]+A([0-9]+)( \(review\))?(:.*[^[:space:]].*)$'
-FIELD_RE='^[[:space:]]*([-*+][[:space:]]+)?\**(given|when|expected)\**:\**(.*)$'
+FIELD_RE="^[[:space:]]*$BULLET"'[*_]*(given|when|expected)[*_]*:[*_]*(.*)$'
+# What was meant as a case and is not one. In Acceptance: a heading or bold text that
+# starts with an id, and an id with a colon. Elsewhere: a heading like that of a case.
+STRAY_RE="^[[:space:]]*$BULLET"'((#+[[:space:]]+[*_]*|\*\*|__)A[0-9]+([^[:alnum:]]|$)|A[0-9]+[[:space:]]*(\(review\))?[[:space:]]*:)'
+ELSEWHERE_RE='^[[:space:]]*#+[[:space:]]+A[0-9]+[[:space:]]*(\(review\))?[[:space:]]*:'
 # A whole value in angle brackets that reads as words, not as a tag, a link or an image.
-PLACEHOLDER_RE='(^|:\**|[-*+])[[:space:]]*<[[:alpha:]][^<>="/`]* [^<>="`]*[^<>="/`]>[[:space:]]*$'
+PLACEHOLDER_RE='(^|:[*_]*|[-*+])[[:space:]]*<([[:alpha:]][^<>="/`]* [^<>="`]*[^<>="/`]|path|file|number|title|action|result)>\.?[[:space:]]*$|#<[[:alpha:]]+>'
 
 shopt -s nocasematch
-while IFS= read -r line || [ -n "$line" ]; do
-  line="${line%$'\r'}"
+mapfile -t lines <<<"$body"
+for ((at = 0; at < ${#lines[@]}; at++)); do
+  line="${lines[at]%$'\r'}"
   if [ -n "$fence" ]; then
     trimmed="${line//[[:space:]]/}"
     if [[ "$trimmed" == "$fence"* ]] && [ -z "${trimmed//${fence:0:1}/}" ]; then
@@ -117,9 +139,13 @@ while IFS= read -r line || [ -n "$line" ]; do
     continue
   fi
   strip_comments
-  if [[ "$line" =~ $FENCE_RE ]] && [[ "${BASH_REMATCH[2]}" == '~'* || "${BASH_REMATCH[3]}" != *'`'* ]]; then
-    fence="${BASH_REMATCH[2]}"
+  if [[ "$line" =~ $FENCE_RE ]] && [[ "${BASH_REMATCH[3]}" == '~'* || "${BASH_REMATCH[4]}" != *'`'* ]]; then
+    fence="${BASH_REMATCH[3]}"
     continue
+  fi
+  if [ "$section" != acceptance ]; then stray="$ELSEWHERE_RE"; else stray="$STRAY_RE"; fi
+  if [[ "$line" =~ $stray ]] && ! { [ "$section" = acceptance ] && [[ "$line" =~ ^###[[:space:]] ]]; }; then
+    case_problems+=("case-heading|not where a case is read: $line")
   fi
   if [[ "$line" =~ $HEADING_RE ]]; then
     level="${BASH_REMATCH[1]}"; name="${BASH_REMATCH[2]}"
@@ -158,12 +184,12 @@ while IFS= read -r line || [ -n "$line" ]; do
       continue
     fi
     if [ -n "$case_id" ] && [[ "$line" =~ $FIELD_RE ]]; then
-      line="${BASH_REMATCH[3]}"
-      case "${BASH_REMATCH[2]}" in given) field=given ;; when) field=when ;; *) field=expected ;; esac
+      line="${BASH_REMATCH[4]}"
+      case "${BASH_REMATCH[3]}" in given) field=given ;; when) field=when ;; *) field=expected ;; esac
     fi
   fi
   mark_text "$line"
-done <<<"$body"
+done
 close_case
 shopt -u nocasematch
 

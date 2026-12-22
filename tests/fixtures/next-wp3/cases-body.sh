@@ -56,6 +56,18 @@ next_check - "case numbers that repeat, skip or start late are refused" \
   'body_is case-number "$(without "s/^### A2/### A1/")" && body_is case-number "$(without "s/^### A3/### A4/")" && body_is case-number "$(without "/^### A1/,/^### A2/{/^### A2/!d}")"'
 next_check - "a case heading in another form is refused, not passed over" \
   '(for h in "### Case 2: x" "### a2: x" "### A2 (Review): x" "### A2(review): x" "### 2. x" "### A2" "### A2:" "### A2 (review)"; do body_is case-heading "$(without "s/^### A2.*/$h/")" || exit 1; done)'
+next_check - "a case where no script looks for one is refused, not passed over" \
+  '(for h in " ### A2: x" "   ### A2 (review): x" "#### A2: x" "#### A2 x" "## A2: x" "# A2: x" "**A2: x**" "- **A2** x" "__A2__ (review): x" "A2: x" "1. A2 (review): x"; do
+      body_is case-heading "$(without "s/^### A2.*/$h/")" || { echo "    passed: $h"; exit 1; }; done)'
+next_check - "a case in another section is refused" \
+  'body_is case-heading "$GOOD"$'"'"'\n\n### A4: x\n\n- **Given:** a\n- **When:** b\n- **Expected:** c'"'"' && body_is case-heading "$(without "s/^- Quote every/### A9 (review): x\n&/")"'
+next_check - "a text that only mentions a case or a paper size passes" \
+  'body_is ok "$(without "s/^- None\\./### A4 paper\n\nA2 goes first. See A1: it is **bold**./; s/^- \\*\\*When:\\*\\* a reader/A2 goes first, then A1.\n&/")"'
+MANY="$(for i in 1 2 3 4 5 6 7 8 9 10 11; do printf '### A%s: x\n- **Given:** a\n- **When:** b\n- **Expected:** c\n\n' "$i"; done)"
+MANY="$(awk -v many="$MANY" '/^## /{on=($0=="## Acceptance"); print; if(on) print "\n" many "\n"; next} !on' <<<"$GOOD")"
+next_check - "eleven cases count up to A11" \
+  'body_is ok "$MANY" && body_is case-number "$(sed "s/^### A11/### A12/" <<<"$MANY")" && body_is case-number "$(sed "s/^### A10/### A1/" <<<"$MANY")"'
+next_check - "a level-1 heading ends the section before it" 'body_is empty-notes "$(without "s/^- None\\./# Other\n\n&/")"'
 FENCED=$'```md\n## Notes\n### A9: not a case\n- **Given:** <a value here>\n```'
 next_check - "headings and fields inside a code fence do not count" \
   'body_is ok "$GOOD"$'"'"'\n'"'"'"$FENCED" && body_is missing-notes "$(without "/^## Notes/d")"$'"'"'\n'"'"'"$FENCED" \
@@ -66,6 +78,15 @@ next_check - "a case inside an HTML comment does not count" \
   'body_is no-case "$(without "s/^### A1/<!--\n&/; s/^## Affected/-->\n&/")"'
 next_check - "a comment marker in a code span opens no comment" \
   'body_is ok "$(without "s/^- None\\./- Keep the \`<!-- pipeline --> \` and \`<!--\` markers/; s/^The export/A \`<!--\` in a cell breaks it. &/")"'
+next_check - "a comment after a field's label is no text, on however many lines" \
+  'body_is case-given "$(without "s/^(- \\*\\*Given:\\*\\*) any store/\\1 <!-- to\n  be done -->/")" && body_is case-given "$(without "s/^(- \\*\\*Given:\\*\\*) any store/\\1 <!-- to do -->/")" \
+    && body_is ok "$(without "s/^(- \\*\\*Given:\\*\\*) any store/\\1 a store <!-- to\n  be done -->/")"'
+next_check - "an open marker that its paragraph does not close hides nothing" \
+  'body_is ok "$(without "s/^- \\*\\*Given:\\*\\* any store/- **Given:** a <!-- left open/; s/^- None\\./&\n-->/")"'
+next_check - "nor does one in a code span whose end marker is in another span" \
+  'body_is ok "$(without "s/^(- \\*\\*Given:\\*\\*) any store/\\1 \`<!--\` and\n\`-->\` in a cell\n- **When:** x/; /^- \\*\\*When:.. the owner runs .shop export --format xml/d")"'
+next_check - "a numbered list may hold a code block and the fields" \
+  'body_is ok "$(without "s/^- None\\./1. \`\`\`sh\n   x\n## Notes\n   \`\`\`\n2) done/; s/^- \\*\\*Given:\\*\\*/1. **Given:**/; s/^- \\*\\*When:\\*\\*/2) __When:__/; s/^- \\*\\*Expected:/- __Expected__:/; s/^- (__Expected__:)\\*\\*/\\1/")"'
 next_check - "other spellings of a field, a heading and a bullet pass" \
   'body_is ok "$(without "s/^- \\*\\*Given:\\*\\*/* **given**:/; s/^- \\*\\*When:\\*\\*/When:/; s/^## Scope/## SCOPE ##  /; s/^## Notes/## How to check\n\nx\n\n&/")"'
 next_check - "a value on the lines below its label passes" \
@@ -79,6 +100,8 @@ while IFS= read -r n; do
   body_is placeholder "$(sed -E "$n!s/<[[:alpha:]][^>]*>/filled in/" "$NEXT/contract/issue-body.md")" || bad+=" line-$n"
 done < <(awk '/-->/ {body = 1; next} body && /</ {print NR}' "$NEXT/contract/issue-body.md")
 next_check - "the template with any one placeholder left is refused" '[ -z "$bad" ] && [ -n "$FILLED" ]'
+next_check - "a placeholder of one word, with a full stop or after a number sign is refused" \
+  '(for v in "<path>" "<a value here>." "Blocked by #<number>" "<path>."; do body_is placeholder "$(without "s/^- None\\./- $v/")" || { echo "    passed: $v"; exit 1; }; done)'
 next_check - "HTML tags, links and code in angle brackets are not placeholders" \
   'body_is ok "$(without "s/^- None\\./<details open>\n\n<https:\\/\\/example.com\\/a b>\n<img width=\"10\" alt=\"a b\" src=\"x\">\n<br \\/>\n- \`<a name>\`\n<\\/details>/")"'
 
