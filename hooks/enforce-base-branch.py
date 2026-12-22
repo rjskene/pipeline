@@ -20,7 +20,9 @@ Strict allowlist: blocks ``gh pr create`` unless it explicitly uses
 ``--base`` with EXPECTED_BASE or NEXT_BRANCH. Also blocks
 ``gh pr edit --base <X>`` for any other ``X`` (defense-in-depth against
 post-creation retargeting); ``gh pr edit`` without ``--base`` is
-unaffected because it represents a title/body-only edit.
+unaffected because it represents a title/body-only edit. The short form
+``-B <X>`` is held to the same branches, but ``gh pr create`` still needs
+the long flag.
 
 Release promotion lane (#1356): a narrow exception admits the
 ``staging`` -> ``main`` release promotion PR. ``gh pr create`` is
@@ -151,6 +153,20 @@ def _extract_base(words):
     return None
 
 
+# `-B X`, `-B=X`, `-BX`, also after gh's flags without a value (`-dB X`).
+_SHORT_BASE = re.compile(r"-[defw]*B=?(.*)", re.DOTALL)
+
+
+def _extract_short_bases(words):
+    """Return every value given with the short flag -B."""
+    values = []
+    for j, w in enumerate(words):
+        match = _SHORT_BASE.fullmatch(w)
+        if match:
+            values.append(match.group(1) or "".join(words[j + 1:j + 2]))
+    return values
+
+
 def _decide(kind, actual_base, actual_head=None):
     """Return (exit_code, message_or_None) for a matched `gh pr create|edit`
     segment. Preserves the long-standing decision semantics: missing --base
@@ -212,6 +228,12 @@ def _legacy_scan(command: str, tool_name: str = "Bash", session_id=None) -> int:
     # #1356: no head extraction here — the release lane is segment-only;
     # legacy stays fail-closed.
     rc, message = _decide(kind, actual_base)
+    if rc == 0:
+        for value in re.findall(
+                r"\bgh\s+pr\s+(?:create|edit)\b[^\n;|&]*?\s-[defw]*B[=\s]*(\S+)", command):
+            rc, message = _decide("edit", value)
+            if rc != 0:
+                break
     if message:
         print(message, file=sys.stderr)
     if rc != 0:
@@ -237,7 +259,12 @@ def main() -> int:
         kind = _pr_command_kind(words)
         if kind is None:
             continue
-        rc, message = _decide(kind, _extract_base(words), _extract_head(words))
+        head = _extract_head(words)
+        rc, message = _decide(kind, _extract_base(words), head)
+        # gh takes the last of several, so each -B must name an accepted branch.
+        for value in _extract_short_bases(words):
+            if rc == 0:
+                rc, message = _decide("edit", value, head)
         if rc != 0:
             if message:
                 print(message, file=sys.stderr)
