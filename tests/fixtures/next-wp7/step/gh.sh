@@ -6,6 +6,9 @@
 #   DIR/gh/ci-<P>           the state of the pull request's one check: SUCCESS, FAILURE,
 #                           PENDING, SKIPPED or NONE (no check). Without the file it is
 #                           FAILURE while the branch holds a file named ci-red, else SUCCESS.
+#                           RERUN is a FAILURE and after it a run of the same name that is
+#                           pending, for as many reads as DIR/gh/reruns says, then green.
+#   DIR/gh/walls            the merge loop's time limit, once for each call it makes
 #   DIR/gh/no-ci            no commit of the project ever had a check
 #   DIR/gh/fail             calls to fail: <bash pattern>|<message>, one per line; one whose
 #                           message ends in ", once" fails once
@@ -16,6 +19,7 @@
 #   DIR/gh/log              every call, on one line
 S="$DIR/gh"; O="$DIR/origin.git"
 args="$*"; printf '%s\n' "${args//$'\n'/ }" >> "$S/log"
+[ -z "${PIPELINE_MERGE_LOOP_WALL_SECS:-}" ] || echo "$PIPELINE_MERGE_LOOP_WALL_SECS" >> "$S/walls"
 while IFS='|' read -r pattern message; do
   # shellcheck disable=SC2053
   [ -z "$pattern" ] || [[ "$args" != $pattern ]] || {
@@ -25,18 +29,19 @@ while IFS='|' read -r pattern message; do
   }
 done < "$S/fail"
 
-filter="." prev="" label="" head="" base="" title="" body="" state=open add=() remove=()
+filter="." fields="" prev="" label="" head="" base="" title="" body="" state=open add=() remove=()
 for a in "$@"; do
   case "$prev" in
-    --jq|-q) filter="$a" ;; --label) label="$a" ;; --head) head="$a" ;; --base) base="$a" ;;
+    --jq|-q) filter="$a" ;; --json) fields="$a" ;; --label) label="$a" ;; --head) head="$a" ;; --base) base="$a" ;;
     --title) title="$a" ;; --body|--comment) body="$a" ;; --body-file) body="$(cat "$a")" ;; --state) state="$a" ;;
     --add-label) add+=("$a") ;; --remove-label) remove+=("$a") ;;
   esac
   prev="$a"
 done
-answer() { # <jq program> [jq args]: what gh prints for it with this --jq; null as nothing
+CUT='def cut: if type == "array" then map(cut) elif type == "object" and $fields != "" then with_entries(select(.key | IN($fields | split(",")[]))) else . end;'
+answer() { # <jq program> [jq args]: what gh prints for it: the fields of --json, with this --jq; null as nothing
   local program="$1"; shift
-  jq -r "($program) | ($filter) | if . == null then \"\" else . end" "$@"
+  jq --arg fields "$fields" -r "$CUT ($program) | cut | ($filter) | if . == null then \"\" else . end" "$@"
 }
 change() { # <file> <jq args>
   local file="$1"; shift
@@ -60,14 +65,19 @@ pr_view() { # <P>
   sha="$(ref "$h" || echo "$sha")"
   if [ -s "$S/old-$1" ] && n="$(head -n 1 "$S/old-$1")" && [ "$n" -gt 0 ]; then sha="$(sed -n 2p "$S/old-$1")"; sed -i "1s/.*/$((n - 1))/" "$S/old-$1"; fi
   ci="$(ci_of "$1" "$sha")"
+  if [ "$ci" = RERUN ] && [[ "$args" == *statusCheckRollup* ]]; then
+    n="$(cat "$S/reruns")"
+    if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$S/reruns"; else ci=RERAN; fi
+  fi
   [[ "$args" != *mergeable* ]] || git -C "$O" merge-tree --write-tree "refs/heads/$b" "$sha" >/dev/null 2>&1 || merge="CONFLICTING DIRTY"
   jq --arg sha "$sha" --arg ci "$ci" --arg m "${merge% *}" --arg s "${merge#* }" --arg p "$1" \
     --argjson fork "$([ -e "$S/fork-$1" ] && grep -qF "** Approved" "$file" && echo true || echo false)" --arg files "$([[ "$args" != *files* ]] || git -C "$O" diff --name-only "$b...$sha" 2>/dev/null)" '. + {headRefOid: $sha, headRefName: .head, baseRefName: .base,
       isCrossRepository: $fork, mergeable: $m, mergeStateStatus: $s, mergeCommit: {oid: .merge},
       closingIssuesReferences: [.body | scan("Closes #([0-9]+)")[0] | {number: tonumber}],
       files: [$files | split("\n")[] | select(. != "") | {path: .}],
-      statusCheckRollup: (if $ci == "NONE" then [] else [{__typename: "CheckRun", name: "test", detailsUrl: "https://example.invalid/actions/runs/9\($p)/job/1",
-        status: (if $ci == "PENDING" then "IN_PROGRESS" else "COMPLETED" end), conclusion: (if $ci == "PENDING" then "" else $ci end)}] end)}' "$file"
+      statusCheckRollup: ({NONE: [], RERUN: ["FAILURE", "PENDING"], RERAN: ["FAILURE", "SUCCESS"]}[$ci] // [$ci]
+        | map({__typename: "CheckRun", name: "test", detailsUrl: "https://example.invalid/actions/runs/9\($p)/job/1",
+          status: (if . == "PENDING" then "IN_PROGRESS" else "COMPLETED" end), conclusion: (if . == "PENDING" then "" else . end)}))}' "$file"
 }
 
 kill_step() {
@@ -126,7 +136,7 @@ case "$1 $2" in
   "pr checks")
     view="$(pr_view "$3")"
     [ "$(jq '.statusCheckRollup | length' <<<"$view")" -gt 0 ] || { echo "no checks reported on the branch" >&2; exit 1; }
-    answer '[.statusCheckRollup[] | {name, link: .detailsUrl, state: (if .status == "IN_PROGRESS" then "PENDING" else .conclusion end)}]' <<<"$view" ;;
+    answer '[.statusCheckRollup | last | {name, link: .detailsUrl, state: (if .status == "IN_PROGRESS" then "PENDING" else .conclusion end)}]' <<<"$view" ;;
   "pr merge")
     view="$(pr_view "$3")"; b="$(jq -r .base <<<"$view")"; h="$(jq -r .head <<<"$view")"; sha="$(jq -r .headRefOid <<<"$view")"
     tree="$(git -C "$O" merge-tree --write-tree "$b" "$sha")" || { echo "Pull request is not mergeable" >&2; exit 1; }

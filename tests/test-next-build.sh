@@ -128,9 +128,9 @@ printf 'PIPELINE_BASE_BRANCH="staging"\nPIPELINE_TEST_CMD="npm test"\n' > "$P/pi
 hook_named enforce-base-branch.py "$(bash_event 'gh pr create --base main --title x')"
 next_check - "enforce-base-branch.py reads the project's config" '[ $RC -eq 2 ] && [[ "$OUT" == *staging* ]]'
 hook_named enforce-comment-trust.py "$(bash_event 'gh issue view 1 --json comments')"
-next_check - "enforce-comment-trust.py blocks a raw comment read" '[ $RC -eq 2 ]'
+next_check - "enforce-comment-trust.py blocks a raw comment read" '[ $RC -eq 2 ] && [[ "$OUT" == *"BLOCKED: raw "* ]]'
 hook_named enforce-test-timeout.py "$(bash_event 'npm test')"
-next_check - "enforce-test-timeout.py knows the project's test command" '[ $RC -eq 2 ]'
+next_check - "enforce-test-timeout.py knows the project's test command" '[ $RC -eq 2 ] && [[ "$OUT" == *"BLOCKED: test run without"* ]]'
 
 # --- the hand-written files -------------------------------------------------------------
 OUT="$(bash "$NEXT/scripts/fullsend-clear-block-label.sh" 7 8 2>&1)"; RC=$?
@@ -145,7 +145,7 @@ hand_written() {
 label_hits() {
   local f
   hand_written "$1" | grep -vxF -e scripts/next-intake.sh -e hooks/next-agent-guard.py | while IFS= read -r f; do
-    (cd "$1" && grep -nHE -e 'manual-merge|--(add|remove)-label' "$f")
+    (cd "$1" && grep -nHE -e 'manual-merge|--(add|remove)-label|gh api.*/labels' "$f")
   done
 }
 # The rule and its scan are the root lint's own, which does not reach plugins/next.
@@ -168,8 +168,9 @@ C="$T/control"; mkdir -p "$C/scripts" "$C/hooks" "$C/skills/x"
 echo scripts/copy.sh > "$C/.assembled"
 echo 'gh issue edit 1 --add-label x' | tee "$C/scripts/copy.sh" "$C/scripts/next-intake.sh" "$C/hooks/next-agent-guard.py" > "$C/scripts/bad.sh"
 echo 'gh issue edit 1 --remove-label x' > "$C/hooks/bad.py"; echo 'the manual-merge label' > "$C/skills/x/SKILL.md"
+echo 'gh api -X DELETE repos/a/b/issues/1/labels/x' > "$C/scripts/api.sh"
 next_check - "control: a label edit is seen in a script, a hook and a skill, and nowhere else" \
-  '[ "$(label_hits "$C" | cut -d: -f1 | sort | xargs)" = "hooks/bad.py scripts/bad.sh skills/x/SKILL.md" ]'
+  '[ "$(label_hits "$C" | cut -d: -f1 | sort | xargs)" = "hooks/bad.py scripts/api.sh scripts/bad.sh skills/x/SKILL.md" ]'
 PIPE="printf x | grep"
 printf 'set -uo pipefail\n%s -q x\n' "$PIPE" | tee "$C/scripts/copy.sh" > "$C/scripts/piped.sh"
 printf '%s -q x\n' "$PIPE" | tee "$C/scripts/_sourced.sh" > "$C/scripts/no-pipefail.sh"

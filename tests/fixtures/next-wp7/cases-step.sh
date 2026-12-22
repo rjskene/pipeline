@@ -10,12 +10,15 @@ if [ -n "${STEP_SLICE:-}" ]; then
   STEP_JOBS=2
   mapfile -t STEP_PARTS < <(printf '%s\n' "${STEP_PARTS[@]}" | awk -v k="${STEP_SLICE%/*}" -v n="${STEP_SLICE#*/}" 'NR % n == k % n')
 fi
+next_check - "there are step cases to run, and as many files run a slice as there are slices" \
+  '[ "${#STEP_PARTS[@]}" -gt 0 ] && [ -f "${STEP_PARTS[0]}" ] && { [ -z "${STEP_SLICE:-}" ] || [ "$(ls "$REPO_ROOT"/tests/test-next-run-step-*.sh | wc -l)" = "${STEP_SLICE#*/}" ]; }'
 step_part() { # <file>
   T="$T/parts/$(basename "$1" .sh)" NEXT_PASS=0 NEXT_FAIL=0
   next_repo "$T/step"; next_gh_stub "$T/step"; P="$T/step/project"
   source "$FIX/step/lib.sh"
-  source "$1"
-  echo "$NEXT_PASS $NEXT_FAIL" > "$T/counts"
+  # A part with a syntax error or a `return` in it would otherwise end early without a word.
+  ENDED=""; source <(cat "$1"; printf '\nENDED=1\n')
+  [ -z "$ENDED" ] || echo "$NEXT_PASS $NEXT_FAIL" > "$T/counts"
 }
 for part in "${STEP_PARTS[@]}"; do
   while [ "$(jobs -rp | wc -l)" -ge "$STEP_JOBS" ]; do wait -n; done

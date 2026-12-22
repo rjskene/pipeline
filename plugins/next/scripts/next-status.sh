@@ -45,7 +45,10 @@ newest=1; shown=0
 while IFS= read -r file; do
   line="$(jq -r --argjson newest "$newest" 'select($newest == 1 or .status != "done")
     | "  \(.status) session=\(.session) updated=\(.updated) issues=\([.slate[]? | "#\(.)"] | join(",") | if . == "" then "none" else . end)"
-      + (if .status | IN("paused", "halted", "stalled") then " resume: /pipeline-next:run --resume" else "" end)' \
+      + (if .status | IN("paused", "stalled") then " resume: /pipeline-next:run --resume"
+         elif .status == "halted" then .issues as $i | " resume: /pipeline-next:run "
+           + ([.waves[]?.issues[] | select($i["\(.)"].state == "open") | tostring] | join(" ")) + (if .campaign then " --campaign" else "" end)
+         else "" end)' \
     "$file" 2>/dev/null)" || line="  unreadable: $file"
   newest=0
   [ -z "$line" ] || { echo "$line"; shown=1; }

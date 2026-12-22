@@ -14,6 +14,6 @@ export HOME="$T/home"; mkdir -p "$HOME"
 
 source "$FIX/project.sh"
 for part in record verify manifest agent; do
-  source "$FIX/cases-$part.sh"
+  next_has "$FIX/cases-$part.sh" && source "$FIX/cases-$part.sh"
 done
 next_done

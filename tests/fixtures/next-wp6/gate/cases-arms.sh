@@ -90,7 +90,8 @@ gate; next_check - "a collaborator's later evaluation is the one that counts" 'c
 comments 7 "OWNER:Nice work"
 gate; next_check - "no evaluation at all: no-verdict" 'blocked no-verdict'
 next_gh_rule "$D" 'pr view 70 *--json comments *' 1 'gh: no network'
-gate; next_check - "the comments cannot be read: block-verdict-untrusted" 'blocked block-verdict-untrusted'
+gate; next_check - "the comments cannot be read in three tries: block-ci, which callers wait on" \
+  'blocked block-ci && [ "$(xargs < "$D/sleep.log")" = "5 5" ]'
 
 # The core reads the pull request again by itself. meanwhile <commands>: what happens on
 # GitHub just before it does.
@@ -105,11 +106,12 @@ rm -f "$D/on-core"
 # after <commands>: what happens on GitHub once the core has answered.
 after() { { declare -f next_gh_rule comments verdict; echo "$1"; } > "$D/after-core"; }
 for change in 'comments 7 "MEMBER:$(verdict Approved)"' 'ID=x comments 7 "OWNER:$(verdict Approved)"' \
-  'comments 7 "OWNER:$(verdict Approved) edited"' 'comments 7' \
-  'next_gh_rule "$D" "pr view 70 *--json comments *" 1 "gh: no network"'; do
+  'comments 7 "OWNER:$(verdict Approved) edited"' 'comments 7'; do
   comments 7 "OWNER:$(verdict Approved)"; after "$change"
   gate; next_check - "after the core's green the evaluation is not the same: ${change//\"/}" 'late block-verdict-untrusted'
 done
+comments 7 "OWNER:$(verdict Approved)"; after 'next_gh_rule "$D" "pr view 70 *--json comments *" 1 "gh: no network"'
+gate; next_check - "the comments cannot be read again after the core's green: block-ci" 'late block-ci'
 # Posted for the core to read, and deleted again before the gate looks.
 comments 7 "OWNER:$(verdict Flagged)"
 meanwhile 'comments 7 "OWNER:$(verdict Flagged)" "NONE:$(verdict Approved)"'

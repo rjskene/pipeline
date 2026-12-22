@@ -116,6 +116,9 @@ if [ -f "$cfg" ]; then
   eval "$preset"
 fi
 
+# A path is a path: without this, git reads one that starts with `:` as a pattern.
+export GIT_LITERAL_PATHSPECS=1
+
 top="$(git rev-parse --show-toplevel 2>/dev/null)" && cd -- "$top" && top="$(pwd -P)" \
   || fail "not in a git worktree"
 

@@ -45,16 +45,24 @@ summary() { cat "$STATE/summary-$S.md"; }
 
 # step [VAR=value...] [-- arguments]: one call of the script. LINES are its DISPATCH lines, LAST
 # its last line; ALL collects the output of every call, and DUE the lines not played yet.
+# As the skill does it, the first call of a session has --start; with PLAIN set, only if it is given.
 step() {
-  local vars=()
+  local vars=() start=()
   while [ $# -gt 0 ] && [ "$1" != -- ]; do vars+=("$1"); shift; done
   [ $# -eq 0 ] || shift
-  run "$NEXT/scripts/next-step.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null TMPDIR="$D/tmp" "${vars[@]}" -- --session "$S" "$@"
+  [ -n "${PLAIN:-}" ] || [ -e "$STATE/run-$S.json" ] || [[ " $* " == *" --start "* ]] || start=(--start)
+  run "$NEXT/scripts/next-step.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null TMPDIR="$D/tmp" "${vars[@]}" -- --session "$S" "${start[@]}" "$@"
   LINES="$(grep '^DISPATCH ' <<<"$OUT")"; LAST="$(tail -n 1 <<<"$OUT")"; ALL+="$OUT"$'\n' DUE+="$LINES"$'\n'
   [ -z "${STEP_LOG:-}" ] || printf '== %s\n%s\n%s\n' "$*" "$OUT" "$ERR" >> "$STEP_LOG"
 }
 field() { sed -nE "s/^.* $2=([^ ]*).*$/\1/p" <<<"$1"; }
 
+# guard [<background tasks>]: the plugin's Stop hook on session $S; GRC is its exit, GOUT its text.
+guard() {
+  GOUT="$(jq -cn --arg s "$S" --argjson t "${1:-[]}" '{hook_event_name: "Stop", session_id: $s, background_tasks: $t}' \
+    | (cd "$P" && env -i PATH="$PATH" HOME="$T" CLAUDE_PROJECT_DIR="$P" python3 "$NEXT/hooks/next-run-guard.py" 2>&1))"; GRC=$?
+}
+SHELL_OUT='[{"type": "shell"}]'
 # stop_hook <line> [model] [effort]: the agent stops, and the plugin's own hook sees it.
 HOOKED=0
 stop_hook() {

@@ -89,6 +89,9 @@ echo 'exit 0' > "$W/tests/b.sh"; ck_commit "fix: green"; st_hook "$(st_event a5)
 next_check - "a red agent that repaired it: exit 0, a green receipt" '[ $RC -eq 0 ] && [ "$(ck_receipt .check)" = green ]'
 echo mismatch > "$D/lock/verify"; st_transcript a6 "$(st_line)" claude-opus-5-6; st_hook "$(st_event a6)" PIPELINE_NEXT_CHECK_RETRY_MAX=3
 next_check - "a lock mismatch: exit 2, naming the files and how to restore them" '[ $RC -eq 2 ] && [[ "$ERR" == *"tests/a one.sh"*"tests/b.sh"*"git checkout"* ]]'
+for _ in 2 3; do st_hook "$(st_event a6)" PIPELINE_NEXT_CHECK_RETRY_MAX=3; done
+next_check - "a file that stays changed uses up the tries: at the cap exit 0, and the receipt says why" \
+  '[ $RC -eq 0 ] && st_shown "after 3 of 3 tries" && [ "$(ck_receipt "\"\(.check) \(.reason) \(.tries)\"")" = "red lock-mismatch 3" ]'
 for tok in recheck error; do
   echo "$tok" > "$D/lock/verify"; st_transcript "a7$tok" "$(st_line)" claude-opus-5-6; st_hook "$(st_event "a7$tok")"
   next_check - "the lock says $tok: the agent may stop, the user is told, the receipt is not green" '[ $RC -eq 0 ] && st_shown "could not run" && [ "$(ck_receipt .check)" = error ]'

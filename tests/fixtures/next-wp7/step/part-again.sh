@@ -1,0 +1,60 @@
+# --- One call too many, and a first call that did not get far -----------------------------------------------
+# quiet <arguments>: the call answers DONE with the summary of session $S, and no issue, pull
+# request, worktree or other run is touched.
+seen() { cat "$G"/issues/*.json "$G"/prs/*.json 2>/dev/null; git -C "$P" worktree list; cat "$STATE"/run-*.json "$STATE"/issue-*.json 2>/dev/null; }
+quiet() {
+  local before calls_before; before="$(seen)" calls_before="$(wc -l < "$G/log")"
+  step "$@"
+  [ $RC -eq 0 ] && [ "$OUT" = "DONE summary=$STATE/summary-$S.md" ] && [ -s "$STATE/summary-$S.md" ] \
+    && [ "$(seen)" = "$before" ] && [ "$(wc -l < "$G/log")" = "$calls_before" ]
+}
+planned() { grep '^SLATE=' <<<"$OUT"; }
+may_stop() { guard; [ "$GRC" = 0 ]; }
+PLAIN=1
+
+# The review's example: the run was for #1, and #2 is ready too.
+fresh; issue 1; issue 2; drive -- --start 1
+next_check - "after DONE one more plain call answers DONE again and leaves the other ready issue alone" \
+  'merged 1 && quiet && [ "$(labels 2)" = ready ] && [ ! -e "$(wt 2)" ] && may_stop'
+next_check - "... so does one with --resume, as from a late cron" 'quiet -- --resume'
+next_check - "... with --idle" 'quiet -- --idle'
+next_check - "... and with an issue but without --start, which says what is missing" 'quiet -- 2 && grep -q -- "only --start begins another" <<<"$ERR"'
+rm "$STATE/summary-$S.md"
+step; next_check - "a summary that is gone is written again" '[ "$LAST" = "DONE summary=$STATE/summary-$S.md" ] && merged 1 && [ "$(labels 2)" = ready ]'
+drive -- --start
+next_check - "--start begins the next run of the session, over what is ready" 'merged 2 && [ "$(run_state ".slate[]")" = 2 ]'
+
+# The first call fails, before and in a session that has a run behind it.
+fresh; issue 1; issue 2; echo 'issue view 1 *|down' > "$G/fail"
+step -- --start 1 --campaign; FIRST="$RC$(grep -cE '^(DISPATCH|WAIT|DONE)' <<<"$OUT")"; : > "$G/fail"; step
+next_check - "a first call that failed is repeated without its arguments, and only what was asked for starts" \
+  '[ "$FIRST" = 10 ] && [ "$(planned)" = "SLATE=1" ] && [ "$(run_state .campaign)" = true ] && [ "$(labels 2)" = ready ] && [ -z "$(ls "$STATE" | grep request)" ]'
+drive; echo 'issue view 2 *|down' > "$G/fail"
+step -- --start 2; FIRST="$RC"; : > "$G/fail"; step
+next_check - "... also after an earlier run of the session" '[ "$FIRST" = 1 ] && [ "$(planned)" = "SLATE=2" ]'
+fresh; issue 1; issue 2; touch "$G/no-ci"; step -- --start 1; FIRST="$LAST"; rm "$G/no-ci"; step -- 2
+next_check - "... and after a refusal, once there is CI" \
+  '[ "$FIRST" = "REFUSED reason=no-ci" ] && [ "$(planned)" = "SLATE=1" ] && [ "$(labels 2)" = ready ] && grep -q ignored <<<"$ERR"'
+nothing_starts() { [ $RC -eq 1 ] && [ -z "$OUT" ] && [ "$(labels 1),$(labels 2)" = ready,ready ]; }
+fresh; issue 1; issue 2
+for form in "" --resume --idle 2; do
+  # shellcheck disable=SC2086
+  step -- $form; next_check - "in a session that never had a run nothing starts without --start: ${form:-plain}" 'nothing_starts && grep -q "only --start begins one" <<<"$ERR"'
+done
+step -- --start 1,2; FIRST=$RC; step
+next_check - "a mistyped list of issues, and then the plain call: nothing starts" '[ "$FIRST" = 2 ] && nothing_starts'
+echo if >> "$P/pipeline.config"; step -- --start 1; FIRST="$RC"; config; step
+next_check - "... the same after a config that could not be read" '[ "$FIRST" = 1 ] && nothing_starts'
+mkdir -p "$STATE"; echo '{}' > "$STATE/request-$S.json"; step
+next_check - "... and after a call killed while it kept the request" nothing_starts
+
+# After a halt, and with another session's run about.
+fresh; issue 1; issue 2; usage 10 100; step -- --start 1; HALTED="$(run_state .status)"; usage 10 10
+next_check - "after a halt a call too many answers DONE, also with --resume" '[ "$HALTED" = halted ] && quiet && quiet -- --resume && [ "$(labels 1)" = ready ]'
+S=run-b; step -- --start 2; S=run-a
+next_check - "... and does not take over the run of another session" 'quiet -- --resume && S=run-b && [ "$(run_state .status)" = running ]'
+S=run-a; step -- --start --resume
+next_check - "--start --resume does" 'grep -q "^TAKEOVER: sessions=run-b issues=2" <<<"$OUT"'
+S=run-b; next_check - "the session whose run was taken over is told, and starts nothing" 'step && quiet && grep -q "run-a has taken" <<<"$(summary)"'
+S=run-a; drive; S=run-b
+next_check - "... also when that other run has ended" '[ "$(labels 2)" = merged ] && quiet && [ "$(labels 1)" = ready ]'
