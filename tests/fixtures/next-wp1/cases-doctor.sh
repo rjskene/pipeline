@@ -63,8 +63,8 @@ echo "== next-doctor.sh"
 doc_project healthy
 before="$(doc_snapshot)"
 doc_run
-next_check - "a healthy project: eight ok lines and nothing else, exit 0" \
-  '[ $RC -eq 0 ] && doc_count ok 8 && [ "$(wc -l <<<"$OUT")" -eq 8 ] && [ -z "$ERR" ]'
+next_check - "a healthy project: nine ok lines and nothing else, exit 0" \
+  '[ $RC -eq 0 ] && doc_count ok 9 && [ "$(wc -l <<<"$OUT")" -eq 9 ] && [ -z "$ERR" ]'
 next_check - "the script writes nothing in the project or the home folder" \
   '[ $RC -eq 0 ] && [ "$before" = "$(doc_snapshot)" ]'
 next_check - "every gh call is a read" \
@@ -73,15 +73,20 @@ next_check - "every gh call is a read" \
 # --- config
 git -C "$P" worktree add -q "$D/wt" 2>/dev/null
 DOC_CWD="$D/wt" doc_run
-next_check - "run from a worktree: the main checkout's config and files are used" '[ $RC -eq 0 ] && doc_count ok 8'
+next_check - "run from a worktree: the main checkout's config and files are used" '[ $RC -eq 0 ] && doc_count ok 9'
 mkdir -p "$P/sub"
 DOC_CWD="$P/sub" doc_run
-next_check - "run from a subfolder: same" '[ $RC -eq 0 ] && doc_count ok 8'
+next_check - "run from a subfolder: same" '[ $RC -eq 0 ] && doc_count ok 9'
 sed -i '/^PIPELINE_BASE_BRANCH=/d' "$P/pipeline.config"; doc_run
 next_check - "no base branch in the config: config fails and names only it, ci fails too" \
   '[ $RC -eq 1 ] && doc_line config fail PIPELINE_BASE_BRANCH && ! doc_line config fail PIPELINE_REPO && doc_line ci fail'
 printf 'PIPELINE_REPO="acme/app"\nPIPELINE_BASE_BRANCH="staging"\nif [\n' > "$P/pipeline.config"; doc_run
 next_check - "a config with a syntax error: config fails and says so" '[ $RC -eq 1 ] && doc_line config fail "syntax error"'
+for line in 'exit 0' 'exit 3' 'exec true'; do
+  printf 'PIPELINE_REPO="acme/app"\nPIPELINE_BASE_BRANCH="staging"\n%s\n' "$line" > "$P/pipeline.config"; doc_run
+  next_check - "a config with '$line' in it: config fails, and the other checks still print" \
+    '[ $RC -eq 1 ] && doc_line config fail "ends the shell" && [ "$(wc -l <<<"$OUT")" -eq 9 ]'
+done
 rm "$P/pipeline.config"; doc_run
 next_check - "no config file: config fails" '[ $RC -eq 1 ] && doc_line config fail "pipeline.config"'
 
@@ -126,7 +131,7 @@ next_check - "no PR merged and a commit status on the base head: ci ok" '[ $RC -
 
 next_gh_reset "$D"; next_gh_rule "$D" 'pr list *' 1 $'HTTP 401\nBad credentials'; doc_run
 next_check - "the PR list cannot be read: ci fails and says so on one line" \
-  '[ $RC -eq 1 ] && doc_line ci fail "could not be read.*HTTP 401 Bad credentials" && [ "$(wc -l <<<"$OUT")" -eq 8 ]'
+  '[ $RC -eq 1 ] && doc_line ci fail "could not be read.*HTTP 401 Bad credentials" && [ "$(wc -l <<<"$OUT")" -eq 9 ]'
 doc_prs "$six"; doc_pr '*' '[]'; next_gh_rule "$D" 'pr view 4 *' 1 'HTTP 502'; doc_run
 next_check - "one PR's checks cannot be read and the others have none: could not be read" \
   '[ $RC -eq 1 ] && doc_line ci fail "could not be read.*HTTP 502"'
@@ -151,7 +156,7 @@ next_check - "other plugins with similar names do not count" '[ $RC -eq 0 ] && d
 for bad in '{ "enabledPlugins": ' '[]' '{"enabledPlugins":["pipeline@m"]}' ''; do
   printf '%s' "$bad" > "$loc"; doc_run
   next_check - "malformed local settings (${bad:-empty file}): warn and name the file" \
-    '[ $RC -eq 0 ] && doc_line plugins warn settings.local.json && doc_count ok 7'
+    '[ $RC -eq 0 ] && doc_line plugins warn settings.local.json && doc_count ok 8'
 done
 doc_enable "$user" pipeline@m=true; doc_run
 next_check - "a malformed file does not hide that the others enable both: plugins fails and names it" \
@@ -171,6 +176,24 @@ doc_claude "no version here"; doc_run
 next_check - "no version in the output: warn" '[ $RC -eq 0 ] && doc_line claude_version warn "could not be read"'
 doc_claude "9.9.9" 1; doc_run
 next_check - "claude --version fails: warn" '[ $RC -eq 0 ] && doc_line claude_version warn "could not be read"'
+
+# --- git_version
+doc_project git
+# doc_git <output>: what `git --version` prints; every other call goes to the real git.
+doc_git() {
+  printf '#!/bin/bash\n[ "$*" != --version ] || { echo %q; exit 0; }\nexec %q "$@"\n' "$1" "$(command -v git)" > "$D/bin/git"
+  chmod +x "$D/bin/git"
+}
+for v in 2.37.9 2.9.5 1.99.0; do
+  doc_git "git version $v"; doc_run
+  next_check - "git $v: warn" '[ $RC -eq 0 ] && doc_line git_version warn "${v%.*} is older than 2.38"'
+done
+for v in 2.38.0 2.43.0 2.100.1 3.0.0 "2.39.5 (Apple Git-154)"; do
+  doc_git "git version $v"; doc_run
+  next_check - "git $v: ok" '[ $RC -eq 0 ] && doc_line git_version ok'
+done
+doc_git "no version here"; doc_run
+next_check - "no version from git: warn" '[ $RC -eq 0 ] && doc_line git_version warn "could not be read"'
 
 # --- env_overrides
 doc_project env
