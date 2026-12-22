@@ -10,11 +10,12 @@ the issue is written and again when a run takes it in.
   When and Expected; a field may run over several lines or hold a code block.
 - Mark a case (review), as A2 is below, only when nothing can be executed to test it:
   documentation, configuration, a pure refactor. Otherwise leave the mark out.
-- Affected areas: one file per line, with its path from the project's root, bare or in code
-  marks; a note may follow after a space. The run reads every file name there, one in a note
-  or in a comment too, to keep issues that touch the same file apart, so name no file that
-  will not change. No headings, links, line numbers, quotes, bold paths or sentences there.
-  Write ./_config.yml for a name that starts with _, and no name with a space. The run
+- Affected areas: one file per line, with its full path from the project's root, below a
+  folder too, bare or in code marks. The run reads every file name there, one in a note or a
+  comment included, to keep issues that touch the same file apart, so name no file that will
+  not change. A note may follow after a space, without the words "do not change" or the like.
+  No headings, links, line numbers, quotes, bold paths or sentences there. Put ./ before a
+  name that starts with a mark, as in ./_config.yml, and use no name with a space. The run
   passes over folders, names with [ ] * or ?, and a file in the top folder or not there yet
   whose extension it does not know, such as Makefile or src/new.rs.
 - Notes: a line "Blocked by #<number>" makes the run build that issue first.

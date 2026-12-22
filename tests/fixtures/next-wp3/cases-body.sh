@@ -78,7 +78,7 @@ lines_are() {
   local want="$1" reads line n=0; [ "$want" = ok ] || want=affected-path
   TMP_LINES="$T/lines"; rm -rf "$TMP_LINES"; mkdir "$TMP_LINES"
   while IFS='|' read -r reads line; do
-    n=$((n + 1)); line_is "$want" "$reads" "$(printf '%b' "$line")" > "$TMP_LINES/$n.out" 2>&1 &
+    n=$((n + 1)); line_is "$want" "$(printf '%b' "$reads")" "$(printf '%b' "$line")" > "$TMP_LINES/$n.out" 2>&1 &
     [ $((n % 6)) != 0 ] || wait
   done
   wait; cat "$TMP_LINES"/*.out
@@ -116,6 +116,24 @@ app/(shop)/cart.tsx|- app/(shop)/cart.tsx
 src/export.py|```\nsrc/export.py\n```
 src/export.py|- src/export.py <!-- the exporter -->
 src/export.py|- ### src/export.py
+src/__init__.py tests/test_init.py|- src/__init__.py - export it\n  - tests/test_init.py
+src/export.py|- src/export.py\n  - quote every field\n  - quoting
+tests/test-csv.sh|- `src/export/` - the whole folder,\n  with tests/test-csv.sh
+app/users/$userId.tsx|- app/users/$userId.tsx
+@acme/ui/button.tsx|- ./@acme/ui/button.tsx
++page.ts|- `./+page.ts`: new
+examples/next.js/app.tsx|- examples/next.js/app.tsx
+docs/what\x27s-new.md|- docs/what\x27s-new.md
+docs/R&D.md|- docs/R&D.md, new
+src/a=b.ts|- src/a=b.ts
+docs/हिन्दी.md|- docs/हिन्दी.md
+docs/Übersicht.md|- docs/Übersicht.md: neu
+说明.md|- 说明.md
+react.js|- react.js
+express.js src/export.py|- src/export.py and `express.js`
+.test.ts src/export.py|- src/export.py, see .test.ts and .spec.ts, too
+src/export.py|- `src/export.py` - `data.json()` twice, res.status(400).json({ error })
+src/export.py|- src/export.py, src/export.py: do it well
 .ts/.tsx src/export.py|- src/export.py (parse .json input, all .md files, .ts/.tsx)
 src/export.py|- src/export.py - calls `res.json()` once
 src/export.py|- src/export.py - upgrade node.js, then D3.js.
@@ -162,6 +180,18 @@ next_check WP3-1h "a line from which the run reads no path is refused" 'lines_ar
 |1. the exporter
 |- Backend:
 |- Backend (all of it)
+|- [ ] the exporter
+|- src/export.py的测试
+|- README.md的说明
+|- 说明.md：导出
+|- express.js: the server
+|- src/export.py.L12
+|- src/export.py - reload whenever the user edits
+|- https://x.org/a
+|- e.g. the exporter
+|- src/export the folder
+|- [new]src/export.py
+|- `express.js`, the server
 |- App.js: the root
 |- `Config.json`: the root
 |- App.jsx, the root
@@ -185,7 +215,6 @@ next_check WP3-1h "a line from which the run reads no path is refused" 'lines_ar
 |  the exporter and its manual
 |- Next.js: the pages
 |- the caf\xe9 exporter
-|- caf\xe9
 |- src/new.rs:10, new
 |- src/<name>/new.rs
 |- execute/export skill text
@@ -231,8 +260,19 @@ $ROOT/src/export.py|- $ROOT/src/export.py
 src/../src/export.py|- src/../src/export.py
 src//export.py|- src//export.py
 src/<name>.py|- src/<name>.py
-src\export.py|- src\\export.py
+src\\export.py|- src\\export.py
 docs/cli.md|- docs/cli.md, App.jsx:12
+docs/retros/README.md|- docs/retros/README.md and README.md.
+docs/cli.md|- docs/cli.md, "README.md"
+csv.py|- src/export\n  - csv.py
+a.py|- src/export/: a.py
+README.md|- docs/\n  - README.md
+csv.py|```\nsrc\n├── csv.py\n```
+src/a.py的b.py|- src/a.py的b.py
+$ROOT.py|- $ROOT.py
+path=src/export.py|- path=src/export.py
+docs/cli.md src/<name>.py|- docs/cli.md and src/<name>.py
+docs/cli.md src/{a,b}.py|- docs/cli.md, src/{a,b}.py
 docs/cli.md|- docs/cli.md and **src/export.py (new)**
 export.py|- src/\n  - export.py
 cli.md|- `docs/`\n  - `cli.md`
@@ -259,6 +299,14 @@ next_check - "None, one word and what the template says the run passes over pass
 |- Makefile - add a target
 |- Dockerfile, Makefile
 |- src/new.rs add a handler
+|- `app.ini` gets a key
+|- go.mod bump
+|- index.html, add a tag
+|- styles.css and theme.css
+|- .env.example add KEY
+|- CHANGELOG (entry)
+|- src/export (the folder)
+|- `Vagrantfile`: the box
 |- src/ holds the cases
 |- [ ] Makefile
 |- [x] src/new.rs
@@ -287,13 +335,15 @@ next_check WP3-1i "a body from which the run reads less or more than its lines u
 next_check - "a section after it that says not to change something may follow Notes" \
   'body_is ok "$GOOD$PROTECTED"'
 next_check - "the refusal quotes the name that the run does not read" \
-  'body_is affected-path "$(with_line "- docs/cli.md, src/export.py:10")" && grep -q "^affected-path: the run does not read '"'"'src/export.py'"'"'," "$T/err"'
+  'body_is affected-path "$(with_line "- docs/cli.md, src/export.py:10")" && grep -q "^affected-path: the run does not read '"'"'src/export.py:10'"'"'," "$T/err"'
+next_check - "a word too long for a path is refused at once" \
+  'body_is affected-path "$(with_line "- $(printf "a/%.0s" {1..30000})b.py")"'
 next_check - "the verdict on a path is the same with CRLF line endings" \
   'body_is ok "$(with_line "- \`src/export.py\`:" | sed "s/\$/\r/")" && body_is affected-path "$(with_line "- src/export.py:10" | sed "s/\$/\r/")"'
 # In a project that has the files, an extension or a character the run would not take is read.
-R="$T/rust"; mkdir -p "$R/src" && git -C "$R" init -q && : > "$R/src/main.rs" && : > "$R/src/a,b.py" && git -C "$R" add .
+R="$T/rust"; mkdir -p "$R/src" "$R/@types" && : > "$R/@types/a.d.ts" && git -C "$R" init -q && : > "$R/src/main.rs" && : > "$R/src/a,b.py" && git -C "$R" add .
 next_check - "a file of the project is read whatever its extension or its characters" \
-  '(cd "$R" && body_is ok "$(with_line "- the entry in src/main.rs")" && body_is ok "$(with_line "- src/a,b.py")") && body_is affected-path "$(with_line "- the entry in src/main.rs")"'
+  '(cd "$R" && body_is ok "$(with_line "- the entry in src/main.rs")" && body_is ok "$(with_line "- src/a,b.py")" && body_is ok "$(with_line "- @types/new.d.ts")") && body_is affected-path "$(with_line "- the entry in src/main.rs")"'
 MANY="$(for i in 1 2 3 4 5 6 7 8 9 10 11; do printf '### A%s: x\n- **Given:** a\n- **When:** b\n- **Expected:** c\n\n' "$i"; done)"
 MANY="$(awk -v many="$MANY" '/^## /{on=($0=="## Acceptance"); print; if(on) print "\n" many "\n"; next} !on' <<<"$GOOD")"
 next_check - "eleven cases count up to A11" \
