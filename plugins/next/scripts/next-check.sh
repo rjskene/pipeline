@@ -20,7 +20,8 @@
 # copy, and run in the worktree. PIPELINE_NEXT_ACCEPTANCE_CMD (default: PIPELINE_TEST_CMD)
 # runs once for each file; with {files} in it, once with the whole list in that place.
 # PIPELINE_NEXT_CHECK_TIMEOUT_SECS (600) bounds the run, and what a step started is
-# killed with it.
+# killed with it. Not killed: a process that a step moved to its own session (setsid) and
+# whose parent had ended by then.
 #
 # Written under the main checkout's .claude/scratch/pipeline-next/:
 #   check-<N>-<sha>.log   what ran; its last block says why the check is not green
