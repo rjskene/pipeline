@@ -76,25 +76,22 @@ close_case() {
   case_id=""; field=""; fields=" "
 }
 
-# strip_comments: take the HTML comments out of $line. One that starts a line may run
-# over several; one inside a line must end there. Neither starts in a code span.
+# strip_comments: take the HTML comments out of $line. Only one that starts a line runs
+# on over the next lines; an open marker further in, such as a quoted one, is text.
 strip_comments() {
-  local rest="$line" out="" tick='`'
+  local rest="$line" out="" before
   if [ "$in_comment" = 1 ]; then
     [[ "$rest" == *'-->'* ]] || { line=""; return; }
     rest="${rest#*-->}"; in_comment=0
   fi
   while [[ "$rest" == *'<!--'* ]]; do
-    local before="${rest%%<!--*}"
-    local ticks="${before//[^$tick]/}"
-    if [ $(( ${#ticks} % 2 )) = 1 ]; then
-      out+="$before<!--"; rest="${rest#*<!--}"
-    elif [[ "${rest#*<!--}" == *'-->'* ]]; then
-      out+="$before"; rest="${rest#*<!--}"; rest="${rest#*-->}"
+    before="${rest%%<!--*}"; rest="${rest#*<!--}"
+    if [[ "$rest" == *'-->'* ]]; then
+      out+="$before"; rest="${rest#*-->}"
     elif ! has_text "$out$before"; then
       in_comment=1; rest=""
     else
-      out+="$before<!--"; rest="${rest#*<!--}"
+      out+="$before<!--"
     fi
   done
   line="$out$rest"
