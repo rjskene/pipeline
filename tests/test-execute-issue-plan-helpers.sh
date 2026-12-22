@@ -9,7 +9,8 @@ set -uo pipefail
 #       Revise evaluation -> PLAN-AMENDMENTS block, Approve -> none; no trusted
 #       plan -> STOP line rc 1; attachments listed, absent dir -> (no attachments)
 #   P*  pre-pr helper: title + guards green -> PR_TITLE=<title> rc 0; tracker,
-#       derive failure, guard failure and an INERT cruft guard each abort rc 1
+#       derive failure, guard failure and an INERT cruft guard each abort rc 1;
+#       --summary reaches derive-pr-title.sh, a bad argument is a usage error rc 2
 #
 # `gh` is a PATH stub; fixtures live under one mktemp -d.
 
@@ -117,6 +118,7 @@ if out_has 'shot-1.png' && ! out_has '(no attachments)'; then pass_msg "attachme
 mkdir -p "$TMP/plug/scripts"
 cat > "$TMP/plug/scripts/derive-pr-title.sh" <<'STUB'
 #!/bin/bash
+[ -n "${STUB_ARGS_FILE:-}" ] && printf '%s\n' "$@" > "$STUB_ARGS_FILE"
 printf '%s\n' "${STUB_TITLE:-feat(x): stub title}"
 exit "${STUB_TITLE_RC:-0}"
 STUB
@@ -128,10 +130,12 @@ exit "${STUB_GUARD_RC:-0}"
 STUB
 chmod +x "$TMP/plug/scripts/"*.sh
 
-# run_prepr [env...] — stdout in $TMP/out, stdout+stderr in $TMP/all.
+# run_prepr [env...] — stdout in $TMP/out, stdout+stderr in $TMP/all. The
+# optional PREPR_ARGS array is passed to the helper after the issue number.
+PREPR_ARGS=()
 run_prepr() {
   ( cd "$TMP/proj" && env PATH="$TMP/bin:$PATH" PIPELINE_REPO=fake/repo PIPELINE_BASE_BRANCH=main \
-      CLAUDE_PLUGIN_ROOT="$TMP/plug" "$@" bash "$PREPR" 77 ) > "$TMP/out" 2>"$TMP/err"
+      CLAUDE_PLUGIN_ROOT="$TMP/plug" "$@" bash "$PREPR" 77 ${PREPR_ARGS[@]+"${PREPR_ARGS[@]}"} ) > "$TMP/out" 2>"$TMP/err"
   local rc=$?
   cat "$TMP/out" "$TMP/err" > "$TMP/all"
   return "$rc"
@@ -177,6 +181,37 @@ if [ "$rc" -eq 1 ] && all_has 'ABORT: the cruft guard went INERT' && ! all_has '
 else
   fail_msg "INERT: rc=$rc out: $(tr '\n' ' ' < "$TMP/all")"
 fi
+
+scenario "P6: --summary is forwarded to derive-pr-title.sh"
+PREPR_ARGS=(--summary 'count skipped tests')
+run_prepr STUB_ARGS_FILE="$TMP/args"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$TMP/args")" = "$(printf '%s\n' 77 --summary 'count skipped tests')" ]; then
+  pass_msg "--summary <str> forwarded as one argument"
+else
+  fail_msg "--summary: rc=$rc args: $(tr '\n' '|' < "$TMP/args")"
+fi
+
+scenario "P7: no --summary -> only the issue number (an exported SUMMARY does not leak)"
+PREPR_ARGS=()
+run_prepr STUB_ARGS_FILE="$TMP/args" SUMMARY='leaked'; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$TMP/args")" = "77" ]; then
+  pass_msg "no flag -> derive-pr-title.sh gets the issue number only"
+else
+  fail_msg "no flag: rc=$rc args: $(tr '\n' '|' < "$TMP/args")"
+fi
+
+# The usage text itself contains `PR_TITLE=<title>`, so check stdout only.
+scenario "P8: a bad argument -> usage on stderr, rc 2, nothing run"
+for bad in --bogus --summary; do
+  PREPR_ARGS=("$bad")
+  run_prepr; rc=$?
+  if [ "$rc" -eq 2 ] && grep -qF 'Usage:' "$TMP/err" && ! out_has 'PR_TITLE=' && ! all_has 'GUARDS-RAN'; then
+    pass_msg "$bad alone -> usage rc 2"
+  else
+    fail_msg "$bad: rc=$rc out: $(tr '\n' ' ' < "$TMP/all")"
+  fi
+done
+PREPR_ARGS=()
 
 echo ""
 echo "=============================="

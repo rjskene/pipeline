@@ -1,0 +1,96 @@
+# plugins/next/pipeline.config.example: the settings that pipeline-next adds.
+#
+# Every setting is commented out and shows its default, which the script that reads it
+# applies. To change one, copy its line into the project's pipeline.config, between
+# `set -a` and `set +a` so that child scripts see it, and uncomment it there.
+#
+# pipeline-next also reads settings of the current plugin, because it ships copies of
+# its scripts: PIPELINE_REPO, PIPELINE_BASE_BRANCH, PIPELINE_TEST_CMD and so on. They
+# keep the names and the meaning documented in pipeline.config.example at the root of
+# the claude-pipeline repository. They are not assigned here, so that each setting is
+# documented once.
+#
+# For whoever edits this file: spell every name in full, one per line. The current
+# plugin's `doctor --fix config` comments out a setting it does not know, and it knows
+# the names below only because it finds them spelled here.
+
+# --- Next-integration branch ---------------------------------------------------------
+# The only two settings that the root example also has. The copied merge scripts read them.
+
+# The branch for breaking-change work. A pull request may target it only when its issue
+# has the label below.
+# PIPELINE_NEXT_BRANCH="next"
+# The label that routes an issue to that branch.
+# PIPELINE_NEXT_LABEL="next"
+
+# --- Browser surface -----------------------------------------------------------------
+
+# "true" when the project has a user interface that runs in a browser. Init sets it.
+# PIPELINE_NEXT_BROWSER_SURFACE="false"
+# The command that runs the browser suite. Required when a browser surface is declared.
+# PIPELINE_NEXT_BROWSER_TEST_CMD=""
+# The name of the CI check that runs the browser suite. When it is set and a browser
+# surface is declared, a merge needs that check to succeed.
+# PIPELINE_NEXT_BROWSER_CI_CHECK=""
+
+# --- Checks and the lock -------------------------------------------------------------
+
+# An optional fast local check, run after the acceptance tests are green. Never put the
+# whole test suite here: CI runs that.
+# PIPELINE_NEXT_CHECK_CMD=""
+# The command that runs only the issue's locked acceptance files. {files} marks where the
+# list of files goes. Empty means PIPELINE_TEST_CMD followed by the list.
+# PIPELINE_NEXT_ACCEPTANCE_CMD=""
+# How many check cycles one executor gets.
+# PIPELINE_NEXT_CHECK_RETRY_MAX="3"
+# The time limit of one check run, in seconds.
+# PIPELINE_NEXT_CHECK_TIMEOUT_SECS="600"
+# Guard files to lock besides the default ones, such as the check script and the test
+# runner's configuration. Paths from the project's root, separated by spaces. Init asks
+# for them.
+# PIPELINE_NEXT_LOCK_PATHS=""
+# How many times the acceptance agent may check an issue's changed tests again before
+# the issue is parked.
+# PIPELINE_NEXT_LOCK_RECHECK_MAX="2"
+
+# --- Model and effort of each role ---------------------------------------------------
+# A model is a full id or an alias (haiku, sonnet, opus, fable). An effort is low,
+# medium, high or xhigh.
+
+# Writes and consolidates issues, with the owner present.
+# PIPELINE_NEXT_AUTHOR_MODEL="claude-fable-5-2"
+# PIPELINE_NEXT_AUTHOR_EFFORT="high"
+# Reproduces a reported bug.
+# PIPELINE_NEXT_REPRO_MODEL="claude-opus-5-5"
+# PIPELINE_NEXT_REPRO_EFFORT="high"
+# The run session. The plugin cannot set the model of a session that the owner started,
+# so these are the values it expects.
+# PIPELINE_NEXT_ORCHESTRATOR_MODEL="claude-opus-5-5"
+# PIPELINE_NEXT_ORCHESTRATOR_EFFORT="medium"
+# Writes the acceptance tests, and checks them again when the lock asks for it.
+# PIPELINE_NEXT_ACCEPTANCE_MODEL="claude-fable-5-2"
+# PIPELINE_NEXT_ACCEPTANCE_EFFORT="high"
+# Builds the change.
+# PIPELINE_NEXT_EXECUTOR_MODEL="claude-opus-5-5"
+# PIPELINE_NEXT_EXECUTOR_EFFORT="high"
+# The fresh executor that takes over when the first one does not get there.
+# PIPELINE_NEXT_EXECUTOR_RETRY_MODEL="claude-fable-5-2"
+# PIPELINE_NEXT_EXECUTOR_RETRY_EFFORT="high"
+# Reviews and verifies the pull request.
+# PIPELINE_NEXT_PR_EVAL_MODEL="claude-fable-5-2"
+# PIPELINE_NEXT_PR_EVAL_EFFORT="high"
+# Read-only searches inside a stage.
+# PIPELINE_NEXT_SEARCH_MODEL="claude-haiku-5-5"
+# PIPELINE_NEXT_SEARCH_EFFORT="low"
+
+# --- Model rules ---------------------------------------------------------------------
+
+# Fable can decline security-flavored work. While this is "true", an issue whose text
+# matches the security keywords goes to the model and effort below, for every role whose
+# default model is Fable. A model or effort set above wins over this rule.
+# PIPELINE_NEXT_KEYWORD_FALLBACK="true"
+# PIPELINE_NEXT_KEYWORD_FALLBACK_MODEL="opus"
+# PIPELINE_NEXT_KEYWORD_FALLBACK_EFFORT="xhigh"
+# A gate should not run on a lower model than the work it checks. While this is "true",
+# the routing table flags a setting above that breaks this. It never overrides one.
+# PIPELINE_NEXT_GATE_FLOOR="true"

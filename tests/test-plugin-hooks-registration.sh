@@ -20,6 +20,7 @@ EXPECTED = [
     ("PreToolUse",  "Bash",  "enforce-base-branch.py"),
     ("PreToolUse",  "Bash",  "check-ci-skip-markers.py"),
     ("PreToolUse",  "Bash",  "enforce-test-timeout.py"),
+    ("PreToolUse",  "AskUserQuestion", "enforce-headless-no-ask.py"),
     ("Stop",        "*",     "enforce-ci-wait.py"),
 ]
 

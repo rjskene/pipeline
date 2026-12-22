@@ -17,6 +17,11 @@
 #   (appended when the token is absent). The {files} replacement is
 #   double-quoted: bash >=5.2 patsub_replacement would otherwise strip the
 #   printf %q backslash before `&` and let a PR-authored name inject a command.
+#   REASON=ci-pending (CI checks on) -> never the full suite (#1763): PR CI is
+#   already running it and Step 5 watches it to a verdict. Only the touched shell
+#   tests, or the slice, run here.
+# Full-suite and slice runs are capped at 570s, so they end with a real exit code
+# (124 = no verdict) inside the agent's 600s Bash cap.
 # Run it at most once per eval, in the foreground — never via run_in_background
 # (no overlapping or duplicate full-suite sweeps).
 set -uo pipefail
@@ -34,6 +39,9 @@ Typecheck (only when PIPELINE_TYPECHECK_CMD is set), then tests:
                                          touched -> the full PIPELINE_TEST_CMD
                                          (all-non-shell touched tests +
                                          PIPELINE_TEST_SLICES -> that slice)
+  PREFLIGHT=ok REASON=ci-pending      -> as above, but the full suite is left to
+                                         PR CI (never run locally)
+Full-suite and slice runs are capped at 570s; rc 124 = timed out, no verdict.
 Env: PIPELINE_REPO, PIPELINE_TEST_CMD, PIPELINE_TYPECHECK_CMD,
      PIPELINE_CI_CHECK_ENABLED (default true),
      PIPELINE_TEST_SLICES (unset = full suite).
@@ -81,6 +89,11 @@ if [ "$ROLLUP_GREEN" = "true" ] && [ "${PIPELINE_CI_CHECK_ENABLED-true}" = "true
   echo "CI: green rollup — trusting CI suite verdict; skipping full local PIPELINE_TEST_CMD re-run"
   exit 0
 fi
+# PR CI is running the suite right now and Step 5 watches it to a verdict (#1763).
+CI_PENDING=false
+if [ "$PF_VERDICT:$PF_REASON" = "ok:ci-pending" ] && [ "${PIPELINE_CI_CHECK_ENABLED-true}" = "true" ]; then
+  CI_PENDING=true
+fi
 
 # Fallback — not green, no CI, or CI checks disabled: run tests locally.
 CHANGED=$(gh pr diff "$PR" --repo "${PIPELINE_REPO:-}" --name-only || true)
@@ -92,12 +105,21 @@ SHELL_TESTS=$(grep -E '(^|/)tests?/test[^/]*\.sh$' <<<"$CHANGED" || true)
 OTHER_TESTS=$(grep -E '(^|/)tests?/' <<<"$CHANGED" | grep -vE '(^|/)fixtures/' \
   | grep -E '(^|/)(test[^/]*|[^/]*_test)\.[A-Za-z0-9]+$' | grep -vE '\.sh$' || true)
 RC=0
-run_full_suite() {
-  _TEST_CMD="${PIPELINE_TEST_CMD:?PIPELINE_TEST_CMD unset}"
-  ( scrub_pipeline_env; timeout 600 bash -c "$_TEST_CMD" </dev/null ) 2>&1 | tail -30
-  RC=${PIPESTATUS[0]}
+note_timeout() {
+  [ "$RC" -ne 124 ] || echo "TIMEOUT: local suite exceeded 570s — no verdict"
 }
-if [ -n "$SHELL_TESTS" ] && [ -z "$OTHER_TESTS" ]; then
+run_full_suite() {
+  if [ "$CI_PENDING" = true ]; then
+    echo "CI: pending — skipping the full local suite; PR CI runs it and Step 5 watches it to a verdict"
+    RC=0
+    return 0
+  fi
+  _TEST_CMD="${PIPELINE_TEST_CMD:?PIPELINE_TEST_CMD unset}"
+  ( scrub_pipeline_env; timeout 570 bash -c "$_TEST_CMD" </dev/null ) 2>&1 | tail -30
+  RC=${PIPESTATUS[0]}
+  note_timeout
+}
+if [ -n "$SHELL_TESTS" ] && { [ -z "$OTHER_TESTS" ] || [ "$CI_PENDING" = true ]; }; then
   while IFS= read -r t; do
     [ -f "$t" ] || continue
     ( scrub_pipeline_env; timeout 300 bash "$t" </dev/null ) || { RC=1; echo "FAILED: $t"; }
@@ -118,8 +140,9 @@ elif [ -z "$SHELL_TESTS" ] && [ -n "$OTHER_TESTS" ] && [ -n "$_SLICES" ]; then
       *) _CMD="$_SLICES $_FILES" ;;
     esac
     echo "TEST-SLICE: $_CMD"
-    ( scrub_pipeline_env; timeout 600 bash -c "$_CMD" </dev/null ) 2>&1 | tail -30
+    ( scrub_pipeline_env; timeout 570 bash -c "$_CMD" </dev/null ) 2>&1 | tail -30
     RC=${PIPESTATUS[0]}
+    note_timeout
   fi
 else
   run_full_suite

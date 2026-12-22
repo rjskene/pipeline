@@ -83,6 +83,15 @@ DENY_CMDS=(
   'bash -c "bash tests/test-a.sh"'
   'eval "$PIPELINE_TEST_CMD"'
   '$PIPELINE_TEST_CMD'
+  # #1764: a substitution the shell expands runs its body
+  'OUT=$(bash tests/test-a.sh)'
+  'echo "$(bash tests/test-a.sh)"'
+  'OUT="$(cd /x && bash tests/test-a.sh 2>&1 | tail -5)"'
+  'OUT=`bash tests/test-a.sh`'
+  'echo "`bash tests/test-a.sh`"'
+  'echo "$(echo "$(bash "tests/test-a.sh")")"'
+  'echo "${X:-$($PIPELINE_TEST_CMD)}"'
+  $'bash <<\'EOF\'\nX="$(bash tests/test-a.sh)"\nEOF'
 )
 
 echo "Task 1: deny matrix (no timeout)"
@@ -93,6 +102,18 @@ done
 echo "Task 1: deny with too-small timeout"
 expect_rc 2 "deny timeout=120000: bash scripts/run-test-suite.sh" \
   "$(payload 'bash scripts/run-test-suite.sh' 120000)"
+
+echo "Task 3: a deny says the whole call was rejected (#1764)"
+expect_rc 2 "deny heredoc write + test run" \
+  "$(payload $'cat > f <<\'EOF\'\nhi\nEOF\nbash tests/test-a.sh')"
+for phrase in 'whole call was rejected' 'nothing in it ran'; do
+  inc
+  if grep -qF "$phrase" "$WORKDIR/err"; then
+    pass_msg "deny message says: $phrase"
+  else
+    fail_msg "deny message lacks '$phrase': $(cat "$WORKDIR/err")"
+  fi
+done
 
 echo "Task 1: allow matrix (timeout: 600000)"
 for c in "${DENY_CMDS[@]}"; do
@@ -105,6 +126,8 @@ expect_rc 0 "allow run_in_background" \
 
 echo "Task 1: allow non-test commands"
 HEREDOC_CMD=$'cat > /tmp/x.sh <<\'EOF\'\nbash tests/test-a.sh\nEOF'
+SUBST_HEREDOC_CMD=$'git commit -m "$(cat <<\'EOF\'\nrun `bash tests/test-a.sh` and $(bash tests/test-a.sh)\nEOF\n)"'
+# shellcheck disable=SC2016  # literal $VARS are test payload, not expansions
 ALLOW_CMDS=(
   'cat tests/test-foo.sh'
   'grep -n x tests/test-a.sh'
@@ -117,6 +140,17 @@ ALLOW_CMDS=(
   'sh -c "wc -l scripts/run-test-suite.sh"'
   'bash -lc "grep -n x /abs/tests/test_b.sh"'
   'bash -n tests/test-a.sh'
+  # #1764: substitution text the shell never expands, or that runs no test
+  "echo '\$(bash tests/test-a.sh)'"
+  "echo '\`bash tests/test-a.sh\`'"
+  'echo "run \`bash tests/test-a.sh\`"'
+  'echo "\$(bash tests/test-a.sh)"'
+  'N="$(grep -c x tests/test-a.sh)"'
+  'echo "$(bash -n tests/test-a.sh)"'
+  'ls # see `bash tests/test-a.sh`'
+  'echo `bash tests/test-a.sh'
+  "$SUBST_HEREDOC_CMD"
+  $'python3 - <<\'PY\'\ns = "run `bash tests/test-a.sh`"\nPY'
 )
 for c in "${ALLOW_CMDS[@]}"; do
   expect_rc 0 "allow: ${c//$'\n'/\\n}" "$(payload "$c")"
@@ -156,6 +190,12 @@ BG_ALLOW_CMDS=(
   'bash scripts/run-test-suite.sh &> .claude/scratch/s.log &'
   'bash scripts/run-test-suite.sh > s.log 2>&1 & echo started'
   'bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-test-suite.sh > "$OUT/s.log" 2>&1 &'
+  # #1764: `>|` and quoted log targets
+  'bash tests/test-a.sh >| a.log 2>&1 &'
+  'bash tests/test-a.sh 1>| a.log 2>&1 & echo started'
+  'bash tests/test-a.sh >|"$D/a.log" 2>&1 &'
+  "bash tests/test-a.sh > 'a.log' 2>&1 &"
+  'bash tests/test-a.sh >> "my logs/a.log" 2>&1 & echo started'
 )
 for c in "${BG_ALLOW_CMDS[@]}"; do
   expect_rc 0 "bg allow: $c" "$(payload "$c")"
@@ -177,6 +217,11 @@ BG_DENY_CMDS=(
   '(bash tests/test-a.sh > a.log 2>&1 &)'
   'bash tests/test-a.sh > $(mktemp) 2>&1 &'
   'cd /x && bash tests/test-a.sh 2>&1'
+  'bash tests/test-a.sh 2>| a.log &'
+  'bash tests/test-a.sh >| a.log 2>&1'
+  'bash tests/test-a.sh >| a.log 2>&1 & wait'
+  'bash tests/test-a.sh | tee ">| a.log" &'
+  'X="$(bash tests/test-a.sh)"; bash tests/test-b.sh > b.log 2>&1 &'
 )
 for c in "${BG_DENY_CMDS[@]}"; do
   expect_rc 2 "bg deny: $c" "$(payload "$c")"
