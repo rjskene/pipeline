@@ -47,6 +47,14 @@ gate; next_check - "the worktree's branch has another pull request: block-lock-e
 next_gh_rule "$D" 'pr list *' 1 'gh: no network'
 gate; next_check - "the pull request list cannot be read: block-lock-error" 'blocked block-lock-error'
 next_gh_rule "$D" 'pr list *' 0 '[{"number":70}]'
+# The review's example: a fork's branch of the same name, at another commit. The lock, origin,
+# the verdict and the checks are all fine.
+next_gh_rule "$D" 'pr view 70 *--json isCrossRepository *' 0 '{"isCrossRepository":true,"headRefOid":"1111111111111111111111111111111111111111"}'
+gate; next_check - "the pull request is from a fork with the same branch name: block-lock-error" \
+  'blocked block-lock-error && [[ "$ERR" == *"from a fork"* ]]'
+next_gh_rule "$D" 'pr view 70 *--json isCrossRepository *' 1 'gh: no network'
+gate; next_check - "whether it is from a fork cannot be read: block-lock-error" 'blocked block-lock-error'
+next_gh_rule "$D" 'pr view 70 *--json isCrossRepository *' 0 '{"isCrossRepository":false}'
 git -C "$P" worktree remove --force "$W"
 gate; next_check - "the worktree is gone: block-lock-error" 'blocked block-lock-error && [ ! -s "$D/lock.log" ]'
 
@@ -66,6 +74,15 @@ comments 7 "OWNER:Nice work"
 gate; next_check - "no evaluation at all: no-verdict" 'blocked no-verdict'
 next_gh_rule "$D" 'pr view 70 *--json comments *' 1 'gh: no network'
 gate; next_check - "the comments cannot be read: block-verdict-untrusted" 'blocked block-verdict-untrusted'
+
+# The core reads the comments again by itself. on-core posts just before it does.
+comments 7 "OWNER:$(verdict Approved)"
+{ declare -f next_gh_rule comments verdict; echo 'comments 7 "OWNER:$(verdict Approved)" "NONE:$(verdict Approved)"'; } > "$D/on-core"
+gate; next_check - "a stranger's evaluation posted while the gate runs: block-verdict-untrusted" \
+  '[ "$OUT" = block-verdict-untrusted ] && [ $RC -eq 1 ] && [ -s "$D/core.log" ]'
+comments 7 "OWNER:$(verdict Approved)"
+{ declare -f next_gh_rule comments verdict; echo 'comments 7 "OWNER:$(verdict Approved)" "NONE:Nice work"'; } > "$D/on-core"
+gate; next_check - "another comment meanwhile changes nothing" 'core green 0'
 
 # --- 3. the checks on the head
 gate_project ci

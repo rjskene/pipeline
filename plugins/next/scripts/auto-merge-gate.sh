@@ -9,8 +9,10 @@
 #      block-lock-recheck or block-lock-error. No worktree is block-lock-error: the lock
 #      compares files, and without them nothing is proven. So is a worktree whose HEAD is
 #      not the branch's commit on origin: the merge would take files the lock did not see.
+#      So is a pull request from a fork, whose branch can have the same name.
 #   2. The last evaluation comment, the one the core reads, is by an OWNER, MEMBER or
-#      COLLABORATOR: block-verdict-untrusted. There is none: no-verdict.
+#      COLLABORATOR: block-verdict-untrusted. There is none: no-verdict. It must still be
+#      the last one after the core has answered green.
 #   3. The pull request's head has a check or a status: block-no-ci. An empty list is read
 #      again, PIPELINE_MERGEABILITY_POLL_MAX (12) reads in total,
 #      PIPELINE_MERGEABILITY_POLL_SECS (5) apart.
@@ -62,6 +64,12 @@ auto_merge_should_fire() (
   if [ -z "$PR_NUM" ] || [ "$PR_NUM" != "$pr" ]; then
     block block-lock-error "no worktree of issue #$issue is on this pull request's branch"; return 1
   fi
+  # The resolver goes by the branch's name, which a fork can use too. None of the checks
+  # below would see the fork's commits.
+  fork="$(gh pr view "$pr" --repo "$PIPELINE_REPO" --json isCrossRepository --jq .isCrossRepository)"
+  if [ "$fork" != false ]; then
+    block block-lock-error "the pull request is from a fork, or that could not be read: ${fork:-unread}"; return 1
+  fi
   lock="$(cd "$WT" && bash "$dir/next-lock.sh" verify "$issue" </dev/null)"; rc=$?
   state=error
   if [[ "$lock" =~ ^LOCK=([a-z]+)\ issue=#"$issue"\ files=[^[:space:]]+$ ]]; then state="${BASH_REMATCH[1]}"; fi
@@ -79,8 +87,12 @@ auto_merge_should_fire() (
   fi
 
   # 2. The author of the verdict. The core's own filter picks the comment.
-  by="$(gh pr view "$pr" --repo "$PIPELINE_REPO" --json comments --jq \
-    "${_AMG_EVAL_JQ% | .body} | if . == null then \"none\" else .authorAssociation end")" || by=unread
+  last_eval() {
+    gh pr view "$pr" --repo "$PIPELINE_REPO" --json comments --jq \
+      "${_AMG_EVAL_JQ% | .body}"' | if . == null then "none" else "\(.authorAssociation) \([.id, .body] | tojson)" end' \
+      || echo unread
+  }
+  vetted="$(last_eval)" by="${vetted%% *}"
   case "$by" in
     OWNER|MEMBER|COLLABORATOR) ;;
     none) block no-verdict "no evaluation comment"; return 1 ;;
@@ -114,8 +126,14 @@ auto_merge_should_fire() (
     esac
   fi
 
-  # The core's function, sourced above.
-  auto_merge_should_fire "$issue" "$pr"
+  # The core's function, sourced above. It reads the comments itself: its green counts only
+  # if the evaluation it can have seen is the one whose author was checked.
+  token="$(auto_merge_should_fire "$issue" "$pr")"; rc=$?
+  if [ "$rc" -eq 0 ] && [ "$(last_eval)" != "$vetted" ]; then
+    block block-verdict-untrusted "the last evaluation comment changed while the gate ran"; return 1
+  fi
+  [ -z "$token" ] || echo "$token"
+  return "$rc"
 )
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then auto_merge_should_fire "$@"; fi

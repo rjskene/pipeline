@@ -121,9 +121,11 @@ if ! [[ "$PR_NUM" =~ ^[0-9]+$ ]]; then
     || error gh-error "the pull requests of $BR could not be read"
   error no-pr "issue #$issue has no worktree with an open pull request"
 fi
-pr_json="$(gh pr view "$PR_NUM" --repo "$repo" --json headRefOid,comments 2>"$tmp/err")" \
+pr_json="$(gh pr view "$PR_NUM" --repo "$repo" --json isCrossRepository,headRefOid,comments 2>"$tmp/err")" \
   && jq -e '(.comments | type) == "array"' <<<"$pr_json" >/dev/null 2>&1 \
   || error gh-error "pull request #$PR_NUM could not be read: $(tail -n 1 "$tmp/err")"
+# The resolver goes by the branch's name, which a fork can use too.
+[ "$(jq -r .isCrossRepository <<<"$pr_json")" = false ] || error no-pr "pull request #$PR_NUM is from a fork"
 trusted='.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")'
 # last_of <jq filter>: the last evaluation once the filter has gone over the comments.
 last_of() { jq -r ".comments |= map($1) | $_AMG_EVAL_JQ // empty" <<<"$pr_json" | tr -d '\r'; }

@@ -2,9 +2,10 @@
 # next_* helpers. Issue N has pull request N0: 7 has 70, 8 has 80.
 
 # The plugin with a stub for the lock and a core that leaves a mark when it is called.
+# on-core is what happens on GitHub at that moment.
 PLUG="$T/plugin"; cp -a "$NEXT" "$PLUG"; S="$PLUG/scripts"
 cp "$FIX/next-lock-stub.sh" "$S/next-lock.sh"
-sed -i 's/^auto_merge_should_fire() {$/&\n  echo "$1 $2" >> "$GATE_CASE\/core.log"/' "$S/_auto-merge-gate-core.sh"
+sed -i 's/^auto_merge_should_fire() {$/&\n  echo "$1 $2" >> "$GATE_CASE\/core.log"; [ ! -f "$GATE_CASE\/on-core" ] || D="$GATE_CASE" bash "$GATE_CASE\/on-core"/' "$S/_auto-merge-gate-core.sh"
 
 # gate_project <name>: sets D (case folder), P (project) and W (issue 7's worktree). Issue
 # 7 is ready to merge; a case breaks one thing.
@@ -36,6 +37,7 @@ ready() {
   next_gh_rule "$D" "pr view ${n}0 *--json files *" 0 "{\"files\":[{\"path\":\"file-$n.txt\"}]}"
   next_gh_rule "$D" "pr view ${n}0 *--json title *" 0 "{\"title\":\"feat: issue $n\"}"
   next_gh_rule "$D" "pr view ${n}0 *--json baseRefName *" 0 '{"baseRefName":"staging"}'
+  next_gh_rule "$D" "pr view ${n}0 *--json isCrossRepository *" 0 '{"isCrossRepository":false}'
   lock "$n" 0 "LOCK=ok issue=#$n files=none"
   comments "$n" "OWNER:$(verdict Approved)"
   checks "$n" "$GREEN"
