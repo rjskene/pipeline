@@ -58,6 +58,6 @@ ck_receipt() { jq -r "$1" "$STATE/check-7.json" 2>/dev/null; }
 ck_ran() { wc -l < "$D/ran"; }
 
 for part in check verify executor stop; do
-  [ ! -f "$FIX/cases-$part.sh" ] || source "$FIX/cases-$part.sh"
+  next_has "$FIX/cases-$part.sh" && source "$FIX/cases-$part.sh"
 done
 next_done

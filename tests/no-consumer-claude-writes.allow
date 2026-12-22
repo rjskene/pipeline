@@ -64,6 +64,10 @@ plugins/next/scripts/next-doctor.sh
 # commits after running the built-in /verify; it writes nothing under .claude/.
 plugins/next/scripts/next-init.sh
 
+# pipeline-next's evaluation context READS the verify, verifier-* and run-* folders of
+# .claude/skills/ as committed on the base branch; it writes nothing there.
+plugins/next/scripts/next-pr-eval-context.sh
+
 # pipeline-next's lock READS the project's committed .claude/skills/verify, verifier-*
 # and run-* folders to record their blob ids; it writes nothing under .claude/.
 plugins/next/scripts/next-lock.sh
