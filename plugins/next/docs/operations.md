@@ -181,13 +181,13 @@ The label `block-failed` stays in the last two cases. It does no harm on a close
 | Reason | What it means | What to do |
 |---|---|---|
 | `acceptance-blocked` | A case cannot be made to fail for the reason it gives. The case or the code is not what the issue says | Correct the case, or close the issue if the work is done |
-| `acceptance-failed` | Two agents in a row left no usable tests | Read the comment. Often the case is vague, or the acceptance command does not run a single file |
+| `acceptance-failed` | Two agents in a row left no usable tests, or a step after them kept failing | Read the comment. Often the case is vague, or the acceptance command does not run a single file. `Body is too long` means that the issue locks more files than fit in a comment, about 500: split it, or shorten `PIPELINE_NEXT_LOCK_PATHS` |
 | `check-red` | Both executors ended with a red check | Read [the check's log](#read-a-failed-check). If a case asks for something impossible, correct it. If the issue is too big, split it |
 | `executor-incomplete` | No finished pull request: something is not committed or not pushed, or git or GitHub kept failing | The comment names what is missing |
 | `ci-red` | CI is still red after the repairs allowed | Read the failed job. If it fails on the base branch too, repair that first |
 | `no-ci` | No check ran on the pull request | See why the workflow does not start: its branches, its path filters, or a conflict |
 | `eval-flagged` | The evaluator found something that was not repaired | Read the last `## PR Evaluation` comment on the pull request |
-| `eval-missing` | Two evaluators in a row left no usable report | Read the comment. Check that the project's `verify` skill still starts the app |
+| `eval-missing` | Two evaluators in a row left no usable report, or it could not be posted. `pr-ambiguous` in the comment means that someone's fork has a pull request with the same branch name | Read the comment. Check that the project's `verify` skill still starts the app. Close the fork's pull request |
 | `lock-mismatch` | The branch changed a locked file | Look at what changed. If the test was wrong, correct the case in the issue |
 | `lock-recheck-exhausted` | The base branch keeps changing a locked file | Wait until the other work on that file has merged |
 | `rebase-conflict` | A conflict with the base branch was not resolved | Start over. The work is then built on the new base |
@@ -195,9 +195,10 @@ The label `block-failed` stays in the last two cases. It does no harm on a close
 
 | Reason | What it means | What to do |
 |---|---|---|
-| `gate-ci-pending` | A CI check has been pending for four hours | See whether the job hangs or has no runner |
+| `gate-ci-pending` | For four hours a CI check was pending, or GitHub did not show the last push on the pull request | See whether the job hangs or has no runner |
 | `gate-ci`, `gate-browser-ci` | A check is neither green nor red nor running. Most often it was skipped | Make the check run on every pull request, or start it again and merge by hand |
-| `gate-lock-error` | The lock could not be checked: the `## Acceptance tests` comment is missing or damaged, the worktree is gone, or the branch on GitHub is not at the worktree's commit | If someone pushed to the branch, look at that commit first |
+| `gate-lock-error` | The lock could not be checked: the `## Acceptance tests` comment is missing or damaged, the worktree is gone, the branch on GitHub is not at the worktree's commit, or the pull request is from a fork with the same branch name | If someone pushed to the branch, look at that commit first. Close the fork's pull request |
+| `gate-supersede` | After an approval the pull request had to be repaired, and the approval could not be withdrawn. No agent went on, so that nothing new merges under the old approval | The comment has GitHub's message. Start over |
 | `gate-verdict-untrusted` | The last evaluation comment is by someone without write access | Delete that comment |
 | `gate-label` | The issue has the label that holds back a merge | Remove it, or merge by hand |
 | `gate-base-mismatch`, `gate-base` | The pull request goes into another branch than `PIPELINE_BASE_BRANCH` | Do not merge it as it is |

@@ -150,9 +150,9 @@ The export drops the header row, so spreadsheets show the first customer as a ti
 ```
 
 - All five sections are there, once each. Write "None." where there is nothing to say.
-- Cases count A1, A2, A3 without a gap, each with Given, When and Expected.
+- Cases count A1, A2, A3 without a gap, each with Given, When and Expected. Each has its own `### A1: ...` heading in Acceptance, at the start of the line; the run looks nowhere else.
 - `(review)` only where nothing can be executed.
-- Affected areas has one path per line. Issues that name the same path are kept apart, so name no file that will not change. If the issue has a comment `## Implementation Plan` from the `pipeline` plugin, the files listed there are used instead.
+- Affected areas has one path per line, and no heading, link, line number or sentence. Issues that name the same path are kept apart, so name no file that will not change. If the issue has a comment `## Implementation Plan` from the `pipeline` plugin, the files listed there are used instead.
 - `Blocked by #<number>` in the notes makes the run build that issue first.
 
 ## The run
