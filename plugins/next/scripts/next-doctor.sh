@@ -12,9 +12,12 @@
 # Exit: 0 no check failed, 1 a check failed, 2 usage error.
 set -uo pipefail
 
-CHECKS=(config browser plugins ci verify_skill review_md claude_version env_overrides)
+CHECKS=(config browser plugins ci verify_skill review_md claude_version git_version env_overrides)
 # The oldest Claude Code version the plugin is written for.
 MIN_CLAUDE="2.1.292"
+# The oldest git that has `merge-tree --write-tree`, with which next-lock.sh looks at a
+# locked file that the base branch changed.
+MIN_GIT="2.38"
 
 usage() {
   echo "Usage: next-doctor.sh [--only <check>] [--help]"
@@ -49,7 +52,16 @@ fi
 root="${root:-$PWD}"
 cfg="$root/pipeline.config"
 
-if [ -f "$cfg" ]; then
+# An `exit` or `exec` in the file would end this script, and every other that loads it,
+# without a word. So it is tried in a subshell first.
+cfg_ends=""
+if [ -f "$cfg" ] && [ "$(set +u -a
+    # shellcheck disable=SC1090
+    . "$cfg" >/dev/null 2>&1 </dev/null || true
+    echo end)" != end ]; then
+  cfg_ends=1
+fi
+if [ -f "$cfg" ] && [ -z "$cfg_ends" ]; then
   # A PIPELINE_* variable that is already exported, even as empty, wins over the
   # file. `declare -px NAME` prints a re-runnable export of the caller's value.
   preset=""
@@ -73,6 +85,10 @@ check_config() {
   # Bash stops loading at a syntax error, so later settings would silently be defaults.
   if ! bash -n "$cfg" 2>/dev/null; then
     report config fail "$cfg has a syntax error; run bash -n on it"
+    return
+  fi
+  if [ -n "$cfg_ends" ]; then
+    report config fail "$cfg ends the shell that reads it; take out the exit or exec"
     return
   fi
   for key in PIPELINE_REPO PIPELINE_BASE_BRANCH; do
@@ -197,23 +213,43 @@ check_review_md() {
   fi
 }
 
+# older <version> <minimum>: whether the first is lower, compared number by number.
+older() {
+  local i have min
+  IFS=. read -r -a have <<<"$1"; IFS=. read -r -a min <<<"$2"
+  for i in "${!min[@]}"; do
+    # 10# keeps a part with a leading zero from being read as octal.
+    (( 10#${have[i]:-0} == 10#${min[i]} )) || { (( 10#${have[i]:-0} < 10#${min[i]} )); return; }
+  done
+  return 1
+}
 check_claude_version() {
-  local out i have min
+  local out
   if ! out="$(claude --version 2>/dev/null </dev/null)" || ! [[ "$out" =~ ([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
     report claude_version warn "claude --version could not be read; $MIN_CLAUDE or later is needed"
     return
   fi
-  have=("${BASH_REMATCH[@]:1}")
-  IFS=. read -r -a min <<<"$MIN_CLAUDE"
-  for i in 0 1 2; do
-    # 10# keeps a part with a leading zero from being read as octal.
-    if (( 10#${have[i]} > 10#${min[i]} )); then break; fi
-    if (( 10#${have[i]} < 10#${min[i]} )); then
-      report claude_version warn "Claude Code ${BASH_REMATCH[0]} is older than $MIN_CLAUDE; update it"
-      return
-    fi
-  done
-  report claude_version ok "Claude Code ${BASH_REMATCH[0]}"
+  out="${BASH_REMATCH[0]}"
+  if older "$out" "$MIN_CLAUDE"; then
+    report claude_version warn "Claude Code $out is older than $MIN_CLAUDE; update it"
+  else
+    report claude_version ok "Claude Code $out"
+  fi
+}
+
+check_git_version() {
+  local out
+  out="$(git --version 2>/dev/null)"
+  if ! [[ "$out" =~ [0-9]+\.[0-9]+ ]]; then
+    report git_version warn "git --version could not be read; $MIN_GIT or later is needed"
+    return
+  fi
+  out="${BASH_REMATCH[0]}"
+  if older "$out" "$MIN_GIT"; then
+    report git_version warn "git $out is older than $MIN_GIT; an issue is parked when the base branch changes one of its locked files"
+  else
+    report git_version ok "git $out"
+  fi
 }
 
 check_env_overrides() {
