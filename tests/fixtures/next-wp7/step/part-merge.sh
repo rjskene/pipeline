@@ -1,15 +1,18 @@
 # --- The merge, rows r to t ----------------------------------------------------------------------------
-fresh; config 'PIPELINE_REBASE_FIX_MAX="1"'; for n in 1 2 3; do issue $n; done
+fresh; config 'PIPELINE_REBASE_FIX_MAX="1"'; for n in 1 2 3 4; do issue $n; done
 base_conflicts() { # approves, and then the base changes the same file
   local n; n="$(field "$1" issue)"; report "$1" yes
   [ "$n" = 1 ] && [ -e "$D/once-1" ] || { touch "$D/once-$n"; on_staging "mkdir -p src; echo base-\$RANDOM > src/$n.txt"; }
 }
+forked() { base_conflicts "$1"; touch "$G/fork-$(pr_of 4)"; }
 rm -f "$D"/once-*
-ACT=([1/pr_eval]=base_conflicts [2/pr_eval]=base_conflicts)
+ACT=([1/pr_eval]=base_conflicts [2/pr_eval]=base_conflicts [4/pr_eval]=forked)
 drive
 next_check WP7-1r "a conflict with the base: a rebase fix that is not the fresh executor, a new evaluation, then the merge" \
   'merged 1 && [ "$(sent "role=executor issue=1 attempt=1 task=rebase-fix")" = 1 ] && [ "$(sent "role=executor_retry issue=1 ")" = 0 ] && [ "$(sent "role=pr_eval issue=1 ")" = 2 ] && [ "$(count_on "prs/$(pr_of 1)" "\*\*Verdict:\*\* Superseded")" = 1 ]'
 next_check WP7-1r "... and when the fixes are used up: rebase-conflict" 'parked 2 rebase-conflict && [ "$(sent "issue=2 .*task=rebase-fix")" = 1 ]'
+next_check - "a verdict that cannot be withdrawn: no agent goes out, and the issue is parked" \
+  'parked 4 gate-supersede && [ "$(sent "issue=4 .*task=rebase-fix")" = 0 ]'
 
 fresh; issue 1; issue 2; issue 3
 UNTIL='role=pr_eval' drive; play

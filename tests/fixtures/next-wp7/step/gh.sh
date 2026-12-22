@@ -10,6 +10,7 @@
 #   DIR/gh/fail             calls to fail: <bash pattern>|<message>, one per line; one whose
 #                           message ends in ", once" fails once
 #   DIR/gh/old-<P>          the head GitHub still shows for the next <first line> reads, <second line>
+#   DIR/gh/fork-<P>       once it is Approved, the pull request is from a fork
 #   DIR/gh/kill             each kind of call that changes something is done once, and then
 #                           next-step.sh is killed, with all between it and this call
 #   DIR/gh/log              every call, on one line
@@ -61,8 +62,8 @@ pr_view() { # <P>
   ci="$(ci_of "$1" "$sha")"
   [[ "$args" != *mergeable* ]] || git -C "$O" merge-tree --write-tree "refs/heads/$b" "$sha" >/dev/null 2>&1 || merge="CONFLICTING DIRTY"
   jq --arg sha "$sha" --arg ci "$ci" --arg m "${merge% *}" --arg s "${merge#* }" --arg p "$1" \
-    --arg files "$([[ "$args" != *files* ]] || git -C "$O" diff --name-only "$b...$sha" 2>/dev/null)" '. + {headRefOid: $sha, headRefName: .head, baseRefName: .base,
-      isCrossRepository: false, mergeable: $m, mergeStateStatus: $s, mergeCommit: {oid: .merge},
+    --argjson fork "$([ -e "$S/fork-$1" ] && grep -qF "** Approved" "$file" && echo true || echo false)" --arg files "$([[ "$args" != *files* ]] || git -C "$O" diff --name-only "$b...$sha" 2>/dev/null)" '. + {headRefOid: $sha, headRefName: .head, baseRefName: .base,
+      isCrossRepository: $fork, mergeable: $m, mergeStateStatus: $s, mergeCommit: {oid: .merge},
       closingIssuesReferences: [.body | scan("Closes #([0-9]+)")[0] | {number: tonumber}],
       files: [$files | split("\n")[] | select(. != "") | {path: .}],
       statusCheckRollup: (if $ci == "NONE" then [] else [{__typename: "CheckRun", name: "test", detailsUrl: "https://example.invalid/actions/runs/9\($p)/job/1",

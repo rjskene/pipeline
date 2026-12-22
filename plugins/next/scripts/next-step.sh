@@ -297,7 +297,7 @@ park() {
     [ -z "$said" ] || { printf "\n**The agent's own note:**\n\n"; tr -d '\r' <<<"$said" | sed 's/^/    /'; }
     printf '\nThe pull request, if there is one, stays open. To start over: fix the issue, then `/pipeline-next:run %s`.\n' "$n"
   } | iconv -c -f utf-8 -t utf-8 > "$STATE/parked-$n.md" || die "cannot write in $STATE"
-  i_put "$n" '.stage="parking" | .token=$t | .errors={} | del(.back, .want)' --arg t "$2"
+  i_put "$n" '.stage="parking" | .token=$t | .errors={} | del(.back, .want, .supersede)' --arg t "$2"
   unset "FAILED_NOW[$n]"
   MOVED=1
 }
