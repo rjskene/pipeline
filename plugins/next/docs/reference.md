@@ -150,9 +150,9 @@ The export drops the header row, so spreadsheets show the first customer as a ti
 ```
 
 - All five sections are there, once each. Write "None." where there is nothing to say.
-- Cases count A1, A2, A3 without a gap, each with Given, When and Expected. Each has its own `### A1: ...` heading in Acceptance, at the start of the line; the run looks nowhere else.
+- Cases count A1, A2, A3 without a gap, each with Given, When and Expected. Each has its own `### A1: ...` heading in Acceptance, at the start of the line; the run looks nowhere else. Leave cases out of HTML comments: the run would count them, so such a body is refused.
 - `(review)` only where nothing can be executed.
-- Affected areas has one path per line, and no heading, link, line number or sentence. Issues that name the same path are kept apart, so name no file that will not change. If the issue has a comment `## Implementation Plan` from the `pipeline` plugin, the files listed there are used instead.
+- Affected areas has one file per line, with its full path from the project's root, and no heading, link, line number or sentence. A short note may follow after a space. A line from which the run would not read every file name is refused; the template says what to watch for. Issues that name the same path are kept apart, so name no file that will not change. If the issue has a comment `## Implementation Plan` from the `pipeline` plugin, the files listed there are used instead.
 - `Blocked by #<number>` in the notes makes the run build that issue first.
 
 ## The run
@@ -160,7 +160,7 @@ The export drops the header row, so spreadsheets show the first customer as a ti
 | Part | What it does |
 |---|---|
 | `/pipeline-next:run` | takes every open issue labelled `ready` |
-| `/pipeline-next:run 12 15` | takes these. They need not have the label `ready`, but whatever else keeps an issue out still does. A parked one starts over: its pull request is closed and its branch deleted |
+| `/pipeline-next:run 12 15` | takes these; `#12 #15` works too, and a word that is neither a number nor a flag starts nothing. They need not have the label `ready`, but whatever else keeps an issue out still does. A parked one starts over: its pull request is closed and its branch deleted |
 | `--campaign` | cuts the list into legs of at most `PIPELINE_CAMPAIGN_MAX_BC` issues, 2 by default, and finishes one before the next |
 | `--resume` | continues a run that is paused or stalled, or whose session is gone, and takes over issues that are `in-progress` or `pr-open` |
 
@@ -179,7 +179,7 @@ The plugin registers these. Which of them bind your own session is in [security.
 
 | Hook | When | What it does |
 |---|---|---|
-| `enforce-base-branch.py` | a Bash command | a pull request goes to the base branch |
+| `enforce-base-branch.py` | a Bash command | a pull request goes to the base branch or to `PIPELINE_NEXT_BRANCH` |
 | `enforce-comment-trust.py` | a Bash command | issue comments are read only through the filter that drops strangers' comments |
 | `check-ci-skip-markers.py` | a Bash command | stops a commit message that would make CI skip |
 | `enforce-test-timeout.py` | a Bash command | a test run gets a long enough time limit |

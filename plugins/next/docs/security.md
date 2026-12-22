@@ -54,7 +54,7 @@ They run on your machine, inside Claude Code. Some of them bind **every session*
 
 | Hook | What it refuses | What to do instead |
 |---|---|---|
-| `enforce-base-branch.py` | `gh pr create` without `--base <base branch>`, or with another one. The pull request from the base branch to the release branch is allowed | Add `--base` |
+| `enforce-base-branch.py` | `gh pr create` without `--base`, or with another branch than the base branch and `PIPELINE_NEXT_BRANCH`, the branch for breaking changes. The pull request from the base branch to the release branch is allowed | Add `--base` |
 | `enforce-comment-trust.py` | `gh issue view` and `gh pr view` with `--json` and the field `comments` | `filter-trusted-comments.sh <issue>`, see below |
 | `check-ci-skip-markers.py` | a commit message or pull request text that tells CI to skip | Reword it |
 | `enforce-test-timeout.py` | a test command with a time limit under ten minutes | A limit of 600000, or run it in the background |
