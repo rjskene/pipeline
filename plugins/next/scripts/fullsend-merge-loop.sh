@@ -330,6 +330,8 @@ merge_one() {
     esac
   fi
 
+  # Drop the loop's own manual-merge label once a newer evaluation is Approved.
+  [ "${MANUAL_MERGE:-}" = 1 ] || bash "$SELF_DIR/fullsend-clear-block-label.sh" "$N" >&2
   REASON=$(auto_merge_should_fire "$ISSUE" "$PR_NUM")
   # Post-watch settle: only after a COMPLETED watch (rc 0).
   [ "$LAST_CW" -eq 0 ] && settle_ci
