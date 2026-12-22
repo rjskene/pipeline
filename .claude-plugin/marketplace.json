@@ -48,6 +48,26 @@
         "name": "rjskene",
         "url": "https://github.com/rjskene"
       }
+    },
+    {
+      "name": "pipeline-next",
+      "source": "./plugins/next",
+      "description": "Pipeline Next — acceptance-first unattended pipeline: an issue's acceptance cases become locked tests, one executor implements, CI and one independent evaluator check, green merges. Install one of `pipeline`, `pipeline-lite` or `pipeline-next` per project.",
+      "version": "0.26.2",
+      "homepage": "https://github.com/rjskene/pipeline",
+      "license": "MIT",
+      "category": "workflow",
+      "tags": [
+        "pipeline",
+        "github-issues",
+        "automation",
+        "ci",
+        "claude-code"
+      ],
+      "author": {
+        "name": "rjskene",
+        "url": "https://github.com/rjskene"
+      }
     }
   ]
 }

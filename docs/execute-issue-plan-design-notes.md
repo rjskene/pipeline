@@ -37,7 +37,8 @@
 - A `/tmp` read is outside the project boundary, so it is denied and the agent narrate-and-yields, stranding committed-but-unpushed work (#752, #759, #750).
 - Monitor-yield ban (#912): a dispatched Agent's turn ends when it stops emitting tool calls (#838, #904), so yielding on an un-awaitable background `Monitor` strands the run.
 - Never `run_in_background` a test run (#1208); the dogfood suite exceeds one Bash timeout, so it is chunked instead.
-- Overrun fallback (#1708): a `--changed-only` call that overruns the 600s cap falls back to `--chunk k/8`; 8 chunks because 4 full-suite quarters still overran under load ~24 (campaign 2026-12-20, PR #1730/#1720).
+- Overrun fallback (#1763): a `--changed-only` call that overruns is re-run as `--changed-only --chunk k/4`, so an overrun never widens the run to the full suite. The runner stops itself at 570s (`PIPELINE_TEST_BUDGET_SECS`), under the 600s Bash cap: rc 124, no summary line, no orphaned tests.
+- Full-suite fallback (#1708), for a red base CI or an unresolved base: `--chunk k/8`; 8 chunks because 4 full-suite quarters still overran under load ~24 (campaign 2026-12-20, PR #1730/#1720).
 - CI is the oracle for untouched failures (#1322); the subject definition and the PR-body `## Pre-existing failures` list are cross-checked by the PR evaluator (#1329).
 - The cross-cutting guards always run pre-PR (#1132): an affected-tests subset missed a diff-independent invariant in #1128.
 
@@ -53,6 +54,7 @@
 - Pre-PR guards (#1028, #1102, #1132): one aggregator call runs the cruft and config-drift arms; its cruft arm prints `INERT:` without failing, so 9a aborts on INERT too — otherwise the #1028 guard degrades from fail-closed to fail-open.
 - `--base` is quoted and guarded even without `enforce-base-branch.py`: it is the second of three defense-in-depth layers (PreToolUse hook → skill guard → eval-time `baseRefName` check in `auto-merge-gate.sh`) (#1323).
 - `derive-pr-title.sh` rewrites `../` to `..⁄` (U+2044) as defense-in-depth against path-escape scanners.
+- `--summary` (#1766): issue titles describe the symptom, and the PR title becomes the CHANGELOG line, so 9a passes the delivered change explicitly. The issue title and labels still decide type, scope and `!`. It is a flag, not parsed from the plan: plans have no summary line, and the executor knows what it delivered.
 
 ## Terminal
 

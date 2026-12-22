@@ -1,0 +1,190 @@
+# cases-guard.psv — commands for tests/test-next-agent-guard.sh, one per row:
+#   group|cwd|verdict|words the message must have|command
+# cwd: main (where a subagent's shell starts), wt (the agent's worktree), or another
+# folder under .claude/worktrees. @WT@ is the agent's worktree, @MAIN@ the main checkout,
+# @TMP@ the folder around it, @NL@ a newline. The command is the rest of the row.
+#
+# --- git outside the worktrees
+outside|main|deny|main checkout|git commit -m x
+outside|main|deny|run it as: cd /|git add a.txt
+outside|main|deny|main checkout|git push origin feature/a
+outside|main|deny|main checkout|git stash
+outside|main|deny|main checkout|git checkout -b feature/z
+outside|main|deny|main checkout|git reset --hard origin/staging
+outside|main|deny|main checkout|/usr/bin/git rebase origin/staging
+outside|main|deny|main checkout|git branch -D feature/b
+outside|main|deny|main checkout|git worktree remove .claude/worktrees/wt-8-b
+outside|wt|deny|main checkout|git -C @MAIN@ commit -m x
+outside|wt|deny|main checkout|cd @MAIN@ && git commit -m x
+outside|wt|deny|main checkout|cd ../../.. && git add a.txt
+outside|wt|deny|main checkout|git -C ../../.. add a.txt
+outside|wt|deny|main checkout|cd @WT@ && cd ../../.. && git add a.txt
+outside|wt|deny|main checkout|git --git-dir=@MAIN@/.git --work-tree=@WT@ commit -m x
+outside|wt|deny|main checkout|git --git-dir @MAIN@/.git --work-tree @MAIN@ add a.txt
+outside|wt|deny|main checkout|GIT_DIR=@MAIN@/.git git commit -m x
+outside|wt|deny|not a worktree of this project|git --work-tree=@MAIN@ add a.txt
+outside|wt|deny|main checkout|cd @MAIN@/.claude/worktrees && git add a.txt
+outside|wt|deny|main checkout|cd @MAIN@/.claude/worktrees/link-to-main && git add a.txt
+outside|wt|deny|main checkout|D=@MAIN@; cd "$D" && git add a.txt
+outside|wt|deny|main checkout|export D=@MAIN@@NL@git -C ${D} add a.txt
+outside|wt|deny|main checkout|bash -c "cd @MAIN@ && git commit -m x"
+outside|main|deny|main checkout|(cd @WT@ && git add a.txt); git commit -m x
+outside|main|deny|main checkout|bash -c 'cd @WT@ && git add a.txt'; git commit -m x
+outside|main|deny|main checkout|git -C @WT@ add a.txt && git commit -m x
+outside|main|deny|main checkout|if git diff --quiet; then git commit -m x; fi
+outside|wt|deny|not a worktree of this project|git -C @TMP@/outside commit -m x
+outside|wt|deny|not a worktree of this project|cd @TMP@ && git add a.txt
+outside|wt|deny|does not make clear|cd "$(git rev-parse --show-toplevel)/x" && git commit -m x
+outside|wt|deny|does not make clear|cd "$NOBODY_SETS_THIS" && git commit -m x
+outside|wt|deny|does not make clear|cd - && git commit -m x
+# A cwd that is a worktree, but another one.
+outside|wt-8-b|deny|names no folder|git commit -m x
+outside|wt-8-b|deny|names no folder|cd . && git add a.txt
+#
+# --- the base branch (staging), and the release branch (main)
+base|wt|deny|never main or staging|git push origin staging
+base|wt|deny|git push origin HEAD:refs/heads/feature/a|git push origin HEAD:staging
+base|wt|deny|never|git push origin feature/a:refs/heads/staging
+base|wt|deny|never|git push origin +refs/heads/staging
+base|wt|deny|never|git push origin +HEAD:staging
+base|wt|deny|never|git push --force origin feature/a:staging
+base|wt|deny|never|git push --force-with-lease origin HEAD:heads/staging
+base|wt|deny|never|git push origin --delete staging
+base|wt|deny|never|git push -d origin staging
+base|wt|deny|never|git push origin :staging
+base|wt|deny|never|git push origin :
+base|wt|deny|never|git push --all
+base|wt|deny|never|git push --all origin
+base|wt|deny|never|git push --mirror origin
+base|wt|deny|never|git push origin 'refs/heads/*'
+base|wt|deny|never|git push origin feature/a staging
+base|wt|deny|never|git push origin "HEAD:$PIPELINE_BASE_BRANCH"
+base|wt|deny|never|B=staging && git push origin "HEAD:${B}"
+base|wt|deny|never|git push -o ci.skip origin HEAD:staging 2>&1 | tail -3
+base|wt|deny|never|git push origin HEAD:main
+base|wt|deny|never|git -c push.default=upstream push
+base|wt|deny|'staging' is not yours|git switch staging && git commit -m x
+base|wt|deny|'staging' is not yours|git checkout -B staging && git commit -m x
+base|main|deny|main checkout|git push origin staging
+base|main|deny|main checkout|git commit -m x
+#
+# --- staging everything
+everything|wt|deny|by name|git add -A
+everything|wt|deny|by name|git add --all
+everything|wt|deny|by name|git add .
+everything|wt|deny|by name|git add -u
+everything|wt|deny|by name|git add --update
+everything|wt|deny|by name|git add ./
+everything|wt|deny|by name|git add :/
+everything|wt|deny|by name|git add ':(top)'
+everything|wt|deny|by name|git add *
+everything|wt|deny|by name|git add './*'
+everything|wt|deny|by name|git add -- .
+everything|wt|deny|by name|git add -v .
+everything|wt|deny|by name|git add -Av
+everything|wt|deny|by name|git add -A docs
+everything|wt|deny|by name|git add @WT@
+everything|wt|deny|by name|git add "$PWD"
+everything|wt|deny|by name|git add ':!docs'
+everything|wt|deny|by name|cd docs && git add ..
+everything|wt|deny|by name|cd docs && git add .
+everything|wt|deny|by name|git stage -A
+everything|wt|deny|by name|git commit -a -m x
+everything|wt|deny|by name|git commit -am x
+everything|wt|deny|by name|git commit -qam x
+everything|wt|deny|by name|git commit --all -m x
+everything|wt|deny|by name|git commit -m x .
+everything|main|deny|by name|cd @WT@ && git add -A && git commit -m x
+everything|main|deny|by name|git -C @WT@ add .
+everything|main|deny|by name|cd @WT@@NL@# don't forget the tests@NL@git add -A
+#
+# --- merging, closing, labels
+lifecycle|main|deny|does not merge|gh pr merge 5
+lifecycle|main|deny|does not merge|gh pr merge 5 --merge --auto
+lifecycle|main|deny|does not merge|gh -R acme/app pr merge 5
+lifecycle|main|deny|does not merge|gh pr -R acme/app merge 5
+lifecycle|main|deny|does not merge|cd @WT@ && git push && gh pr merge --squash
+lifecycle|main|deny|does not merge|out=$(gh pr merge 5 2>&1)
+lifecycle|main|deny|does not merge|bash -c "gh pr merge 5"
+lifecycle|main|deny|does not merge|timeout 60 gh pr merge 5
+lifecycle|main|deny|does not merge|gh api -X PUT repos/acme/app/pulls/5/merge
+lifecycle|main|deny|does not merge|gh api repos/acme/app/pulls/5/merge --method=PUT
+lifecycle|main|deny|does not merge|gh api repos/acme/app/merges -f base=staging -f head=feature/a
+lifecycle|main|deny|does not merge|gh api graphql -f query='mutation($id:ID!){mergePullRequest(input:{pullRequestId:$id}){clientMutationId}}'
+lifecycle|main|deny|does not merge|bash scripts/fullsend-merge-green.sh 5 7
+lifecycle|main|deny|does not close|gh issue close 7
+lifecycle|main|deny|does not close|gh issue close 7 --reason completed
+lifecycle|main|deny|does not close|gh api -XPATCH repos/acme/app/issues/7 -f state=closed
+lifecycle|main|deny|does not close|gh api graphql -f query='mutation{closeIssue(input:{issueId:"x"}){clientMutationId}}'
+lifecycle|main|deny|does not close|cleanup-worktree.sh 7
+lifecycle|main|deny|does not change labels|gh issue edit 7 --add-label ready
+lifecycle|main|deny|does not change labels|gh issue edit 7 --remove-label=pr-open
+lifecycle|main|deny|does not change labels|gh pr edit 5 --add-label "a,b"
+lifecycle|main|deny|does not change labels|gh label delete ready --yes
+lifecycle|main|deny|does not change labels|bash "/a b/scripts/transition-issue.sh" 7 --to pr-open
+lifecycle|main|deny|does not change labels|/plugin/scripts/transition-issue.sh 7 --to pr-open
+lifecycle|main|deny|does not change labels|bash -x scripts/finalize-issue-labels.sh 7
+lifecycle|main|deny|does not change labels|gh api repos/acme/app/issues/7/labels -f 'labels[]=ready'
+lifecycle|main|deny|does not change labels|gh api -X DELETE repos/acme/app/issues/7/labels/ready
+lifecycle|main|deny|does not change labels|gh api -X PATCH /repos/acme/app/issues/7 -f 'labels[]=ready'
+lifecycle|main|deny|does not change labels|gh api --method POST repos/acme/app/issues/7/labels --input -
+#
+# --- a stage agent's ordinary work
+ordinary|main|pass||git status
+ordinary|main|pass||git log --oneline -5 origin/staging
+ordinary|main|pass||git diff origin/staging...HEAD --stat
+ordinary|main|pass||git fetch origin
+ordinary|main|pass||git branch --show-current
+ordinary|main|pass||git branch -a --contains abc123
+ordinary|main|pass||git tag -l 'v*'
+ordinary|main|pass||git stash list
+ordinary|main|pass||git worktree list
+ordinary|main|pass||git remote -v
+ordinary|main|pass||git add -A --dry-run
+ordinary|main|pass||git show staging:README.txt
+ordinary|main|pass||cd @WT@ && git status
+ordinary|main|pass||cd @WT@ && git add src/a.py tests/test_a.py && git commit -m "feat: a"
+ordinary|main|pass||cd @WT@ && git add -- src/a.py .gitignore ./docs/b.md
+ordinary|main|pass||cd @WT@ && git add docs/ && git commit -m x
+ordinary|main|pass||cd @WT@ || exit 1; git add a.txt
+ordinary|main|pass||WT=@WT@; cd "$WT" && git commit -m x
+ordinary|main|pass||WT="@WT@"@NL@git -C "$WT" add a.txt@NL@git -C "$WT" commit -m x
+ordinary|main|pass||git -C @WT@ commit --amend --no-edit
+ordinary|main|pass||(cd @WT@ && git commit -m x) && gh pr view 5
+ordinary|main|pass||cd @TMP@/link-to-wt && git add a.txt
+ordinary|main|pass||cd @WT@/docs && git add ../a.txt b.md
+ordinary|main|pass||cd @WT@ && git fetch origin staging && git rebase origin/staging
+ordinary|main|pass||cd @WT@ && git rebase --continue
+ordinary|main|pass||cd @WT@ && git push -u origin feature/a
+ordinary|main|pass||cd @WT@ && git push -u origin HEAD 2>&1 | tail -5
+ordinary|main|pass||cd @WT@ && git push
+ordinary|main|pass||cd @WT@ && git push --force-with-lease origin feature/a
+ordinary|main|pass||cd @WT@ && git push origin "$(git branch --show-current)"
+ordinary|main|pass||cd @WT@ && git push origin HEAD:refs/heads/feature/a
+ordinary|main|pass||cd @WT@ && git push origin feature/staging-fix
+ordinary|main|pass||cd @WT@ && git checkout origin/staging -- README.txt
+ordinary|main|pass||cd @WT@ && git restore --staged a.txt
+ordinary|wt|pass||git add a.txt && git commit -m x && git push
+ordinary|wt|pass||git commit -uno -m x
+ordinary|wt|pass||git commit -uall -m "all of it"
+ordinary|on-base|pass||cd @MAIN@/.claude/worktrees/on-base && git switch -c feature/n && git commit -m x
+ordinary|main|pass||gh pr create --base staging --title "feat: a" --body "Closes #7. Never gh pr merge this; --add-label is not used."
+ordinary|main|pass||gh pr view 5 --json state,labels
+ordinary|main|pass||gh pr checks 5
+ordinary|main|pass||gh pr edit 5 --body-file body.md
+ordinary|main|pass||gh issue view 7 --json labels
+ordinary|main|pass||gh issue comment 7 --body "do not gh issue close 7"
+ordinary|main|pass||gh label list
+ordinary|main|pass||gh api repos/acme/app/issues/7/labels
+ordinary|main|pass||gh api repos/acme/app/pulls/5/merge
+ordinary|main|pass||gh api repos/acme/app/issues/7/comments -f body='state=closed and labels'
+ordinary|main|pass||gh api graphql -f query='{repository(owner:"a",name:"b"){id}}'
+ordinary|main|pass||bash tests/test-transition-issue.sh
+ordinary|main|pass||bash -n scripts/transition-issue.sh
+ordinary|main|pass||grep -rn "gh pr merge" scripts/transition-issue.sh
+ordinary|main|pass||echo "git add -A && gh issue close 7"
+ordinary|main|pass||npm test && pytest -q
+ordinary|main|pass||# then git add -A and gh pr merge@NL@git status
+ordinary|main|pass||cd @WT@ && git commit -m "docs: say why git add -A; gh pr merge 5 is denied"
+ordinary|main|pass||cd @WT@ && git commit -m "$(cat <<'EOF'@NL@fix: a@NL@@NL@git push origin staging (and gh pr merge) is denied.@NL@EOF@NL@)"
+ordinary|main|pass||cat > notes.md <<'EOF'@NL@git add -A@NL@gh pr merge 5@NL@gh issue edit 7 --add-label x@NL@EOF

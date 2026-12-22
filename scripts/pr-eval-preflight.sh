@@ -405,17 +405,37 @@ fi
 # ===========================================================================
 
 PF_WT="$OPT_WORKTREE"
-# No --worktree: the round the resolver picked the PR from, then (for a
-# worktree outside .claude/worktrees/) the first `git worktree list` match.
+# No --worktree: the round the resolver picked the PR from, else the issue's
+# only worktree, else (several rounds) the one checked out on the PR's head
+# branch. No such worktree => refuse, never the first match.
 [ -z "$PF_WT" ] && PF_WT="${RES_WT:-}"
+PF_WT_REFUSED=""
 if [ -z "$PF_WT" ]; then
-  WT_LIST="$(git worktree list --porcelain 2>/dev/null || true)"
-  PF_WT="$(awk -v p="${PIPELINE_WORKTREE_PREFIX:-wt}-${ISSUE}" '
-    /^worktree / { path=$2; base=path; sub(/.*\//,"",base);
-                   if (base==p || base ~ "^"p"-") { print path; exit } }' <<<"$WT_LIST")"
+  # shellcheck source=scripts/_fullsend-resolve-pr.sh
+  [ -f "$SELF_DIR/_fullsend-resolve-pr.sh" ] && source "$SELF_DIR/_fullsend-resolve-pr.sh"
+  PF_CANDS=()
+  mapfile -t PF_CANDS < <(_fullsend_round_worktrees "$ISSUE")
+  if [ "${#PF_CANDS[@]}" -eq 1 ]; then
+    PF_WT="${PF_CANDS[0]}"
+  elif [ "${#PF_CANDS[@]}" -gt 1 ]; then
+    PF_HEAD="$(gh pr view "$PR" --repo "$PIPELINE_REPO" --json headRefName --jq .headRefName 2>/dev/null | tr -d '\r')"
+    PF_HITS=()
+    for _w in "${PF_CANDS[@]}"; do
+      [ -n "$PF_HEAD" ] && [ "$(git -C "$_w" branch --show-current 2>/dev/null)" = "$PF_HEAD" ] && PF_HITS+=("$_w")
+    done
+    if [ "${#PF_HITS[@]}" -eq 1 ]; then
+      PF_WT="${PF_HITS[0]}"
+    else
+      echo "pr-eval-preflight: BLOCK guards — issue #$ISSUE has ${#PF_CANDS[@]} worktrees and ${#PF_HITS[@]} on PR #$PR's head '${PF_HEAD:-<unreadable>}': ${PF_CANDS[*]} — refusing to pick" >&2
+      PF_WT_REFUSED=1
+      fatal guards
+    fi
+  fi
 fi
 
-if [ -z "$PF_WT" ] || [ ! -d "$PF_WT" ]; then
+if [ -n "$PF_WT_REFUSED" ]; then
+  :
+elif [ -z "$PF_WT" ] || [ ! -d "$PF_WT" ]; then
   echo "  INERT: guards (worktree unresolved) — this arm did NOT run" >&2
 else
   if ! ( cd "$PF_WT" && bash "$SELF_DIR/check-cross-cutting-guards.sh" ) >&2; then

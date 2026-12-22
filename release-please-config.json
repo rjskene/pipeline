@@ -33,6 +33,16 @@
           "type": "json",
           "path": "plugins/lite/.claude-plugin/plugin.json",
           "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": ".claude-plugin/marketplace.json",
+          "jsonpath": "$.plugins[2].version"
+        },
+        {
+          "type": "json",
+          "path": "plugins/next/.claude-plugin/plugin.json",
+          "jsonpath": "$.version"
         }
       ]
     }

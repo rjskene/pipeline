@@ -127,7 +127,7 @@ if [ "$(multi_cmd_fences "$SELF" 0)" = "$(printf '1\t2\n18\t2')" ]; then pass_ms
 scenario "X6: contract literals survive"
 
 for lit in \
-  'timeout 600 bash -c "$PIPELINE_TEST_CMD" </dev/null' \
+  'timeout 570 bash -c "$PIPELINE_TEST_CMD" </dev/null' \
   '--base "$PIPELINE_BASE_BRANCH"'; do
   case "$BODY" in
     *"$lit"*) pass_msg "literal present: $lit" ;;

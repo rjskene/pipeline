@@ -1,6 +1,6 @@
 # pipeline-next: build briefs
 
-**Date:** 2026-12-21. **Status:** stage 1 was drafted from documents only. Stage 2, on 2026-12-22, added section 6: the results of eight spikes, two brief amendments they caused, the incident-rule inventory and the brief check. An amendment of the same day (6.5) fixed the brief check's rows, put the eight proposed mechanisms of 6.3 into briefs and the alias rule of spike V4 into brief 5.4; its seven decisions are the owner's, and its pull request merges only after they are answered.
+**Date:** 2026-12-21. **Status:** stage 1 was drafted from documents only. Stage 2, on 2026-12-22, added section 6: the results of eight spikes, two brief amendments they caused, the incident-rule inventory and the brief check. An amendment of the same day (6.5) fixed the brief check's rows, put the eight proposed mechanisms of 6.3 into briefs and the alias rule of spike V4 into brief 5.4; its seven decisions are the owner's, and its pull request merges only after they are answered. A second amendment (6.6) put three gaps of the inventory, rows 20, 55 and 118, into briefs 5.9 and 5.11; it changes no brief that was sent.
 **Baseline:** `staging` at `5b3bf96` (PR 1781 merged).
 **Sources:** the spec, [pipeline-next design](../specs/2026-12-20-pipeline-next-design.md) ("the spec"), and the [acceleration plan](2026-12-21-dev-acceleration-plan.md) ("the plan"), which holds the owner's decisions, the order and the usage rule. Roles, the brief format and the report format: [docs/dev-structure.md](../../dev-structure.md).
 
@@ -229,7 +229,7 @@ No condition for sending changed. The spec forced no change.
 | WP4 | `agents/acceptance.md`; `scripts/next-lock.sh`; `tests/test-next-lock.sh`; one entry in the allow file |
 | WP5 | `agents/executor.md`; `hooks/next-on-agent-stop.py`, `hooks/next-agent-guard.py`; `scripts/next-check.sh`, `scripts/next-verify-executor.sh`; `hooks/hooks.json`; two test files |
 | WP6 | `agents/pr-eval.md`; `scripts/next-pr-eval-context.sh`, `next-eval-fix-check.sh`, `next-post-eval.sh`, `auto-merge-gate.sh`, `fullsend-block-merge.sh`; two test files; one entry in the allow file |
-| WP7 | skills `run`, `status`; `scripts/next-intake.sh`, `next-issue-brief.sh`, `next-waves.sh`, `next-step.sh`, `next-status.sh`; `hooks/next-run-guard.py`, `hooks/next-no-ask.py`; `hooks/hooks.json`; `pipeline.config.example`; `tests/test-next-config-names.sh`; two test files |
+| WP7 | skills `run`, `status`; `scripts/next-intake.sh`, `next-issue-brief.sh`, `next-waves.sh`, `next-step.sh`, `next-status.sh`; `hooks/next-run-guard.py`, `hooks/next-no-ask.py`; `hooks/hooks.json`; one call in each of WP5's two hooks; `pipeline.config.example`; `tests/test-next-config-names.sh`; two test files |
 | WP8 | `dev/experiments/model-effort-enforcement/`; `docs/next-model-effort-enforcement.md` |
 | WP9 | `plugins/next/README.md`, `plugins/next/docs/`; `tests/test-next-docs.sh`; four root documents |
 | Suite design | one spec file under `docs/superpowers/specs/` |
@@ -253,6 +253,7 @@ No condition for sending changed. The spec forced no change.
 | `plugins/next/scripts/auto-merge-gate.sh`, `fullsend-block-merge.sh` | WP1 ships a placeholder of each → WP6 ships the real one (5.3) |
 | `plugins/next/pipeline.config.example`, `tests/test-next-config-names.sh` | WP1 → WP7 (2.4) |
 | `tests/no-consumer-claude-writes.allow` | WP1 → WP4 → WP6: each adds the entry for its own file (2.3) |
+| `plugins/next/hooks/next-agent-guard.py`, `next-on-agent-stop.py` | WP5 → WP7: WP7 adds the denial-record call and nothing else (6.6, row 20) |
 
 - WP1 owns the whole plugin folder because it creates it and runs beside no other package.
 - **Campaigns.** The first campaign's issues change root files; WP1 changes five root files (5.3). An overlap shows as a merge conflict when WP1 takes `staging` in (2.8). The second campaign's #1762 edits `.github/workflows/ci.yml`, which is why it waits for WP1's merge.
@@ -465,8 +466,12 @@ Carried out on 2026-12-21: issue A is #1785, B is #1786 and C is #1787. The bloc
       - next-issue-brief.sh puts into the brief the full command for reading comments, with the absolute path of the plugin's filter-trusted-comments.sh: the copied enforce-comment-trust.py names a path that exists only in this repository.
       - Two rules of the inventory (6.3, rows 121 and 122). next-no-ask.py is also registered for PermissionRequest and answers deny while the run state is running, unless `PIPELINE_PERMISSION_BRIDGE_DIR` is set, when the copied bridge answers. First show with a headless stub that such a deny ends the prompt, for the session and for a stage agent, and record it under `## Spikes`; if it does not, leave that entry out and say so. And the `run` skill tells the session to call next-step.sh in the foreground with the Bash timeout at 600000.
       - One case joins the two ends of the dispatch record (2.6): a line next-on-agent-stop.py wrote, with `match` false, is the line next-run-summary.sh lists.
-    OWNS: plugins/next/skills/run/**; plugins/next/skills/status/**; plugins/next/scripts/next-intake.sh; plugins/next/scripts/next-issue-brief.sh; plugins/next/scripts/next-waves.sh; plugins/next/scripts/next-step.sh; plugins/next/scripts/next-status.sh; plugins/next/hooks/next-run-guard.py; plugins/next/hooks/next-no-ask.py; plugins/next/hooks/hooks.json; plugins/next/pipeline.config.example; tests/test-next-config-names.sh; tests/test-next-run.sh; tests/test-next-guards.sh; tests/fixtures/next-wp7/**
-    OFF-LIMITS: everything else; gate files; every script and hook another package shipped
+      - Three gaps of the inventory (6.3, rows 118, 55 and 20; section 6.6 says why each is here).
+      - Row 118, the agent type. next-step.sh names it on the line the session reads: `DISPATCH agent=<type> <PN-DISPATCH line>`. `<type>` is `pipeline-next:` and the name of an agent file; the fresh executor and the CI fix run as `pipeline-next:executor` (spec 6.7). The `run` skill copies `agent=` into the Agent call's `subagent_type`. next-run-guard.py is also registered for PreToolUse on the `Agent` tool: a call whose prompt opens with `PN-DISPATCH ` is denied unless its `subagent_type` is the type next-step.sh names for that line, and the message names the right type. A call with no dispatch line passes. How the guard knows the type (the run state, or one table both read) is yours to choose. Show once with a headless stub that a plugin hook sees that call's `subagent_type` and prompt and that its deny stops it; record that under `## Spikes`, and `agent=` as a departure from the line of the spec's 5.4.
+      - Row 55, a leak into the main checkout. When next-step.sh ends a call with agents out, it records the main checkout's `git status --porcelain --untracked-files=all` and a checksum of its pipeline.config, which is git-ignored and which next-check.sh reads. The flag lists every untracked file, so a new file in a folder that was already untracked shows. At the start of its next call it compares. A difference goes into the run state, and the file the `DONE` line names lists it as `LEAK: issues=<csv> paths=<csv>`, with every issue whose agent was out. The script repairs nothing, stashes nothing and does not stop the run: a path the owner changed looks the same. It does not see every write, and the pull request says so under `## Incident rules`: a write to a git-ignored path other than `pipeline.config`, the run's own state folder `.claude/scratch/pipeline-next/` included; a second write to a path that was already changed; a write outside the repository. Do not add a checksum of the state folder: the stop hook appends the dispatch record there while agents are out (2.6), so it would report a leak on every run.
+      - Row 20, denial records. Each of the four new hooks calls `log_denial` of the copied hooks/_deny_log.py just before it denies or blocks a stop, imported as the copied hooks import it (a no-op when the import fails). That module writes only when `PIPELINE_LOGS_ENABLED` is true. Two of the four are WP5's files: add that call to them and change nothing else there.
+    OWNS: plugins/next/skills/run/**; plugins/next/skills/status/**; plugins/next/scripts/next-intake.sh; plugins/next/scripts/next-issue-brief.sh; plugins/next/scripts/next-waves.sh; plugins/next/scripts/next-step.sh; plugins/next/scripts/next-status.sh; plugins/next/hooks/next-run-guard.py; plugins/next/hooks/next-no-ask.py; plugins/next/hooks/next-agent-guard.py; plugins/next/hooks/next-on-agent-stop.py; plugins/next/hooks/hooks.json; plugins/next/pipeline.config.example; tests/test-next-config-names.sh; tests/test-next-run.sh; tests/test-next-guards.sh; tests/fixtures/next-wp7/**
+    OFF-LIMITS: everything else; gate files; every script and hook another package shipped, but for the one call in the two hooks of WP5 that OWNS names
     DONE: `gh pr view <PR> --json state,baseRefName,title --jq '"\(.state) \(.baseRefName) \(.title)"'` prints `OPEN staging feat(next): WP7 run orchestration and status`
       - `gh pr checks <PR> --json bucket --jq '[.[] | select(.bucket != "pass" and .bucket != "skipping")] | length'` prints `0`
       - `for t in run guards; do bash tests/test-next-$t.sh; done | grep -o 'PASS: WP7-[0-9]*' | sort -u | wc -l` prints `10`, and both scripts exit 0
@@ -477,6 +482,9 @@ Carried out on 2026-12-21: issue A is #1785, B is #1786 and C is #1787. The bloc
       - `bash tests/test-next-guards.sh | grep -c -E 'PASS: (WP7-[0-9a-z]+ )?the run skill calls next-step.sh with the 600000 timeout'` prints `1`
       - `bash tests/test-next-guards.sh | grep -c -E 'PASS: (WP7-[0-9a-z]+ )?a permission request is denied while a run is running'` prints `1`, or the pull request's `## Spikes` says a deny does not end the prompt
       - `jq -r '.hooks[][].hooks[].command' plugins/next/hooks/hooks.json | grep -o -E 'next-(run-guard|no-ask)\.py' | sort -u | wc -l` prints `2`
+      - `jq -r '.hooks.PreToolUse[] | select((.matcher // "") | test("Agent")) | .hooks[].command' plugins/next/hooks/hooks.json | grep -c 'next-run-guard\.py'` prints `1`
+      - `bash tests/test-next-run.sh | grep -c -E 'PASS: (WP7-[0-9a-z]+ )?(every agent type on a DISPATCH line is an agent the plugin ships|a file written into the main checkout while an agent was out is listed with its issue|a new file in a folder that was already untracked is listed|a changed pipeline.config while an agent was out is listed)'` prints `4`
+      - `bash tests/test-next-guards.sh | grep -c -E 'PASS: (WP7-[0-9a-z]+ )?(a dispatch line sent to another agent type is denied|each of the four new hooks writes a denial record)'` prints `2`: the first also passes the same line with the type next-step.sh printed, and an Agent call with no dispatch line; the second sets `PIPELINE_LOGS_ENABLED=true`, drives each hook to a deny (in a temp copy of the plugin where a hook needs a red check, 2.12) and finds its name in `.claude/logs/hook-denials.jsonl`
       - `grep -c '^NEXT_REVERSE_CHECK=1' tests/test-next-config-names.sh` prints `1`, and `bash tests/test-next-config-names.sh` exits 0
       - `cat plugins/next/skills/run/SKILL.md plugins/next/skills/status/SKILL.md | wc -w` prints at most `1100`
       - `bash tests/test-next-words.sh`, `bash tests/test-next-build.sh` and `bash scripts/build-next-plugin.sh --check` exit 0
@@ -508,6 +516,7 @@ Carried out on 2026-12-21: issue A is #1785, B is #1786 and C is #1787. The bloc
     CONTEXT: Spec: docs/superpowers/specs/2026-12-20-pipeline-next-design.md, WP9 in section 11, with section 6.10. Common rules: docs/superpowers/plans/2026-12-21-pipeline-next-build.md, section 2; 2.7 for how operations.md shows the usage gate; "opens only after" in 2.12. Branch `claude/next-wp9`. Draft beside WP7, but open the pull request only after WP7's has merged and `staging` is taken in: the docs test reads the skill folders. Write what merged, departures included (2.9). WP7's tests/test-next-guards.sh forbids the word `manual-merge` in these documents. tests/test-readme-current.sh caps the root README at 240 lines and forbids a `## Usage` heading and any `.md#` link. tests/test-plan-issue-namespace.sh flags `/pipeline-next:<skill>` in the root README: the root README names the install line and the link, and no command.
       - Slices. At the same time: (a) README.md, docs/lifecycle.md and docs/reference.md, (b) docs/operations.md, docs/security.md and docs/migrating.md. Then: tests/test-next-docs.sh and the four root pointer edits.
       - Three things the documents must say, found by the brief check. docs/security.md: the copied enforce-comment-trust.py binds the owner's own session too, not only stage agents. docs/reference.md: a leg holds at most `PIPELINE_CAMPAIGN_MAX_BC` issues, default 2. docs/operations.md: three unchanged copies print text about the current plugin (`/pipeline:execute-issue-plan <N>`, `(issue #546)`, "before this issue is auto-planned"); list them as known wording.
+      - Two more, from the amendment of 6.6, both in docs/operations.md: what a `LEAK:` line in a run's summary means (a path in the main checkout changed while those agents were out; nothing was repaired) and what the comparison does not see (a git-ignored path other than `pipeline.config`, the run's state folder included), and where a hook's denial is recorded (`.claude/logs/hook-denials.jsonl`, only with `PIPELINE_LOGS_ENABLED` true).
     OWNS: plugins/next/README.md; plugins/next/docs/**; tests/test-next-docs.sh; README.md; docs/getting-started.md; docs/plugin-architecture.md; docs/release-cadence.md
     OFF-LIMITS: everything else; gate files; skills, agents, scripts and hooks under plugins/next/
     DONE: `gh pr view <PR> --json state,baseRefName,title --jq '"\(.state) \(.baseRefName) \(.title)"'` prints `OPEN staging docs(next): WP9 documentation`
@@ -516,6 +525,7 @@ Carried out on 2026-12-21: issue A is #1785, B is #1786 and C is #1787. The bloc
       - `grep -c '/plugin install pipeline-next@claude-pipeline' README.md` prints `1`
       - `grep -l 'plugins/next/' docs/getting-started.md docs/plugin-architecture.md docs/release-cadence.md | wc -l` prints `3`
       - `grep -c 'PIPELINE_CAMPAIGN_MAX_BC' plugins/next/docs/reference.md` prints at least `1`, and `grep -c 'issue #546' plugins/next/docs/operations.md` prints at least `1`
+      - `grep -c 'LEAK:' plugins/next/docs/operations.md` prints at least `1`, `grep -c 'git-ignored' plugins/next/docs/operations.md` prints at least `1`, and `grep -c 'hook-denials.jsonl' plugins/next/docs/operations.md` prints at least `1`
       - `bash tests/test-readme-current.sh`, `bash tests/test-plan-issue-namespace.sh` and `bash tests/test-next-guards.sh` exit 0
       - `bash scripts/run-test-suite.sh` exits 0 (in chunks if need be, 2.2)
       - `bash scripts/check-cross-cutting-guards.sh` prints `check-cross-cutting-guards: ok`
@@ -645,6 +655,8 @@ Dropped, by reason: the thing it guards is not ported (spec 4.3), 33 rows; dogfo
 - Row 118: the dispatch line carries `role=`, while every hook keys on `agent_type`. A dispatch made with another agent type runs without the guard and the check on stop; `next-verify-executor.sh` is then the only backstop.
 - Row 27: the spec leaves backgrounded test runs to the copied `enforce-test-timeout.py`, which exempts `run_in_background` (also row B32 of 6.4).
 - Row 20: the four new hooks are not said to write denial records through the copied `_deny_log.py`.
+
+Rows 55, 118 and 20 went into brief 5.9 through the amendment of 6.6. Row 27 was settled in 6.5 (row B32).
 
 **The full inventory**
 
@@ -1004,6 +1016,30 @@ One slice is enough. The second report of brief 5.3, after the first campaign, i
 6. **WP4 and WP6 each add one line to the consumer-write allow file, a gate file (B1).** Recommended: yes; the other way is an entry in WP1 for a file that does not exist yet, held up by a placeholder.
 7. **WP3 opens its pull request only after WP2's has merged (B11).** Recommended: yes; WP2 is two scripts.
 
+### 6.6 The amendment for three inventory gaps (2026-12-22)
+
+The merger of the inventory noted four gaps inside rows that have a mechanism (6.3). Row 27 was settled in 6.5. The lead asked for the other three, with the owner's word for the night: "if you think you can make a reasonable default choice, then you do it and keep it moving".
+
+- **Status.** In force from this pull request's merge. It is a draft until it is reviewed.
+- **No brief that was sent changes.** WP1 to WP6 build what they were given. All three rows go into WP7, which is not sent yet, and two lines into WP9.
+
+| Row | The gap | Brief | How | Not covered |
+|---|---|---|---|---|
+| 118 | The dispatch line carries a role; the hooks key on the agent type. A dispatch sent to another type runs without the guard and without the check on stop. | 5.9 | `next-step.sh` prints the agent type with each dispatch, the `run` skill copies it, and `next-run-guard.py` denies an Agent call whose dispatch line does not fit its type. One case pins that every type printed is an agent the plugin ships. | An Agent call with no dispatch line. `next-verify-executor.sh` stays the backstop for work that was never checked. |
+| 55 | A stage agent's file writes outside its worktree are not denied, and nothing looks at the main checkout after a dispatch. | 5.9 | `next-step.sh` compares the main checkout's state before and after the time agents are out, and lists a difference in the summary with the issues. The state is every changed or untracked file git lists, and the git-ignored `pipeline.config`, which the check reads. | A write to a git-ignored path other than `pipeline.config`: the run's own state folder `.claude/scratch/pipeline-next/` (the counters, the run state, `eval_dispatch_head`), or any other file the project ignores. A second write to a path that was already changed. A write outside the repository. |
+| 20 | The four new hooks are not said to write denial records. | 5.9 | Each calls the copied `_deny_log.py` before it denies or blocks a stop; one case. | A denial by the harness's own permission mode, which leaves no record in the current plugin either. |
+
+WP9 (5.11) documents the `LEAK:` line and the denial log.
+
+**Defaults taken here, none held for the owner**
+
+1. **All three in WP7.** Rows 55 and 20 touch what WP5 ships. WP5 is being built, and a change to its brief would reach the builder before this amendment is reviewed. WP7 starts only after WP5 has merged, so it adds the denial call to WP5's two hooks: one hand-over more in section 4.
+2. **A leak is listed, not repaired, and does not stop the run.** The current plugin warns and stashes the leaked paths. A run nobody watches should not stash: a path the owner changed looks the same as a leak. A changed `pipeline.config` is listed the same way; the lock check, pr-eval and CI still stand between such a change and a merge.
+3. **No deny on file writes outside the worktree.** The rule the current plugin learned is detection, per dispatch. A deny on the Write and Edit tools would not cover the Bash tool, which writes anywhere.
+4. **The agent type travels on the `DISPATCH` line** (`agent=<type>`), a small departure from the line format the spec proposes in 5.4. The other way is a table of roles in the skill's text, which costs words of its budget and can be guessed wrong.
+5. **A blocked stop counts as a denial.** The current plugin's Stop hook records one the same way.
+6. **The run's state folder is not in the comparison.** It is git-ignored, so git does not list it. A checksum of it would not help: the stop hook appends the dispatch record there while agents are out (2.6). So a stage agent's write to that folder is neither denied nor seen. Row 55 stays open for that folder, and nothing in the briefs closes it.
+
 ## 7. Verified
 
 - The brief blocks of section 5: each run through `dev/hooks/session-guard.py --dry-run` as a start by the lead at its role's row. All are allowed; each `build` and `plan` block is refused without `OWNS:`.
@@ -1028,6 +1064,15 @@ One slice is enough. The second report of brief 5.3, after the first campaign, i
 - Read on WP1's branch at `1ec305f`: the three helper files and their functions; the four entries in the allow file and the placeholder that holds up the fourth; the count of five hook commands; init's case on an existing config; doctor's config check names the repository and the base branch only; no hand-written file there contains `manual-merge` or a label edit.
 - The first campaign's seven issues and the second campaign's five are open; `LEASE=free`.
 
+**The amendment of 6.6**
+
+- The 11 brief blocks that are not `trunk`, run through the guard's start check, dry run: allowed. The two `trunk` blocks are refused with G6, because a campaign held the lease when this was run; neither block changed.
+- Read in the repository at `c4be77b`: `hooks/_deny_log.py` offers `log_denial(hook, tool_name, reason, command_text, session_id)`, writes only when `PIPELINE_LOGS_ENABLED` is true and swallows its own errors; five hooks call it, each through an import that falls back to a no-op; the Stop hook `enforce-ci-wait.py` calls it with the tool name `Stop`.
+- The spec does not list `verify-execute-completion.sh`, which holds the current plugin's check for a leak, among the copies (no line of the spec names it).
+- This repository's own guard, `dev/hooks/session-guard.py`, reads `subagent_type` and the prompt from a PreToolUse input whose tool is `Agent`, and denies on them.
+- The new `jq` line of brief 5.9: tried on a sample hooks file with three PreToolUse entries, one of them without a matcher; it prints `1`.
+- WP1's branch ships `plugins/next/hooks/_deny_log.py`.
+
 ## 8. Not verified
 
 - Nothing in the briefs was built or run. File names not in the spec (test files, the helpers, the experiment's report and results file, the placeholders) are this document's choices.
@@ -1042,6 +1087,8 @@ One slice is enough. The second report of brief 5.3, after the first campaign, i
 - The rows of 6.4 that neither stage 2 nor this amendment read in the repository: B10 was taken as reported.
 - None of the new named cases exists yet; whether each can be written as its line says shows when its package is built.
 - That a deny from a PermissionRequest hook ends the prompt (row 121): WP7 shows it first.
+- That a hook registered by a plugin sees the `Agent` call as this repository's project hook does (row 118): WP7 shows it first.
+- The leak comparison of row 55 does not see: a write to a git-ignored path other than `pipeline.config`, the run's own state folder `.claude/scratch/pipeline-next/` included; a second write to a path that was already changed; a write outside the repository. Tried in a scratch repository that ignores the four paths WP1's init ignores and `.env`: a rewritten file and a new file under `.claude/scratch/pipeline-next/` and a new `.env` leave the record unchanged; a new file in a folder that was already untracked shows only with `--untracked-files=all`; a new file under a tracked folder and a changed `pipeline.config` show.
 - Every spike result outside headless Claude Code 2.1.353: the desktop app and an interactive terminal were not tried.
 - The inventory's mapping of a rule to a mechanism, beyond the 12 rows read; and the rows of 6.4 not named there as checked.
 - The author brief's issue texts were not put to the owner one by one; the owner decided the split and where each follow-up belongs.

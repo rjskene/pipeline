@@ -50,3 +50,24 @@ scripts/check-base-branch-hook-wiring.sh
 # against on-disk existence — REGEX_DANGLING is a scan pattern, never a write
 # target (issue #309).
 scripts/migration-cleanup-claudemd.sh
+
+# pipeline-next's unchanged copy of scripts/setup-worktree.sh (see its entry
+# above): it writes into the pipeline-managed worktree's own .claude/hooks/,
+# never into the project's.
+plugins/next/scripts/setup-worktree.sh
+
+# pipeline-next's doctor READS the project's settings files and looks for
+# .claude/skills/verify/SKILL.md; it writes nothing.
+plugins/next/scripts/next-doctor.sh
+
+# pipeline-next's init NAMES .claude/skills/verify/SKILL.md, the file the owner
+# commits after running the built-in /verify; it writes nothing under .claude/.
+plugins/next/scripts/next-init.sh
+
+# pipeline-next's evaluation context READS the verify, verifier-* and run-* folders of
+# .claude/skills/ as committed on the base branch; it writes nothing there.
+plugins/next/scripts/next-pr-eval-context.sh
+
+# pipeline-next's lock READS the project's committed .claude/skills/verify, verifier-*
+# and run-* folders to record their blob ids; it writes nothing under .claude/.
+plugins/next/scripts/next-lock.sh
