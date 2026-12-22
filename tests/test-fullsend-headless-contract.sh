@@ -458,7 +458,8 @@ else
 fi
 
 inc
-if grep -F -- 'requirement-ambiguity' "$EXECUTE_SKILL" | grep -qF -- '**Assumptions:**'; then
+EXEC_RULE="$(grep -F -- 'requirement-ambiguity' "$EXECUTE_SKILL" || true)"
+if grep -qF -- '**Assumptions:**' <<<"$EXEC_RULE"; then
   pass_msg "A11: execute's ambiguity rule records the choice under '**Assumptions:**'"
 else
   fail_msg "A11: execute-issue-plan has no requirement-ambiguity rule naming '**Assumptions:**'"
@@ -472,7 +473,8 @@ else
 fi
 
 inc
-if grep -F -- '**Dispatch prompt contract.**' "$ROUTING" | grep -qF -- 'requirement-ambiguity'; then
+PLAN_CONTRACT="$(grep -F -- '**Dispatch prompt contract.**' "$ROUTING" || true)"
+if grep -qF -- 'requirement-ambiguity' <<<"$PLAN_CONTRACT"; then
   pass_msg "A11: the plan-issue dispatch prompt contract names requirement-ambiguity"
 else
   fail_msg "A11: the plan-issue dispatch prompt contract does NOT name requirement-ambiguity"
@@ -485,8 +487,8 @@ fi
 scenario "A12: fullsend Step 8 parks the issues the run gave up on"
 
 inc
-STEP8="$(grep -E '^8\. ' "$FULLSEND" || true)"
-if grep -F -- 'transition-issue.sh' <<<"$STEP8" | grep -qF -- 'PIPELINE_LABELS_HUMAN'; then
+STEP8="$(grep -E '^8\. .*transition-issue\.sh' "$FULLSEND" || true)"
+if grep -qF -- 'PIPELINE_LABELS_HUMAN' <<<"$STEP8"; then
   pass_msg "A12: Step 8 parks with transition-issue.sh and PIPELINE_LABELS_HUMAN"
 else
   fail_msg "A12: Step 8 does NOT park given-up issues with transition-issue.sh and PIPELINE_LABELS_HUMAN"
