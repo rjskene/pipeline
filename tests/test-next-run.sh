@@ -1,5 +1,9 @@
 #!/bin/bash
 # test-next-run — intake, waves, the step script and status of a run, in scratch projects
+#
+# Usage: test-next-run.sh [<part>...]   a part is intake, waves, step or status; default all.
+# The step part takes minutes and the suite stops a file after 300 seconds, so in the suite it
+# runs from test-next-run-step.sh and this file leaves it out.
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NEXT="$REPO_ROOT/plugins/next"
@@ -20,12 +24,21 @@ run() {
   ERR="$(cat "$T/err")"
 }
 
+# here: what a script or a played agent would change if it worked in this repository and not in
+# its scratch project. All worktrees share the config, and git writes to it without a word.
+here() { git -C "$REPO_ROOT" rev-parse HEAD; git -C "$REPO_ROOT" config --local --get-regexp '^(user|core)[.]'; }
+BEFORE="$(here)"
+
+if [ $# -eq 0 ]; then
+  set -- intake waves step status
+  [ -z "${PIPELINE_TEST_SUITE_RUN:-}" ] || set -- intake waves status
+fi
 # Each part has its own scratch project ($P) and gh stub, both under $T/$PART.
-for PART in intake waves step status; do
-  [ -f "$FIX/cases-$PART.sh" ] || continue
+for PART in "$@"; do
   next_repo "$T/$PART" || { echo "FAIL: no scratch project"; exit 1; }
   next_gh_stub "$T/$PART"
   P="$T/$PART/project"
   source "$FIX/cases-$PART.sh"
 done
+next_check - "no part changed the commit, the identity or the core settings of this repository" '[ "$(here)" = "$BEFORE" ]'
 next_done

@@ -74,9 +74,11 @@ leave() { local AGENT=""; stop_hook "$@"; while [ $? -eq 2 ]; do stop_hook "$@";
 
 # tree_of <line>: the agent's worktree, only if it is one of the scratch project. Without this
 # an empty line would make `cd ""` stay in the repository this test belongs to, and commit there.
+# A line that names another folder is written down, and cases-step.sh fails on it.
 tree_of() {
   local dir; dir="$(field "$1" worktree)"
-  if [[ "$dir" == "$P/.claude/worktrees/"* && -d "$dir" ]]; then echo "$dir"; else echo "$D/no-worktree"; fi
+  if [[ "$dir" == "$P/.claude/worktrees/"* && -d "$dir" ]]; then echo "$dir"
+  else echo "$1" >> "$D/strayed"; echo "$D/no-worktree"; fi
 }
 # in_wt <line> <command>: in that worktree, with the identity next_repo gave the project.
 in_wt() { (cd "$(tree_of "$1")" && eval "$2") >> "$D/agent.log" 2>&1; }

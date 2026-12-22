@@ -23,3 +23,5 @@ for part in "$FIX"/step/part-*.sh; do
   read -r passed failed < "$part/counts" || { passed=0 failed=1; echo "  FAIL: $(basename "$part") did not finish"; }
   NEXT_PASS=$((NEXT_PASS + passed)) NEXT_FAIL=$((NEXT_FAIL + failed))
 done
+STRAYED="$(cat "$T"/parts/*/step/strayed 2>/dev/null)"; [ -z "$STRAYED" ] || sed 's/^/    /' <<<"$STRAYED"
+next_check - "every played agent was given a worktree of the scratch project" '[ -z "$STRAYED" ]'
