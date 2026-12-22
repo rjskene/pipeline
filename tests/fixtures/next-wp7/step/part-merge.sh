@@ -38,3 +38,14 @@ next_check WP7-1s "CI pending or deferred: the loop is called again and nothing 
 next_check WP7-1s "... CI that never ends is parked after four hours" '[ "$EARLY" = "merge pr-open" ] && parked 3 gate-ci-pending'
 next_check - "the merge loop's own limit leaves room for the gate's waits before the session's timeout" '[ "$(sort -nu "$G/walls" | paste -sd,)" = 1,400 ]'
 next_check WP7-1t "any other answer of the gate parks with its token" 'parked 2 gate-verdict-untrusted'
+
+# The gate also says block-ci when GitHub does not let it read the pull request.
+fresh; issue 1; issue 2; UNTIL='role=pr_eval' drive; play; DUE=""
+unreadable() { for n in "$@"; do echo "pr view $(pr_of "$n") * --json comments *by: .authorAssociation*|HTTP 502: Bad Gateway"; done > "$G/fail"; }
+unreadable 1 2
+for _ in 1 2 3 4 5; do step; done
+next_check WP7-1s "... block-ci with green CI, as when the comments cannot be read: the loop is called again and nothing is parked" \
+  '[ "$LAST" = "WAIT reason=ci" ] && [ "$(state 1 .stage)" = merge ] && [ "$(labels 1),$(labels 2)" = pr-open,pr-open ] && [ -z "$LINES" ]'
+unreadable 2; drive
+next_check WP7-1s "... it merges once they can be read, and after twelve tries the other is parked with the gate's reason" \
+  'merged 1 && parked 2 gate-ci && said_on issues/2 | grep -q "checks are green, but the gate .* the comments could not be read"'

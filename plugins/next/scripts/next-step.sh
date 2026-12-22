@@ -46,7 +46,7 @@ MERGE_LIMIT=400     # The merge loop looks at its limit before it calls the gate
                     # wait three times 55 seconds: for the head, the checks and the merge state
 PENDING_MAX=14400   # how long CI may stay pending for one commit
 TRIES=3             # calls that repeat a step which failed for a passing reason
-LAG=12              # ... which waits for GitHub to show a pushed commit
+LAG=12              # ... which waits for GitHub to show a pushed commit or to answer again
 STAGES='ready|in-progress|pr-open|block-failed'
 
 note() { echo "next-step.sh: $*" >&2; }
@@ -681,10 +681,13 @@ merge_outcome() { # <issue> <outcome> <the loop's log>
       else park "$n" gate-mergeable "GitHub does not call the pull request mergeable" "$tmp/err"; fi ;;
     block-ci|block-browser-ci)
       read_ci "$PR"
-      case "$CI" in
-        failed) ci_fix "$n" "CI is red at the merge" ;;
-        pending) pending "$n" ;;
-        unread) transient "$n" "gate-${token#block-}" "the checks could not be read: $(last_error)" "$LAG" ;;
+      [ "$CI" = unread ] || tail -n 40 "$tmp/loop-err" > "$tmp/err"
+      case "$CI $token" in
+        "failed "*) ci_fix "$n" "CI is red at the merge" ;;
+        "pending "*) pending "$n" ;;
+        "unread "*) transient "$n" "gate-${token#block-}" "the checks could not be read: $(last_error)" "$LAG" ;;
+        # Not about CI: GitHub did not show the gate the comments, the checks or the new head.
+        "green block-ci") transient "$n" gate-ci "the checks are green, but the gate could not read the pull request: $(grep -F 'block-ci: ' "$tmp/err" | tail -n 1 | head -c 300)" "$LAG" ;;
         *) transient "$n" "gate-${token#block-}" "the checks are not green, and none has failed or runs: $CI" ;;
       esac ;;
     deferred) pending "$n" ;;
