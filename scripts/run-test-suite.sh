@@ -71,7 +71,7 @@
 # drives the guard against a throwaway repo) and an explicitly EMPTY value
 # disables it. Worktrees that scripts/setup-worktree.sh cuts OUTSIDE a test run
 # (a sibling orchestrator's) are exempt: it registers their branch in
-# <git-common-dir>/pipeline-sibling-branches, and only branches registered during
+# <git-common-dir>/sibling-pipeline-branches, and only branches registered during
 # this run count (#1765). Worktrees made any other way mid-run (raw `git worktree
 # add`, path-c-split-worktree.sh leaves) are still reported; for those, re-run or
 # set PIPELINE_TEST_LEAK_GUARD_REPO="" for that run. A guard repo that is not a
@@ -325,7 +325,7 @@ SIB_SEEN=0
 if [ -n "$GUARD_REPO" ]; then
   SIB_REG="$(git -C "$GUARD_REPO" rev-parse --git-common-dir)"
   case "$SIB_REG" in /*) ;; *) SIB_REG="$GUARD_REPO/$SIB_REG" ;; esac
-  SIB_REG="$SIB_REG/pipeline-sibling-branches"
+  SIB_REG="$SIB_REG/sibling-pipeline-branches"
   # Count BEFORE the snapshot: only branches registered during this run are exempt.
   [ -f "$SIB_REG" ] && SIB_SEEN="$(wc -l < "$SIB_REG" | tr -d '[:space:]')"
   LEAK_BEFORE="$(mktemp)"

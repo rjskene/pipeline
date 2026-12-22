@@ -281,7 +281,7 @@ have_branch feature/sibling
 
 # F: a registration from before the run exempts nothing.
 REPO_X="$WORK_ROOT/foreign-f"; mk_foreign "$REPO_X"
-echo feature/stale > "$REPO_X/.git/pipeline-sibling-branches"
+echo feature/stale > "$REPO_X/.git/sibling-pipeline-branches"
 guard_case F "git -C '$REPO_X' branch feature/stale" 1 "LEAK: worktree=- branch=feature/stale"
 
 echo ""

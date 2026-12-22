@@ -119,7 +119,7 @@ wt_add() {
   if [ -z "${PIPELINE_TEST_SUITE_RUN:-}" ]; then
     reg="$(git -C "$MAIN_REPO" rev-parse --git-common-dir)"
     case "$reg" in /*) ;; *) reg="$MAIN_REPO/$reg" ;; esac
-    { printf '%s\n' "$BRANCH" >> "$reg/pipeline-sibling-branches"; } 2>/dev/null || true
+    { printf '%s\n' "$BRANCH" >> "$reg/sibling-pipeline-branches"; } 2>/dev/null || true
   fi
   git -C "$MAIN_REPO" worktree add "$@"
 }
