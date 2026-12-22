@@ -42,8 +42,8 @@
 #                     from an edit, so it is a mismatch.
 #                     That merge needs git 2.38 or newer. It is one merge from base_sha to
 #                     the base that the branch holds now. Two rebases without a record in
-#                     between can, with many repeated lines, give another text than that;
-#                     it then reads as a mismatch.
+#                     between can give another text than that: with many repeated lines,
+#                     or when the first one had a conflict. It then reads as a mismatch.
 #           error     no manifest, a malformed one, or a failed git or gh call.
 #         In files=, a space, a comma and a `%` in a path are written %20, %2C and %25.
 #
