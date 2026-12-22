@@ -239,14 +239,27 @@ the CR is invisible in most output. This bit many scripts across the tree.
 
 ## 12. Headless / unattended runs (issue #1286)
 
-When `PIPELINE_HEADLESS` is true, fullsend and every stage it dispatches must
+Headless mode is on by default (#1785): `PIPELINE_HEADLESS` defaults to `true`
+in every project that has a `pipeline.config`. To opt out, set
+`PIPELINE_HEADLESS="false"` there; a value in the environment wins over the
+config. While it is on, fullsend and every stage it dispatches must
 not end a turn on an operator question — at each of the six decision sites
 (`merge-policy`, `unread-config-knob`, `ci-red-budget`, `permission-denied`,
 `ci-wait`, `requirement-ambiguity`) it
 applies the documented default, logs one
 `HEADLESS-DEFAULT: <site> decision=<what> reason=<why>` line, and continues;
-see `skills/fullsend/SKILL.md` for the full contract. Interactive mode (the
-knob unset or false) is unchanged — the operator prompts stay.
+see `skills/fullsend/SKILL.md` for the full contract. `false` restores the
+operator prompts.
+
+**What an attended session gets (#1785).** A session you start yourself follows
+the same contract:
+
+- `merge-policy` applies the greenlight gate instead of asking about a merge.
+- A denied step is skipped and listed as Flagged in the final report.
+- PR CI is polled in the foreground.
+- The Stop guard holds a fullsend or campaign session until its slate is finished.
+- `/pipeline:evolve` that hits `pause-5h` ends without arming a resume cron: run
+  `/pipeline:evolve resume` after `resume_at`, or opt out.
 
 **Requirement ambiguity (#1722).** A planner or executor that meets an
 under-specified requirement takes the most conservative reading that meets the
@@ -274,8 +287,9 @@ unfinished. That label also keeps the issue out of later runs until an operator
 removes it.
 
 **The ask block (#1722).** `hooks/enforce-headless-no-ask.py` denies the
-`AskUserQuestion` tool while the knob is true. Set in `pipeline.config`, the knob
-applies this to every session in the project, not only pipeline runs. Hook
+`AskUserQuestion` tool unless the knob is `false`. This covers every session in a
+project that has a `pipeline.config`, not only pipeline runs. Questions in plain
+text still work outside fullsend and its stages. Hook
 registrations are cached per session, so restart after an update.
 
 ## 13. Skill fences carry no awk field references (issue #1287)
