@@ -111,13 +111,26 @@ if [ -n "$BASE_BRANCH" ]; then
   ACTUATE_BASE=1
 fi
 
+# Sibling register: outside a test run, record $BRANCH in the shared git dir just
+# BEFORE the cut, so the suite runner's leak guard can tell this worktree from
+# one a test leaked. Best-effort: a write failure never blocks the setup.
+wt_add() {
+  local reg
+  if [ -z "${PIPELINE_TEST_SUITE_RUN:-}" ]; then
+    reg="$(git -C "$MAIN_REPO" rev-parse --git-common-dir)"
+    case "$reg" in /*) ;; *) reg="$MAIN_REPO/$reg" ;; esac
+    { printf '%s\n' "$BRANCH" >> "$reg/sibling-pipeline-branches"; } 2>/dev/null || true
+  fi
+  git -C "$MAIN_REPO" worktree add "$@"
+}
+
 # Step 1: Create worktree (skip if exists)
 if _gq="$(git -C "$MAIN_REPO" worktree list)" && grep -q "$WORKTREE_PATH" <<<"$_gq"; then
   echo "[1/6] Worktree already exists — skipping creation"
 elif git -C "$MAIN_REPO" show-ref --verify --quiet "refs/heads/$BRANCH"; then
   # The feature branch already exists locally — reattach it as-is (resumption).
   echo "[1/6] Creating worktree (existing branch)..."
-  git -C "$MAIN_REPO" worktree add "$WORKTREE_PATH" "$BRANCH"
+  wt_add "$WORKTREE_PATH" "$BRANCH"
 elif [ "$ACTUATE_BASE" = "1" ]; then
   # --base actuation: fetch origin/<base> and cut the worktree from its tip.
   # Three cases, in order:
@@ -126,7 +139,7 @@ elif [ "$ACTUATE_BASE" = "1" ]; then
     # (i) origin/<base> resolves — the common case. Cut from its remote tip.
     # Never touches MAIN_REPO's own checked-out branch, HEAD, or any local ref.
     echo "[1/6] Creating worktree off origin/$BASE_BRANCH (--base actuation)..."
-    git -C "$MAIN_REPO" worktree add "$WORKTREE_PATH" -b "$BRANCH" "origin/$BASE_BRANCH"
+    wt_add "$WORKTREE_PATH" -b "$BRANCH" "origin/$BASE_BRANCH"
   elif [ "$BASE_BRANCH" != "$CURRENT_LOCAL_BRANCH" ]; then
     # (ii) origin/<base> is absent anywhere AND <base> is NOT the branch
     # MAIN_REPO is standing on — safe to auto-create it from
@@ -137,7 +150,7 @@ elif [ "$ACTUATE_BASE" = "1" ]; then
     git -C "$MAIN_REPO" fetch --quiet origin "$PIPELINE_BASE_BRANCH"
     git -C "$MAIN_REPO" branch -f "$BASE_BRANCH" "origin/$PIPELINE_BASE_BRANCH"
     git -C "$MAIN_REPO" push -u origin "$BASE_BRANCH"
-    git -C "$MAIN_REPO" worktree add "$WORKTREE_PATH" -b "$BRANCH" "$BASE_BRANCH"
+    wt_add "$WORKTREE_PATH" -b "$BRANCH" "$BASE_BRANCH"
   else
     # (iii) origin/<base> is absent anywhere AND <base> IS the branch
     # MAIN_REPO is currently standing on. The auto-create path in (ii) would
@@ -145,12 +158,12 @@ elif [ "$ACTUATE_BASE" = "1" ]; then
     # illegal (rc=128) or destructive — never do that. Fall back to the
     # LOCAL-HEAD default instead, mutating NOTHING on the primary checkout.
     echo "[1/6] Creating worktree off LOCAL HEAD (origin/$BASE_BRANCH absent and '$BASE_BRANCH' is the checked-out branch — no ref mutation)..."
-    git -C "$MAIN_REPO" worktree add "$WORKTREE_PATH" -b "$BRANCH"
+    wt_add "$WORKTREE_PATH" -b "$BRANCH"
   fi
 else
   echo "[1/6] Creating worktree..."
   # No --base given. Branches off MAIN_REPO's LOCAL HEAD -- NOT origin/<base>.
-  git -C "$MAIN_REPO" worktree add "$WORKTREE_PATH" -b "$BRANCH"
+  wt_add "$WORKTREE_PATH" -b "$BRANCH"
 fi
 
 # Step 2: Sync untracked .claude/ files (settings.local.json, untracked hooks, .env files, venvs)
