@@ -287,9 +287,11 @@ fresh; echo 'pr list *' > "$D/gh-fail"; post_eval; next_check - "the pull reques
 fresh; run "$N/scripts/next-post-eval.sh" -- 8 "$REPORT"
 next_check - "an issue without a worktree: no-pr" '[ "$OUT" = "EVAL=error issue=#8 pr=none reason=no-pr" ] && [ $RC -eq 1 ]'
 fresh; pr_set '.isCrossRepository = true'; post_eval
-next_check - "the pull request is from a fork with the same branch name, at our commit: nothing is posted" 'refused no-pr'
+next_check - "the pull request is from a fork with the same branch name, at our commit: nothing is posted" 'refused pr-ambiguous'
 run "$N/scripts/next-post-eval.sh" -- 7 --supersede
-next_check - "nor is its verdict withdrawn" 'refused no-pr'
+next_check - "nor is a verdict withdrawn" 'refused pr-ambiguous'
+fresh; pr_set 'del(.isCrossRepository)'; post_eval
+next_check - "GitHub does not say whether it is: nothing is posted" 'refused pr-ambiguous'
 run "$N/scripts/next-post-eval.sh" -- 7; next_check - "no report argument: exit 2 and no line" '[ -z "$OUT" ] && [ $RC -eq 2 ]'
 fresh; RUN_CWD="$WTREE" run "$N/scripts/next-post-eval.sh" -- 7 "$REPORT"
 next_check - "called from the worktree: the same" 'answered approved none'

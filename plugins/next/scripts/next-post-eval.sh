@@ -14,7 +14,8 @@
 # Exit: 0 for all but error; 1 error; 2 usage error (no line).
 #
 # The report is Markdown; pr-eval writes it to .claude/scratch/issue-<N>/pr-eval-report.md
-# in its worktree. These parts are read, each at the start of a line and outside a
+# in its worktree. Nothing in it says for which dispatch it was written, so delete the old
+# one before each dispatch. These parts are read, each at the start of a line and outside a
 # code fence; anything else in it is prose for the reader:
 #
 #   VERIFY=PASS                 or FAIL, BLOCKED or SKIP, once. Text may follow all but
@@ -55,7 +56,8 @@
 #                         (its commits fail next-check.sh); fix-check-failed (often a
 #                         rebase, see that script)
 #   nobody, run it again  gh-error, git-error, check-error, post-failed
-#   the owner             config-error, no-pr, pr-ambiguous
+#   the owner             config-error, no-pr, pr-ambiguous (also when the newest pull request
+#                         of that branch name comes from a fork: ours may be behind it)
 #
 # If HEAD moved since the dispatch, next-check.sh runs first and must be green, which can
 # take PIPELINE_NEXT_CHECK_TIMEOUT_SECS. A reason from the first two lines above is
@@ -125,7 +127,7 @@ pr_json="$(gh pr view "$PR_NUM" --repo "$repo" --json isCrossRepository,headRefO
   && jq -e '(.comments | type) == "array"' <<<"$pr_json" >/dev/null 2>&1 \
   || error gh-error "pull request #$PR_NUM could not be read: $(tail -n 1 "$tmp/err")"
 # The resolver goes by the branch's name, which a fork can use too.
-[ "$(jq -r .isCrossRepository <<<"$pr_json")" = false ] || error no-pr "pull request #$PR_NUM is from a fork"
+[ "$(jq -r .isCrossRepository <<<"$pr_json")" = false ] || error pr-ambiguous "pull request #$PR_NUM is from a fork"
 trusted='.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")'
 # last_of <jq filter>: the last evaluation once the filter has gone over the comments.
 last_of() { jq -r ".comments |= map($1) | $_AMG_EVAL_JQ // empty" <<<"$pr_json" | tr -d '\r'; }
