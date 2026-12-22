@@ -34,6 +34,7 @@
 #   request-<session>.json  what the owner asked for, until run-<session>.json is written
 #   issue-<N>.json       the issue's stage and its counters. `want` is an agent to start,
 #                        `back` one that has returned and was not looked at yet.
+#   setup-<N>.pid        the setup of the issue's worktree while it runs; a later call waits for it
 # Stages: acceptance, accepted, execute, preflight, evaluate, merge, then merged; or parking,
 # then parked. This script is the only place that parks.
 set -uo pipefail
