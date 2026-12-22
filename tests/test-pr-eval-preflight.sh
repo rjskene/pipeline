@@ -96,6 +96,7 @@ chmod +x "$TMP/scripts/check-cross-cutting-guards.sh" "$TMP/scripts/check-branch
 #   pr view <n> --json statusCheckRollup      -> $STUB_ROLLUP (exit 1 when
 #                                                STUB_ROLLUP_FAIL=1)
 #   pr view <n> --json baseRefName,mergeable  -> {$STUB_BASE,$STUB_MERGEABLE}
+#   pr view <n> --json headRefName            -> $STUB_HEAD
 #   issue view <n> --json labels              -> $STUB_LABELS
 #   issue view <n> --json closedBy...         -> the script's REAL --jq over
 #                                                $STUB_CLOSING_JSON when set,
@@ -143,6 +144,10 @@ case "$ALL" in
   *"pr view"*"baseRefName"*)
     printf '{"baseRefName":"%s","mergeable":"%s"}\n' \
       "${STUB_BASE:-staging}" "${STUB_MERGEABLE:-MERGEABLE}"
+    exit 0
+    ;;
+  *"pr view"*"headRefName"*)
+    printf '%s\n' "${STUB_HEAD:-}"
     exit 0
     ;;
   *"issue view"*"--json labels"*)
@@ -905,6 +910,33 @@ if grep -q 'in:body' "$STUB_GH_CALLS"; then
   fail_msg "case 26b: fell through to the in:body search after the refusal: $(cat "$STUB_GH_CALLS")"
 else
   pass_msg "case 26b: no in:body search after the refusal"
+fi
+
+# ---------------------------------------------------------------------------
+# Cases 26c-d (#1770): the closing-PR stage resolves the PR without a round, so
+# the guard cwd is settled by the PR's head branch, never by the first match.
+# ---------------------------------------------------------------------------
+
+inc_scenario "Case 26c: several rounds -> guards run in the one on the PR's head branch"
+reset_with_section
+run_pf_proj STUB_CLOSING_PR=300 STUB_HEAD=feature/b
+expect_line "closing PR on round b" "PREFLIGHT=ok REASON=none PR=300 FIXED=none"
+expect_shape "case 26c"
+if grep -qF "cwd=$PROJ/.claude/worktrees/wt-1445-b" <<<"$ERR" && ! grep -q 'wt-1445-a' <<<"$ERR"; then
+  pass_msg "case 26c: guards ran in wt-1445-b only"
+else
+  fail_msg "case 26c: guards did not run in wt-1445-b only; stderr: ${ERR:-<none>}"
+fi
+
+inc_scenario "Case 26d: no round is on the PR's head branch -> block guards, no guard runs"
+reset_with_section
+run_pf_proj STUB_CLOSING_PR=300 STUB_HEAD=feature/gone
+expect_line "closing PR on no round" "PREFLIGHT=block REASON=guards PR=300 FIXED=none"
+expect_shape "case 26d"
+if grep -q 'refusing to pick' <<<"$ERR" && ! grep -q 'cwd=' <<<"$ERR"; then
+  pass_msg "case 26d: refusal on stderr, no guard ran"
+else
+  fail_msg "case 26d: expected a refusal and no guard run; stderr: ${ERR:-<none>}"
 fi
 
 summary_and_exit
