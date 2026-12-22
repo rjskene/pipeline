@@ -32,4 +32,5 @@ drive
 next_check WP7-1s "CI pending or deferred: the loop is called again and nothing is parked; green CI is merged" \
   'merged 1 && [ "$DEFERRED" = "WAIT reason=ci 3" ] && [ "$ONE" = "WAIT reason=ci WAIT reason=ci merge pr-open" ]'
 next_check WP7-1s "... CI that never ends is parked after four hours" 'parked 3 gate-ci-pending'
+next_check - "the merge loop's own limit leaves room for the gate's waits before the session's timeout" '[ "$(sort -nu "$G/walls" | paste -sd,)" = 1,400 ]'
 next_check WP7-1t "any other answer of the gate parks with its token" 'parked 2 gate-verdict-untrusted'

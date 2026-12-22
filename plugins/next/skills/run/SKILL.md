@@ -12,10 +12,10 @@ A script decides every step. You call it, start the agents it names, and call it
 ## The call
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/next-step.sh" --session "${CLAUDE_SESSION_ID}" $ARGUMENTS
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/next-step.sh" --session "${CLAUDE_SESSION_ID}" --start $ARGUMENTS
 ```
 
-Run it in the foreground with the Bash `timeout` at `600000`, alone, without a pipe. Later calls are the same one without the arguments. Calling it once too often is safe.
+Run it in the foreground with the Bash `timeout` at `600000`, alone, without a pipe. Later calls, also after an error, are the same one without `--start` and the arguments. Calling that once too often is safe.
 
 Show the owner its lines as they are. The last ones say what to do.
 
@@ -29,7 +29,7 @@ Show the owner its lines as they are. The last ones say what to do.
   Then end your turn.
 - **`WAIT reason=agents`**: end your turn. Call the script again when an agent returns.
 - **`WAIT reason=ci`**: call the script again at once.
-- **`PAUSE resume_at=<time> cron=<path>`**: read that file and arm the one cron it describes with CronCreate, word for word, unless CronList already shows it. Tell the owner when the run goes on, and end your turn. When the cron says to resume, make the call above with `--resume`.
+- **`PAUSE resume_at=<time> cron=<path>`**: read that file and arm the one cron it describes with CronCreate, word for word, unless CronList already shows it. Tell the owner when the run goes on, and end your turn. When the cron says to resume, make a later call with `--resume`.
 - **`DONE summary=<path>`**: print that file and end your turn.
 - **`REFUSED reason=<token>`**: tell the owner the message above it, which names the fix, and end your turn.
 

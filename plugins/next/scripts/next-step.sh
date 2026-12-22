@@ -3,7 +3,10 @@
 # script work that is due, saves the state and prints what the session does next. Every step
 # can be repeated: a call that is killed loses nothing, and one too many changes nothing.
 #
-# Usage: next-step.sh --session <id> [<issue>...] [--campaign] [--resume] [--idle]
+# Usage: next-step.sh --session <id> [--start] [<issue>...] [--campaign] [--resume] [--idle]
+#   --start     the owner asks for a run. Without it a call never starts a second run in a
+#               session: after the end of one it answers DONE again. What was asked is kept
+#               until the run is there, so a call that failed before that is repeated without it
 #   <issue>...  the slate of a new run, --campaign its order in legs; ignored once it runs
 #   --resume    take over the live runs of other sessions; with none, start a run that also
 #               takes up the issues labelled in-progress and pr-open
@@ -19,13 +22,15 @@
 #   WAIT reason=ci                 call again at once
 #   PAUSE resume_at=<time> cron=<path>    the usage gate; the file holds the cron to arm
 #   DONE summary=<path>            the run has ended
-#   REFUSED reason=no-ci           no run was started; the lines above say why
+#   REFUSED reason=no-ci           no run was started; the lines above say why. The next call
+#                                  tries the same again
 # Exit: 0 with an instruction, 1 on an error of its own (no instruction: call again),
 # 2 usage error.
 #
 # State, in .claude/scratch/pipeline-next/ of the main checkout:
 #   run-<session>.json   the waves, `out` (the agents that are out) and what became of every
 #                        issue. Its .lock is held during a call.
+#   request-<session>.json  what the owner asked for, until run-<session>.json is written
 #   issue-<N>.json       the issue's stage and its counters. `want` is an agent to start,
 #                        `back` one that has returned and was not looked at yet.
 # Stages: acceptance, accepted, execute, preflight, evaluate, merge, then merged; or parking,
@@ -35,6 +40,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOKS="$SELF_DIR/../hooks"
 SLOW_BY=30          # a slow step starts only in the first seconds of a call ...
 LIMIT=480           # ... and gets this many, so that both fit in the session's 600
+MERGE_LIMIT=400     # The merge loop looks at its limit before it calls the gate, which can then
+                    # wait three times 55 seconds: for the head, the checks and the merge state
 PENDING_MAX=14400   # how long CI may stay pending for one commit
 TRIES=3             # calls that repeat a step which failed for a passing reason
 LAG=12              # ... which waits for GitHub to show a pushed commit
@@ -43,12 +50,13 @@ STAGES='ready|in-progress|pr-open|block-failed'
 note() { echo "next-step.sh: $*" >&2; }
 # Never call this inside $( ): only the subshell would end.
 die() { note "$@"; exit 1; }
-usage() { echo "Usage: next-step.sh --session <id> [<issue>...] [--campaign] [--resume] [--idle]" >&2; exit 2; }
+usage() { echo "Usage: next-step.sh --session <id> [--start] [<issue>...] [--campaign] [--resume] [--idle]" >&2; exit 2; }
 
-session="" campaign=false resume=0 idle=0 named=()
+session="" start=0 campaign=false resume=0 idle=0 named=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --session) [[ "${2:-}" =~ ^[A-Za-z0-9_-]+$ ]] || usage; session="$2"; shift ;;
+    --start) start=1 ;;
     --campaign) campaign=true ;;
     --resume) resume=1 ;;
     --idle) idle=1 ;;
@@ -90,6 +98,7 @@ unset MANUAL_MERGE CLAUDE_PLUGIN_ROOT
 trees="$root/.claude/worktrees"
 STATE="$root/.claude/scratch/pipeline-next"
 RUN="$STATE/run-$session.json"
+REQUEST="$STATE/request-$session.json"
 SUMMARY="$STATE/summary-$session.md"
 RECORDS="$STATE/dispatches.jsonl"
 mkdir -p "$STATE" || die "cannot write in $STATE"
@@ -509,7 +518,9 @@ stage_execute() {
     *) transient "$n" executor-incomplete "next-verify-executor.sh gave no answer: $(last_error)" ;;
   esac
 }
-limit() { if [[ "$1" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$1" -lt "$LIMIT" ]; then echo "$1"; else echo "$LIMIT"; fi; }
+limit() { # <seconds> [<at most>]
+  if [[ "$1" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$1" -lt "${2:-$LIMIT}" ]; then echo "$1"; else echo "${2:-$LIMIT}"; fi
+}
 
 # --- Preflight ------------------------------------------------------------------------------------
 # find_pr <issue>: its open pull request, into PR.
@@ -520,12 +531,14 @@ find_pr() {
   [ "$(i_get "$1" .pr)" = "$PR" ] || i_put "$1" '.pr=$p' --argjson p "$PR"
 }
 # read_ci <PR>: CI is failed, pending, green, none, odd (a check that will never be green) or
-# unread, for the worktree's commit; FAILED has one object for each failed check.
+# unread, for the worktree's commit; FAILED has one object for each failed check. Of two entries
+# with one name the last counts, as in the gate and the preflight: the other is a run before it.
 read_ci() {
   local view
   CI=unread FAILED=""
   view="$(gh pr view "$1" --repo "$repo" --json headRefOid,statusCheckRollup 2>"$tmp/err" </dev/null)" || return
   [ "$(jq -r .headRefOid <<<"$view")" = "$(git -C "$WT" rev-parse HEAD)" ] || { echo "its head is not the worktree's commit" > "$tmp/err"; return; }
+  view="$(jq '.statusCheckRollup |= (group_by(.name // .context) | map(last))' <<<"$view")"
   FAILED="$(jq -c '.statusCheckRollup[] | {name: (.name // .context), url: (.detailsUrl // .targetUrl // ""), state: (.conclusion // .state // "")}
     | select(.state | IN("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"))' <<<"$view")"
   CI="$(jq -r --arg failed "$FAILED" '[.statusCheckRollup[] | if (.status // "COMPLETED") != "COMPLETED" then "PENDING" else .conclusion // .state // "" end]
@@ -606,7 +619,7 @@ flagged() { # <issue> <token>
 merge_wave() {
   local n line log
   slow || return
-  PIPELINE_MERGE_LOOP_WALL_SECS="$(limit "${PIPELINE_MERGE_LOOP_WALL_SECS:-540}")" \
+  PIPELINE_MERGE_LOOP_WALL_SECS="$(limit "${PIPELINE_MERGE_LOOP_WALL_SECS:-540}" "$MERGE_LIMIT")" \
     bash "$SELF_DIR/fullsend-merge-loop.sh" "$@" > "$tmp/loop" 2>"$tmp/loop-err" </dev/null
   grep -E '^(ORDER|MERGE|BLOCK|LOOP): ' "$tmp/loop"
   log="$(sed -n 's/^LOOP: log=//p' "$tmp/loop" | tail -n 1)"
@@ -1005,24 +1018,46 @@ settle_takeover() {
 }
 
 # --- The call ------------------------------------------------------------------------------------------------------------------
-status="$(jq -r '.status // empty' "$RUN" 2>/dev/null)"
-taker="$(jq -r '.taken_by // empty' "$RUN" 2>/dev/null)"
-if [ -n "$taker" ] && jq -e "$live" "$STATE/run-$taker.json" >/dev/null 2>&1; then
-  printf '# Run %s\n\nSession %s has taken this run over.\n' "$session" "$taker" > "$SUMMARY"
+# ended: this session's run is over and no other was asked for. Its summary once more.
+ended() {
+  local taker; taker="$(jq -r '.taken_by // empty' "$RUN" 2>/dev/null)"
+  [ "${#named[@]}" -eq 0 ] && [ "$campaign" = false ] || note "the run of this session has ended; only --start begins another"
+  if [ -n "$taker" ]; then
+    printf '# Run %s\n\nSession %s has taken this run over.\n' "$session" "$taker" > "$SUMMARY"
+  elif [ ! -f "$SUMMARY" ]; then
+    [ -n "$status" ] || die "$RUN cannot be read"
+    finish "$status"
+  fi
   echo "DONE summary=$SUMMARY"; exit 0
-fi
+}
+# ask: what this call shall start, from its own arguments or from those kept in REQUEST.
+ask() {
+  if [ "$start" = 0 ] && [ -s "$REQUEST" ]; then
+    [ "${#named[@]}" -eq 0 ] && [ "$campaign" = false ] || note "the run asked for first is started; the issues and --campaign are ignored"
+    { read -r resume; read -r campaign; read -ra named; } < <(jq -r '.resume, .campaign, (.named | join(" "))' "$REQUEST")
+    return
+  fi
+  if [ "$start" = 0 ]; then
+    [ ! -e "$RUN" ] && [ ! -e "$SUMMARY" ] || ended
+    [ "$idle" = 0 ] || die "this session has no run"
+  fi
+  put "$REQUEST" '{named: $n, campaign: $c, resume: $r}' --argjson n "$(json_list "${named[@]}")" --argjson c "$campaign" --argjson r "$resume"
+}
+
+status="$(jq -r '.status // empty' "$RUN" 2>/dev/null)"
 case "$status" in
   running|paused|stalled)
     [ "${#named[@]}" -eq 0 ] && [ "$campaign" = false ] || note "the run is under way; the issues and --campaign are ignored"
     r_put '.status="running"'
     [ "$(r_get '.lost != null')" != true ] || settle_takeover ;;
   *)
-    if [ "$idle" = 1 ] && [ -f "$SUMMARY" ]; then echo "DONE summary=$SUMMARY"; exit 0; fi
+    ask
     sib next-resolve-role.sh --table || die "a routing setting is not valid"
     orchestrator_line
     idle=0
     [ "$resume" = 1 ] && take_over || start_run ;;
 esac
+rm -f -- "$REQUEST"
 
 leak_check
 [ "$(r_get '.redo != null')" != true ] || begin_again
