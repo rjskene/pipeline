@@ -1,6 +1,6 @@
 # Acceleration plan: order of work after the drill, the start table, and the brief for the pipeline-next briefs
 
-**Date:** 2026-12-21. **Status:** the owner approved the plan ("Approve everything", nine decisions, section 2) and then answered the three later decisions (section 9). Amended on 2026-12-21 for the owner's next direction, one standing build session (sections 13 to 15). Amended on 2026-12-22 for more work at once (section 16). Two spends before the weekly reset still need the owner's word, and the first campaign also needs the usage-gate mute put back (section 5); one small decision is new (section 13).
+**Date:** 2026-12-21. **Status:** the owner approved the plan ("Approve everything", nine decisions, section 2) and then answered the three later decisions (section 9). Amended on 2026-12-21 for the owner's next direction, one standing build session (sections 13 to 15). Amended on 2026-12-22 for more work at once (section 16); its four decisions are the owner's, and its pull request merges only after they are answered. Two spends before the weekly reset still need the owner's word, and the first campaign also needs the usage-gate mute put back (section 5); one small decision is new (section 13).
 **Baseline:** `staging` at `72a9937` (PR 1775 merged) for the counts; the state in sections 1 and 3 was read at `8639d16` (PR 1780 merged), and the usage gate's on the host at about 18:50 UTC on 2026-12-21.
 **Scope:** what runs after the proof drill, in what order, and on what condition the lead starts each piece, through WP9 of the [pipeline-next spec](../specs/2026-12-20-pipeline-next-design.md). The WP1 to WP9 briefs are not here: section 6 holds the brief for the work that writes them. Standing rules are in [docs/dev-structure.md](../../dev-structure.md) and are not repeated.
 **Source:** a draft made by read-only workflow agents inside the lead. This session checked it against the repository; section 12 lists what changed.
@@ -465,7 +465,11 @@ The lead sends this block to the standing build session as one message. It is th
 
 **Owner, verbatim, in the lead's session and relayed by the lead:** "and increase parallelism as well", after "Go on all three" for the `author` session, the first campaign and stage 2. On usage: "weekly 2x usage that resets on Thursday".
 
-**Status:** the numbers and the order below are this session's proposal. They are in force once the owner has answered the four decisions at the end and this pull request has merged.
+**Status:** the numbers and the order below are this session's proposal, and the four decisions at the end are the owner's.
+
+- **In force from this pull request's merge,** and not before: the standing rules, the start tables and the briefs change with it.
+- **It merges only after the owner has answered.** Until then the pull request is a draft, and `merge-pr.sh` refuses a draft (`state=DRAFT`, line 63).
+- **Four times yes:** the lead marks it ready and merges it as it is. **Any no:** it comes back to this session, which takes that part out before the merge. So `staging` never holds a value the owner has not approved.
 
 **What bounds work on this host** (read on 2026-12-22 at about 00:35 UTC)
 
@@ -488,14 +492,14 @@ The lead sends this block to the standing build session as one message. It is th
 | WP8's headless sessions at a time | not stated | 4 | the cost measured above |
 | `trunk` sessions; `lab` measurements; a campaign beside a measurement | 1; 1; never | unchanged | the lease; usage is shared |
 
-- **Step back.** If a full suite run overruns the 600 s cap, or a test fails in the parallel pass and passes on the serial retry in two full runs in a row, the build session goes back to 3 and 2 and says so in its report.
+- **Step back.** If a full suite run overruns the 600 s cap, or a test fails in the parallel pass and passes on the serial retry in two full runs in a row, the build session goes back to 3 and 2 and says so in its report. The rule is part of the limits bullet of `docs/dev-structure.md` and of rule 2.2 of the briefs document.
 - Nothing here is measured at 6 slices. The packages after WP1 are the measurement.
 
 **Order**
 
 | Change | Was | Proposed | What it removes | Risk |
 |---|---|---|---|---|
-| WP5 and WP6 are sent with WP4 | after WP4's pull request merged | when WP1's pull request has merged | the wait for WP4's build, full run, CI and review | WP5 is built against an interface, not merged code. The spec fixes it (6.5: the output line of `next-lock.sh verify`); WP5 tests against a stub until WP4 merges |
+| WP5 and WP6 are sent with WP4 | after WP4's pull request merged | when WP1's pull request has merged | the wait for WP4's build, full run, CI and review | WP5 is built against an interface, not merged code: the output line of `next-lock.sh verify`. The spec gives it in 6.5 under [Proposed], so WP4's brief now tells WP4 to keep it and pins it with a named case; WP5 tests against a stub until WP4 merges, then reads WP4's departures and has one case that runs the merged script |
 | WP8 starts earlier | WP7 sent | the first campaign has reported | a wait for packages it does not use | it delays the second campaign, which may not run beside a measurement |
 
 - **Pull requests still open one after another** along the chain WP4, WP5, WP6, WP7, WP9. Each takes `staging` in after the one before has merged, runs the full suite and then opens. So the table "What each package needs merged before its pull request opens" in section 3 holds as it was.
@@ -515,13 +519,14 @@ The lead sends this block to the standing build session as one message. It is th
 - Nothing it has built. WP1's brief (5.3 of the briefs document) is unchanged.
 - From this amendment's merge its limit is 4 slices while the first campaign holds the lease, and 6 after. WP1's last three slices (doctor, init, the config example) may run at the same time.
 - Slices that are running finish as they are. No slice is split again.
-- The lead tells it in one message that quotes the limits line of `docs/dev-structure.md`. The message does not start with `ROLE:`, so the guard does not read it as a brief. The limit is text (rule R9): nothing waits for the main checkout to be level.
+- The lead tells it in one message that quotes the whole limits bullet of `docs/dev-structure.md`, which carries the step-back rule. The message does not start with `ROLE:`, so the guard does not read it as a brief. The limit is text (rule R9): nothing waits for the main checkout to be level.
 
 **Lead steps this adds**
 
+1. When the owner has answered the four decisions: on four times yes, `gh pr ready <this pull request>`, then `merge-pr.sh`; on any no, back to this session first.
 1. After this pull request merges: the message to the build session, above.
-2. At WP1's merge: send WP4, WP2, WP3, WP5, WP6, each as its own brief.
-3. When the first campaign has reported and `LEASE=free`: start the `lab` session with brief 5.10. On a turn that a report began, that is a card for the owner.
+1. At WP1's merge: send WP4, WP2, WP3, WP5, WP6, each as its own brief.
+1. When the first campaign has reported and `LEASE=free`: start the `lab` session with brief 5.10. On a turn that a report began, that is a card for the owner.
 
 **Owner decisions**
 
@@ -536,15 +541,15 @@ The lead sends this block to the standing build session as one message. It is th
 
 | File | Change |
 |---|---|
-| `docs/dev-structure.md` | packages side by side, not two; the limits line (6 and 4; what is not a slice); rule R9's "a slice over the limit" |
-| `tests/test-dev-structure-doc.sh` | the two cases that pin the numbers; "3 slices at once" joins the old limits that must be gone. A gate file: `merge-pr.sh` merges it and names it in a comment |
+| `docs/dev-structure.md` | packages side by side, not two; the limits bullet (6 and 4; what is not a slice; the step back); rule R9's "a slice over the limit" |
+| `tests/test-dev-structure-doc.sh` | the two cases that pin the numbers, one for what is not a slice and one for the step back; "3 slices at once" joins the old limits that must be gone. A gate file: `merge-pr.sh` merges it and names it in a comment |
 | this document | header; section 3 (order, departures); section 4 (the limits line, four rows, one bullet); section 13 (two lines); this section |
-| the briefs document | 2.2 (limits), 2.11 (WP8's sessions), 2.12 (WP5 added); the start table's rows for the first campaign, WP5, WP6 and WP8; section 4's table; WP5's brief (5.7) |
+| the briefs document | 2.2 (limits, the step back), 2.11 (WP8's sessions), 2.12 (WP5 added; departures read again; who uses a stub); the start table's rows for the first campaign, WP5, WP6 and WP8; section 4's table; WP4's brief (5.6: keep the lock's output line, one case); WP5's brief (5.7: built beside WP4, one case on the merged script) |
 
 **Verified**
 
 - `bash tests/test-dev-structure-doc.sh` exits 0 with the new numbers.
-- The guard's start check, dry run, allows the amended WP5 brief.
+- The guard's start check, dry run, allows the amended WP4, WP5 and WP6 briefs.
 - WP4, WP5 and WP6 share no path in `OWNS`, nor do they with WP2 or WP3 (a script over the briefs' `OWNS` lines).
 - `merge-pr.sh` does not hold a pull request for a gate file: it merges and posts a comment that names the file (lines 115 and 129 to 132).
 

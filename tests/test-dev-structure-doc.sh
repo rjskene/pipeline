@@ -67,6 +67,7 @@ has "the owner's stuck-builder sentence is quoted" "$MESSAGES" "\"If the builder
 has "limit: 6 slices at once in total" "$LIMITS" '6 slices at once in total'
 has "limit: 4 slices while a campaign holds the lease" "$LIMITS" 'in total, 4 while a campaign holds the lease'
 has "limit: an agent that only reads is not a slice" "$LIMITS" 'an agent that only reads, or writes only in a temp folder, is not one'
+has "limit: the step back to 3 and 2" "$LIMITS" 'the build session goes back to 3 and 2 and says so in its report'
 has "limit: one full test run at a time, by the build session" "$LIMITS" 'One full test run at a time, run by the build session'
 has "limit: 1 trunk and 1 lab measurement, never a campaign and a measurement together" "$LIMITS" '1 `trunk` and 1 `lab` measurement, and no campaign and measurement at the same time'
 for old in '3 slices at once' 'working subsessions' 'slices per build session' '2 `build` sessions beside' 'fourth build session'; do

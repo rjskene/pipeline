@@ -154,7 +154,9 @@ standing rules are here and are not repeated in it.
   `SESSION:` line per worktree branch, so it lists packages and slices too.
 - At most 6 slices at once in total, 4 while a campaign holds the lease. One full
   test run at a time, run by the build session. A slice writes code in a package;
-  an agent that only reads, or writes only in a temp folder, is not one.
+  an agent that only reads, or writes only in a temp folder, is not one. If a full
+  run overruns its 600 s cap, or passes only on the serial retry twice in a row,
+  the build session goes back to 3 and 2 and says so in its report.
 - At most 1 `trunk` and 1 `lab` measurement, and no campaign and measurement at
   the same time.
 - **While a campaign holds the lease**, `merge-pr.sh` delays a pull request that

@@ -25,7 +25,7 @@ Every build brief's `CONTEXT` names this section. A builder reads it before the 
 ### 2.2 Branch, folder, slices and tests
 
 - One folder and one branch per package inside the build session's worktree, as the plan's section 13 describes. The brief names the branch `claude/<package>`.
-- **Slice limits** (plan, sections 4 and 16): 6 slices at once in total across all packages, 4 while a campaign holds the lease, and one full test run at a time.
+- **Slice limits** (plan, sections 4 and 16): 6 slices at once in total across all packages, 4 while a campaign holds the lease, and one full test run at a time. If a full run overruns its 600 s cap, or passes only on the serial retry twice in a row, the build session goes back to 3 and 2 and says so in its report.
 - Each brief says which slices may run at the same time. Slices that run together get disjoint files and their own slice worktree; the build session merges their commits.
 - **[Here]** That holds for test files too. Where slices that run together have cases in one test file, the build session writes that file's frame first, and each slice puts its cases in its own fragment, `tests/fixtures/next-wp<n>/cases-<slice>.sh`, which the frame sources.
 - **A slice runs only the test files named in its prompt,** each of them a `tests/test-next-*.sh` file of its package. It never runs `scripts/run-test-suite.sh`.
@@ -129,7 +129,8 @@ WP5 writes it, WP2 reads it, and WP2 is built first, so the format is fixed here
 ### 2.12 Pull requests
 
 - One pull request per package, against `staging`, titled as its brief says: `<type>(next): WP<n> ...`, which passes `scripts/check-conventional-title.sh` and which the command in 2.9 finds.
-- "It opens its pull request only after ..." (WP5, WP6, WP9) means: build beside the other package, then take `staging` in once that package has merged, run the checks again and open the pull request. Until then the package tests against a stub of what the other ships, kept under its own `tests/fixtures/next-wp<n>/`.
+- "It opens its pull request only after ..." (WP5, WP6, WP9) means: build beside the other package; once that package has merged, take `staging` in, read its "Departures from the spec" (step 2 of 2.1, again), run the checks again and open the pull request.
+- Until then WP5 and WP6 test against a stub of what the earlier package ships, kept under their own `tests/fixtures/next-wp<n>/` and never at the real path under `plugins/next/`. WP5's brief names one case that runs the merged script and no stub. WP9 uses no stub: its docs test runs once WP7 has merged.
 
 ## 3. Start table
 
@@ -325,12 +326,13 @@ No condition changed. The spec forced no change.
 
     ROLE: build
     GOAL: an acceptance agent turns cases into failing tests, and one script records and verifies the lock on them.
-    CONTEXT: Spec: docs/superpowers/specs/2026-12-20-pipeline-next-design.md, WP4 in section 11, with sections 6.4, 6.5 and 7. Common rules: docs/superpowers/plans/2026-12-21-pipeline-next-build.md, section 2; word budget in 2.5. Branch `claude/next-wp4`. No spike.
+    CONTEXT: Spec: docs/superpowers/specs/2026-12-20-pipeline-next-design.md, WP4 in section 11, with sections 6.4, 6.5 and 7. Common rules: docs/superpowers/plans/2026-12-21-pipeline-next-build.md, section 2; word budget in 2.5. Branch `claude/next-wp4`. No spike. WP5 is built beside this package against the output line of `next-lock.sh verify` as the spec's 6.5 gives it ([Proposed] there): keep that line and its exit codes. If it has to change, send the lead one question first (2.10); do not record it as a departure.
       - Slices, at the same time: (a) next-lock.sh with its six cases, (b) the `acceptance` agent.
     OWNS: plugins/next/agents/acceptance.md; plugins/next/scripts/next-lock.sh; tests/test-next-lock.sh; tests/fixtures/next-wp4/**
     OFF-LIMITS: everything else; gate files
     DONE: pull request open against staging, titled `feat(next): WP4 acceptance and lock`; CI green
       - `bash tests/test-next-lock.sh | grep -o 'PASS: WP4-[0-9]*' | sort -u | wc -l` prints `6`, and the script exits 0
+      - `bash tests/test-next-lock.sh | grep -c 'PASS: verify prints the line of spec 6.5'` prints `1`: for each of the four states the whole output of `next-lock.sh verify <issue>` matches `^LOCK=(ok|mismatch|recheck|error) issue=#[0-9]+ files=[^ ]+$`
       - `wc -w < plugins/next/agents/acceptance.md` prints at most `500`
       - `bash tests/test-next-words.sh`, `bash tests/test-next-config-names.sh` and `bash scripts/build-next-plugin.sh --check` exit 0
       - `bash scripts/run-test-suite.sh` exits 0
@@ -341,12 +343,13 @@ No condition changed. The spec forced no change.
 
     ROLE: build
     GOAL: an executor that cannot stop on a red check, a guard on what stage agents may run, and a script that proves an executor finished.
-    CONTEXT: Spec: docs/superpowers/specs/2026-12-20-pipeline-next-design.md, WP5 in section 11, with sections 4.4, 5.3 and 6.7. Common rules: docs/superpowers/plans/2026-12-21-pipeline-next-build.md, section 2; the dispatch record this package writes is fixed in 2.6; word budget in 2.5. Branch `claude/next-wp5`. Build beside WP4, but open the pull request only after WP4's has merged and `staging` is taken in (2.12): next-check.sh calls `next-lock.sh verify <issue>`, whose output line the spec fixes in 6.5; until then test against a stub of it under tests/fixtures/next-wp5/. Spikes V1, V2 and V3; V1's fallback is the spec's: next-verify-executor.sh drives the loop under the same cap. The agent guard's pr-eval branch ships here and calls next-eval-fix-check.sh only if that file exists.
+    CONTEXT: Spec: docs/superpowers/specs/2026-12-20-pipeline-next-design.md, WP5 in section 11, with sections 4.4, 5.3 and 6.7. Common rules: docs/superpowers/plans/2026-12-21-pipeline-next-build.md, section 2; the dispatch record this package writes is fixed in 2.6; word budget in 2.5. Branch `claude/next-wp5`. Build beside WP4, but open the pull request only after WP4's has merged and `staging` is taken in (2.12): next-check.sh calls `next-lock.sh verify <issue>`, whose output line is the spec's 6.5 ([Proposed] there; WP4's brief keeps it); until then test against a stub of it under tests/fixtures/next-wp5/, and after WP4's merge read WP4's departures first. Spikes V1, V2 and V3; V1's fallback is the spec's: next-verify-executor.sh drives the loop under the same cap. The agent guard's pr-eval branch ships here and calls next-eval-fix-check.sh only if that file exists.
       - Slices. At the same time: (a) next-check.sh and next-verify-executor.sh, (b) next-agent-guard.py, (c) the `executor` agent. Then: next-on-agent-stop.py and the hooks file entries, which need (a).
     OWNS: plugins/next/agents/executor.md; plugins/next/hooks/next-on-agent-stop.py; plugins/next/hooks/next-agent-guard.py; plugins/next/hooks/hooks.json; plugins/next/scripts/next-check.sh; plugins/next/scripts/next-verify-executor.sh; tests/test-next-check.sh; tests/test-next-agent-guard.sh; tests/fixtures/next-wp5/**
     OFF-LIMITS: everything else; gate files; the copied hooks
     DONE: pull request open against staging, titled `feat(next): WP5 execute and check loop`; CI green
       - `for t in check agent-guard; do bash tests/test-next-$t.sh; done | grep -o 'PASS: WP5-[0-9]*' | sort -u | wc -l` prints `8`, and both scripts exit 0
+      - `bash tests/test-next-check.sh | grep -c 'PASS: next-check runs the shipped next-lock.sh'` prints `1`: with plugins/next/scripts/next-lock.sh and no stub, next-check.sh prints `CHECK=green` on a fixture whose lock is ok and `CHECK=red` on one whose lock is a mismatch
       - `bash tests/test-next-check.sh | grep -c 'PASS: WP5-3.*dispatches.jsonl'` prints at least `1`
       - `wc -w < plugins/next/agents/executor.md` prints at most `600`
       - `bash tests/test-next-words.sh`, `bash tests/test-next-config-names.sh`, `bash tests/test-next-build.sh` and `bash scripts/build-next-plugin.sh --check` exit 0
