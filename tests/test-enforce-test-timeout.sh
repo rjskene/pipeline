@@ -156,6 +156,12 @@ BG_ALLOW_CMDS=(
   'bash scripts/run-test-suite.sh &> .claude/scratch/s.log &'
   'bash scripts/run-test-suite.sh > s.log 2>&1 & echo started'
   'bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-test-suite.sh > "$OUT/s.log" 2>&1 &'
+  # #1764: `>|` and quoted log targets
+  'bash tests/test-a.sh >| a.log 2>&1 &'
+  'bash tests/test-a.sh 1>| a.log 2>&1 & echo started'
+  'bash tests/test-a.sh >|"$D/a.log" 2>&1 &'
+  "bash tests/test-a.sh > 'a.log' 2>&1 &"
+  'bash tests/test-a.sh >> "my logs/a.log" 2>&1 & echo started'
 )
 for c in "${BG_ALLOW_CMDS[@]}"; do
   expect_rc 0 "bg allow: $c" "$(payload "$c")"
@@ -177,6 +183,10 @@ BG_DENY_CMDS=(
   '(bash tests/test-a.sh > a.log 2>&1 &)'
   'bash tests/test-a.sh > $(mktemp) 2>&1 &'
   'cd /x && bash tests/test-a.sh 2>&1'
+  'bash tests/test-a.sh 2>| a.log &'
+  'bash tests/test-a.sh >| a.log 2>&1'
+  'bash tests/test-a.sh >| a.log 2>&1 & wait'
+  'bash tests/test-a.sh | tee ">| a.log" &'
 )
 for c in "${BG_DENY_CMDS[@]}"; do
   expect_rc 2 "bg deny: $c" "$(payload "$c")"
