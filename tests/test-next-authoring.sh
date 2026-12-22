@@ -56,6 +56,6 @@ front() {
 }
 
 for part in body create-issues repro consolidate; do
-  source "$FIX/cases-$part.sh"
+  next_has "$FIX/cases-$part.sh" && source "$FIX/cases-$part.sh"
 done
 next_done

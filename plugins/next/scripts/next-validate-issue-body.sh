@@ -20,13 +20,19 @@
 #   case-heading         a level-3 heading there is not `### A<n>: <title>` or `### A<n> (review): <title>`,
 #                        with one space after the number signs; or a case stands where the
 #                        run does not look: indented, under another heading level, as bold
-#                        text, or in another section
+#                        text, or in another section; or the run would count other cases
+#                        than these, see "Cases" below
 #   case-number          the cases do not count A1, A2, A3 without a gap or a repeat
 #   case-given, case-when, case-expected   a case lacks that field, or the field is empty
 #   affected-path        a line under Affected areas from which the run reads no path, or not
 #                        every file name: see "Affected areas" below
 #   placeholder          a `<...>` of the template is not filled in
 # Exit: 0 ok, 1 invalid, 2 usage error or unreadable input (no BODY= line).
+#
+# Cases: next-post-eval.sh takes out code fences, but no HTML comments. So the run counts a case
+# heading in a comment, and a heading or a code fence in a comment can hide the cases below it.
+# This script reads the body the same way too, and refuses it when the two give other cases or
+# other (review) marks. A comment that changes neither may hold what it likes.
 #
 # Affected areas: a file name is a word with an extension that _extract-body-paths.sh knows,
 # or with a slash and the path of a file of the project. The run reads the names with that
@@ -61,7 +67,8 @@
 # code marks or a file of the project. Not seen: that a name holds a space, that letters or
 # digits are joined to its front, or that it is meant from a folder named in another item.
 #
-# Headings, fields and placeholders inside a code fence or an HTML comment do not count.
+# Headings, fields and placeholders inside a code fence or an HTML comment do not count, but see
+# "Cases" for a comment that the run reads otherwise.
 # Section and field names match in any case; CRLF line endings are fine.
 set -uo pipefail
 # shellcheck source=scripts/_extract-body-paths.sh
@@ -93,10 +100,11 @@ problem() { problems+=("$1"); echo "$1: $2" >&2; }
 seen=" "; filled=" "      # sections found, and those that hold text
 section=""                # the section the current line is in
 cases=0                   # case headings so far
+declare -A own=() run=()  # by case id: test or review, as read here and as the run reads it
 case_id=""; field=""      # the case and the field the current line is in
 fields=" "                # the fields of that case that hold text
 in_comment=0; fence=""
-section_problems=(); case_problems=(); placeholders=()
+section_problems=(); case_problems=(); reader_problems=(); placeholders=()
 
 # has_text <line>: more than blanks and the marks of a list, a rule or emphasis.
 has_text() { [ -n "${1//[-*+_[:space:]]/}" ]; }
@@ -114,6 +122,49 @@ close_case() {
     [[ "$fields" == *" $f "* ]] || case_problems+=("case-$f|$case_id has no text for ${f}")
   done
   case_id=""; field=""; fields=" "
+}
+
+# outside_fences, read_as_run: how next-post-eval.sh finds the cases of an issue, line for line,
+# but for the name of the array. The tests compare the two.
+outside_fences() {
+  awk '
+    { bare = $0; sub(/^[ \t]*([-*+][ \t]+)?/, "", bare) }
+    fence != "" { if (index(bare, fence) == 1 && bare !~ ("[^ \t" substr(fence, 1, 1) "]")) fence = ""; next }
+    bare ~ /^(```|~~~)/ {
+      mark = substr(bare, 1, 1); n = 0
+      while (substr(bare, n + 1, 1) == mark) n++
+      # A backtick later on the line makes it inline code.
+      if (mark == "~" || index(substr(bare, n + 1), "`") == 0) { fence = substr(bare, 1, n); next }
+    }
+    { print }'
+}
+trim() { REPLY="${1#"${1%%[![:space:]]*}"}"; REPLY="${REPLY%"${REPLY##*[![:space:]]}"}"; }
+read_as_run() {
+  local section="" line id mark
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^##?[[:space:]]+(.*)$ ]]; then
+      trim "${BASH_REMATCH[1]%%#*}"; section="${REPLY,,}"
+    elif [ "$section" = acceptance ] && [[ "$line" =~ ^\#{3,6}[[:space:]]+(A[1-9][0-9]*)([^0-9A-Za-z].*)?$ ]]; then
+      id="${BASH_REMATCH[1]}"; mark="test"
+      [[ "${BASH_REMATCH[2]:-}" != " (review)"* ]] || mark=review
+      [ "${run[$id]:-}" = test ] || run[$id]="$mark"
+    fi
+  done < <(tr -d '\r' <<<"$body" | outside_fences)
+}
+
+# judge_cases: names the cases that the run reads otherwise than this script.
+judge_cases() {
+  local id
+  read_as_run
+  while IFS= read -r id; do
+    [ -n "$id" ] || continue
+    case "${own[$id]:-none} ${run[$id]:-none}" in
+      test\ test|review\ review) ;;
+      none\ *) reader_problems+=("case-heading|the run also counts $id, from a heading that is no case here, as one in an HTML comment: take it out") ;;
+      *\ none) reader_problems+=("case-heading|the run does not find $id: a heading or a code fence before it, in an HTML comment or a numbered list, is in the way") ;;
+      *) reader_problems+=("case-heading|the run reads $id as a ${run[$id]} case, from a second heading in an HTML comment: take it out") ;;
+    esac
+  done < <(printf '%s\n' "${!own[@]}" "${!run[@]}" | sort -u -V)
 }
 
 # closes_below: the paragraph that $line is in holds a `-->` further down.
@@ -241,7 +292,7 @@ judge_item() {
       folder="$label"; above="$label"
     fi
     near="$folder"
-    [ -z "$folder" ] || [[ "${words[0]}" != *: ]] || label="$folder"
+    [ -z "$folder" ] || [[ "${words[0]-}" != *: ]] || label="$folder"
   fi
   for word in "${words[@]+"${words[@]}"}"; do
     if [ "${#word}" -gt 1000 ]; then problem="'${word:0:40}...' is too long for a path"; return; fi
@@ -336,6 +387,7 @@ judge_name() {
 # passed_over <item>: it is one word, or starts with a name that the run passes over.
 passed_over() {
   local name note="" marked=0
+  [ -n "${1//[\`[:space:]]/}" ] || return 1
   if [[ "$1" =~ ^\`([^\`]+)\`(.*)$ ]]; then
     marked=1; name="${BASH_REMATCH[1]}"; note="${BASH_REMATCH[2]}"
   else
@@ -406,6 +458,7 @@ for ((at = 0; at < ${#lines[@]}; at++)); do
       shopt -u nocasematch
       if [[ "${line%"${line##*[![:space:]]}"}" =~ $CASE_RE ]]; then
         cases=$((cases + 1)); case_id="A${BASH_REMATCH[1]}"
+        own[$case_id]="test"; [ -z "${BASH_REMATCH[2]}" ] || own[$case_id]=review
         [ -n "${BASH_REMATCH[2]}" ] || [[ "$line" != *'(review)'*([[:space:]]) ]] \
           || case_problems+=("case-heading|(review) stands before the colon: $line")
         [ "$case_id" = "A$cases" ] || case_problems+=("case-number|$case_id stands where A$cases belongs")
@@ -425,6 +478,8 @@ for ((at = 0; at < ${#lines[@]}; at++)); do
 done
 close_case
 shopt -u nocasematch
+# A heading or a number that is wrong is named already.
+[[ " ${case_problems[*]-}" == *' case-'@(heading|number)'|'* ]] || judge_cases
 [ "${#affected_lines[@]}" = 0 ] || judge_affected
 
 # --- The verdict: structure first, then the cases, then what was left unfilled ------
@@ -443,7 +498,7 @@ else
   if [ "$cases" = 0 ] && [ "$draft" = 0 ] && [ "${#case_problems[@]}" = 0 ] && [[ "$seen" == *" acceptance "* ]]; then
     problem no-case "the Acceptance section holds no case"
   fi
-  for name in "${case_problems[@]+"${case_problems[@]}"}" "${placeholders[@]+"${placeholders[@]}"}" \
+  for name in "${case_problems[@]+"${case_problems[@]}"}" "${reader_problems[@]+"${reader_problems[@]}"}" "${placeholders[@]+"${placeholders[@]}"}" \
     "${affected_problems[@]+"${affected_problems[@]}"}"; do
     problem "${name%%|*}" "${name#*|}"
   done

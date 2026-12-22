@@ -6,7 +6,8 @@ the issue is written and again when a run takes it in.
   nothing to say. Other level-2 sections may be added, but no "Files to change", and right
   after Affected areas none whose heading says not to change something.
 - Number the cases A1, A2, A3 without a gap. Each has its own level-3 heading, at the
-  start of the line and in Acceptance, as below: the run finds no other. Each states Given,
+  start of the line and in Acceptance, as below: the run finds no other.
+  Put none in a comment: the run counts it. Each states Given,
   When and Expected; a field may run over several lines or hold a code block.
 - Mark a case (review), as A2 is below, only when nothing can be executed to test it:
   documentation, configuration, a pure refactor. Otherwise leave the mark out.
