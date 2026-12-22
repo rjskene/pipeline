@@ -41,6 +41,10 @@ Legacy install (`install.sh`, the `.claude-pipeline/` subtree, and the subtree-d
 
 `log-tool-use.sh`, `log_subagent.py` and `capture_agent_cost.py` are registered in the published manifest (#1616) and gated by `PIPELINE_LOGS_ENABLED` (default `false`): each hook exits before writing anything unless the flag resolves to exactly `true` (process env, else `pipeline.config`). This repo's `.claude/settings.json` no longer registers them. See [observability.md](observability.md).
 
+## Headless ask block
+
+`hooks/enforce-headless-no-ask.py` (PreToolUse, matcher `AskUserQuestion`, #1722) denies (exit 2) the ask-user tool while `PIPELINE_HEADLESS` is true (env first, then `pipeline.config`): nobody can answer, so the session applies the headless contract's named default instead. Fail-open on a malformed event. The stage agents' tool lists already leave the tool out, so the hook matters for the orchestrator session.
+
 ## Test-run timeout guard
 
 `hooks/enforce-test-timeout.py` (PreToolUse, matcher `Bash`, #1661) denies (exit 2) a Bash call that runs tests without the Bash tool parameter `timeout: 600000`. A test run backgrounded with a bare `&` and stdout sent to a file, followed only by `echo`/`printf`/`true`/`:`, is exempt because the call returns at once (#1708). Below that the harness auto-backgrounds the call at 120s, and the agent narrates a wait instead of reading the exit code.

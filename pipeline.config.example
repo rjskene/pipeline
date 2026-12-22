@@ -523,7 +523,7 @@ PIPELINE_PRICE_CLAUDE_OPUS_4_8_CACHE_READ=0.50
 
 # --- Headless / unattended runs (issue #1286) ---
 #
-# See "## Headless contract" in skills/fullsend/SKILL.md for the four decision
+# See "## Headless contract" in skills/fullsend/SKILL.md for the six decision
 # sites and their defaults. Default "false" (interactive prompts stay), single-
 # sourced at the read site (${PIPELINE_HEADLESS:-false}); uncomment to override.
 #PIPELINE_HEADLESS="false"
