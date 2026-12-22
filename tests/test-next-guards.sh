@@ -149,6 +149,8 @@ next_check - "a dispatch line sent to another agent type is denied" \
 dispatch "$(line executor)$BODY" pipeline-next:pr-eval
 next_check - "also when the other type is a stage agent's" 'denies pipeline-next:executor'
 dispatch "$(line executor)$BODY"; next_check - "and when the call names no type" 'denies pipeline-next:executor'
+dispatch "DISPATCH agent=$(type_of executor) $(line executor)" "$(type_of executor)"
+next_check - "a prompt that keeps next-step.sh's DISPATCH agent= in front is denied" 'denies "starts at PN-DISPATCH"'
 BAD=""
 for pair in acceptance:acceptance executor:executor executor_retry:executor pr_eval:pr-eval repro:repro; do
   want="pipeline-next:${pair#*:}"; dispatch "$(line "${pair%:*}")" "$want"
@@ -230,8 +232,6 @@ CALL='bash "${CLAUDE_PLUGIN_ROOT}/scripts/next-step.sh" --session "${CLAUDE_SESS
 printf 'Run it in the foreground, with the Bash tool'"'"'s timeout\nset to 600000:\n\n    %s\n' "$CALL" > "$T/good.md"
 printf 'Run it in the foreground:\n\n    %s\n' "$CALL" > "$T/bad.md"
 next_check - "control: a skill text without the timeout is told from one with it" 'calls_step "$T/good.md" && ! calls_step "$T/bad.md"'
-SKILL="$NEXT/skills/run/SKILL.md"; WHAT="the run skill calls next-step.sh with the 600000 timeout"
-if [ -f "$SKILL" ]; then next_check - "$WHAT" 'calls_step "$SKILL"'
-else echo "  WAIT: $WHAT (needs skills/run/SKILL.md, WP7)"; fi
+next_check - "the run skill calls next-step.sh with the 600000 timeout" 'calls_step "$NEXT/skills/run/SKILL.md"'
 
 next_done

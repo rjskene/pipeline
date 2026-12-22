@@ -13,8 +13,8 @@ may stop. The file is the session's own, so a run does not bind other sessions.
   command, because the guard has then not seen that no agent runs.
 
 PreToolUse on Agent: a prompt that opens with `PN-DISPATCH ` may go only to the agent type
-of its `role=`, whether or not a run is on. An unknown role is denied. A call without that
-line passes.
+of its `role=`, whether or not a run is on. An unknown role is denied, and so is a prompt
+that still has next-step.sh's `DISPATCH agent=` in front. A call without that line passes.
 
   next-run-guard.py --agent-type <role>
 prints the agent type of a role, or exits 1 for an unknown one.
@@ -138,6 +138,12 @@ def on_stop(event):
 def on_agent(event):
     call = event.get("tool_input") or {}
     line = str(call.get("prompt") or "").lstrip().split("\n", 1)[0].rstrip()
+    if line.startswith("DISPATCH agent="):
+        # next-on-agent-stop.py and next-agent-guard.py would not know this agent.
+        message = "BLOCKED: the prompt starts at PN-DISPATCH; leave out `DISPATCH agent=...`"
+        log_denial("next-run-guard", "Agent", message, line, session_id=event.get("session_id"))
+        print(message, file=sys.stderr)
+        return 2
     if not line.startswith("PN-DISPATCH "):
         return 0
     role = dict(stop_hook().FIELD_RE.findall(line[len("PN-DISPATCH "):])).get("role", "")
