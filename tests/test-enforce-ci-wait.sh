@@ -21,9 +21,14 @@ set -euo pipefail
 # Issue #1424 added a second, ORCHESTRATOR branch (Tests 9a-9l). For a session
 # that is NOT the PR evaluator it exits 0 unless PIPELINE_HEADLESS is true (env
 # first, then pipeline.config) and the transcript's first user message is a
-# `/pipeline:fullsend` invocation; then it exits 2 while any slate issue is
-# `in-progress`, or `pr-open` with no parked label. Capped at 40 blocks per
-# session, then fail-open.
+# `/pipeline:fullsend` or `/pipeline:campaign` invocation; then it exits 2 while
+# any slate issue is `in-progress`, or `pr-open` with no parked label. Capped at
+# 40 blocks per session, then fail-open.
+#
+# Issue #1722 (Tests 10a-10k) extends it to issues that have not reached execute
+# (no lifecycle label, plan-pending, plan-reviewed, plan-approved), except while
+# a usage-gate pause, a running background agent or a parked label explains the
+# stop.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 HOOK="$SCRIPT_DIR/../hooks/enforce-ci-wait.py"
@@ -338,7 +343,8 @@ fi
 # still `in-progress`, or `pr-open` with no parked label. The slate comes from
 # the transcript's first user message. Everything else stays exit 0: a
 # non-headless session, a first message that is not /pipeline:fullsend, the
-# 40-block cap, and any `gh` failure (fail-open + errors.log).
+# 40-block cap, and any `gh` failure (fail-open + errors.log). Plan-stage issues
+# are covered by Tests 10a-10k below.
 # ---------------------------------------------------------------------------
 
 TRANSCRIPT="$WORKDIR/transcript.jsonl"
@@ -535,6 +541,116 @@ reset_state
 seed_transcript "$SLATE_CONTENT_MM"
 RC=$(run_hook "$(orch_payload orch-9l)" PIPELINE_HEADLESS=true STUB_GH_LABELS="pr-open")
 if [ "$RC" = "0" ]; then pass_msg "exit 0 (--manual-merge parks pr-open)"; else fail_msg "expected exit 0, got $RC"; fi
+
+# ---------------------------------------------------------------------------
+# Tests 10a-10k: plan-stage coverage and the campaign entry (issue #1722).
+# ---------------------------------------------------------------------------
+
+CAMPAIGN_CONTENT='<command-message>pipeline:campaign</command-message>\n<command-name>/pipeline:campaign</command-name>\n<command-args>101 102 --max-bc=3</command-args>'
+
+# Append a tool_result line carrying one complete usage-gate decision.
+add_usage_gate() {  # <decision> <resume_at>
+  printf '{"type":"user","message":{"content":[{"type":"tool_result","content":"usage-gate: decision=%s five_hour=90%% seven_day=1%% threshold=85 resume_at=%s"}]}}\n' \
+    "$1" "$2" >> "$TRANSCRIPT"
+}
+FUTURE=$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ)
+PAST=$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%SZ)
+
+# Assert the headless orchestrator Stop on the seeded transcript.
+# ERR_NEEDLES (array) must all appear in stderr; EXTRA_PAYLOAD is spliced into
+# the JSON payload. Both are reset after each call.
+ERR_NEEDLES=()
+EXTRA_PAYLOAD=""
+expect_stop() {  # <want-rc> <description> [ENV=value...]
+  local want="$1" desc="$2" payload rc err missing="" n
+  shift 2
+  inc
+  payload=$(orch_payload "orch-10-$TESTS")
+  [ -z "$EXTRA_PAYLOAD" ] || payload="${payload%\}},$EXTRA_PAYLOAD}"
+  rc=$(run_hook "$payload" PIPELINE_HEADLESS=true "$@")
+  err=$(cat "$WORKDIR/err.txt")
+  for n in "${ERR_NEEDLES[@]}"; do
+    grep -qF -- "$n" <<<"$err" || missing="$missing '$n'"
+  done
+  if [ "$rc" = "$want" ] && [ -z "$missing" ]; then
+    pass_msg "exit $want ($desc)"
+  else
+    fail_msg "$desc: expected exit $want, got $rc; missing:${missing:- none}; stderr=$err"
+  fi
+  ERR_NEEDLES=()
+  EXTRA_PAYLOAD=""
+}
+fresh() { reset_state; seed_transcript "${1:-$SLATE_CONTENT}"; }
+
+echo "Test 10a: each pre-execute stage -> exit 2 naming the stage and next step"
+fresh; ERR_NEEDLES=("#101 no lifecycle label" "plan-issue")
+expect_stop 2 "no lifecycle label"
+fresh; ERR_NEEDLES=("#101 plan-pending" "evaluate-issue-plan")
+expect_stop 2 "plan-pending" STUB_GH_LABELS="plan-pending"
+fresh; ERR_NEEDLES=("#101 plan-reviewed" "fullsend-approve.sh")
+expect_stop 2 "plan-reviewed" STUB_GH_LABELS="plan-reviewed"
+fresh; ERR_NEEDLES=("#101 plan-approved" "execute-issue-plan" "transition-issue.sh 101 --to human")
+expect_stop 2 "plan-approved" STUB_GH_LABELS="plan-approved"
+
+echo "Test 10b: parked before execute -> exit 0"
+fresh; expect_stop 0 "plan-pending + human (failed plan)" STUB_GH_LABELS=$'plan-pending\nhuman'
+for lab in later brainstorm excluded; do
+  fresh; expect_stop 0 "$lab" STUB_GH_LABELS="$lab"
+done
+fresh; expect_stop 0 "plan-approved + block-failed" STUB_GH_LABELS=$'plan-approved\nblock-failed'
+
+echo "Test 10c: a label knob may hold a|b -> each name parks"
+fresh
+printf 'PIPELINE_LABELS_EXCLUDED="excluded|evolve"\n' >> "$PROJ/pipeline.config"
+expect_stop 0 "evolve with excluded|evolve" STUB_GH_LABELS="evolve"
+printf 'PIPELINE_REPO="fake/repo"\n' > "$PROJ/pipeline.config"
+
+echo "Test 10d: manual-merge opts out of the merge, not of planning -> exit 2"
+fresh; expect_stop 2 "plan-approved + manual-merge label" STUB_GH_LABELS=$'plan-approved\nmanual-merge'
+fresh "$SLATE_CONTENT_MM"; expect_stop 2 "plan-approved on a --manual-merge slate" STUB_GH_LABELS="plan-approved"
+
+echo "Test 10e: closed issue with no lifecycle label -> exit 0"
+fresh; expect_stop 0 "state:CLOSED" STUB_GH_LABELS="state:CLOSED"
+
+echo "Test 10f: the last usage-gate decision decides a plan-stage stop"
+fresh; add_usage_gate pause-5h "$FUTURE"
+expect_stop 0 "pause-5h, resume_at ahead" STUB_GH_LABELS="plan-approved"
+fresh; add_usage_gate pause-5h "$FUTURE"; add_usage_gate skip "--"
+expect_stop 0 "pause-5h then skip" STUB_GH_LABELS="plan-approved"
+fresh; add_usage_gate halt-7d "$FUTURE"
+expect_stop 0 "halt-7d" STUB_GH_LABELS="plan-approved"
+fresh; add_usage_gate pause-5h "$FUTURE"; add_usage_gate proceed "--"
+expect_stop 2 "pause-5h then proceed" STUB_GH_LABELS="plan-approved"
+fresh; add_usage_gate pause-5h "$PAST"
+expect_stop 2 "pause-5h whose resume_at passed an hour ago" STUB_GH_LABELS="plan-approved"
+
+echo "Test 10g: a usage-gate pause does not exempt active work -> exit 2"
+fresh; add_usage_gate pause-5h "$FUTURE"
+expect_stop 2 "in-progress + pause-5h" STUB_GH_LABELS="in-progress"
+
+echo "Test 10h: a running background agent will wake the session -> exit 0"
+fresh; EXTRA_PAYLOAD='"background_tasks":[{"type":"subagent"}]'
+expect_stop 0 "plan-approved + background subagent" STUB_GH_LABELS="plan-approved"
+
+echo "Test 10i: active work is reported before a plan-stage issue -> exit 2 naming #102"
+fresh; ERR_NEEDLES=("slate unfinished: #102 in-progress")
+expect_stop 2 "#101 plan-approved, #102 in-progress" \
+  STUB_GH_LABELS_101="plan-approved" STUB_GH_LABELS_102="in-progress"
+
+echo "Test 10j: /pipeline:campaign is an entry too -> exit 2"
+fresh "$CAMPAIGN_CONTENT"; ERR_NEEDLES=("slate unfinished: #101 in-progress")
+expect_stop 2 "campaign command" STUB_GH_LABELS="in-progress"
+fresh "$CAMPAIGN_CONTENT"
+expect_stop 2 "CLAUDE_PIPELINE_SKILL=campaign" CLAUDE_PIPELINE_SKILL=campaign STUB_GH_LABELS="in-progress"
+fresh "/pipeline:campaign 101 102 --max-bc=3"
+expect_stop 2 "campaign as bare prose" STUB_GH_LABELS="in-progress"
+
+echo "Test 10k: cap and gh failure still fail open at plan stage -> exit 0"
+fresh
+mkdir -p "$PROJ/.claude/logs/enforce-ci-wait-state"
+echo "40" > "$PROJ/.claude/logs/enforce-ci-wait-state/orch-10-$((TESTS + 1)).count"
+expect_stop 0 "cap reached" STUB_GH_LABELS="plan-approved"
+fresh; expect_stop 0 "gh failure" STUB_GH_FAIL=1 STUB_GH_LABELS="plan-approved"
 
 echo ""
 echo "================================"

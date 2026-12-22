@@ -5,8 +5,11 @@
 # `manual-merge` label to the issue to record the opt-out. A no-verdict line
 # (no `## Evaluation` verdict found) is not a blocking finding: its comment names
 # the required heading and NO label is applied, so a re-run after the verdict is
-# posted proceeds. Never flips lifecycle labels or closes the issue. The label
-# is fail-open: a gh error only loses the label.
+# posted proceeds. When THIS run adds the label for block-verdict, an issue
+# comment whose first line is the pipeline:manual-merge-by-loop marker records it,
+# so fullsend-clear-block-label.sh can undo it after a newer Approved evaluation.
+# Never flips lifecycle labels or closes the issue. The label is fail-open: a gh
+# error only loses the label.
 set -uo pipefail
 
 usage() {
@@ -48,7 +51,7 @@ Run \`\$CLAUDE_PLUGIN_ROOT/scripts/retarget-pr.sh $PR_NUM $PIPELINE_BASE_BRANCH\
     fi
   elif [ "$REASON" = "no-verdict" ]; then
     if gh pr comment "$PR_NUM" --repo "$PIPELINE_REPO" \
-      --body "Auto-merge skipped: no-verdict — no PR comment headed \`## Evaluation\` (or \`## PR Evaluation\`) with a \`**Verdict:** Approved|Flagged…\` line was found. Post the verdict under that heading and re-run the merge loop; nothing is blocking." >/dev/null; then
+      --body "Auto-merge skipped: no-verdict — no PR comment headed \`## Evaluation\` (or \`## PR Evaluation\`) carrying a \`**Verdict:**\` line with exactly one verdict (Approved or Flagged) was found. Post the verdict under that heading and re-run the merge loop; nothing is blocking." >/dev/null; then
       COMMENT=posted
     else
       COMMENT=failed
@@ -63,10 +66,20 @@ Run \`\$CLAUDE_PLUGIN_ROOT/scripts/retarget-pr.sh $PR_NUM $PIPELINE_BASE_BRANCH\
   fi
   if [ "$REASON" = "no-verdict" ]; then
     LABEL=skipped
-  elif gh issue edit "$ISSUE" --repo "$PIPELINE_REPO" --add-label "manual-merge" >/dev/null 2>&1; then
-    LABEL=applied
   else
-    LABEL=failed
+    # Read before labelling: a label already there is not the loop's.
+    HAD=$(gh issue view "$ISSUE" --repo "$PIPELINE_REPO" --json labels --jq '.labels[].name' 2>/dev/null) || HAD=manual-merge
+    if gh issue edit "$ISSUE" --repo "$PIPELINE_REPO" --add-label "manual-merge" >/dev/null 2>&1; then
+      LABEL=applied
+      if [ "$REASON" = "block-verdict" ] && ! grep -qx manual-merge <<<"$HAD"; then
+        gh issue comment "$ISSUE" --repo "$PIPELINE_REPO" \
+          --body "<!-- pipeline:manual-merge-by-loop -->
+\`manual-merge\` applied by the merge loop: PR #${PR_NUM:-none} is block-verdict. The loop removes it once a newer evaluation is Approved; to hold the merge yourself, remove and re-add the label." >/dev/null \
+          || echo "WARN: issue #$ISSUE manual-merge marker comment failed; the label must be cleared by hand" >&2
+      fi
+    else
+      LABEL=failed
+    fi
   fi
   echo "BLOCK: issue=#$ISSUE pr=#${PR_NUM:-none} reason=$REASON comment=$COMMENT label=$LABEL"
 done
