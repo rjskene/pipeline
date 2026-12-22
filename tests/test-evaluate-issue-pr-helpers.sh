@@ -10,7 +10,8 @@ set -uo pipefail
 #       every other line (or CI checks disabled) runs tests locally, scoped to
 #       touched tests/test*.sh files; fixtures are never run, and a touched
 #       non-shell test hands off to the full PIPELINE_TEST_CMD
-#       (PIPELINE_TEST_SLICES runs only non-shell touched tests via the template)
+#       (PIPELINE_TEST_SLICES runs only non-shell touched tests via the template);
+#       ci-pending never runs the full suite, PR CI does (#1763)
 #   D*  diff helper: PR_NUM=<n> then the diff; no PR -> STOP line, rc 1
 #   R*  rebase-check helper: REBASE=skip only on MERGEABLE + CLEAN|UNSTABLE
 #       with no file changed on both sides since the merge-base
@@ -335,6 +336,57 @@ if rc_is 0 && out_has 'SLICE-RAN tests/test_a&b.py' && ! out_has 'command not fo
   pass_msg "& name passed literally (quoted patsub replacement)"
 else
   fail_msg "& name split the command (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+# ci-pending (#1763): PR CI is already running the suite and Step 5 watches it to
+# a verdict, so only touched shell tests or the slice run locally.
+pending() { run_checks 'PREFLIGHT=ok REASON=ci-pending' "$@"; }
+
+scenario "C17: ci-pending + no touched test -> full suite left to PR CI"
+pending STUB_NAMES='scripts/x.sh'
+if rc_is 0 && out_has 'CI: pending' && ! out_has 'SUITE-RAN'; then
+  pass_msg "ci-pending, no touched test -> 'CI: pending' line, suite not run"
+else
+  fail_msg "ci-pending no-touched wrong (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+scenario "C18: ci-pending + touched non-shell test, no slices knob -> left to PR CI"
+pending STUB_NAMES='tests/test_thing.py'
+if rc_is 0 && out_has 'CI: pending' && ! out_has 'SUITE-RAN' && ! out_has 'PY-RAN-AS-BASH'; then
+  pass_msg "ci-pending, .py touched -> suite not run, .py never run as bash"
+else
+  fail_msg "ci-pending non-shell wrong (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+scenario "C19: ci-pending + mixed touched tests -> only the shell test runs"
+pending STUB_NAMES=$'tests/test_thing.py\ntests/test-touched.sh'
+if rc_is 0 && out_has 'TOUCHED-RAN' && ! out_has 'SUITE-RAN' && ! out_has 'PY-RAN-AS-BASH'; then
+  pass_msg "ci-pending, mixed -> touched shell test ran, suite not"
+else
+  fail_msg "ci-pending mixed wrong (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+scenario "C20: ci-pending + PIPELINE_TEST_SLICES -> the slice still runs"
+pending STUB_NAMES='tests/test_thing.py' PIPELINE_TEST_SLICES="$SLICE_T"
+if rc_is 0 && out_has 'SLICE-RAN tests/test_thing.py' && ! out_has 'SUITE-RAN'; then
+  pass_msg "ci-pending, slices knob -> slice ran, suite not"
+else
+  fail_msg "ci-pending slice wrong (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+scenario "C21: negative control — ci-pending with CI checks disabled runs the suite"
+pending STUB_NAMES='scripts/x.sh' PIPELINE_CI_CHECK_ENABLED=false
+if out_has 'SUITE-RAN' && ! out_has 'CI: pending'; then
+  pass_msg "CI checks disabled -> nobody watches CI, full suite ran"
+else
+  fail_msg "ci-pending + CI disabled wrong (rc=$(cat "$TMP/rc")): $(tr '\n' ' ' < "$TMP/out")"
+fi
+
+scenario "C22: local runs end inside the 600s Bash cap"
+if grep -qF 'timeout 600' <<<"$checks_body"; then
+  fail_msg "checks helper still uses 'timeout 600' ($(grep -cF 'timeout 600' <<<"$checks_body") matches)"
+else
+  pass_msg "no 'timeout 600' left in the checks helper"
 fi
 
 echo ""

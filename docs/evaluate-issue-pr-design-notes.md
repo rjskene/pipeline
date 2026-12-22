@@ -23,6 +23,7 @@
 
 - Green-CI short-circuit (#957): the full local suite re-run duplicated the green CI suite. It trusts that CI runs the same suite as `PIPELINE_TEST_CMD` — true for the dogfood repo; consumers with divergent CI should know this trust boundary.
 - The suite runs at most once and never via `run_in_background`: harness auto-backgrounding caused duplicate overlapping sweeps (#955, #956).
+- `ci-pending` never runs the full suite locally (#1763): PR CI is already running it and Step 5 watches it to a verdict, so the fallback duplicated CI and overran the 600s Bash cap. Touched shell tests and the `PIPELINE_TEST_SLICES` slice still run; `no-ci`, `ci-disabled` and `PIPELINE_CI_CHECK_ENABLED=false` keep the full run, capped at 570s so a timeout ends with rc 124 instead of a killed call.
 - The CI verdict is read from the dispatched `PREFLIGHT=` line, never a rollup query of the evaluator's own: a lone rollup row arms `enforce-ci-wait.py` and wedges every trusted eval (#1445).
 - The cross-cutting guard aggregator moved into `pr-eval-preflight.sh`; a failure there is `PREFLIGHT=block REASON=guards` and no eval runs (#1132, #1445).
 - CI is the oracle for pre-existing failures (#1322); the `PRE-EXISTING:` list check runs the subject check over the PR body's list (#1329).
