@@ -50,4 +50,4 @@ S=run-a; step -- --start --resume
 next_check - "--start --resume does" 'grep -q "^TAKEOVER: sessions=run-b issues=2" <<<"$OUT"'
 S=run-b; next_check - "the session whose run was taken over is told, and starts nothing" 'step && quiet && grep -q "run-a has taken" <<<"$(summary)"'
 S=run-a; drive; S=run-b
-next_check - "... also when that other run has ended" 'merged_2="$(labels 2)" && [ "$merged_2" = merged ] && quiet && [ "$(labels 1)" = ready ]'
+next_check - "... also when that other run has ended" '[ "$(labels 2)" = merged ] && quiet && [ "$(labels 1)" = ready ]'

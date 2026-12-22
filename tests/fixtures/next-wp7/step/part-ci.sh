@@ -24,7 +24,7 @@ next_check WP7-1n "... red at the merge: the verdict is withdrawn before the fix
   'merged 3 && [ "$(sent "issue=3 .*task=ci-fix")" = 1 ] && [ "$(sent "role=pr_eval issue=3 ")" = 2 ] && [ "$(said_on "prs/$(pr_of 3)" | grep "^\*\*Verdict" | paste -sd,)" = "**Verdict:** Approved,**Verdict:** Superseded,**Verdict:** Approved" ]'
 next_check WP7-1n "... also when the fresh executor was used before it" \
   'merged 5 && [ "$(sent "role=executor_retry issue=5 ")" = 1 ] && [ "$(sent "role=executor issue=5 attempt=1 task=ci-fix")" = 1 ] \
-    && [ "$(grep "^DISPATCH .* issue=5 " <<<"$ALL" | sed -nE "s/.* role=([a-z_]+) .* task=([a-z-]+) .*/\1:\2/p" | paste -sd,)" = acceptance:acceptance,executor:implement,executor_retry:implement,executor:ci-fix,pr_eval:pr-eval ]'
+    && [ "$(grep "^DISPATCH .* issue=5 " <<<"$ALL" | sed -nE "s/.* role=([a-z_]+) .* task=([a-z-]+) .*/\1:\2/p" | paste -sd,)" = acceptance:acceptance,executor:implement,executor_retry:implement,executor:ci-fix,pr_eval:evaluate ]'
 next_check - "a failed check that runs again under its name is waited for, not repaired" \
   'merged 6 && [ "$(sent "issue=6 .*task=ci-fix")" = 0 ] && [ "$(cat "$G/reruns")" = 0 ]'
 next_check WP7-1o "no check on the head at the merge: no-ci" 'parked 4 no-ci'
