@@ -3,10 +3,13 @@
 # script work that is due, saves the state and prints what the session does next. Every step
 # can be repeated: a call that is killed loses nothing, and one too many changes nothing.
 #
-# Usage: next-step.sh --session <id> [--start] [<issue>...] [--campaign] [--resume] [--idle]
-#   --start     the owner asks for a run. Without it a call starts nothing: after the end of a
-#               run it answers DONE again, and in a session that never had one it fails. What was
-#               asked is kept until the run is there, so a call that failed is repeated without it
+# Usage: next-step.sh --session <id> [--start '<words>'] [<issue>...] [--campaign] [--resume] [--idle]
+#   --start     the owner asks for a run, and <words> is all they typed, in quotes: issues and
+#               flags as below, or ''. With nothing after it the call is refused, because an
+#               unquoted #12 is a comment to the shell, and the run would take every issue.
+#               Without --start a call starts nothing: after the end of a run it answers DONE
+#               again, and in a session that never had one it fails. What was asked is kept
+#               until the run is there, so a call that failed is repeated without it
 #   <issue>...  the slate of a new run, --campaign its order in legs; ignored once it runs
 #   --resume    take over the live runs of other sessions; with none, start a run that also
 #               takes up the issues labelled in-progress and pr-open
@@ -52,8 +55,15 @@ STAGES='ready|in-progress|pr-open|block-failed'
 note() { echo "next-step.sh: $*" >&2; }
 # Never call this inside $( ): only the subshell would end.
 die() { note "$@"; exit 1; }
-usage() { echo "Usage: next-step.sh --session <id> [--start] [<issue>...] [--campaign] [--resume] [--idle]" >&2; exit 2; }
+usage() { echo "Usage: next-step.sh --session <id> [--start '<words>'] [<issue>...] [--campaign] [--resume] [--idle]" >&2; exit 2; }
 
+[ "${*: -1}" != --start ] || { note "--start needs what the owner typed, in quotes, or ''"; usage; }
+words=()
+for word in "$@"; do
+  read -r -d '' -a split <<<"$word"
+  words+=("${split[@]}")
+done
+set -- "${words[@]}"
 session="" start=0 campaign=false resume=0 idle=0 named=()
 while [ $# -gt 0 ]; do
   case "$1" in
