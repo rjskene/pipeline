@@ -197,6 +197,26 @@ A subagent's prompt starts with `DEV-AGENT: slice`, `DEV-AGENT: deep`,
 goes through `dev/scripts/role-override.sh`, which the lead runs only on the
 owner's quoted instruction.
 
+**A change by hand.** Once a session has made a tool call at its expected model
+and effort, the owner may change either in the app, in any session, the lead
+included. The guard takes the change as the owner's: the next tool call passes,
+the new values are recorded, and they are the session's row from then on, for its
+slices too. Setting the old values again ends the exception.
+
+- A session that starts off its row is still blocked, and so is a lead opened off
+  its row: the owner sets the row, the lead makes one tool call, and then the
+  owner may change it.
+- A session is also blocked when its row or its recorded exception changes and
+  its own values do not.
+- **An agent may not make such a change.** A call of `set_session_model` or
+  `set_session_effort` passes only with the value the guard expects of that
+  session, whoever makes the call. Any other value needs a recorded exception
+  first.
+- `dev-status.sh` prints one `OVERRIDE:` line for each session with an exception
+  in force: `source=app` is a change by hand, `source=lead` one recorded with
+  `role-override.sh`. The lead opens its next report to the owner with any line
+  that is new. The line of a session that has ended stays; `since=` shows its age.
+
 ## Done and merged
 
 | Session | Done when | Who merges |
@@ -254,7 +274,7 @@ session that sets out to defeat it, and it fails open.
 | R7 | every session starts from the lead, with a brief, in the right place | G6 on `start_session` and on a brief the lead sends by message | a well-formed but poor brief; a brief sent without a leading `ROLE:` line; sessions the owner starts by hand |
 | R8 | the lead takes no lease and authors no issues | `trunk-lease.sh`; G4 | a lead that releases its pin first, which is logged |
 | R9 | the limits above | text; the lease keeps `trunk` at one | a second session of a role; a slice over the limit; a second full test run |
-| R10 | every session and subagent runs at its row | G6 (session, requested), G7 (session, on every tool call: only a message to the lead passes until it matches), G8 (subagent, requested), G9 (subagent, actual: an audit record `merge-pr.sh` reads) | a session with no `ROLE:` line; a turn with no tool call; the rest of the turn in which the effort setting changed |
+| R10 | every session and subagent runs at its row | G6 (session, requested), G7 (session, on every tool call: only a message to the lead passes until it matches; a change by hand in a session that has matched is accepted and recorded; an agent's set call passes only with the expected value), G8 (subagent, requested), G9 (subagent, actual: an audit record `merge-pr.sh` reads) | a session with no `ROLE:` line; a turn with no tool call; the rest of the turn in which the effort setting changed; a running session's values changed by the app itself or through a settings file, which look like a change by hand |
 | R11 | the enforcement is not removed quietly | `tests/test-dev-session-guard.sh` in CI; the merge comment | a pull request that weakens the guard and its test together |
 | R12 | every session knows its place | the guard's three-line `SessionStart` notice | it is context, not enforcement |
 
