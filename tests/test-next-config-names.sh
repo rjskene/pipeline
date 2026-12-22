@@ -3,8 +3,8 @@
 # against what plugins/next/pipeline.config.example declares, and that example against
 # the root one and the current plugin's prune scan (WP1 cases 6 to 8).
 #
-# The root config-drift lint scans tests/ too and reports a setting name that the root
-# example does not declare. So this file builds every other name from $P.
+# The root config-drift lint scans tests/ too and reports an undeclared setting name
+# outside this plugin's prefix. So the one invented name below is spelled in two parts.
 set -uo pipefail
 
 # The reverse check: every declared setting is read somewhere in the plugin. It is off

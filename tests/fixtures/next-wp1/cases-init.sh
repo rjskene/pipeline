@@ -82,7 +82,7 @@ next_check - "a folder that is not a git repository is refused with exit 2" \
 init_case kept
 printf '%s\n' '# mine' 'PIPELINE_REPO="acme/demo"' 'PIPELINE_BASE_BRANCH="main"  # trunk' \
   "PIPELINE_TEST_CMD='make test'" 'PIPELINE_SEED_CMD="make seed"' > "$P/pipeline.config"
-printf 'PIPELINE_EXTRA=1' >> "$P/pipeline.config"   # no newline at the end of the file
+printf 'PIPELINE_LOGS_ENABLED=1' >> "$P/pipeline.config"   # no newline at the end of the file
 cp "$P/pipeline.config" "$D/orig"
 init_run --base staging --test-cmd 'npm test' --install-cmd 'npm ci' --check-cmd 'npm run lint'
 next_check - "an existing config keeps its text, and only missing keys are appended" \

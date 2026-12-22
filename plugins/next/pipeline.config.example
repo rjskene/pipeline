@@ -46,7 +46,8 @@
 # The time limit of one check run, in seconds.
 # PIPELINE_NEXT_CHECK_TIMEOUT_SECS="600"
 # Guard files to lock besides the default ones, such as the check script and the test
-# runner's configuration. Init asks for them.
+# runner's configuration. Paths from the project's root, separated by spaces. Init asks
+# for them.
 # PIPELINE_NEXT_LOCK_PATHS=""
 # How many times the acceptance agent may check an issue's changed tests again before
 # the issue is parked.
