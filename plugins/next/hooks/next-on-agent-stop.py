@@ -33,6 +33,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+try:
+    from _deny_log import log_denial  # noqa: E402
+except ImportError:
+    def log_denial(*_args, **_kwargs):  # noqa: E302
+        pass
 
 PREFIX = "pipeline-next:"
 CHECKED = PREFIX + "executor"
@@ -273,6 +278,7 @@ def check_loop(event: dict, fields: dict, main: Path, state: Path) -> int:
         "locked file was changed, restore it to the acceptance commit's version: a locked "
         "test is never edited, skipped or deleted. The end of %s:\n\n%s"
         % (issue, tries, cap, log, log_tail(log)))
+    log_denial("next-on-agent-stop", "SubagentStop", message, session_id=event.get("session_id"))
     print(message, file=sys.stderr)
     return 2
 
