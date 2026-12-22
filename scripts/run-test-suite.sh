@@ -20,6 +20,7 @@
 #   TESTS_DIR=path scripts/run-test-suite.sh --chunk k/n
 #   scripts/run-test-suite.sh --changed-only [--base <ref>] [tests-dir]
 #   TESTS_DIR=path scripts/run-test-suite.sh --changed-only
+#   scripts/run-test-suite.sh --changed-only --chunk k/n     # k-th slice of the changed set
 #   PIPELINE_TEST_ROOT_OVERRIDE=1 scripts/run-test-suite.sh   # keep the caller's
 #     own PIPELINE_PROJECT_ROOT/CLAUDE_PLUGIN_ROOT/PIPELINE_USE_LOCAL_PLUGIN
 #     instead of scrubbing them (unused elsewhere in this repo today). ROOTS
@@ -44,8 +45,11 @@
 # An unresolved base or a non-repo TESTS_DIR fails OPEN to the
 # full suite with one `CHANGED-ONLY: <reason> — running the full suite` stderr
 # line and no summary. Otherwise prints one `CHANGED-ONLY: touched=<n>
-# selected=<k>/<total> scanners=<s> RESULT=pass|fail` line; mutually exclusive
-# with --chunk. When the diff touches any tests/-dir path, always-run SCANNER
+# selected=<k>/<total> scanners=<s> RESULT=pass|fail` line. Combined with
+# --chunk k/n (issue #1763) it runs only that stride slice of the selected set:
+# `selected=` still counts the whole set, ` chunk=k/n` precedes `RESULT=` to mark
+# the result partial, and the `CHUNK=` line prints too; on fail-open the slice is
+# of the full suite. When the diff touches any tests/-dir path, always-run SCANNER
 # tests are additionally selected — corpus tests whose text globs the tests
 # dir itself (e.g. `"$TESTS_DIR"/test*.sh`) and so name no single touched path
 # (issue #1339) — and counted in `scanners=<s>`.
@@ -158,13 +162,6 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
-
-# --changed-only and --chunk select mutually exclusive run modes (#1334).
-if [ "$CHUNK_MODE" -eq 1 ] && [ "$CHANGED_ONLY" -eq 1 ]; then
-  echo "run-test-suite.sh: --changed-only and --chunk are mutually exclusive" >&2
-  echo "usage: run-test-suite.sh [--chunk k/n | --changed-only [--base <ref>]] [tests-dir]" >&2
-  exit 2
-fi
 
 if [ "$CHUNK_MODE" -eq 1 ]; then
   if [[ "$CHUNK_RAW" =~ ^([0-9]+)/([0-9]+)$ ]]; then
@@ -363,14 +360,19 @@ export -f run_one
 
 # Phase 1 — PARALLEL fan-out. NUL-delimited to survive odd names; existence is
 # re-checked in run_one to dodge failglob/nullglob surprises.
-if [ "$CHUNK_MODE" -eq 1 ]; then
-  # Build the full sorted file list exactly as default mode does, then select
-  # a deterministic stride slice: 0-based index i belongs to chunk (i % n) + 1.
-  FULL_LIST="$(mktemp)"
+RUN_LIST="$(mktemp)"
+if [ "$CHANGED_ONLY" -eq 1 ]; then
+  cat "$SEL_LIST" > "$RUN_LIST"
+  rm -f "$SEL_LIST"
+else
   find "$TESTS_DIR" -maxdepth 1 -type f \
     \( -name 'test*.sh' -o -name 'test_*.sh' \) -print0 \
-    | sort -z > "$FULL_LIST"
+    | sort -z > "$RUN_LIST"
+fi
 
+if [ "$CHUNK_MODE" -eq 1 ]; then
+  # Deterministic stride slice of whatever this mode selected: 0-based index i
+  # belongs to chunk (i % n) + 1.
   CHUNK_LIST="$(mktemp)"
   i=0
   while IFS= read -r -d '' f; do
@@ -378,28 +380,15 @@ if [ "$CHUNK_MODE" -eq 1 ]; then
       printf '%s\0' "$f" >> "$CHUNK_LIST"
     fi
     i=$((i + 1))
-  done < "$FULL_LIST"
-  rm -f "$FULL_LIST"
-
-  if [ -s "$CHUNK_LIST" ]; then
-    FILE_COUNT="$(tr -cd '\0' < "$CHUNK_LIST" | wc -c | tr -d '[:space:]')"
-  else
-    FILE_COUNT=0
-  fi
-
-  xargs -0 -P "$PAR" -I{} bash -c 'run_one "$@"' _ {} < "$CHUNK_LIST"
-  rm -f "$CHUNK_LIST"
-elif [ "$CHANGED_ONLY" -eq 1 ]; then
-  if [ -s "$SEL_LIST" ]; then
-    xargs -0 -P "$PAR" -I{} bash -c 'run_one "$@"' _ {} < "$SEL_LIST"
-  fi
-  rm -f "$SEL_LIST"
-else
-  find "$TESTS_DIR" -maxdepth 1 -type f \
-    \( -name 'test*.sh' -o -name 'test_*.sh' \) -print0 \
-    | sort -z \
-    | xargs -0 -P "$PAR" -I{} bash -c 'run_one "$@"' _ {}
+  done < "$RUN_LIST"
+  mv -f "$CHUNK_LIST" "$RUN_LIST"
+  FILE_COUNT="$(tr -cd '\0' < "$RUN_LIST" | wc -c | tr -d '[:space:]')"
 fi
+
+if [ -s "$RUN_LIST" ]; then
+  xargs -0 -P "$PAR" -I{} bash -c 'run_one "$@"' _ {} < "$RUN_LIST"
+fi
+rm -f "$RUN_LIST"
 
 # Phase 2 — SERIAL retry of every parallel-pass failure. The corpus is riddled
 # with `<producer> | grep -q` pipelines that, under `set -o pipefail`, return
@@ -475,7 +464,9 @@ if [ -n "$GUARD_REPO" ] && [ -n "$LEAK_BEFORE" ]; then
 fi
 
 if [ "$CHANGED_ONLY" -eq 1 ]; then
-  echo "CHANGED-ONLY: touched=$TOUCHED_N selected=$SELECTED/$TOTAL scanners=$SCANNERS RESULT=$CHUNK_RESULT"
+  CO_CHUNK=""
+  [ "$CHUNK_MODE" -eq 1 ] && CO_CHUNK=" chunk=$CHUNK_K/$CHUNK_N"
+  echo "CHANGED-ONLY: touched=$TOUCHED_N selected=$SELECTED/$TOTAL scanners=$SCANNERS$CO_CHUNK RESULT=$CHUNK_RESULT"
 fi
 
 if [ "$CHUNK_MODE" -eq 1 ]; then

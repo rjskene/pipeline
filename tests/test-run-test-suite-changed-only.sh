@@ -27,8 +27,10 @@ set -uo pipefail
 #   5. unresolvable `--base` ⇒ fail-open: ONE stderr line
 #      `CHANGED-ONLY: base <ref> unresolved — running the full suite`, the full
 #      suite runs, and NO `CHANGED-ONLY: touched=` summary is printed.
-#   6. `--changed-only` + `--chunk` ⇒ exit 2, `mutually exclusive` + `usage:`,
-#      no `CHANGED-ONLY: touched=` and no `CHUNK=` line.
+#   6. `--changed-only --chunk k/n` (#1763) ⇒ the k-th stride slice of the
+#      SELECTED set: `CHUNK=k/n` + a `chunk=k/n` token in the CHANGED-ONLY:
+#      summary; slices are disjoint and cover the selection. An unresolved base
+#      slices the full suite instead; an out-of-range k still exits 2.
 #   7. a touched test that fails ⇒ `RESULT=fail`, exit 1 (STRICT fail survives).
 #   8. no `--base` ⇒ `origin/${PIPELINE_BASE_BRANCH}` is the base;
 #      `PIPELINE_TEST_VERBOSE=1` adds a `CHANGED-ONLY: selected <rel>` line per
@@ -245,16 +247,48 @@ lacks 'CHANGED-ONLY: touched='
 verdict "changed-only/fail-open: an unresolvable --base prints the 'unresolved — running the full suite' line, runs all four, and emits no touched= summary"
 
 # ---------------------------------------------------------------------------
-# 6. --changed-only + --chunk ⇒ exit 2 with the usage diagnostic.
+# 6. --changed-only + --chunk ⇒ stride slices of the changed set (#1763).
 # ---------------------------------------------------------------------------
 
-run --changed-only --chunk 1/2
+ranfiles() { grep -oh 'RANFILE:[A-Za-z0-9._-]*' "$@" | sort; }
+
+# 6a. Two selected tests, two chunks of one file each.
+echo '# t' >> "$R/scripts/a.sh"
+echo '# t' >> "$R/hooks/b.py"
+for k in 1 2; do
+  run --changed-only --base origin/main --chunk "$k/2"
+  want_rc 0
+  has   "CHUNK=$k/2 FILES=1 RESULT=pass"
+  has   "CHANGED-ONLY: touched=2 selected=2/4 scanners=0 chunk=$k/2 RESULT=pass"
+  lacks 'RANFILE:test-unrelated.sh'
+  verdict "changed-only+chunk/$k: slice $k/2 of a two-test selection runs one file and reports both summary lines"
+done
+# Exact list (duplicates kept): equality proves the slices disjoint AND total.
+[ "$(ranfiles "$WORK/out.$((N - 1))" "$WORK/out.$N")" = "$(printf 'RANFILE:%s\n' test-a.sh test-hooks.sh)" ] \
+  || WHY="$WHY union-not-exact;"
+verdict "changed-only+chunk/partition: the two slices are disjoint and cover exactly test-a.sh + test-hooks.sh"
+revert
+
+# 6b. Unresolved base ⇒ the fail-open full suite is what gets sliced.
+for k in 1 2; do
+  run --changed-only --base origin/nope --chunk "$k/2"
+  want_rc 0
+  has   'CHANGED-ONLY: base origin/nope unresolved — running the full suite'
+  has   "CHUNK=$k/2 FILES=2 RESULT=pass"
+  lacks 'CHANGED-ONLY: touched='
+  verdict "changed-only+chunk/fail-open/$k: an unresolvable --base slices the full suite ($k/2, 2 files), no touched= summary"
+done
+[ "$(ranfiles "$WORK/out.$((N - 1))" "$WORK/out.$N")" = "$(printf 'RANFILE:%s\n' test-a.sh test-hooks.sh test-new.sh test-unrelated.sh)" ] \
+  || WHY="$WHY union-not-exact;"
+verdict "changed-only+chunk/fail-open-partition: the two slices cover all four tests once"
+
+# 6c. Chunk validation still applies.
+run --changed-only --chunk 3/2
 want_rc 2
-has   'mutually exclusive'
-has   'usage:'
+has   'invalid --chunk'
 lacks 'CHANGED-ONLY: touched='
 lacks 'CHUNK='
-verdict "changed-only/argcheck: --changed-only with --chunk exits 2 with 'mutually exclusive' + 'usage:' and no summary line"
+verdict "changed-only+chunk/argcheck: an out-of-range --chunk 3/2 exits 2 with 'invalid --chunk' and no summary line"
 
 # ---------------------------------------------------------------------------
 # 7. A touched test that FAILS reds the run (STRICT fail survives selection).
