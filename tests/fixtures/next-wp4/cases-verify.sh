@@ -61,6 +61,22 @@ git -C "$W" show "$BEFORE:tests/test_old.py" > "$W/tests/test_old.py"
 next_check - "the locked content put back over the base's change: still LOCK=recheck" 'verdict recheck 3 tests/test_old.py'
 git -C "$W" checkout -q -- tests
 
+# `git merge-file` reports a conflict on these three files; `git rebase` merges them.
+lock_project repeated
+D1='def test():' C1='# c' R1='    return' A1='    assert x' X1='    x = 1'
+git -C "$W" reset -q --hard HEAD^
+printf '%s\n' "" "$D1" "$C1" "$R1" "$C1" "$A1" "$A1" "$X1" > "$P/tests/test_old.py"; base_commit; rebase
+printf '%s\n' "" "$D1" "$C1" "$C1" "$C1" "$A1" "$X1" > "$W/tests/test_old.py"
+echo new > "$W/tests/test_cart.py"; branch_commit
+record && post "$OUT"
+printf '%s\n' "" "$A1" "$R1" "$D1" "$D1" "$C1" "$R1" "$C1" "$C1" "$A1" "$A1" "$X1" > "$P/tests/test_old.py"; base_commit
+git -C "$W" show HEAD:tests/test_old.py > "$D/locked"; git -C "$P" show HEAD^:tests/test_old.py > "$D/old"
+next_check - "control: git merge-file sees a conflict where the rebase has none" \
+  '! git merge-file -p "$D/locked" "$D/old" "$P/tests/test_old.py" >/dev/null 2>&1 && rebase && [ -z "$(git -C "$W" status --porcelain)" ]'
+next_check - "a clean rebase of a file with repeated lines: LOCK=recheck" 'verdict recheck 3 tests/test_old.py'
+echo weaker >> "$W/tests/test_old.py"
+next_check - "an edit on top of it: LOCK=mismatch" 'verdict mismatch 1 tests/test_old.py'
+
 # The re-check: the executor's code is on the branch by now and must not be locked.
 echo code3 > "$W/app.py"; branch_commit; record --recheck; M="$(json "$OUT")"; post "$FIRST" "$OUT"
 next_check - "record --recheck keeps the files of the last manifest and takes no other from the branch" \
