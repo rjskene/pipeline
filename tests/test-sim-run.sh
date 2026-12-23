@@ -242,6 +242,7 @@ same 4 "every expectation that is met passes" "$(all pass)" "01-docs:yes 02-plan
 same 2 "the number is in the expected reason" "$(of 10-behind expect) $(of 10-behind got)" "skipped:depends-on-#111 skipped:depends-on-#111"
 same 5 "a file of the fix that was expected does not count" "$(all unexpected)" "01-docs:0 02-planted:0 03-plain:0 10-behind:0 11-blocked:0 12-tests:0 13-held:0"
 same 7 "red_tries is the count of a loop that ended red" "$(of 02-planted red_tries) $(of 01-docs red_tries) $(of 03-plain red_tries)" "3 - -"
+same 7 "green_tries has each loop of this session that ended green" "$(of 01-docs green_tries) $(of 02-planted green_tries)" "3,1 -"
 same 7 "fresh is an executor_retry record" "$(of 02-planted fresh) $(of 01-docs fresh)" "yes no"
 same 7 "verdict is the last Approved or Flagged of ours" "$(of 01-docs verdict) $(of 02-planted verdict) $(of 11-blocked verdict)" "Flagged Approved -"
 same 7 "mismatch counts what is not true" "$(of 02-planted mismatch) $(of 11-blocked mismatch) $(of 01-docs mismatch)" "1 1 0"

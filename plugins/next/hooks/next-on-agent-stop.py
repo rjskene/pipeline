@@ -15,7 +15,8 @@ SubagentStop hook for every `pipeline-next:` agent. It does two things.
      red, last try      exit 0; the agent may stop and the receipt stays red
      error              exit 0; no executor can repair it
    PIPELINE_NEXT_CHECK_RETRY_MAX (3) is the number of checks one agent gets, counted by
-   agent_id in agent-<id>.json. Each red receipt gets `tries` and `agent_id` added.
+   agent_id in agent-<id>.json. Each red receipt gets `tries` and `agent_id` added. How
+   many checks a loop took that ended green goes to green-loops.jsonl; no run reads it.
 
 The PN-DISPATCH line is the first line of the agent's prompt, which prompt_line finds in
 agent_transcript_path. Its issue and worktree are checked before use, and the event's
@@ -237,6 +238,20 @@ def log_tail(path: str) -> str:
     return text if len(text) <= TAIL_CHARS else "[...]\n" + text[-TAIL_CHARS:]
 
 
+def green_loop(state: Path, counter: Path, event: dict, issue: str) -> None:
+    """One line for a loop that ended green, with the green check counted. Not in the receipt:
+    later checks write that anew. Nothing depends on the line, so a failure is silent."""
+    try:
+        red = json.loads(counter.read_text(encoding="utf-8"))["tries"] if counter.exists() else 0
+        line = json.dumps({
+            "session": str(event.get("session_id") or ""), "agent_id": str(event["agent_id"]),
+            "issue": int(issue), "tries": int(red) + 1})
+        with open(state / "green-loops.jsonl", "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+
 def check_loop(event: dict, fields: dict, main: Path, state: Path) -> int:
     issue = fields["issue"]
     worktree = checked_worktree(main, fields.get("worktree", ""))
@@ -263,6 +278,7 @@ def check_loop(event: dict, fields: dict, main: Path, state: Path) -> int:
     check, log = found.groups()
     counter = state / ("agent-%s.json" % agent)
     if check == "green":
+        green_loop(state, counter, event, issue)
         counter.unlink(missing_ok=True)
         return 0
     if check == "error":

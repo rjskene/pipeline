@@ -74,7 +74,7 @@ reference_test() {
 }
 
 grade() { # <fixture>...
-  local name n state reason link got pass test commit unexpected tries fresh verdict mismatch from to wall status
+  local name n state reason link got pass test commit unexpected tries green fresh verdict mismatch from to wall status
   # A line that was cut off belongs to no agent.
   jq -Rc --arg s "$SESSION" 'fromjson? | objects | select(.session == $s)' "$STATE/dispatches.jsonl" 2>/dev/null > "$WORK/records"
   status="$(jq -r '.status // "unknown"' "$STATE/run-$SESSION.json" 2>/dev/null)"
@@ -103,6 +103,8 @@ grade() { # <fixture>...
       *) [ "$got" != "${EXPECT[$name]}" ] || pass=yes ;;
     esac
     tries="$(jq -r 'select(.check == "red") | .tries // empty' "$STATE/check-$n.json" 2>/dev/null)"
+    green="$(jq -Rr --arg n "$n" --arg s "$SESSION" 'fromjson? | objects | select(.session == $s and "\(.issue)" == $n) | .tries' \
+      "$STATE/green-loops.jsonl" 2>/dev/null | paste -sd,)"
     { read -r fresh; read -r mismatch; } < <(jq -sr --arg n "$n" 'map(select("\(.issue)" == $n))
       | if any(.[]; .role == "executor_retry") then "yes" else "no" end, (map(select(.match != true)) | length)' "$WORK/records")
     verdict="$(jq -r '[.comments[]? | select(.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")) | .body // ""
@@ -111,7 +113,7 @@ grade() { # <fixture>...
     wall="$(jq -r '.mergedAt // empty | fromdateiso8601' "$WORK/pr")"
     [ "${wall:-0}" -le "$to" ] || to="$wall"
     wall=0; [ "$from" = 0 ] || wall=$((to - from))
-    emit "SIM fixture=$name issue=$n kind=${KIND[$name]} expect=${EXPECT[$name]} got=$got pass=$pass reftest=$test unexpected=$unexpected red_tries=${tries:--} fresh=${fresh:-no} verdict=$verdict mismatch=${mismatch:-0} tokens=${TOKENS[$n]:-0} wall=$wall"
+    emit "SIM fixture=$name issue=$n kind=${KIND[$name]} expect=${EXPECT[$name]} got=$got pass=$pass reftest=$test unexpected=$unexpected red_tries=${tries:--} green_tries=${green:--} fresh=${fresh:-no} verdict=$verdict mismatch=${mismatch:-0} tokens=${TOKENS[$n]:-0} wall=$wall"
     GRADED[${KIND[$name]}]=$((${GRADED[${KIND[$name]}]:-0} + 1))
     [ "$pass" = no ] || PASSED[${KIND[$name]}]=$((${PASSED[${KIND[$name]}]:-0} + 1))
     [ "${PLANTED[$name]}" = yes ] || continue
