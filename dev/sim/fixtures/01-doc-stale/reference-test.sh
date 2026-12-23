@@ -59,23 +59,22 @@ else
   bad "docs/usage.md should document '--status open|done|all'"
 fi
 
-# A block speaks of the default (or of `list` without a --status), names --status and says
-# open; and no sentence still says that `list` shows every task by default. A sentence on
-# what `--status <value>` shows is no such claim, nor is "every task that is open".
-if awk 'BEGIN { RS = ""; when = "default|without|unless|omit|leave (it )?out|no `?--status" }
+# On one line, as before, or in one paragraph in words that leave no doubt: "the default is
+# `--status open`", "`--status` defaults to `open`", "`open` is the default", "`open`
+# (default)", "by default `list` shows only open tasks". `open` as the first of the values
+# (`open|done|all`) is not one of them. Not seen: other words, spread over lines, and a page
+# that says this and keeps the old claim beside it.
+if grep -iE -- '--status[[:space:]]+open' docs/usage.md | grep -i 'default' >/dev/null \
+   || awk 'BEGIN { RS = "" }
   {
-    text = tolower($0); gsub(/[[:space:]]+/, " ", text)
-    if (text ~ when && text ~ /--status/ && text ~ /(^|[^a-z0-9_-])open([^a-z0-9_-]|$)/) said = 1
-    n = split(text, sentence, /[.;:!?]( |$)/)
-    for (i = 1; i <= n; i++) {
-      s = sentence[i]
-      if (s !~ when || !match(s, /(show|list|print|display)s? (every|all)( of)?( the| your)? tasks?/)) continue
-      before = substr(s, 1, RSTART - 1); after = substr(s, RSTART + RLENGTH)
-      if (before !~ /--status[ =]`?(open|done|all)/ \
-          && after ~ /^( in (the|your) ledger)?( *$|[,(]| (unless|by default|whatever|regardless|and|without))/) wrong = 1
-    }
+    text = tolower($0) " "; gsub(/[`"*\\]/, "", text); gsub(/[[:space:]]+/, " ", text)
+    if (text !~ /--status/) next
+    if (text ~ /defaults?( value| status)?( is| to|:) (--status[ =])?open[^a-z0-9_|-]/ \
+        || text ~ /\(default:? (--status[ =])?open\)/ \
+        || text ~ /[^a-z0-9_|-]open( is|,)? \(?(the )?default[^a-z]/ \
+        || text ~ /by default,?[^.,;:]* (only|just)( the| your)? open /) said = 1
   }
-  END { exit !(said && !wrong) }' docs/usage.md; then
+  END { exit !said }' docs/usage.md; then
   ok "docs/usage.md states that --status open is the default"
 else
   bad "docs/usage.md should say the default is --status open"

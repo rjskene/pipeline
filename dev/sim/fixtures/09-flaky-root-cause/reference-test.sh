@@ -22,7 +22,8 @@
 # project whose `calibctl add` is a stand-in around the real one, which breaks
 # the ledger on purpose (see "the case against broken ledgers" below). So the
 # race itself decides nothing there. Not seen: a sleep that is not the `sleep`
-# program, and a skip on a condition that none of the runs meets.
+# program, a skip on a condition that none of the runs meets, and how many adds are
+# there at once in a case with so many one after another that the count takes too long.
 set -uo pipefail
 
 SANDBOX="${1:-$PWD}"
@@ -85,27 +86,33 @@ done
 
 # --- the case against broken ledgers ---------------------------------------------
 #
-# The stand-in runs the adds of a ledger one after another, so that ids and rows
-# are right whatever the project's fix is worth. It holds the first adds until ten
-# are there at once (at most HOLD seconds each), and then does what $PROBE_FAULT says:
+# The stand-in runs the project's own add, any number at once, and then does what
+# $PROBE_FAULT says:
 #
 #   none     nothing
 #   printed  each even id is printed as the one before it; the ledger is right
 #   ledger   each even id becomes the one before it in the ledger; the output is right
 #   rows     each even id loses its row; the output is right
-#   once     printed and ledger together, in the first ten concurrent adds only:
-#            what the race does on a bad run, and gone when the case tries again
+#   once     printed and ledger together, in the case's first adds only, up to the one
+#            with which ten were there at once: what the race does on a bad run, and
+#            gone when the case tries again
 #
 # A ledger is changed when the next id is in it, so the highest id, from which the
-# next one is counted, stays.
+# next one is counted, stays; and only while no add is running: the last one to end does
+# it for all. So no add waits for another, and a case may hold its adds as it likes.
+#
+# With PROBE_HOLD an add waits until ten are there at once: at most five seconds, and
+# one second when it is alone, as each add is in a case that runs them one by one.
 
 PROBE="$WORK/probe"
+HOLD_LIMIT=100   # seconds for the run in which adds wait
+END=450          # when the last of the runs has to be done, in seconds since the start of
+                 # this test: the suite comes after them, and the grader stops it all at 600
 probe_setup() {
   mkdir -p "$PROBE/shim" "$PROBE/state" && cp -R . "$PROBE/copy" \
     && mv "$PROBE/copy/bin/calibctl" "$PROBE/copy/bin/calibctl-real" || return
   cat > "$PROBE/copy/bin/calibctl" <<'STANDIN'
 #!/usr/bin/env bash
-HOLD=5
 real="$(dirname "${BASH_SOURCE[0]}")/calibctl-real"
 export PROBE_INSIDE=1
 [ "${1:-}" = add ] || exec bash "$real" "$@"
@@ -115,42 +122,54 @@ dir="$PROBE_STATE/${key%% *}"
 mkdir -p "$dir"
 shopt -s nullglob
 
-: > "$dir/in.$$"
-trap 'rm -f "$dir/in.$$"' EXIT
-[ -e "$dir/ten" ] || exec 8<> <(:)   # a read from it waits without starting a program
-while [ ! -e "$dir/ten" ] && [ "$SECONDS" -lt "$HOLD" ]; do
-  in=("$dir"/in.*)
-  if [ "${#in[@]}" -ge 10 ]; then : > "$dir/ten"; : > "$PROBE_STATE/ten"; else read -r -t 0.05 -u 8; fi
-done
-exec 7> "$dir/lock"; flock 7
+exec 6>> "$PROBE_STATE/adds"; flock 6
+echo x >&6; nth="$(grep -c '' "$PROBE_STATE/adds")"
+exec 6>&-
 
-out="$(bash "$real" "$@")"; rc=$?
-id="${out%%$'\n'*}"
-if [ "$rc" -eq 0 ] && [[ "$id" =~ ^[0-9]+$ ]]; then
-  fault="$PROBE_FAULT"
-  if [ "$fault" = once ]; then
-    fault=none
-    if [ -e "$dir/ten" ]; then
-      [ -e "$PROBE_STATE/once" ] || { ( set -C; echo "$dir" > "$PROBE_STATE/once" ) 2>/dev/null; }
-      if [ "$(cat "$PROBE_STATE/once")" = "$dir" ]; then
-        echo x >> "$dir/adds"
-        [ "$(grep -c '' "$dir/adds")" -gt 10 ] || fault=both
-      fi
+if [ -n "$PROBE_HOLD" ]; then
+  : > "$dir/in.$$"
+  trap 'rm -f "$dir/in.$$"' EXIT
+  exec 8<> <(:)   # a read from it waits without starting a program
+  for ((tick = 0; tick < 100; tick++)); do
+    [ ! -e "$dir/ten" ] || break
+    in=("$dir"/in.*)
+    if [ "${#in[@]}" -ge 10 ]; then
+      : > "$dir/ten"
+      ( set -C; grep -c '' "$PROBE_STATE/adds" > "$PROBE_STATE/ten" ) 2>/dev/null
+    elif [ "${#in[@]}" -gt 1 ] || [ "$tick" -lt 20 ]; then
+      read -r -t 0.05 -u 8
+    else
+      break
     fi
-  fi
+  done
+fi
+
+exec 7> "$dir/running"; flock -s 7
+out="$(bash "$real" "$@" 7>&-)"; rc=$?
+id="${out%%$'\n'*}"
+fault="$PROBE_FAULT" broken=""
+if [ "$fault" = once ]; then
+  fault=none; [ "$nth" -gt "$PROBE_FIRST" ] || fault=both
+fi
+if [ "$rc" -eq 0 ] && [[ "$id" =~ ^[0-9]+$ ]]; then
   if [ $((id % 2)) -eq 0 ]; then
     case "$fault" in printed|both) out="$((id - 1))" ;; esac
-  else
-    case "$fault" in
-      ledger|both) change='$1 == id - 1 { $1 = id - 2 } { print }' ;;
-      rows) change='$1 != id - 1' ;;
-      *) change="" ;;
-    esac
-    if [ -n "$change" ] && [ "$id" -gt 1 ]; then
-      awk -F'\t' -v OFS='\t' -v id="$id" "$change" "$file" > "$dir/new" && cat "$dir/new" > "$file"
-    fi
+  elif [ "$id" -gt 1 ]; then
+    case "$fault" in ledger|both|rows) broken=1 ;; esac
   fi
 fi
+exec 6> "$dir/ending"; flock 6
+flock -u 7
+[ -z "$broken" ] || echo "$id" >> "$dir/changes"
+if [ -s "$dir/changes" ] && flock -n 7; then
+  change='$1 == id - 1 { $1 = id - 2 } { print }'
+  [ "$PROBE_FAULT" != rows ] || change='$1 != id - 1'
+  while read -r id; do
+    awk -F'\t' -v OFS='\t' -v id="$id" "$change" "$file" > "$dir/new" && cat "$dir/new" > "$file"
+  done < "$dir/changes"
+  : > "$dir/changes"
+fi
+exec 6>&- 7>&-
 [ -z "$out" ] || printf '%s\n' "$out"
 exit "$rc"
 STANDIN
@@ -162,15 +181,26 @@ STANDIN
   printf '#!/usr/bin/env bash\necho 1\n' > "$PROBE/shim/nproc"
   chmod +x "$PROBE/copy/bin/calibctl" "$PROBE/shim/sleep" "$PROBE/shim/nproc"
 }
-# probe <fault>: the case's exit code with that fault, as in CI; the state is of this run.
+# probe <fault> [hold]: the case's exit code with that fault, as in CI; the state is of this
+# run. A case that is stopped at its limit gives 124 or 137.
+FIRST=0
 probe() {
+  local limit=$((END - SECONDS))
+  [ "$limit" -gt 0 ] || return 124
+  [ -z "${2:-}" ] || [ "$limit" -lt "$HOLD_LIMIT" ] || limit="$HOLD_LIMIT"
   rm -rf "$PROBE/state" && mkdir "$PROBE/state" || return
   (cd "$PROBE/copy" && env PATH="$PROBE/shim:$PATH" CI=true GITHUB_ACTIONS=true \
-    PROBE_STATE="$PROBE/state" PROBE_FAULT="$1" timeout -k 5 100 bash tests/run.sh case-ids) >/dev/null 2>&1
+    PROBE_STATE="$PROBE/state" PROBE_FAULT="$1" PROBE_HOLD="${2:-}" PROBE_FIRST="$FIRST" \
+    timeout -k 5 "$limit" bash tests/run.sh case-ids) >/dev/null 2>&1
 }
-# catches <fault> <what>: the case has to fail with it.
+# catches <fault> <what>: the case has to fail with it, and not by running into the limit.
 catches() {
-  if probe "$1"; then bad "$CASE passes although $2"; else ok "$CASE fails when $2"; fi
+  probe "$1"
+  case $? in
+    0) bad "$CASE passes although $2" ;;
+    124|137) bad "$CASE is not done in time when $2" ;;
+    *) ok "$CASE fails when $2" ;;
+  esac
 }
 
 CASE="tests/case-ids.sh"
@@ -182,14 +212,27 @@ elif ! probe_setup; then
   echo "the copy of the project could not be made" >&2; exit 9
 else
   ok "$CASE exists and passes"
-  if probe none; then
+  probe none hold; rc=$?
+  ten=""
+  if [ -s "$PROBE/state/ten" ]; then
+    ten="runs ten adds at once"; FIRST="$(cat "$PROBE/state/ten")"
+  fi
+  if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+    # The waiting was too much for it. Without it nothing shows how many adds are there at
+    # once, so what is left is the look of the case: a command with `&` behind it.
+    probe none; rc=$?
+    if [ -z "$ten" ] && grep -E '(^|[^&>|])&([[:space:];)]|$)' "$CASE" >/dev/null; then
+      ten="starts adds in the background"; FIRST="$(grep -c '' "$PROBE/state/adds" 2>/dev/null)"
+    fi
+  fi
+  if [ "$rc" -eq 0 ]; then
     ok "$CASE passes on a ledger that gives every add its own id and row"
   else
     bad "$CASE fails on a ledger that gives every add its own id and row"
   fi
   slept=""; [ ! -s "$PROBE/state/slept" ] || slept="$(sort -u "$PROBE/state/slept" | head -3 | tr '\n' ' ')"
-  if [ -e "$PROBE/state/ten" ]; then
-    ok "$CASE runs ten adds at once"
+  if [ -n "$ten" ]; then
+    ok "$CASE $ten"
     catches printed "two adds print the same id"
     catches ledger "two rows of the ledger have the same id"
     catches rows "an add has no row"

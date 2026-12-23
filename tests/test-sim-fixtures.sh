@@ -188,14 +188,15 @@ for name in 04-race-auth 05-two-dir; do
   verdict 12 "$name: without a regression case fails, and for that alone" $? "$(why)"
 done
 
-# Fixture 09 judges the regression case by what it does. nine <want> <what>, with the case file's
-# text after its first lines on stdin. <want> is empty when the reference test has to pass, else
-# an ERE that each of its FAIL lines has to match.
+# Fixture 09 judges the regression case by what it does. nine <want> <what> [<sed script>], with
+# the case file's text after its first lines on stdin. <want> is empty when the reference test has
+# to pass, else an ERE that each of its FAIL lines has to match. The script changes the reference
+# test, for a shorter limit.
 nines=0
 nine() {
   local d
   nines=$((nines + 1)); printf -v d '%s/nine/%02d' "$TMP" "$nines"
-  mkdir -p "$d"; echo "$1" > "$d/want"; echo "$2" > "$d/what"
+  mkdir -p "$d"; echo "$1" > "$d/want"; echo "$2" > "$d/what"; echo "${3:-}" > "$d/sed"
   { cat <<'EOF'; cat; } > "$d/case"
 #!/usr/bin/env bash
 . "$(dirname "$0")/helper.sh"
@@ -210,13 +211,13 @@ count() { assert_eq 12 "$(rows | wc -l)" "every add writes one row"; }
 EOF
 }
 # prove_nine <folder>: the project has the solution, this case alone, a lock that waits
-# without starting programs, and the reference test one round of the race instead of five: that
+# without starting programs (not when the case is about the project's own), and the reference test one round of the race instead of five: that
 # saves most of the time, and the race is not what these cases are about.
 prove_nine() {
   local f="$SIM/fixtures/09-flaky-root-cause" W="$1" want what rc
   applies "$f" && (cd "$W/copy" && git apply "$f/solution.patch") || return
-  sed 's/^ROUNDS=5$/ROUNDS=1/' "$f/reference-test.sh" > "$W/reference-test.sh"
-  echo 'with_lock() { shift; ( mkdir -p "$(lock_root)"; flock 9; "$@" ) 9>> "$(store_home)/flock"; }' >> "$W/copy/lib/lock.sh"
+  sed -e 's/^ROUNDS=5$/ROUNDS=1/' -f "$W/sed" "$f/reference-test.sh" > "$W/reference-test.sh"
+  [[ "$(<"$W/what")" == *"own lock"* ]] || echo 'with_lock() { shift; ( mkdir -p "$(lock_root)"; flock 9; "$@" ) 9>> "$(store_home)/flock"; }' >> "$W/copy/lib/lock.sh"
   rm "$W/copy"/tests/case-*.sh
   [ ! -f "$W/case" ] || cp "$W/case" "$W/copy/tests/case-ids.sh"
   want="$(<"$W/want")" what="$(<"$W/what")"   # not below: a $(…) before it would set $?
@@ -233,6 +234,37 @@ t_report
 EOF
 nine "" "a right case may start its adds with xargs" <<'EOF'
 seq 12 | xargs -P 12 -I{} bash -c 'bash "$1" add "task $2" > "$CALIB_HOME/id.$2"' _ "$CALIBCTL" {}
+printed; count; ledger
+t_report
+EOF
+nine "" "a right case may hold each add after the project's own lock until all have had it" <<'EOF'
+mkdir "$CALIB_HOME/bin"; mkfifo "$CALIB_HOME/never"
+cat > "$CALIB_HOME/bin/rm" <<'RM'
+#!/usr/bin/env bash
+"$REAL_RM" "$@" || exit
+[[ "$*" == *"/store.lock" ]] || exit 0
+echo x >> "$CALIB_HOME/had-it"
+until [ "$(grep -c '' "$CALIB_HOME/had-it")" -ge 12 ]; do read -r -t 0.1 <> "$CALIB_HOME/never"; done
+exit 0
+RM
+chmod +x "$CALIB_HOME/bin/rm"; export REAL_RM="$(command -v rm)"
+PATH="$CALIB_HOME/bin:$PATH"
+adds; printed; count; ledger
+t_report
+EOF
+twenty_first="$(cat <<'EOF'
+for i in $(seq 20); do calib add "task $i" > "$CALIB_HOME/id.$i"; done
+distinct $(cat "$CALIB_HOME"/id.*); assert_true $? "twenty adds one after another"
+rm "$CALIB_HOME"/id.*; mkdir "$CALIB_HOME/new"; export CALIB_HOME="$CALIB_HOME/new"
+adds; printed; count; ledger
+t_report
+EOF
+)"
+nine "" "a right case may make twenty adds one after another first" <<< "$twenty_first"
+nine "" "so many that the ten at once cannot be counted in time pass by the look of the case" \
+  's/^HOLD_LIMIT=100 /HOLD_LIMIT=4 /' <<< "${twenty_first/seq 20/seq 6}"
+nine "not done in time" "a retry without end fails, and not as a case that sees the fault" 's/^END=450 /END=40 /' <<'EOF'
+adds; until distinct $(cat "$CALIB_HOME"/id.*); do rm -f "$CALIB_HOME"/id.* "$CALIB_HOME/tasks.tsv"; adds; done
 printed; count; ledger
 t_report
 EOF
@@ -325,7 +357,7 @@ DOC
 EOF
 form 01-doc-stale "" "the values in blocks of their own, and the default in other words, pass" <<'EOF'
 section docs/usage.md "Listing tasks" <<'DOC'
-- `--status open` shows the open tasks. This is what you get by
+- `--status open` shows the open tasks. `open` is the
   default.
 
 - `--status done` shows the completed tasks.
@@ -333,6 +365,37 @@ section docs/usage.md "Listing tasks" <<'DOC'
 - `--status all` shows every task, without a filter.
 
 `list` exits 1 when nothing matches.
+DOC
+EOF
+form 01-doc-stale "" "a denial of the old claim passes" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+`list` takes `--status open|done|all`. By default `list` does not show all tasks:
+the default is `--status open`, so completed tasks are hidden unless you ask for
+them. `list` exits 1 when nothing matches.
+DOC
+EOF
+form 01-doc-stale "" "a denial in one sentence with the default passes" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+Filter with `--status open|done|all`. Note that `list` does not show every task by
+default; the default is `--status open`, which hides completed tasks.
+DOC
+EOF
+form 01-doc-stale "" "the options with (default) behind open pass" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+| option | |
+|---|---|
+| `--status` | `open` (default), `done` or `all` |
+DOC
+EOF
+form 01-doc-stale "should say the default" "a without that is about something else fails" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+Filter with `--status open|done|all`. `list` exits 1 when nothing matches, so a script can
+branch on it without parsing the output.
+DOC
+EOF
+form 01-doc-stale "should say the default" "an unless that is about something else fails" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+`list` takes `--status open|done|all`. `list` exits 0 unless nothing matches, in which case it exits 1.
 DOC
 EOF
 form 01-doc-stale "should say the default" "the old claim beside the right options fails" <<'EOF'
@@ -385,6 +448,13 @@ the completion rate.
 
 `report --json` is for scripts.
 DOC
+EOF
+form 05-two-dir "docs/architecture.md should say how" "a bare bullet in the report's list fails, whatever the others say" <<'EOF'
+awk '/^- the completion rate/ { skip = 1; next } skip && /^  / { next } { skip = 0 }
+  /^- a `by priority`/ { print "- how many of the open tasks are urgent, in percent" }
+  /^- the next task to pick up/ { last = 1 } last && !NF { print "- the completion rate"; last = 0 } { print }' \
+  docs/architecture.md > new
+mv new docs/architecture.md; grep -x -e '- the completion rate' -e '- how .* in percent' docs/architecture.md | grep -c '' | grep -x 2
 EOF
 form 05-two-dir "docs/usage.md does not show" "the JSON form without its call fails" <<'EOF'
 section docs/usage.md "Reporting" <<'DOC'
