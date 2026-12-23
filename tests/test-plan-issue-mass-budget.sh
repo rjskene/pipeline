@@ -115,7 +115,7 @@ for lit in \
   'plan-pending' 'post-plan.sh' 'Write' '## Revision handling' 'Round <k>: applied <summary>' \
   '## Comment trust' 'OWNER' 'MEMBER' 'COLLABORATOR' 'filter-trusted-comments.sh' \
   'PIPELINE_LABELS_HUMAN' '## Constraints' 'plan-issue-trust-gate.sh' 'plan-issue-context.sh' \
-  'plan-issue-classify.sh'; do
+  'plan-issue-classify.sh' '`grep -rniF`'; do
   case "$BODY" in *"$lit"*) pass_msg "body: $lit" ;; *) fail_msg "body missing: $lit" ;; esac
 done
 STEP67="$(printf '%s\n' "$BODY" | awk '/^6\. /{i=1} /^8\. /{i=0} i')"
