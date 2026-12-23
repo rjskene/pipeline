@@ -8,6 +8,7 @@
 #   run.sh --dry-run   [the same]
 #   run.sh --run       [the same]
 #   run.sh --compare <result file of arm A>... -- <result file of arm B>...
+#   run.sh --usage     <result file>...
 #
 #   --bootstrap  put dev/sim/template/ into the sandbox repository, as the tag sim-base, and set
 #                it up for pipeline-next. --replay does the setup of the replay repository
@@ -16,6 +17,8 @@
 #   --run        --reset, then one headless session, then the grades. Each replayed fixture is a
 #                run of its own
 #   --dry-run    print what --run would launch. Calls and changes nothing
+#   --usage      read the transcripts of finished runs again: tokens by role and kind, blocked
+#                calls and old reads. Writes nothing, and may run beside another run
 #   --tier       smoke, core (smoke included) or full (core and the replayed). Default smoke
 #   --kind       only the tier's fixtures of this kind: invented, outcome or replayed
 #   --arm        the settings of arms/<name>.env. Default defaults
@@ -29,6 +32,8 @@
 #   SIM_TIMEOUT      seconds one session may take (default 10800)
 #   SIM_TEST_TIMEOUT seconds one reference test may take (default 600)
 #   SIM_RETRY_WAIT   seconds before GitHub is asked again for something it did not have (default 10)
+#   SIM_WEIGHTS      what a token of input, cache writes, cache reads and output counts in
+#                    `weighted` (default 1,1.25,0.1,5)
 #   SIM_OUT          folder of the result files (default docs/retros/sim/ of this checkout)
 #
 # Exit: 0 done, whatever the grades; 1 an error, or a run without a grade (SIM-ABORT); 2 usage.
@@ -40,15 +45,15 @@ TOP="$(cd "$SIM/../.." && pwd -P)"
 
 say() { echo "sim: $*" >&2; }
 die() { say "$@"; exit 1; }
-usage() { [ $# -eq 0 ] || say "$@"; sed -n '6,10p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { [ $# -eq 0 ] || say "$@"; sed -n '6,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 MODE="" TIER=smoke ONLY_KIND="" ARM=defaults HARNESS="$TOP" REPLAY=0 CREATE=0 GIVEN=0 FILES=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --bootstrap|--reset|--dry-run|--run|--compare)
+    --bootstrap|--reset|--dry-run|--run|--compare|--usage)
       [ -z "$MODE" ] || usage "one mode at a time"
       MODE="${1#--}"; shift
-      if [ "$MODE" = compare ]; then FILES=("$@"); break; fi ;;
+      if [ "$MODE" = compare ] || [ "$MODE" = usage ]; then FILES=("$@"); break; fi ;;
     --tier|--kind|--arm|--harness)
       [ -n "${2:-}" ] || usage "$1 needs a value"
       case "$1" in --tier) TIER="$2" ;; --kind) ONLY_KIND="$2" ;; --arm) ARM="$2" ;; --harness) HARNESS="$2" ;; esac
@@ -70,6 +75,16 @@ done
 # shellcheck source=dev/sim/lib/compare.sh
 . "$SIM/lib/compare.sh"
 if [ "$MODE" = compare ]; then compare "${FILES[@]}"; exit; fi
+
+SESSIONS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
+SIM_WEIGHTS="${SIM_WEIGHTS:-1,1.25,0.1,5}"
+[[ "$SIM_WEIGHTS," =~ ^([0-9]+(\.[0-9]+)?,){4}$ ]] || usage "SIM_WEIGHTS is four numbers with commas between them"
+# Every line of a result goes through here. RESULT is the file, empty outside --run.
+RESULT=""
+emit() { printf '%s\n' "$1"; [ -z "$RESULT" ] || printf '%s\n' "$1" >> "$RESULT"; }
+# shellcheck source=dev/sim/lib/grade.sh
+. "$SIM/lib/grade.sh"
+if [ "$MODE" = usage ]; then usage_of "${FILES[@]}"; exit; fi
 
 SIM_REPO="${SIM_REPO:-rjskene/pipeline-calib}"
 SIM_REPLAY_REPO="${SIM_REPLAY_REPO:-}"
@@ -94,12 +109,8 @@ trap 'rm -rf "$WORK"' EXIT
 CLEAN=()
 while IFS= read -r name; do CLEAN+=(-u "$name"); done < <(compgen -e | grep -E '^(PIPELINE_|SIM_|CLAUDE)' \
   | grep -vE '^CLAUDE_(CONFIG_DIR|CODE_(OAUTH_TOKEN|USE_[A-Z_]+|SKIP_[A-Z_]+_AUTH))$')
-SESSIONS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
 clean() { env "${CLEAN[@]}" "$@"; }
 
-# Every line of a result goes through here. RESULT is the file, empty outside --run.
-RESULT=""
-emit() { printf '%s\n' "$1"; [ -z "$RESULT" ] || printf '%s\n' "$1" >> "$RESULT"; }
 ABORTED=0
 abort_run() { emit "SIM-ABORT reason=$1${2:+ fixture=$2}"; ABORTED=1; }
 
@@ -107,8 +118,6 @@ abort_run() { emit "SIM-ABORT reason=$1${2:+ fixture=$2}"; ABORTED=1; }
 . "$SIM/lib/fixtures.sh"
 # shellcheck source=dev/sim/lib/sandbox.sh
 . "$SIM/lib/sandbox.sh"
-# shellcheck source=dev/sim/lib/grade.sh
-. "$SIM/lib/grade.sh"
 
 # --- The session ------------------------------------------------------------------------
 

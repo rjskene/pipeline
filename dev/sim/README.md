@@ -58,6 +58,7 @@ bash dev/sim/run.sh --bootstrap                       # once, and after a change
 bash dev/sim/run.sh --dry-run --tier smoke            # what a run would launch; calls nothing
 bash dev/sim/run.sh --run --tier smoke --arm defaults --harness "$PWD"
 bash dev/sim/run.sh --compare a1.txt a2.txt a3.txt -- b1.txt b2.txt b3.txt
+bash dev/sim/run.sh --usage a1.txt                    # its tokens again, from the transcripts
 ```
 
 - `--run` puts the sandbox back to its base, files the tier's fixtures, starts one headless
@@ -82,6 +83,7 @@ bash dev/sim/run.sh --compare a1.txt a2.txt a3.txt -- b1.txt b2.txt b3.txt
 | `SIM_DIR` | `~/.claude/sim/<repository>` | the suite's clone. Keep it under `~/.claude`: a headless session may run the copy of the plugin beside it only there |
 | `SIM_TIMEOUT` | 10800 | seconds one session may take |
 | `SIM_TEST_TIMEOUT` | 600 | seconds one reference test may take |
+| `SIM_WEIGHTS` | `1,1.25,0.1,5` | what a token of input, cache writes, cache reads and output counts in `weighted` |
 | `SIM_OUT` | `docs/retros/sim/` | where the results go |
 
 **Replay.** Each replayed fixture is a run of its own: its base becomes `staging` of the replay
@@ -106,6 +108,17 @@ printed into the `.log` beside it. A `SIM` line per fixture:
 | `mismatch` | agents that did not run, or not provably, on the model and effort they were given |
 | `tokens` | input, cache and output of the issue's agents. Subagent transcripts can hold too little output |
 | `wall` | seconds from its first agent's start to its merge, or to its last agent's end |
+| `weighted`, `blocked`, `old_reads` | see below, for the issue's agents |
+
+`SIM-ROLE` and `SIM-TOTAL` also say where the tokens went:
+
+| Field | Meaning |
+|---|---|
+| `input`, `cache_write`, `cache_read`, `output` | the four kinds of token. They add up to `tokens` |
+| `answers` | answers of the model |
+| `weighted` | the four kinds, each times its factor in `SIM_WEIGHTS`, added up. It is not money: a token of another model has another price. It compares runs whose roles ran on the same models, and that were weighed with the same factors |
+| `blocked` | tool calls that a hook refused. `SIM-NOTE blocked hook=<file> count=<n>` names each hook |
+| `old_reads` | on `SIM` and `SIM-TOTAL`: Bash calls that read issues or pull requests older than the run, by a number below the run's first or by a list of closed work. `SIM-NOTE old-read` shows each call, without a `cd <folder> &&` before it. It does not change `pass`, but read such a result with care: the agent may have seen an older solution. What the plugin's own scripts read does not count, nor a number that stands in a variable |
 
 - `SIM-NOTE session=`: the session's id, `harness`, the commit under test, and `cli`, the version of
   Claude Code.
@@ -123,6 +136,13 @@ printed into the `.log` beside it. A `SIM` line per fixture:
 - `SIM-NOTE`: what else to know, such as `run=paused` for a run that did not
   reach its end, or `unread=` for something that could not be read, whose fields then say little.
 
+`--usage <result file>...` reads the transcripts of the file's sessions again and prints their
+`SIM-ROLE` lines, the notes on blocked calls and old reads, and a `SIM-USAGE` line with the fields of
+the total, for each session. It works for results from before these fields, and for a run without a
+grade. It writes nothing, asks GitHub nothing and may run beside another run. A role comes from the
+line an agent was started with. `SIM-NOTE usage=unread`: this machine does not have the transcripts.
+
 One run is a smoke signal. `--compare` takes three runs per arm and says `differs` only where a
-fixture's passes are two or more of three apart; tokens and time are the middle value. With fewer
-runs, lines are marked `single run`.
+fixture's passes are two or more of three apart; tokens, weighted tokens and time are the middle
+value. `weighted` is `n/a` for a side with a result from before that field. With fewer runs, lines
+are marked `single run`.
