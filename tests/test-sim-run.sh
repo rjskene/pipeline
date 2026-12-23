@@ -69,6 +69,10 @@ hub sandbox fetch -q "$TMP/seed" refs/tags/old-base:refs/tags/old-base
 old="$(hub sandbox rev-parse old-base)"
 
 next_gh_stub "$TMP"
+# BASE_RUNS: the workflow runs of a replayed fixture's base, when a case wants others.
+# RED_BASE: a commit whose run is red all the same.
+ci_runs() { local r; for r; do echo "{\"status\":\"${r%:*}\",\"conclusion\":\"${r#*:}\"}"; done | jq -sc '{total_count: length, workflow_runs: .}'; }
+GREEN="$(ci_runs completed:success)" BASE_RUNS="" RED_BASE=""
 rules() {
   local n
   next_gh_reset "$TMP"
@@ -83,6 +87,8 @@ rules() {
   for n in 01-docs:101 02-planted:102 03-plain:103 10-behind:110 11-blocked:111 12-tests:112 13-held:113; do
     next_gh_rule "$TMP" "issue create --repo acme/sandbox --title title of ${n%:*} [[]s*" 0 "https://github.com/acme/sandbox/issues/${n#*:}"
   done
+  next_gh_rule "$TMP" 'api repos/acme/replay/actions/runs[?]head_sha=*' 0 "${BASE_RUNS:-$GREEN}"
+  [ -z "$RED_BASE" ] || next_gh_rule "$TMP" "api repos/acme/replay/actions/runs[?]head_sha=$RED_BASE&*" 0 "$(ci_runs completed:failure)"
   next_gh_rule "$TMP" 'issue create --repo acme/replay --title title of 9 [[]s*' 0 https://github.com/acme/replay/issues/201
 }
 # The session. $TMP/scene says how this one goes.
@@ -420,7 +426,75 @@ run mixed '[[ "$PWD" == *-replay ]] || { leaves=0; says="REFUSED reason=no-ci"; 
 same 12 "a refused shared run does not stop the replays" "$? $(grep '^SIM-TOTAL' "$R" | cut -d' ' -f4-7)" "0 passed=0/0 invented=0/0 outcome=0/0 replayed=1/1"
 run mixed2 'leaves=0; [[ "$PWD" == *-replay ]] || says="REFUSED reason=no-ci"' --tier full
 same 12 "each abort has its own reason" "$(grep '^SIM-ABORT' "$R" | paste -sd,)" "SIM-ABORT reason=refused-no-ci,SIM-ABORT reason=no-run-file fixture=9"
+
+# --- The CI of a replayed fixture's base ----------------------------------------------------------------
+alone=(--tier full --kind replayed)
+nine="$(sed -n 's/^BASE=//p' "$H/dev/sim/replay/9/fixture.env")"
+asked() { grep -c "^api repos/acme/replay/actions/runs?head_sha=$1&per_page=100" "$TMP/gh.log"; }
+# red_base <name> <reason>: the last run ended in that abort, and nothing was filed or started.
+red_base() {
+  [ "$rc" = 1 ] && [ "$(grep '^SIM-ABORT' "$R")" = "SIM-ABORT reason=$2 fixture=9" ] && [ ! -s "$TMP/claude.log" ] \
+    && [[ "$(<"$TMP/gh.log")" != *"issue create"* ]]
+  verdict 31 "ON12 $1: $2, no issue and no session" $? "$(why)"
+}
+BASE_RUNS="$(ci_runs completed:success completed:skipped completed:neutral)" run base-green '' "${alone[@]}"
+[ "$rc $(asked "$nine")" = "0 1" ] && grep -E "^SIM-NOTE base_ci=green fixture=9 commit=${nine:0:12} seen_after=[0-9]+ green_after=[0-9]+\$" "$R" >/dev/null
+verdict 30 "ON12 a green base is noted with its commit, and the run goes on" $? "$(why)"
+BASE_RUNS="$(ci_runs completed:success completed:failure)" run base-red '' "${alone[@]}"
+red_base "a base with a red run" base-ci-red
+BASE_RUNS="$(ci_runs completed:cancelled)" run base-cancelled '' "${alone[@]}"
+red_base "a base with a cancelled run" base-ci-red
+BASE_RUNS="$(ci_runs)" SIM_BASE_CI_WAIT=0 run base-none '' "${alone[@]}"
+red_base "a base without a run within the limit" base-ci-none
+BASE_RUNS="HTTP 502" SIM_BASE_CI_WAIT=0 run base-unread '' "${alone[@]}"
+red_base "a read that fails counts as no run" base-ci-none
+BASE_RUNS="$(ci_runs completed:success in_progress:)" SIM_BASE_CI_WAIT=0 run base-pending '' "${alone[@]}"
+red_base "a base whose run does not end within the limit" base-ci-pending
+# late <result of its later reads>: once the base was asked for twice, it has that answer.
+late() {
+  (until [ "$(grep -c 'actions/runs' "$TMP/gh.log")" -ge 2 ]; do sleep 0.1; done
+    next_gh_rule "$TMP" 'api repos/acme/replay/actions/runs[?]head_sha=*' 0 "$1") &
+  waiter=$!
+}
+: > "$TMP/gh.log"; late "$GREEN"
+BASE_RUNS="$(ci_runs queued:)" SIM_RETRY_WAIT=1 SIM_BASE_CI_WAIT=60 run base-late '' "${alone[@]}"
+kill "$waiter" 2>/dev/null; wait "$waiter" 2>/dev/null
+[ "$rc" = 0 ] && [ "$(asked "$nine")" -ge 3 ] && [ "$(get SIM-NOTE green_after)" -gt "$(get SIM-NOTE seen_after)" ] && [ "$(of 9 pass)" = yes ]
+verdict 30 "ON12 a base that is pending and green on a later read is waited for" $? "$(why)"
+# Another replayed fixture, whose base is the harness's last commit.
+fixture replay/8 replayed full merged no
+eight="$(sed -n 's/^BASE=//p' "$H/dev/sim/replay/8/fixture.env")"
+RED_BASE="$eight"
+run base-one-red '' "${alone[@]}"
+[ "$eight" != "$nine" ] && [ "$rc $(grep '^SIM-ABORT' "$R")" = "1 SIM-ABORT reason=base-ci-red fixture=8" ] && [ "$(of 9 pass) $(wc -l < "$TMP/claude.log")" = "yes 1" ]
+verdict 31 "ON12 a red base stops its own fixture, and the next one goes on" $? "$(why)"
+rules; sim --bootstrap --replay
+[ "$rc $(<"$TMP/out")" = "1 SIM-ABORT reason=base-ci-red fixture=8" ] && [[ "$(<"$TMP/gh.log")" != *"label "* ]]
+verdict 31 "ON12 the bootstrap on a red base exits 1, and sets nothing up" $? "$(why)"
+run one-replay '' --tier full --fixture 9
+same 32 "ON12 --fixture runs the named replay alone" "$rc $(sed -E 's/.*:run ([0-9 ]+) --plugin.*/\1/' "$TMP/claude.log") $(grep -c "head_sha=$eight" "$TMP/gh.log")" "0 201 0"
+RED_BASE=""; rm -r "$H/dev/sim/replay/8"
+for name in x -1 08; do
+  : > "$TMP/gh.log"; SIM_BASE_CI_WAIT="$name" sim --run "${alone[@]}"
+  [ "$rc" = 2 ] && [ ! -s "$TMP/gh.log" ]; verdict 31 "ON12 SIM_BASE_CI_WAIT=$name is a usage error" $? "$(why)"
+done
 unset SIM_REPLAY_REPO
+
+# --- One fixture alone ------------------------------------------------------------------------------------
+same 32 "ON12 --fixture takes the named ones alone" "$(picked --tier core --fixture 12-tests --fixture 01-docs)" "01-docs 12-tests"
+same 32 "ON12 a named one that another names comes before it" "$(picked --tier core --fixture 10-behind --fixture 11-blocked)" "11-blocked 10-behind"
+rules; sim --reset --tier core --fixture 03-plain
+same 32 "ON12 a reset files the named ones alone" "$rc $(<"$TMP/out") $(grep -c '^issue create' "$TMP/gh.log")" "0 SIM-ISSUES 103 1"
+# not_taken <what> <exit code> <message> <argument>...
+not_taken() {
+  rules; sim "${@:4}"
+  [ "$rc" = "$2" ] && [[ "$(<"$TMP/err")" == *"$3"* ]] && [ ! -s "$TMP/gh.log" ]; verdict 33 "ON12 $1" $? "$(why)"
+}
+not_taken "a name that the tier lacks is refused, beside one it has" 1 "sim: no fixture 12-tests in --tier smoke" --run --tier smoke --fixture 01-docs --fixture 12-tests
+not_taken "so is one that the kind lacks" 1 "sim: no fixture 12-tests in --tier core --kind invented" --run --tier core --kind invented --fixture 12-tests
+not_taken "a fixture without the one it names is refused" 1 "sim: 10-behind names 11-blocked, which --tier core" --run --tier core --fixture 10-behind
+not_taken "--fixture is a usage error with --bootstrap" 2 "--bootstrap takes no" --bootstrap --fixture 01-docs
+not_taken "and without a name" 2 "--fixture needs a value" --run --fixture
 
 # --- The comparison ----------------------------------------------------------------------------------------
 # result <file> <pass of f1> <pass of f2> <tokens> <wall>
