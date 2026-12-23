@@ -22,9 +22,9 @@
 #                               PASS; after SKIP it is the reason, and required.
 #   REMAINING=none              or what pr-eval could not fix within its allowance; a
 #                               line for each thing
-#   OPEN=none                   or a confirmed problem that is not this change's to fix; a
-#                               line for each. It may be missing. The comment counts them,
-#                               and they change no verdict.
+#   OPEN=none                   or a confirmed problem on the base that the change neither
+#                               made nor was asked to repair; a line for each. It may be
+#                               missing. The comment counts them; they change no verdict.
 #   | Case | Test or evidence | Verified |
 #   |---|---|---|
 #   | A1 | tests/test_cart.py::test_total_has_tax | yes |

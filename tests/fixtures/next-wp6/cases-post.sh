@@ -265,7 +265,7 @@ broken "a row with two cells" 's/^| A1 .*/| A1 | yes |/'
 fresh; post_eval "$D/none.md"; next_check - "no report file: nothing is posted" 'refused report-unreadable'
 fresh; : > "$REPORT"; post_eval; next_check - "an empty report: nothing is posted" 'refused report-unreadable'
 
-# What the evaluator confirmed and left is counted on the comment, and changes no verdict.
+# A problem of the base that the evaluator names is counted on the comment, and changes no verdict.
 # open_points: the count above the marker; nothing without the line.
 open_points() { comment | sed '/^<!-- pipeline-next:/,$d' | sed -n 's/^\*\*Open points:\*\* //p'; }
 broken "ON15 an empty open line" 's/^REMAINING=.*/&\nOPEN=/'

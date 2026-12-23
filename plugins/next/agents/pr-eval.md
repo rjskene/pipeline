@@ -108,7 +108,7 @@ What you ran and saw, how you tried to break it, the bug pass, the Assumptions a
 
 - `VERIFY=` is `PASS`, `FAIL`, `BLOCKED` or `SKIP`. After `SKIP` the reason follows on the same line: `VERIFY=SKIP documentation only`.
 - `REMAINING=` is `none`, or one line with everything still wrong: an unfixed bug, a weakened test, a bad Assumption. Anything but `none` stops the merge, so leave out matters of taste.
-- `OPEN=` is `none`, or one line for each confirmed problem that is not this change's to fix: the issue's own text asks for it, or it was there before, outside the issue. Write each so that it can be filed as an issue. None stops the merge. What is wrong with the change stays in `REMAINING=`.
+- `OPEN=none`, or one line `OPEN=<problem>` for each problem you confirmed that is on the base and that the change neither made nor was asked to repair. Write each so that it can be filed as an issue. None stops the merge. A problem in what the change does is never `OPEN=`: it stays in `REMAINING=`.
 - One row for each case id. `Verified` is `yes`, or `no` with the reason. Write a `|` inside a cell as `\|`.
 
 Never merge, close an issue, change a label, post the verdict or any comment, ask a question, or wait for CI.
