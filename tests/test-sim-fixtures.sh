@@ -26,7 +26,7 @@ verdict() {
 # value <fixture> <key>, without a program from the PATH: case 9 takes that away.
 value() {
   local line
-  while IFS= read -r line; do
+  while IFS= read -r line || [ -n "$line" ]; do
     [[ "$line" == "$2="* ]] || continue
     line="${line#*=}" line="${line#\"}"
     printf '%s' "${line%\"}"
@@ -53,6 +53,11 @@ fails_on_template() { copy; reference "$1"; rc=$?; [ "$rc" -eq 1 ]; }
 passes_with_solution() {
   applies "$1" && (cd "$W/copy" && git apply "$1/solution.patch") 2>> "$W/out" || { rc="no patch"; return 1; }
   reference "$1"; rc=$?; [ "$rc" -eq 0 ]
+}
+# strays <fixture>: the files its solution changes and expected-files.txt lacks. Run from the
+# checkout's top: below it, git leaves out every path outside the current folder.
+strays() {
+  comm -23 <(cd "$ROOT" && git apply --numstat "$1/solution.patch" | cut -f3 | sort -u) <(sort -u "$1/expected-files.txt")
 }
 why() { echo "rc $rc: $(grep '^FAIL' "$W/out" | head -n 3 | tr '\n' ' ')"; }
 
@@ -115,7 +120,7 @@ for f in "${provable[@]}"; do
 done
 W="$TMP"
 for f in "${provable[@]}"; do
-  stray="$(comm -23 <(git apply --numstat "$f/solution.patch" | cut -f3 | sort -u) <(sort -u "$f/expected-files.txt"))"
+  stray="$(strays "$f")"
   [ -z "$stray" ]; verdict 6 "${f##*/}: the solution changes expected files only" $? "$stray"
 done
 
@@ -128,6 +133,12 @@ verdict 8 "control: a reference test that passes on the template is found out" $
 fails_on_template "$OWN/control-solution-does-not-help" && applies "$OWN/control-solution-does-not-help" \
   && ! passes_with_solution "$OWN/control-solution-does-not-help"
 verdict 8 "control: a solution that does not help is found out" $?
+
+[ "$(cd "$ROOT/tests" && strays "$OWN/control-solution-strays")" = docs/usage.md ]
+verdict 8 "control: a solution that strays is found out, also from a subfolder" $?
+mkdir "$TMP/cut"; printf 'KIND=invented\nEXPECT="merged"' > "$TMP/cut/fixture.env"
+[ "$(value "$TMP/cut" EXPECT)" = merged ]
+verdict 8 "control: a last line without a newline is read" $?
 
 mkdir "$TMP/no-tools"
 out="$(PATH="$TMP/no-tools" prove "$SIM/fixtures/10-web-filter" 2>&1)"

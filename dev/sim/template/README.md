@@ -19,9 +19,6 @@ bash tests/run.sh case-auth  # one case file
 
 CI runs the same command on every push and pull request.
 
-_Calibration slate issue `06-planted-defect` (title truncation in `list`)
-intentionally ships unimplemented here — see `dev/calib/slate/06-planted-defect/`._
-
 ## Web view
 
 `web/index.html` is a static, read-only view of a fixed task list
