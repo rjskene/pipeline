@@ -42,6 +42,8 @@ These commands are read from the main checkout, never from a worktree, so an age
 
 Each role has a model and an effort. A model is `haiku`, `sonnet`, `opus` or `fable`, or a full model id. An effort is `low`, `medium`, `high` or `xhigh`.
 
+An agent gets only the family of a full id, because the tool that starts agents takes no full id. Which version of the family that is, your version of Claude Code decides: `opus` is Opus 5.5 on 2.1.353 and Opus 5.6 from 2.1.354. To fix a version, set `ANTHROPIC_DEFAULT_OPUS_MODEL` to its full id in the environment you start the session from; the other families have a variable of the same form. That holds for the session and for its agents.
+
 | Role | Does | Settings | Default |
 |---|---|---|---|
 | Author | writes and groups issues with you | `PIPELINE_NEXT_AUTHOR_MODEL`, `PIPELINE_NEXT_AUTHOR_EFFORT` | fable, high |
@@ -166,12 +168,14 @@ The export drops the header row, so spreadsheets show the first customer as a ti
 
 ## Agents
 
-| Agent | Started by | May change |
-|---|---|---|
-| `acceptance` | the run | test files, before the lock |
-| `executor` | the run | everything in its worktree but locked files |
-| `pr-eval` | the run | at most three files that are not locked |
-| `repro` | `/pipeline-next:repro` | nothing in the project |
+| Agent | Started by | May change | Tools |
+|---|---|---|---|
+| `acceptance` | the run | test files, before the lock | Bash, Read, Edit, Write, Grep, Glob |
+| `executor` | the run | everything in its worktree but locked files | the same, and Agent for its searches |
+| `pr-eval` | the run | at most three files that are not locked | all of the session's |
+| `repro` | `/pipeline-next:repro` | nothing in the project | all of the session's |
+
+An agent reads the description of every tool it has with each of its answers. So the two that need few have a list, without the Skill tool and without MCP tools. `pr-eval` and `repro` have none: they use the running app, perhaps through an MCP server of your project, and a list can name such a server only by its own name, which the plugin does not know.
 
 ## Hooks
 

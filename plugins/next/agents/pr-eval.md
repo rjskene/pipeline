@@ -42,7 +42,7 @@ Give one result:
 For each case in the table:
 
 - It has a test that checks the expected result in the issue, not something weaker.
-- `fail-first`: the test came in the acceptance commit (`test: acceptance tests for #<issue>`), before the change, and could not pass without it. If you doubt that, take the changed code out for a moment, run the test, and restore the code.
+- `fail-first`: the test came in the acceptance commit (`test: acceptance tests for #<issue>`), before the change, and could not pass without it. If you doubt that, take the changed code out for a moment, run the test, and restore the code. Give every Bash call that runs tests a `timeout` of 600000.
 - `regression`: the table marks it, and the behavior did exist before.
 - `review`: it has no test. Look for yourself and cite the file, line or observation that shows it.
 - No test was weakened, skipped or removed since the acceptance commit: compare the files with that commit. The lock line in the context must say `LOCK=ok`.

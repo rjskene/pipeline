@@ -56,6 +56,8 @@
 # --- Model and effort of each role ---------------------------------------------------
 # A model is a full id or an alias (haiku, sonnet, opus, fable). An effort is low,
 # medium, high or xhigh.
+# An agent gets a full id's family only, in the version that your Claude Code gives the
+# alias. ANTHROPIC_DEFAULT_OPUS_MODEL in the session's environment pins that version.
 
 # Writes and consolidates issues, with the owner present.
 # PIPELINE_NEXT_AUTHOR_MODEL="claude-fable-5-2"
