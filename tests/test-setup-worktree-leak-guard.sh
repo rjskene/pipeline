@@ -37,6 +37,8 @@ set -uo pipefail
 #   E. Leak beside a sibling: a worktree a test itself cuts through
 #      setup-worktree.sh still reds the run, and is the only LEAK: line.
 #   F. Stale registration: a branch registered BEFORE the run exempts nothing.
+#   G. Session exempt: a `claude/*` worktree or branch made mid-run (a Claude
+#      session's own, cut with raw git) does not red the run; a leak beside it does.
 #
 # Mirrors the ROOT / pass_msg / fail_msg / inc / `exit 1` shape of
 # tests/test-run-test-suite-chunked.sh; the foreign pipeline.config is the
@@ -283,6 +285,14 @@ have_branch feature/sibling
 REPO_X="$WORK_ROOT/foreign-f"; mk_foreign "$REPO_X"
 echo feature/stale > "$REPO_X/.git/sibling-pipeline-branches"
 guard_case F "git -C '$REPO_X' branch feature/stale" 1 "LEAK: worktree=- branch=feature/stale"
+
+# G: another session's worktree and branch, then the same with a leak beside them.
+REPO_X="$WORK_ROOT/foreign-g"; mk_foreign "$REPO_X"
+session_cmd() { echo "git -C '$REPO_X' worktree add -q -b claude/pkg$1 '$REPO_X/.claude/worktrees/pkg$1'; git -C '$REPO_X' branch claude/slice$1"; }
+guard_case G "$(session_cmd 1)" 0 ""
+have_branch claude/pkg1
+guard_case G2 "$(session_cmd 2)
+git -C '$REPO_X' branch feature/claude/leak" 1 "LEAK: worktree=- branch=feature/claude/leak"
 
 echo ""
 echo "================================"
