@@ -31,7 +31,7 @@ change_pr() { local f="$G/prs/$1.json"; shift; jq "$@" "$f" > "$D/x" && mv "$D/x
 badly_named() { good_executor "$1"; retitle "$(field "$1" issue)" "Export the names"; }
 renames() { [ "$(field "$1" attempt)" = 1 ] && [ "$(field "$1" role)" = executor ] && { badly_named "$1"; return; }; retitle "$(field "$1" issue)" "fix(export): quote the names"; }
 red_first() { work "$1" 'touch check-red'; }
-fresh_renames() { if [ "$(field "$1" reason)" = fallback ]; then retitle 4 "fix: the names"; else badly_named "$1"; fi; }
+fresh_renames() { if [ "$(field "$1" reason)" = fallback ]; then retitle "$(field "$1" issue)" "fix: the names"; else badly_named "$1"; fi; }
 passing() {
   in_wt "$1" 'mkdir -p tests; echo true > tests/a3.sh; git add tests; git commit -qm "test: acceptance"'
   table '| A1 | regression | tests/a3.sh | x |
@@ -48,6 +48,13 @@ next_check ON4-9 "... and one that stays ends as executor-incomplete" \
 next_check ON4-10 "the run's own test: title passes" 'merged 3 && [ "$(sent "role=executor.* issue=3 ")" = 0 ] && [ "$(jq -r .title "$G/prs/$(pr_of 3).json")" = "test: export 3" ]'
 next_check ON4-9 "a fresh executor that only corrects the title has done its work, though it made no commit" \
   'merged 4 && [ "$(sent "role=executor_retry issue=4 ")" = 2 ]'
+unseen() { fresh_renames "$1"; [ "$(field "$1" reason)" != fallback ] || LEFT=1; }   # leaves no record
+fresh; issue 1; ACT=([executor]=red_first [executor_retry]=unseen); UNTIL='^WAIT reason=agents' drive
+[ "$(sent "role=executor_retry issue=1 ")" = 2 ]; SENT=$?; step -- --idle; drive
+next_check ON4-9 "... also when it left no record" '[ "$SENT" = 0 ] && merged 1 && [ "$(sent "role=executor_retry issue=1 ")" = 2 ]'
+fresh; issue 1; ACT=([executor]=red_first [executor_retry]=unseen); UNTIL='^WAIT reason=agents' drive
+[ "$(sent "role=executor_retry issue=1 ")" = 2 ]; SENT=$?; S=run-b; step -- --resume; drive
+next_check ON4-9 "... and when another session took the run over" '[ "$SENT" = 0 ] && merged 1 && [ "$(sent "role=executor_retry issue=1 ")" = 2 ]'
 
 # The state the run decides by, changed while its agents are out.
 leaks() { grep '^LEAK: ' <<<"$(summary)"; }
