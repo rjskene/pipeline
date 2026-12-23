@@ -11,6 +11,8 @@ Blocked (exit 2 + BLOCKED: stderr):
   - `gh issue view ... --json <fields>` where `comments` is one of the fields
   - `gh pr view ... --json <fields>`    where `comments` is one of the fields
     (both the `--json body,comments` and `--json=body,comments` forms)
+  - `gh issue view ...` and `gh pr view ...` with `--comments` or its short
+    form `-c`, also among other short options; `--comments=false` passes
   - any command invoking `fetch-issue-attachments.sh`
 
 Allowed (exit 0):
@@ -26,9 +28,8 @@ command; an unterminated quote falls back to the pre-#1321 whole-text scan
 (`_legacy_scan`, fail closed, never fewer blocks). Two further known gaps,
 accepted as out of this layer's contract scope (the helper remains the
 hard-drop boundary): (1) only the first `--json` flag is inspected, though
-`gh` itself rejects duplicate `--json` flags; (2) the native
-`gh issue/pr view --comments` boolean flag (no `--json`) is not blocked - a
-candidate follow-up if the defense surface widens beyond `--json ...comments...`.
+`gh` itself rejects duplicate `--json` flags; (2) comments read through
+`gh api` are not blocked.
 """
 import re
 import sys
@@ -76,14 +77,26 @@ def _json_field_list(command):
     return [f.strip() for f in m.group(1).split(",") if f.strip()]
 
 
+def _is_comments_option(word):
+    """True for `--comments` and its short form `-c`, alone, with a value other
+    than `false`, or in a word of short options."""
+    name, _, value = word.partition("=")
+    if value == "false":
+        return False
+    return name == "--comments" or bool(re.match(r"-(w*c|[A-Za-z]*c[A-Za-z]*$)", name))
+
+
 def _reads_comments(words):
-    """True iff `words` is a `gh issue|pr view` segment whose (first)
-    `--json` field list includes `comments`."""
+    """The form in which `words`, a `gh issue|pr view` segment, reads comments:
+    `--comments`, or `--json ...comments...` when the (first) `--json` field
+    list includes `comments`. None when it reads none."""
     i = head_index(words)
     if i == -1 or _basename(words[i]) != "gh":
-        return False
+        return None
     if words[i + 1:i + 3] not in (["issue", "view"], ["pr", "view"]):
-        return False
+        return None
+    if any(_is_comments_option(w) for w in words[i + 3:]):
+        return "--comments"
     for j in range(i + 3, len(words)):
         w = words[j]
         if w == "--json":
@@ -93,8 +106,8 @@ def _reads_comments(words):
         else:
             continue
         fields = [f.strip() for f in fields_str.split(",") if f.strip()]
-        return "comments" in fields
-    return False
+        return "--json ...comments..." if "comments" in fields else None
+    return None
 
 
 def _invokes_attachments(words):
@@ -117,9 +130,14 @@ def _legacy_scan(command: str, tool_name: str = "Bash", session_id=None) -> int:
     before #1321."""
     if re.search(r"\bgh\s+(?:issue|pr)\s+view\b", command):
         fields = _json_field_list(command)
+        form = None
         if fields and "comments" in fields:
+            form = "--json ...comments..."
+        elif re.search(r"\bgh\s+(?:issue|pr)\s+view\b.*--comments(?!=false\b)(?![\w-])", command, re.S):
+            form = "--comments"
+        if form:
             reason = (
-                "BLOCKED: raw `gh ... view --json ...comments...` bypasses "
+                f"BLOCKED: raw `gh ... view {form}` bypasses "
                 "the comment-trust filter.\n" + HELPER_HINT
             )
             print(reason, file=sys.stderr)
@@ -159,9 +177,10 @@ def main():
         return _legacy_scan(command, tool_name=tool_name, session_id=session_id)
 
     for _, words in segs:
-        if _reads_comments(words):
+        form = _reads_comments(words)
+        if form:
             reason = (
-                "BLOCKED: raw `gh ... view --json ...comments...` bypasses "
+                f"BLOCKED: raw `gh ... view {form}` bypasses "
                 "the comment-trust filter.\n" + HELPER_HINT
             )
             print(reason, file=sys.stderr)

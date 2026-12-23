@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Tests for hooks/enforce-comment-trust.py.
 # Defense-in-depth layer three for comment-trust (#549): a PreToolUse(Bash)
-# hook that blocks raw `gh issue/pr view --json ...comments...` reads and
-# direct `fetch-issue-attachments.sh` invocations which bypass the trusted
+# hook that blocks raw `gh issue/pr view --json ...comments...` and
+# `gh issue/pr view --comments` reads and direct `fetch-issue-attachments.sh` invocations which bypass the trusted
 # comment filter (scripts/filter-trusted-comments.sh, #545). Commands that
 # route through the helper, or that read non-comment `--json` fields, pass.
 
@@ -302,6 +302,43 @@ if [ "$rc" = "2" ] && grep -q "BLOCKED:" "$WORKDIR/err"; then
 else
   fail_msg "Case Y: expected rc=2 + BLOCKED, got rc=$rc err=$(cat "$WORKDIR/err")"
 fi
+
+echo "Cases ON8: the comments option of gh issue view and gh pr view"
+n=0
+# on8 <exit code> <command>: a refusal names the form and gives the hint of the --json form.
+on8() {
+  inc; n=$((n + 1))
+  rc=$(run_hook "$(jq -cn --arg c "$2" '{tool_input:{command:$c}}')")
+  local ok=1
+  if [ "$1" = 2 ]; then
+    grep -qF 'BLOCKED: raw `gh ... view --comments` bypasses the comment-trust filter.' "$WORKDIR/err" \
+      && grep -q "filter-trusted-comments.sh" "$WORKDIR/err" || ok=0
+  else
+    [ ! -s "$WORKDIR/err" ] || ok=0
+  fi
+  if [ "$rc" = "$1" ] && [ "$ok" = 1 ]; then pass_msg "ON8-$n exit $1: $2"
+  else fail_msg "ON8-$n expected exit $1, got $rc: $2 ($(cat "$WORKDIR/err"))"; fi
+}
+on8 2 'gh issue view 5 --comments'
+on8 2 'gh pr view 5 --comments'
+on8 2 'gh issue view 5 -c'
+on8 2 'gh issue view 5 -wc'
+on8 2 'gh issue view 5 -cRo/r'
+on8 2 'gh issue view 5 --comments=true'
+on8 2 'gh issue view 5 --json body --comments'
+on8 2 'x=$(gh issue view 5 --comments 2>&1)'
+on8 2 "bash -c 'gh issue view 5 --comments'"
+on8 2 'gh issue view 5 --comments --jq ".body'
+on8 0 'gh issue view 5 --comments=false'
+on8 0 'gh issue view 5 -c=false'
+on8 0 'gh issue view 5 --comments=false --jq ".body'
+on8 0 'gh issue view 5 -R o/r --json body'
+on8 0 'gh issue view 5 -Rcli/cli --json body'
+on8 0 'gh issue list --search comments'
+on8 0 'gh issue view 5 --json body | jq -c .'
+on8 0 "grep -rn 'gh issue view 5 --comments' skills/"
+on8 0 'gh pr comment 5 --body "read with gh issue view 5 --comments"'
+on8 0 'bash scripts/filter-trusted-comments.sh 5 && gh issue view 5 --comments'
 
 echo "Case L: hook registered dogfood-only in .claude/settings.json"
 inc
