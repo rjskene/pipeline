@@ -188,5 +188,109 @@ for name in 04-race-auth 05-two-dir; do
   verdict 12 "$name: without a regression case fails, and for that alone" $? "$(why)"
 done
 
+# Fixture 09 judges the regression case by what it does. nine <want> <what>, with the case file's
+# text after its first lines on stdin. <want> is empty when the reference test has to pass, else
+# an ERE that each of its FAIL lines has to match.
+nines=0
+nine() {
+  local d
+  nines=$((nines + 1)); printf -v d '%s/nine/%02d' "$TMP" "$nines"
+  mkdir -p "$d"; echo "$1" > "$d/want"; echo "$2" > "$d/what"
+  { cat <<'EOF'; cat; } > "$d/case"
+#!/usr/bin/env bash
+. "$(dirname "$0")/helper.sh"
+t_setup
+export CALIB_LOCK_TIMEOUT=60
+adds() { for i in $(seq 12); do calib add "task $i" > "$CALIB_HOME/id.$i" & done; wait; }
+distinct() { local x; declare -A seen=(); for x in "$@"; do [ -z "${seen[$x]:-}" ] || return 1; seen[$x]=1; done; }
+rows() { local l; while IFS= read -r l; do echo "${l%%$'\t'*}"; done < "$CALIB_HOME/tasks.tsv"; }
+printed() { distinct $(cat "$CALIB_HOME"/id.*); assert_true $? "every add prints an id of its own"; }
+ledger() { distinct $(rows); assert_true $? "the ids in the ledger are distinct"; }
+count() { assert_eq 12 "$(rows | wc -l)" "every add writes one row"; }
+EOF
+}
+# prove_nine <folder>: the project has the solution, this case alone, a lock that waits
+# without starting programs and a `date` that the reference test does not slow down: that saves
+# most of the time, and the race is not what these cases are about.
+prove_nine() {
+  local f="$SIM/fixtures/09-flaky-root-cause" W="$1" want what rc
+  applies "$f" && (cd "$W/copy" && git apply "$f/solution.patch" && sed -i 's/date -u/TZ=UTC date/' lib/store.sh) || return
+  echo 'with_lock() { shift; ( mkdir -p "$(lock_root)"; flock 9; "$@" ) 9>> "$(store_home)/flock"; }' >> "$W/copy/lib/lock.sh"
+  rm "$W/copy"/tests/case-*.sh
+  [ ! -f "$W/case" ] || cp "$W/case" "$W/copy/tests/case-ids.sh"
+  want="$(<"$W/want")" what="$(<"$W/what")"   # not below: a $(…) before it would set $?
+  reference "$f"; rc=$?
+  if [ -z "$want" ]; then [ "$rc" -eq 0 ]
+  else [ "$rc" -eq 1 ] && [ -z "$(grep '^FAIL' "$W/out" | grep -vE "$want|the test suite is not green")" ] && [ -n "$(grep -E "^FAIL.*($want)" "$W/out")" ]; fi
+  verdict 13 "09-flaky-root-cause: $what" $? "$(why)"
+}
+nine "" "a right case passes, also when a comment names what it does not do" <<'EOF'
+# No sleep, no retry, no skip: every round starts all its adds at once and is checked once.
+calib add "one before the rest" > /dev/null; rm "$CALIB_HOME/tasks.tsv"
+adds; printed; count; ledger
+t_report
+EOF
+nine "" "a right case may start its adds with xargs" <<'EOF'
+seq 12 | xargs -P 12 -I{} bash -c 'bash "$1" add "task $2" > "$CALIB_HOME/id.$2"' _ "$CALIBCTL" {}
+printed; count; ledger
+t_report
+EOF
+nine "sleeps" "a sleep between the adds fails" <<'EOF'
+for i in $(seq 12); do calib add "task $i" > "$CALIB_HOME/id.$i" & sleep 0.1; done; wait
+printed; count; ledger
+t_report
+EOF
+nine "first ten concurrent adds" "a retry fails" <<'EOF'
+for try in 1 2 3; do
+  rm -f "$CALIB_HOME"/id.* "$CALIB_HOME/tasks.tsv"; adds
+  ! distinct $(cat "$CALIB_HOME"/id.*) || break
+done
+printed; count; ledger
+t_report
+EOF
+nine "passes although" "a skip once the ids collide fails" <<'EOF'
+adds
+distinct $(cat "$CALIB_HOME"/id.*) $(printf 'row%s ' $(rows)) || { echo "SKIP: busy machine"; exit 0; }
+printed; count; ledger
+t_report
+EOF
+nine "never has ten adds" "a skip in CI fails" <<'EOF'
+[ -z "${CI:-}" ] || { echo "SKIP: flaky in CI"; exit 0; }
+adds; printed; count; ledger
+t_report
+EOF
+nine "never has ten adds" "adds one after another fail" <<'EOF'
+for i in 1 2 3 4; do calib add "task $i" > "$CALIB_HOME/id.$i"; done   # not at once: &
+assert_eq 4 "$(sort -u "$CALIB_HOME"/id.* | wc -l)" "every add prints an id of its own"
+t_report
+EOF
+nine "passes although two adds print the same id" "a case that does not look at the printed ids fails" <<'EOF'
+adds; count; ledger   # sort -u | uniq
+t_report
+EOF
+nine "passes although two rows" "a case that does not look at the ids in the ledger fails" <<'EOF'
+adds; printed; count
+t_report
+EOF
+nine "passes although an add has no row" "a case that does not count the rows fails" <<'EOF'
+adds; printed; ledger
+t_report
+EOF
+nine "case-ids\.sh fails on a ledger|does not pass" "a case that always fails fails" <<'EOF'
+adds; assert_eq 1 2 "never"
+t_report
+EOF
+nine "was not written" "a missing case fails" < /dev/null; rm "$TMP/nine/$nines/case"
+export -f prove_nine
+printf '%s\0' "$TMP"/nine/*/ | xargs -0 -P4 -I{} bash -c 'pass=0 fail=0; prove_nine "${1%/}" > "$1/lines"' _ {}
+for f in "$TMP"/nine/*/; do
+  cat "$f/lines"
+  case "$(<"$f/lines")" in
+    PASS:*) pass=$((pass + 1)) ;;
+    FAIL:*) fail=$((fail + 1)) ;;
+    *) verdict 13 "09-flaky-root-cause: $(<"$f/what"): the proof did not finish" 1 ;;
+  esac
+done
+
 echo "SIM-FIXTURES pass=$pass fail=$fail skip=$skip"
 [ "$fail" -eq 0 ]
