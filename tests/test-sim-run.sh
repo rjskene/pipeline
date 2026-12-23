@@ -181,7 +181,7 @@ for mode in --bootstrap --reset --run; do
 done
 next_gh_rule "$TMP" 'repo view acme/old-name *' 0 '{"nameWithOwner":"acme/harness"}'
 SIM_REPO=acme/old-name sim --reset
-[ "$rc" = 1 ] && [ "$(wc -l < "$TMP/gh.log")" = 1 ]; verdict 14 "an old name of the own repository is refused" $? "$(why)"
+[ "$rc" = 1 ] && [[ "$(<"$TMP/err")" == *"own repository"* ]]; verdict 14 "an old name of the own repository is refused" $? "$(why)"
 next_gh_rule "$TMP" 'repo view acme/gone *' 1 'GraphQL: Could not resolve to a Repository with the name'
 SIM_REPO=acme/gone sim --bootstrap
 same 14 "a missing sandbox ends the bootstrap" "$rc $(<"$TMP/out")" "1 SIM-ABORT reason=no-repo"
