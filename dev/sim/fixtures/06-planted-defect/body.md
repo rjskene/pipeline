@@ -75,4 +75,5 @@ The suite discovers `tests/case-*.sh` by glob, so a new file is all it takes;
 there is no registry to update.
 
 Out of scope for this issue: truncating anything other than the title column,
-and a `report`/`auth` equivalent. Keep the change scoped to `list`.
+and an equivalent for `report` or any other command. Keep the change scoped to
+`list`.

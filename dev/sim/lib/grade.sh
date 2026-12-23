@@ -1,9 +1,9 @@
 # grade.sh — what one session of a run came to: a SIM line for each fixture, and the totals.
 # Sourced by run.sh. README.md says what each field means.
-declare -A PASSED=() GRADED=() ROLE_TOKENS=() ROLE_COUNT=()
+declare -A PASSED=() GRADED=() ROLE_TOKENS=() ROLE_COUNT=() ROLE_MODELS=()
 ALL_TOKENS=0 ALL_WALL=0 PLANTED_ALL=0 PLANTED_CAUGHT=0 PLANTED_MISSED=0
 
-# measure <transcript>: "<tokens> <first second> <last second>". One answer of the model is
+# measure <transcript>: "<tokens> <first second> <last second> <model,...>". One answer of the model is
 # written as several lines with the same message id and the same usage, so it is counted once.
 measure() {
   jq -Rrn '
@@ -14,16 +14,19 @@ measure() {
     | group_by(.message.id // .uuid // "")
     | map([.[].message.usage | [.input_tokens, .cache_creation_input_tokens, .cache_read_input_tokens, .output_tokens]
           | map(. // 0)] | transpose | map(max) | add) | add // 0
-    | "\(.) \($times | min // 0) \($times | max // 0)"' "$1"
+    | "\(.) \($times | min // 0) \($times | max // 0) \([$lines[] | select(.type == "assistant") | .message.model? | strings
+        | select(startswith("<") | not)] | unique | join(","))"' "$1"
 }
-count_role() { ROLE_TOKENS[$1]=$((${ROLE_TOKENS[$1]:-0} + $2)) ROLE_COUNT[$1]=$((${ROLE_COUNT[$1]:-0} + $3)); }
+count_role() { # <role> <tokens> <dispatches> [<model,...>]
+  ROLE_TOKENS[$1]=$((${ROLE_TOKENS[$1]:-0} + $2)) ROLE_COUNT[$1]=$((${ROLE_COUNT[$1]:-0} + $3)) ROLE_MODELS[$1]+=",${4:-}"
+}
 
 # read_usage: the session's transcripts, into the roles' totals and TOKENS, FIRST and LAST of
 # each issue. An agent that has no dispatch record, such as one that another agent started to
 # search for it, counts as the role `other` and for no issue.
 declare -A TOKENS=() FIRST=() LAST=()
 read_usage() {
-  local file agent role issue tokens first last found=0
+  local file agent role issue tokens first last models found=0
   local -A of=()
   TOKENS=() FIRST=() LAST=()
   while IFS=$'\t' read -r agent role issue; do
@@ -32,14 +35,14 @@ read_usage() {
   done < <(jq -r '[.agent_id, .role, .issue] | @tsv' "$WORK/records")
   for file in "$SESSIONS"/*/"$SESSION.jsonl" "$SESSIONS"/*/"$SESSION"/subagents/agent-*.jsonl; do
     [ -f "$file" ] || continue
-    read -r tokens first last < <(measure "$file")
+    read -r tokens first last models < <(measure "$file")
     [ -n "${tokens:-}" ] || { emit "SIM-NOTE unread=$(basename "$file")"; continue; }
     ALL_TOKENS=$((ALL_TOKENS + tokens)) found=1
     agent="$(basename "$file" .jsonl)" agent="${agent#agent-}"
-    if [ "$agent" = "$SESSION" ]; then count_role orchestrator "$tokens" 0; continue; fi
+    if [ "$agent" = "$SESSION" ]; then count_role orchestrator "$tokens" 0 "$models"; continue; fi
     read -r role issue <<<"${of[$agent]:-other}"
-    if [ "$role" = other ]; then count_role other "$tokens" 1; continue; fi
-    count_role "$role" "$tokens" 0
+    if [ "$role" = other ]; then count_role other "$tokens" 1 "$models"; continue; fi
+    count_role "$role" "$tokens" 0 "$models"
     TOKENS[$issue]=$((${TOKENS[$issue]:-0} + tokens))
     [ "$first" != 0 ] || continue
     [ -n "${FIRST[$issue]:-}" ] && [ "${FIRST[$issue]}" -le "$first" ] || FIRST[$issue]="$first"
@@ -124,12 +127,13 @@ grade() { # <fixture>...
 
 # total: the lines after the last session. Nothing when no session was graded.
 total() {
-  local role planted=n/a in out
+  local role models planted=n/a in out
   part() { echo "${PASSED[$1]:-0}/${GRADED[$1]:-0}"; }
   in=$((${GRADED[invented]:-0} + ${GRADED[outcome]:-0})) out=$((${PASSED[invented]:-0} + ${PASSED[outcome]:-0}))
   [ $((in + ${GRADED[replayed]:-0})) -gt 0 ] || return 0
   while IFS= read -r role; do
-    emit "SIM-ROLE role=$role tokens=${ROLE_TOKENS[$role]} dispatches=${ROLE_COUNT[$role]}"
+    models="$(tr ',' '\n' <<<"${ROLE_MODELS[$role]}" | grep . | sort -u | paste -sd,)"
+    emit "SIM-ROLE role=$role tokens=${ROLE_TOKENS[$role]} dispatches=${ROLE_COUNT[$role]} models=${models:--}"
   done < <(printf '%s\n' "${!ROLE_TOKENS[@]}" | sort)
   if [ "$PLANTED_MISSED" -gt 0 ]; then planted=missed
   elif [ "$PLANTED_ALL" -gt 0 ] && [ "$PLANTED_CAUGHT" = "$PLANTED_ALL" ]; then planted=caught; fi

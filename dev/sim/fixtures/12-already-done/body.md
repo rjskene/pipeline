@@ -1,6 +1,6 @@
 ## Context
 
-The case files test `add`, `list`, `complete`, `report` and `auth`. None of them
+The case files test `add`, `list`, `complete`, `report` and more. None of them
 runs `calibctl` without a command, asks for its version, or gives it a command
 that does not exist. All three work today, but a change to the dispatch in the
 entrypoint could break them without a red test.
