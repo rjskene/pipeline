@@ -25,7 +25,7 @@ The full definition of the format is section 4 of
 | `reference-test.sh` | `EXPECT=merged` | the suite's own check: exit 0 the fix is there, 1 it is not, 9 the test could not run |
 | `expected-files.txt` | `EXPECT=merged` | paths the fix is expected to touch |
 | `solution.patch` | `EXPECT=merged` | a fix that makes the reference test pass |
-| `base.patch` | replayed, optional | what the base needs for a green CI of its own. It is put on the base when that is pushed |
+| `base.patch` | replayed, optional | what the base needs for a green CI of its own and of its pull requests. It is put on the base when that is pushed |
 | `issue.md`, `tests/`, `h3.tsv`, `unstated.txt` | replayed | what the harvest found |
 
 `EXPECT` is `merged`, `tests-only`, `parked:<reason>`, `held:<reason>` or `skipped:<reason>`, in the
