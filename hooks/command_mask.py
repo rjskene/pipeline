@@ -26,8 +26,10 @@ RESERVED = {"{", "!", "if", "then", "else", "elif", "do", "while", "until"}
 _ASSIGN_RE = re.compile(r"^[A-Za-z_]\w*=")
 _NUM_RE = re.compile(r"^\d+(?:\.\d+)?[smhd]?$")
 _TRIGGER_RE = re.compile(r"^-[a-zA-Z]*c$")
-_HEREDOC_OP_RE = re.compile(r"(?<!<)<<(?!<)(-?)\s*([\"']?)([A-Za-z_][A-Za-z0-9_]*)\2")
+_HEREDOC_OP_RE = re.compile(r"(?<!<)<<(?!<)(-?)\s*([\"']?)([A-Za-z_][\w.-]*)\2")
 _SEG_SPLIT_RE = re.compile(r"\|\||&&|[;&|(){]")
+_CASE_RE = re.compile(r"(?:^|[;&|({\n]|\b(?:then|do|else)\s)\s*case\s+\S+\s+in\s")
+_ESAC_RE = re.compile(r"\besac\b")
 _PROBE_CHAR = "x"  # word-shaped filler so the heredoc delimiter group still matches
 
 
@@ -106,20 +108,27 @@ def _segment_head_word(prefix: str) -> str:
     return _basename(words[idx]) if idx != -1 else ""
 
 
+def _closes(line: str, delimiter: str, dash: bool) -> bool:
+    return (line.lstrip("\t") if dash else line) == delimiter
+
+
 def mask_heredoc_bodies(command: str, keep_interpreted: bool = True) -> str:
     """Length-preserving: heredoc BODY lines -> MASK_CHAR fill; operator and
     terminator lines verbatim. A body owned by an INTERP_RE head word stays
     scanned (fail closed) - the rest of that command is left unmasked from
-    that operator onward. keep_interpreted=False masks those bodies too."""
+    that operator onward. keep_interpreted=False masks those bodies too. A
+    `<<word` that no line closes is not a heredoc: it stands in a quoted text
+    or in arithmetic."""
     if "<<" not in command:
         return command
     out_lines = []
     queue: list = []
-    for line in command.split("\n"):
+    lines = command.split("\n")
+    # A `)` or a backtick after the delimiter ends the substitution it stands in.
+    ends = [re.split("[)`]", line)[0] for line in lines]
+    for number, line in enumerate(lines, 1):
         if queue:
-            delimiter, dash = queue[0]
-            content = line.lstrip("\t") if dash else line
-            if content == delimiter:
+            if _closes(line, *queue[0]):
                 out_lines.append(line)
                 queue.pop(0)
             else:
@@ -135,15 +144,37 @@ def mask_heredoc_bodies(command: str, keep_interpreted: bool = True) -> str:
             if keep_interpreted and INTERP_RE.match(_segment_head_word(line[:m.start()])):
                 queue = []
                 break
-            queue.append((delimiter, dash))
+            if any(_closes(end, delimiter, dash) for end in ends[number:]):
+                queue.append((delimiter, dash))
     return "\n".join(out_lines)
 
 
-def _scan(text: str):
+def _shell_input(words: list):
+    """The text that a shell-headed segment runs: the operand of `-c`, or all
+    the words of `eval`. "" when the shell reads it from its standard input,
+    None when it runs a script file or the segment has another head."""
+    idx = head_index(words)
+    base = _basename(words[idx]) if idx != -1 else ""
+    if base == "eval":
+        return " ".join(words[idx + 1:]) or None
+    if base not in SHELL_WORDS - {"source", "."}:
+        return None
+    for j in range(idx + 1, len(words)):
+        if _TRIGGER_RE.match(words[j]):
+            return words[j + 1] if j + 1 < len(words) else None
+        if re.match(r"-[a-zA-Z]*s$", words[j]):
+            return ""
+        if words[j][:1] not in ("-", "+") and not re.match(r"[-+]\w*[oO]$", words[j - 1]):
+            return None
+    return ""
+
+
+def _scan(text: str, unescape: bool = False):
     """One pass: dequoted (start_offset, [words]) per segment (new segment on
     unquoted `;`, `&`, `|`, `(`, `)`, `\\n`) plus (segment_no, lo, hi, qchar)
     per quoted interior. None on an unterminated quote. Empty segments
-    dropped (quoted spans in a dropped segment drop with it)."""
+    dropped (quoted spans in a dropped segment drop with it). Words keep their
+    backslashes; unescape drops those that the shell drops."""
     segments_raw: list = []
     cur_words: list = []
     chars: list = []
@@ -178,7 +209,8 @@ def _scan(text: str):
                 if text[i + 1:i + 3] == "\r\n":
                     i += 3
                     continue
-                chars.append(ch)
+                if not unescape:
+                    chars.append(ch)
                 if i + 1 < n:
                     chars.append(text[i + 1])
                     i += 2
@@ -208,7 +240,8 @@ def _scan(text: str):
             continue
         # inside a quoted region
         if ch == "\\" and quote in ("$'", '"'):
-            chars.append(ch)
+            if not (unescape and text[i + 1:i + 2] in ("\\", quote[-1], "$", "`")):
+                chars.append(ch)
             if i + 1 < n:
                 chars.append(text[i + 1])
                 i += 2
@@ -274,18 +307,41 @@ def segments(command: str):
     return result
 
 
+def _in_case(before: str, after: str) -> bool:
+    """Is a `case` still open, so that the `)` between the two texts closes a
+    pattern? Only when an `esac` follows: the word alone opens nothing."""
+    return (len(_CASE_RE.findall(before)) > len(_ESAC_RE.findall(before))
+            and bool(_ESAC_RE.search(after)))
+
+
 def substitutions(command: str) -> list:
     """The command texts bash runs inside `$(...)` and backticks, nested ones
-    included, also within double quotes, where segments() does not look. Text
-    in single quotes, escaped, or in a heredoc body is not one. One that never
-    closes runs to the end of the text. Each is for segments() to read."""
-    text = mask_heredoc_bodies(command, keep_interpreted=False)
+    included, also within double quotes, where segments() does not look, and
+    within the text given to `bash -c` or `eval` (one level, as segments()).
+    Text in single quotes or escaped is not one. In a heredoc body it is one
+    when the delimiter is not quoted; the body itself is one when a shell reads
+    it. One that never closes runs to the end of the text. Each is for
+    segments() to read; heredoc bodies in it are blanked."""
+    found, blanked = _substitutions(command)
+    for text in [blanked, *found]:
+        scanned = _scan(text, unescape=True)
+        for _, words in scanned[0] if scanned else []:
+            found.extend(_substitutions(_shell_input(words) or "")[0])
+    return found
+
+
+def _substitutions(text: str, body: bool = False):
+    """substitutions() without the texts given to a shell word, and the text
+    with its heredoc bodies blanked. body: the text is itself a heredoc body,
+    where quotes mean nothing."""
     n = len(text)
     found: list = []
+    blanked = text
+    pending: list = []  # heredocs whose body starts after the next newline
 
     # Open contexts, innermost last: [start of its text or None, quote, depth
     # of plain parentheses]. Quoting starts afresh inside a substitution.
-    stack = [[None, "", 0]]
+    stack = [[None, "<<" if body else "", 0]]
     i = 0
     while i < n:
         ch = text[i]
@@ -305,16 +361,37 @@ def substitutions(command: str) -> list:
             while end < n and text[end] != "`":
                 end += 2 if text[end] == "\\" else 1
             inner = re.sub(r"\\([\\`$])", r"\1", text[i + 1:end])
-            found.append(inner)
-            found.extend(substitutions(inner))
+            deeper, inner = _substitutions(inner)
+            found += [inner, *deeper]
             i = end
         elif text.startswith("$(", i):
             i += 1
             stack.append([i + 1, "", 0])
-        elif ch == '"':
+        elif ch == '"' and quote != "<<":
             top[1] = "" if quote else '"'
         elif quote:
             pass
+        elif heredoc := _HEREDOC_OP_RE.match(text, i):
+            pending.append(heredoc)
+            i = heredoc.end() - 1
+        elif ch == "\n" and pending:
+            for heredoc in pending:
+                dash, quoted, delimiter = heredoc.groups()
+                close = re.compile(rf"^{dash and chr(9) + '*'}{re.escape(delimiter)}(?=\)|$)", re.M).search(text, i + 1)
+                if not close:
+                    continue
+                doc = text[i + 1:close.start()]
+                blanked = blanked[:i + 1] + re.sub(r"[^\n]", MASK_CHAR, doc) + blanked[close.start():]
+                if not quoted:
+                    found.extend(_substitutions(doc, body=True)[0])
+                    doc = re.sub(r"\\([\\`$])", r"\1", doc)
+                line = text[text.rfind("\n", 0, heredoc.start()) + 1:heredoc.start()]
+                if _shell_input(_SEG_SPLIT_RE.split(line)[-1].split()) == "":
+                    deeper, doc = _substitutions(doc)
+                    found += [doc, *deeper]
+                i = close.end()
+            pending = []
+            continue
         elif text.startswith("$'", i):
             top[1] = "$'"
             i += 1
@@ -324,12 +401,12 @@ def substitutions(command: str) -> list:
             top[2] += 1
         elif ch == ")" and top[2]:
             top[2] -= 1
-        elif ch == ")" and len(stack) > 1:
-            found.append(text[top[0]:i])
+        elif ch == ")" and len(stack) > 1 and not _in_case(text[top[0]:i], text[i:]):
+            found.append(blanked[top[0]:i])
             stack.pop()
         i += 1
-    found.extend(text[start:] for start, _, _ in stack[1:])
-    return found
+    found.extend(blanked[start:] for start, _, _ in stack[1:])
+    return found, blanked
 
 
 def mask_command(command: str) -> str:

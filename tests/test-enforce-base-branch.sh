@@ -446,6 +446,27 @@ for cr in '' $'\r'; do for sep in " \\$cr"$'\n' "\\$cr"$'\n ' " \\$cr"$'\n  \\'"
 done; done
 expect allow "ZF another subcommand" "$PROJ" $'gh pr \\\n  view 1 --base main'" # don${Q}t"
 
+echo "Case ZG: commands in the text given to a shell, in heredocs, after a case pattern"
+OK='gh pr create --base staging --title T'
+# @ is the command; every form runs it.
+for form in "bash -c 'echo $B@$B'" "eval 'echo $B@$B'" "bash -euo pipefail -c 'echo \"\$(@)\"'" "x=\$(sh -c 'echo $B@$B')" 'bash -c "echo \"\$(@)\""' 'eval "echo \`@\`"' \
+    $'bash <<\'EOF\'\necho "$(@)"\nEOF' $'bash -s -- a <<\'E-F\'\necho `@`\nE-F' $'echo "$(bash <<\'EOF\'\n@\nEOF\n)"' \
+    $'bash <<EOF\necho "\\$(@)"\nEOF' $'cat <<EOF\nit\'s "$(@)"\nEOF' $'cat <<-EOF\n\t`@`\n\tEOF' \
+    $'echo "$(cat <<EOF\n\'$(@)\'\nEOF\n)"' $'bash -c \'cat <<EOF\n$(@)\nEOF\'' $'cat <<END-BODY\na\nEND-BODY\n@' \
+    'echo "$(case x in x) @;; esac)"' 'echo "$(true; case "$1" in a) true;; b|c) @;; esac)"' '\@' 'echo "$(\@)"'; do
+  expect deny "ZG $(printf %q "$form")" "$PROJ" "${form/@/$C}"
+  expect allow "ZG $(printf %q "$form"), an accepted base" "$PROJ" "${form/@/$OK}"
+done
+# The same shapes where the shell runs nothing.
+for form in $'gh pr create --base staging --title T --body "$(cat <<\'END-BODY\'\nRefuses `@` and "$(@)".\nEND-BODY\n)"' \
+    $'cat <<"END.BODY" > f\n`@`\nEND.BODY' "bash -c 'grep \"\\$B@\\$B\" f'" "bash f.sh -c 'refuse $B@$B'" "bash -c 'echo '\\''refuse $B@$B'\\'''" "bash -c 'true' 'refuse $B@$B'" \
+    "eval 'grep \"\\$B@\\$B\" f'" $'bash <<\'EOF\'\ngrep \'`@` $(@)\' f\nEOF' $'echo "$(python3 - <<\'PY\'\n@\nPY\n)"' $'echo `cat <<\'EOF\'\n@\nEOF`' $'bash f.sh <<\'EOF\'\nRefuse `@`.\nEOF' \
+    $'bash -c "cat > f" <<\'EOF\'\nRefuse `@`.\nEOF' $'cat <<EOF\nRefuse \\`@\\` and \\$(@), "@".\nEOF' \
+    $'git commit -m \'a cat <<EOF text:\n$(@)\nEOF\nb\'' $'echo "$(case x in x) true;; esac)" "refuse @"' \
+    'echo "$(grep case x in f) refuse @"' 'echo "$(echo case x in f) refuse; @"' 'echo \@' "echo '\\@'" $'git commit -m \'cat <<E-F\n`@`\nE-F\''; do
+  expect allow "ZG nothing runs: $(printf %q "$form")" "$PROJ" "${form//@/$C}"
+done
+
 echo "Case AA: PIPELINE_NEXT_BRANCH names another branch"
 P=$(next_proj aa 'PIPELINE_NEXT_BRANCH="v5"  # note')
 expect allow "AA1 --base v5" "$P" 'gh pr create --base v5 --title T'

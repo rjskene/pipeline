@@ -131,12 +131,21 @@ class TestSubstitutions(unittest.TestCase):
             ('echo "$(a \')\' b)"', ["a ')' b"]),
             ("echo \"it's $(a)\"", ["a"]),
             ('echo "$(a', ["a"]),
+            ("bash -c 'echo `a`'", ["a"]),
+            ("eval 'echo \"$(a)\"'", ["a"]),
+            ('bash -c "echo \\"\\$(a)\\" \\`b\\`"', ["a", "b"]),
+            ("bash -c 'cat <<EOF\n$(a)\nEOF\n'", ["a"]),
+            ("bash <<'E-F'\necho `a`\nE-F", ["echo `a`\n", "a"]),
+            ("cat <<EOF\n\"$(a)\" '`b`' \\$(c)\nEOF", ["a", "b"]),
+            ('echo "$(case x in x) a;; esac)" b', ["case x in x) a;; esac"]),
         ]:
             self.assertEqual(substitutions(src), want, src)
 
     def test_what_it_does_not_run(self):
         for src in ["echo '$(a) `b`'", 'echo "\\$(a) \\`b\\`"', "echo $'\\'$(a)'",
-                    "cat <<'EOF'\n$(a) `b`\nEOF", "python3 - <<'PY'\n`b`\nPY"]:
+                    "cat <<'EOF'\n$(a) `b`\nEOF", "python3 - <<'PY'\n`b`\nPY",
+                    "cat <<'E-F'\n`b`\nE-F", "bash f <<'EOF'\n`b`\nEOF", "echo 'cat <<EOF\n`b`\nEOF\n'",
+                    "bash -c 'echo '\\''`b`'\\'''"]:
             self.assertEqual(substitutions(src), [], src)
 
 
