@@ -556,8 +556,10 @@ fi
 # on older gh, so surface this at audit time rather than at runtime.
 _gh_ver_line="$(gh version 2>/dev/null | head -1)"
 _gh_ver="$(printf '%s' "$_gh_ver_line" | sed -nE 's/^gh version ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')"
+_gh_status=pass
 if [ -n "$_gh_ver" ]; then
   _gh_major="${_gh_ver%%.*}"
+  _gh_minor="${_gh_ver#*.}"; _gh_minor="${_gh_minor%%.*}"
   if [ "$_gh_major" -lt 2 ] 2>/dev/null; then
     record gh_installed fail "gh version $_gh_ver below the 2.0 floor required for --json baseRefName; upgrade via your package manager"
     echo
@@ -565,9 +567,20 @@ if [ -n "$_gh_ver" ]; then
     printf '%-28s %s\n' "gh_installed" "fail"
     exit 1
   fi
+  # 2.73.0 is the oldest gh with every option and field the scripts use:
+  # `gh pr merge --match-head-commit` (2.13.0), `gh pr checks --json` (2.50.0),
+  # and the fields closingIssuesReferences (2.72.0) and
+  # closedByPullRequestsReferences (2.73.0).
+  if [ "$_gh_major" -eq 2 ] && [ "$_gh_minor" -lt 73 ]; then
+    _gh_status=warn
+  fi
 fi
-record gh_installed pass "gh CLI on PATH${_gh_ver:+ (version $_gh_ver)}"
-unset _gh_ver_line _gh_ver _gh_major
+if [ "$_gh_status" = warn ]; then
+  record gh_installed warn "gh version $_gh_ver is older than 2.73.0: below 2.13.0 no pull request merges, below 2.50.0 the state of CI is not read, below 2.73.0 an issue's pull request may not be found; upgrade via your package manager"
+else
+  record gh_installed pass "gh CLI on PATH${_gh_ver:+ (version $_gh_ver)}"
+fi
+unset _gh_ver_line _gh_ver _gh_major _gh_minor
 
 # --------------------------------------------------------------------------
 # Check: jq_installed (pre-flight — fail-fast like gh_installed).
@@ -579,7 +592,7 @@ if ! command -v jq >/dev/null 2>&1; then
   record jq_installed fail "jq not found on PATH (required by auto-merge-gate.sh, list-release-prs.sh)"
   echo
   echo "=== Summary ==="
-  printf '%-28s %s\n' "gh_installed" "pass"
+  printf '%-28s %s\n' "gh_installed" "$_gh_status"
   printf '%-28s %s\n' "jq_installed" "fail"
   exit 1
 fi
