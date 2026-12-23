@@ -1,2 +1,6 @@
-{"type": "user", "timestamp": "2026-12-23T10:06:00.000Z", "message": {"role": "user", "content": "go"}}
+{"type": "user", "timestamp": "2026-12-23T10:06:00.000Z", "message": {"role": "user", "content": "PN-DISPATCH v=1 role=executor issue=102 attempt=1 task=x worktree=/x\n"}}
+{"type": "user", "timestamp": "2026-12-23T10:07:00.000Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "b1", "content": "PreToolUse:Bash hook error: [python3 \"/x/sim.d/plugins/next/hooks/enforce-test-timeout.py\"]: BLOCKED: test run without Bash timeout, see notes.md"}]}}
+{"type": "user", "timestamp": "2026-12-23T10:07:00.000Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "b1", "content": "PreToolUse:Bash hook error: [python3 \"/x/sim.d/plugins/next/hooks/enforce-test-timeout.py\"]: BLOCKED: test run without Bash timeout, see notes.md"}]}}
+{"type": "user", "timestamp": "2026-12-23T10:08:00.000Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "b2", "content": [{"type": "text", "text": "PreToolUse:Bash hook error: [bash /x/hooks/base-branch.sh --strict a.json]: BLOCKED"}]}]}}
+{"type": "user", "timestamp": "2026-12-23T10:08:00.000Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "ok", "content": "done"}]}}
 {"type": "assistant", "timestamp": "2026-12-23T10:16:00.000Z", "message": {"id": "m", "model": "claude-opus-5-6", "usage": {"input_tokens": 480, "cache_creation_input_tokens": 10, "cache_read_input_tokens": 5, "output_tokens": 5}}}

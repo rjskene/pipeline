@@ -96,6 +96,14 @@ done
 guard pipeline-next:acceptance-author a1 "$MERGE"
 next_check WP5-8f "every pipeline-next agent is bound" 'denies merge'
 
+# --- a heredoc whose end has the ) of its substitution on the same line -------------------
+for end in MSG-1 MSG.1 EOF; do
+  guard pipeline-next:executor a1 "git commit -m \"\$(cat <<'$end'"$'\nx\n'"$end)\" && git push origin HEAD:staging" "$WT"
+  next_check WP5-8b "a push to the base after a heredoc that ends in $end) is denied" 'denies "never main or staging"'
+  guard pipeline-next:executor a1 "git commit -m \"\$(cat <<'$end'"$'\ngit push origin HEAD:staging\n'"$end)\"" "$WT"
+  next_check WP5-8e "the same text within it passes" passes
+done
+
 # --- the dispatch line ------------------------------------------------------------------
 agent n1 executor "Do the work."
 guard pipeline-next:executor n1 'git commit -m x' "$WT"
