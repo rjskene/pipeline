@@ -24,7 +24,8 @@ unaffected because it represents a title/body-only edit. The short form
 ``-B <X>`` is held to the same branches, but ``gh pr create`` still needs
 the long flag. ``gh pr new`` is gh's alias of ``gh pr create``. A command
 in ``$(...)`` or in backticks is held to the same rules, also inside double
-quotes, because the shell runs it there.
+quotes, in the text given to ``bash -c`` or ``eval``, and in a heredoc whose
+delimiter is not quoted or that a shell reads, because the shell runs it there.
 
 Release promotion lane (#1356): a narrow exception admits the
 ``staging`` -> ``main`` release promotion PR. ``gh pr create`` is
@@ -149,7 +150,7 @@ def _pr_command_kind(words):
     `create`, its alias `new`, or `edit`. Flags may stand before either, as
     in `gh pr -R <repo> edit`."""
     i = head_index(words)
-    if i == -1 or _basename(words[i]) != "gh":
+    if i == -1 or _basename(words[i]).replace("\\", "") != "gh":  # `\gh` runs gh too
         return None
     i = _next_subcommand(words, i + 1)
     if words[i:i + 1] != ["pr"]:
