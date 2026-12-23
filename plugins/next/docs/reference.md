@@ -118,7 +118,7 @@ What you set for a role wins over every rule here. `/pipeline-next:status` print
 | `PIPELINE_NEXT_LABEL` | `next`: an issue for the branch for breaking changes. Runs leave it out |
 | `PIPELINE_NEXT_BRANCH` | `next`: that branch |
 
-Each takes one or more names separated by `|`. Run `/pipeline-next:init` again after a change, so that the labels exist. What each label means is in [lifecycle.md](lifecycle.md#labels).
+The four `PIPELINE_LABELS_` settings take one or more names separated by `|`. Run `/pipeline-next:init` again after a change to one of them: it creates the labels. `PIPELINE_NEXT_LABEL` and `PIPELINE_NEXT_BRANCH` take one name each: the merge gate compares the whole value with a label's or a branch's name, so a list never matches. `init` does not create that label; create it yourself. What each label means is in [lifecycle.md](lifecycle.md#labels).
 
 ## The issue format
 

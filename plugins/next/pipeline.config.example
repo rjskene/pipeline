@@ -38,8 +38,9 @@
 # An optional fast local check, run after the acceptance tests are green. Never put the
 # whole test suite here: CI runs that.
 # PIPELINE_NEXT_CHECK_CMD=""
-# The command that runs only the issue's locked acceptance files. {files} marks where the
-# list of files goes. Empty means PIPELINE_TEST_CMD followed by the list.
+# The command that runs only the issue's locked acceptance files. With {files} in it, it
+# runs once and gets all files in that place. Without, it runs once for each file, with the
+# file after it. Empty means PIPELINE_TEST_CMD, run in the same way.
 # PIPELINE_NEXT_ACCEPTANCE_CMD=""
 # How many check cycles one executor gets.
 # PIPELINE_NEXT_CHECK_RETRY_MAX="3"
