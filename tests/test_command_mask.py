@@ -30,7 +30,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "hooks"))
 
-from command_mask import mask_command, segments, head_index  # noqa: E402
+from command_mask import mask_command, segments, substitutions, head_index  # noqa: E402
 
 
 class TestMaskCommand(unittest.TestCase):
@@ -118,6 +118,26 @@ class TestSegments(unittest.TestCase):
         src = 'echo "line1 \\\nline2"'
         words = [w for _, w in segments(src)][0]
         self.assertEqual(words, ["echo", "line1 \\\nline2"])
+
+
+class TestSubstitutions(unittest.TestCase):
+    def test_what_the_shell_runs(self):
+        for src, want in [
+            ('echo "$(a b)" $(c)', ["a b", "c"]),
+            ('echo "`a b`" `c`', ["a b", "c"]),
+            ('echo "$(a "$(b)")"', ["b", 'a "$(b)"']),
+            ("echo `a \\`b\\``", ["a `b`", "b"]),
+            ('echo "$( (a) ; b)"', [" (a) ; b"]),
+            ('echo "$(a \')\' b)"', ["a ')' b"]),
+            ("echo \"it's $(a)\"", ["a"]),
+            ('echo "$(a', ["a"]),
+        ]:
+            self.assertEqual(substitutions(src), want, src)
+
+    def test_what_it_does_not_run(self):
+        for src in ["echo '$(a) `b`'", 'echo "\\$(a) \\`b\\`"', "echo $'\\'$(a)'",
+                    "cat <<'EOF'\n$(a) `b`\nEOF", "python3 - <<'PY'\n`b`\nPY"]:
+            self.assertEqual(substitutions(src), [], src)
 
 
 class TestHeadIndex(unittest.TestCase):
