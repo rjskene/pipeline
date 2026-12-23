@@ -1,0 +1,62 @@
+{
+ "v": 1,
+ "session": "@SESSION@",
+ "status": "done",
+ "slate": [
+  101,
+  102,
+  103,
+  111,
+  110,
+  112
+ ],
+ "campaign": false,
+ "waves": [],
+ "wave": 0,
+ "issues": {
+  "101": {
+   "state": "merged",
+   "reason": "none",
+   "link": "https://github.com/acme/sandbox/pull/301"
+  },
+  "102": {
+   "state": "merged",
+   "reason": "none",
+   "link": "https://github.com/acme/sandbox/pull/302"
+  },
+  "103": {
+   "state": "merged",
+   "reason": "none",
+   "link": "https://github.com/acme/sandbox/pull/303"
+  },
+  "110": {
+   "state": "skipped",
+   "reason": "depends-on-#111",
+   "link": ""
+  },
+  "111": {
+   "state": "parked",
+   "reason": "acceptance-blocked",
+   "link": "https://github.com/acme/sandbox/issues/111"
+  },
+  "112": {
+   "state": "merged",
+   "reason": "none",
+   "link": "https://github.com/acme/sandbox/pull/312"
+  },
+  "113": {
+   "state": "held",
+   "reason": "body-missing-acceptance",
+   "link": ""
+  },
+  "201": {
+   "state": "merged",
+   "reason": "none",
+   "link": "https://github.com/acme/replay/pull/401"
+  }
+ },
+ "out": [],
+ "leaks": [],
+ "notes": [],
+ "updated": "2026-12-23T11:00:00Z"
+}

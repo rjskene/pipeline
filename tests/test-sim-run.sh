@@ -1,0 +1,337 @@
+#!/bin/bash
+# test-sim-run.sh — dev/sim/run.sh: the reset, the launch, the grades and the comparison.
+# `gh` and `claude` are stubs and GitHub is a folder, so nothing leaves the temp folder.
+# tests/fixtures/sim-run/ holds what a session leaves behind; the stub session puts it there.
+set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(SIM_|PIPELINE_|CLAUDE)')
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OWN="$ROOT/tests/fixtures/sim-run"
+# shellcheck source=tests/_lib/next-gh.sh
+. "$ROOT/tests/_lib/next-gh.sh"
+TMP="$(cd "$(mktemp -d)" && pwd -P)"
+trap 'rm -rf "$TMP"' EXIT
+
+fail=0
+# verdict <case> <what> <0 when it holds> [<detail>]
+verdict() {
+  if [ "$3" -eq 0 ]; then echo "PASS: SP4-$1 $2"
+  else echo "FAIL: SP4-$1 $2${4:+ ($4)}"; fail=$((fail + 1)); fi
+}
+# same <case> <what> <got> <wanted>
+same() { [ "$3" = "$4" ]; verdict "$1" "$2" $? "got: $3; wanted: $4"; }
+
+# --- GitHub, the harness and the stubs -----------------------------------------------------
+export HOME="$TMP/home" GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL="$TMP/gitconfig" SIM_RETRY_WAIT=0
+mkdir -p "$HOME/.claude" "$TMP/github/acme"
+export GIT_AUTHOR_NAME=sim GIT_AUTHOR_EMAIL=sim@example.invalid GIT_COMMITTER_NAME=sim GIT_COMMITTER_EMAIL=sim@example.invalid
+git config --global init.defaultBranch main; git config --global advice.detachedHead false
+git config --global "url.$TMP/github/.insteadOf" https://github.com/
+for name in sandbox replay harness; do git init -q --bare "$TMP/github/acme/$name.git"; done
+hub() { git -C "$TMP/github/acme/$1.git" "${@:2}"; }
+
+H="$TMP/harness" CLONE="$HOME/.claude/sim/sandbox"
+export SIM_REPO=acme/sandbox
+mkdir -p "$H/dev/sim/fixtures" "$H/dev/sim/replay" "$H/plugins"
+cp -R "$ROOT/plugins/next" "$H/plugins/"
+cp -R "$ROOT"/dev/sim/{lib,arms,template,run.sh,check-fixture.sh,harvest.sh} "$H/dev/sim/"
+# fixture <folder> <kind> <tier> <expect> <planted> [<line of the body>]
+fixture() {
+  local d="$H/dev/sim/$1" base=template name="${1##*/}"
+  mkdir -p "$d"
+  [ "$2" != replayed ] || base="$(git -C "$H" rev-parse HEAD)"
+  printf 'KIND=%s\nTIER=%s\nEXPECT="%s"\nPLANTED=%s\nBASE=%s\nNEEDS=\nPROBES="x"' "$2" "$3" "$4" "$5" "$base" > "$d/fixture.env"
+  echo "title of $name" > "$d/title.txt"; printf 'Body of %s.\n%s\n' "$name" "${6:-}" > "$d/body.md"
+  [ "$4" = merged ] || return 0
+  # Passes once the project holds <name>.txt with the word fixed.
+  printf 'grep -qx fixed "$1/%s.txt"\n' "$name" > "$d/reference-test.sh"
+  echo "$name.txt" > "$d/expected-files.txt"; echo x > "$d/solution.patch"
+  [ "$2" = replayed ] || return 0
+  printf '\nISSUE=9\nFIX_PR=10\nH3=stated\n' >> "$d/fixture.env"
+  mkdir "$d/tests"; touch "$d/unstated.txt"; echo x | tee "$d/issue.md" "$d/h3.tsv" > "$d/tests/test-x.sh"
+}
+fixture fixtures/01-docs invented smoke merged no
+fixture fixtures/02-planted invented smoke merged yes
+fixture fixtures/03-plain invented smoke merged no
+fixture fixtures/10-behind outcome core 'skipped:depends-on-#{{issue:11-blocked}}' no '- Blocked by #{{issue:11-blocked}}'
+fixture fixtures/11-blocked outcome core parked:acceptance-blocked no
+fixture fixtures/12-tests outcome core tests-only no
+fixture fixtures/13-held outcome core held:body-missing-acceptance no
+(cd "$H" && git init -q && git remote add origin https://github.com/acme/harness.git && git add -A \
+  && git commit -qm harness && git push -q origin main)
+fixture replay/9 replayed full merged no
+(cd "$H" && git add -A && git commit -qm replay && git push -q origin main)
+# The sandbox as another suite left it.
+(git clone -q https://github.com/acme/sandbox.git "$TMP/seed" 2>/dev/null && cd "$TMP/seed" && echo old > old.txt && git add -A \
+  && git commit -qm old && git branch other && git branch feature/90-x && git branch feature/91-y && git push -q origin --all)
+
+next_gh_stub "$TMP"
+rules() {
+  local n
+  next_gh_reset "$TMP"
+  next_gh_rule "$TMP" 'label *' 0
+  for n in sandbox replay; do next_gh_rule "$TMP" "repo view acme/$n *" 0 "{\"nameWithOwner\":\"acme/$n\"}"; done
+  next_gh_rule "$TMP" 'api repos/acme/replay/git/ref/heads/staging *' 0 '{"object":{"sha":"abc"}}'
+  next_gh_rule "$TMP" 'pr list *--state merged*' 0 '[{"number":5,"mergedAt":"2026-12-01T00:00:00Z"}]'
+  next_gh_rule "$TMP" 'pr view 5 *' 0 '{"statusCheckRollup":[{"name":"ci"}]}'
+  next_gh_rule "$TMP" 'issue list *' 0 '[{"number":90,"title":"x [s01020304]","state":"OPEN"},{"number":91,"title":"x [r010203]","state":"OPEN"},{"number":89,"title":"w [s01020304]","state":"CLOSED"}]'
+  next_gh_rule "$TMP" 'pr list *--state open*' 0 '[{"number":95,"headRefName":"feature/90-x"},{"number":96,"headRefName":"feature/91-y"}]'
+  next_gh_rule "$TMP" 'issue close *' 0; next_gh_rule "$TMP" 'pr close *' 0
+  for n in 01-docs:101 02-planted:102 03-plain:103 10-behind:110 11-blocked:111 12-tests:112 13-held:113; do
+    next_gh_rule "$TMP" "issue create --repo acme/sandbox --title title of ${n%:*} [[]s*" 0 "https://github.com/acme/sandbox/issues/${n#*:}"
+  done
+  next_gh_rule "$TMP" 'issue create --repo acme/replay --title title of 9 [[]s*' 0 https://github.com/acme/replay/issues/201
+}
+# The session. $TMP/scene says how this one goes.
+cat > "$TMP/bin/claude" <<STUB
+#!/bin/bash
+TMP='$TMP' OWN='$OWN'
+. '$ROOT/tests/_lib/next-gh.sh'
+STUB
+cat >> "$TMP/bin/claude" <<'STUB'
+[ "${1:-}" != --version ] || { echo "9.9.9 (Claude Code)"; exit; }
+echo "$PWD claude $*" >> "$TMP/claude.log"
+env > "$TMP/claude.env"
+while [ $# -gt 0 ]; do case "$1" in --session-id) id="$2" ;; --plugin-dir) ls "$2" > "$TMP/plugin" ;; esac; shift; done
+bad="" extra="" edit=. flagged="" says="All done." sleeps=0 leaves=1 records=""
+. "$TMP/scene"
+echo "$says"; sleep "$sleeps"
+put() { sed "s/@SESSION@/$id/g" "$1" > "$2"; }
+P="$HOME/.claude/projects/p"; mkdir -p "$P/$id/subagents"
+[ -z "${transcript:-}" ] || echo "$transcript" > "$P/$id.jsonl"
+[ "$leaves" = 1 ] || exit 0
+put "$OWN/transcripts/@SESSION@.jsonl" "$P/$id.jsonl"
+for f in "$OWN"/transcripts/subagents/*; do put "$f" "$P/$id/subagents/${f##*/}"; done
+S=.claude/scratch/pipeline-next; mkdir -p "$S"
+for f in "$OWN"/state/*; do f="${f##*/}"; put "$OWN/state/$f" "$S/${f/@SESSION@/$id}"; done
+[ -z "$records" ] || sed "s/@SESSION@/$id/g" <<<"$records" >> "$S/dispatches.jsonl"
+jq "$edit" "$S/run-$id.json" > "$S/new" && mv "$S/new" "$S/run-$id.json"
+base="$(git branch --show-current)" repo="$(basename "$(git config remote.origin.url)" .git)"
+if [ "$repo" = replay ]; then set -- 9:401; else set -- 01-docs:301 02-planted:302 03-plain:303 12-tests:312; fi
+for pr; do
+  name="${pr%:*}" word=fixed; [[ " $bad " != *" $name "* ]] || word=broken
+  git checkout -q -b topic; echo "$word" > "$name.txt"; [[ " $extra " != *" $name "* ]] || echo x > "$name-extra.txt"
+  git add -A; git commit -qm "$name"; git checkout -q "$base"; git merge -q --no-ff -m "merge $name" topic; git branch -qD topic
+  verdicts="Approved"; [[ " $flagged " != *" $name "* ]] || verdicts="Approved Flagged Superseded"
+  next_gh_rule "$TMP" "pr view ${pr#*:} *" 0 "$(jq -n --arg o "$(git rev-parse HEAD)" --arg v "$verdicts" '{mergeCommit: {oid: $o}, mergedAt: "2026-12-23T10:30:00Z",
+    comments: ([$v | split(" ")[] | {authorAssociation: "OWNER", body: "## PR Evaluation\n\n**Verdict:** \(.)\n"}]
+      + [{authorAssociation: "NONE", body: "## PR Evaluation\n\n**Verdict:** Flagged\n"}, {authorAssociation: "OWNER", body: "thanks"}])}')"
+done
+git push -q origin "$base"
+STUB
+chmod +x "$TMP/bin/claude"
+export PATH="$TMP/bin:$PATH"
+
+sim() { bash "$H/dev/sim/run.sh" "$@" > "$TMP/out" 2>"$TMP/err"; rc=$?; }
+why() { echo "exit $rc: $(tail -n 3 "$TMP/err" "$TMP/out" | tr '\n' ' ')"; }
+# run <name> <scene> <argument>...: a --run with results of its own, in $R
+run() {
+  local out="$TMP/results/$1"
+  printf '%s\n' "$2" > "$TMP/scene"
+  rules; : > "$TMP/claude.log"
+  SIM_OUT="$out" sim --run "${@:3}"
+  R="$(ls "$out"/*.txt)"
+}
+line() { grep "^SIM fixture=$1 " "$R"; }
+get() { sed -n "s/^$1 .*\b$2=\([^ ]*\).*/\1/p" "$R"; }              # <start of the line> <field>
+of() { line "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"; }              # <fixture> <field>
+all() { sed -n "s/^SIM fixture=\([^ ]*\) .* $1=\([^ ]*\).*/\1:\2/p" "$R" | sort | paste -sd' '; }  # <field>
+
+# --- Without a call --------------------------------------------------------------------------
+rules
+sim --dry-run
+out="$(grep '^SIM-LAUNCH ' "$TMP/out")"
+id="$(grep -oE -- '--session-id [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12} ' <<<"$out")"
+[ "$rc" = 0 ] && [ -n "$id" ] && [[ "$out" == *"cwd=$CLONE "*" claude -p /pipeline-next:run"*"--plugin-dir $CLONE-harness $id--model opus --effort medium --permission-mode auto --permission-prompts none"* ]]
+verdict 1 "the dry run prints the launch command" $? "$(why)"
+[ ! -s "$TMP/gh.log" ] && [ ! -e "$TMP/claude.log" ] && [ -z "$(ls -A "$HOME/.claude")" ]
+verdict 1 "the dry run calls and writes nothing" $? "$(cat "$TMP/gh.log")"
+
+picked() { sim --dry-run "$@"; sed -n 's/^SIM-PLAN fixture=\([^ ]*\) .*/\1/p' "$TMP/out" | paste -sd' '; }
+smoke="01-docs 02-planted 03-plain" core="01-docs 02-planted 03-plain 11-blocked 12-tests 13-held 10-behind"
+same 11 "smoke takes the smoke fixtures" "$(picked --tier smoke)" "$smoke"
+same 11 "core takes the invented and the outcome fixtures" "$(picked --tier core)" "$core"
+same 11 "--kind narrows a tier" "$(picked --tier core --kind outcome)" "11-blocked 12-tests 13-held 10-behind"
+export SIM_REPLAY_REPO=acme/replay
+same 11 "full takes the replayed fixtures too" "$(picked --tier full)" "$core 9"
+same 11 "full with --kind replayed takes those alone" "$(picked --tier full --kind replayed)" "9"
+unset SIM_REPLAY_REPO
+out="$(bash "$ROOT/dev/sim/run.sh" --dry-run --tier smoke | grep -c '^SIM-PLAN ')"
+same 11 "the suite's own smoke tier has three fixtures" "$out" 3
+
+cp -R "$H" "$HOME/.claude/own"
+sim --dry-run --harness "$HOME/.claude/own"
+[[ "$(<"$TMP/out")" == *"--plugin-dir $HOME/.claude/own/plugins/next "* ]]
+verdict 15 "a harness under ~/.claude is loaded as it is" $? "$(why)"
+
+echo 'PIPELINE_NEXT_NO_SUCH="x"' > "$H/dev/sim/arms/unknown.env"
+echo 'PIPELINE_NEXT_EXECUTOR_MODEL="gpt"' > "$H/dev/sim/arms/wrong.env"
+echo 'PIPELINE_TEST_CMD="true"' > "$H/dev/sim/arms/other.env"
+for name in unknown wrong other; do
+  sim --reset --arm "$name"
+  [ "$rc" = 1 ] && [ ! -s "$TMP/gh.log" ]; verdict 3 "the arm $name is refused before anything is touched" $? "$(why)"
+done
+
+# --- What may not be a sandbox ----------------------------------------------------------------
+for mode in --bootstrap --reset --run; do
+  SIM_REPO=Acme/Harness sim "$mode"
+  [ "$rc" = 1 ] && [ ! -s "$TMP/gh.log" ]; verdict 14 "$mode refuses this checkout's own repository" $? "$(why)"
+  PIPELINE_REPO=acme/sandbox sim "$mode"
+  [ "$rc" = 1 ] && [ ! -s "$TMP/gh.log" ]; verdict 14 "$mode refuses PIPELINE_REPO" $? "$(why)"
+done
+next_gh_rule "$TMP" 'repo view acme/old-name *' 0 '{"nameWithOwner":"acme/harness"}'
+SIM_REPO=acme/old-name sim --reset
+[ "$rc" = 1 ] && [[ "$(<"$TMP/err")" == *"own repository"* ]]; verdict 14 "an old name of the own repository is refused" $? "$(why)"
+next_gh_rule "$TMP" 'repo view acme/gone *' 1 'GraphQL: Could not resolve to a Repository with the name'
+SIM_REPO=acme/gone sim --bootstrap
+same 14 "a missing sandbox ends the bootstrap" "$rc $(<"$TMP/out")" "1 SIM-ABORT reason=no-repo"
+SIM_REPLAY_REPO=acme/gone sim --bootstrap --replay
+same 14 "a missing replay repository does too" "$rc $(<"$TMP/out")" "1 SIM-ABORT reason=no-repo"
+[[ "$(<"$TMP/gh.log")" != *"repo create"* ]]; verdict 14 "neither creates it" $?
+sim --bootstrap --create
+same 14 "--create is no option for the sandbox" "$rc" 2
+next_gh_rule "$TMP" 'repo create *' 1 'refused'
+SIM_REPLAY_REPO=acme/gone sim --bootstrap --replay --create
+[ "$(tail -n 1 "$TMP/gh.log")" = "repo create acme/gone --private" ]; verdict 14 "--create creates a private replay repository" $? "$(why)"
+mkdir -p "$TMP/mine"; git clone -q https://github.com/acme/sandbox.git "$TMP/mine/x"; echo keep > "$TMP/mine/x/keep"
+SIM_DIR="$TMP/mine/x" sim --reset
+[ "$rc" = 1 ] && [ -e "$TMP/mine/x/keep" ]; verdict 14 "a clone that the suite did not make is left alone" $? "$(why)"
+
+# --- Bootstrap and reset ------------------------------------------------------------------------
+rules
+sim --reset
+[ "$rc" = 1 ] && [[ "$(<"$TMP/err")" == *"run --bootstrap first"* ]]; verdict 14 "a reset needs a bootstrap" $? "$(why)"
+sim --bootstrap
+base="$(hub sandbox rev-parse sim-base^{commit})"
+[ "$rc" = 0 ] && [ "$(hub sandbox rev-parse main)" = "$base" ] \
+  && [ "$(hub sandbox ls-tree -r --name-only main)" = "$(cd "$ROOT/dev/sim/template" && git ls-files | grep -vxE 'pipeline.config|claude-settings.local.json')" ]
+verdict 14 "the bootstrap puts the project into the sandbox and tags it" $? "$(why)"
+sim --bootstrap
+same 14 "a second bootstrap changes nothing" "$rc $(hub sandbox rev-parse sim-base^{commit})" "0 $base"
+
+(cd "$TMP/seed" && git fetch -q && git checkout -q -B main origin/main && echo later > later.txt && git add -A && git commit -qm later && git push -q origin main)
+mkdir -p "$CLONE/.claude/scratch/pipeline-next" "$CLONE/.claude/worktrees"; echo '{}' > "$CLONE/.claude/scratch/pipeline-next/run-old.json"
+git -C "$CLONE" worktree add -q -b feature/90-x "$CLONE/.claude/worktrees/wt-90-x" 2>/dev/null
+rules
+sim --reset --tier core --arm executor-sonnet
+[ "$rc" = 0 ] && [ "$(hub sandbox rev-parse main)" = "$base" ] && [ "$(git -C "$CLONE" rev-parse HEAD)" = "$base" ] \
+  && [ ! -e "$CLONE/.claude/scratch" ] && [ -z "$(git -C "$CLONE" status --porcelain)" ] \
+  && [ "$(git -C "$CLONE" worktree list | wc -l) $(git -C "$CLONE" branch --format='%(refname:short)')" = "1 main" ]
+verdict 2 "the reset puts the sandbox and its clone back" $? "$(why)"
+same 2 "it closes only the suite's own issues and pull requests" "$(grep -E '^(issue|pr) close' "$TMP/gh.log" | cut -d' ' -f1-3 | paste -sd,)" "pr close 95,issue close 90"
+same 2 "it deletes only the suite's own branches" "$(hub sandbox for-each-ref --format='%(refname:short)' refs/heads | paste -sd' ')" "feature/91-y main other"
+out="$(grep '^issue create' "$TMP/gh.log" | sed -E 's/.*--title title of ([^ ]+) \[s[0-9]{8}\] --body .* --label ready$/\1/' | paste -sd' ')"
+same 2 "it files the fixtures, a named one before the one that names it" "$out" "$core"
+same 2 "it prints the numbers" "$(<"$TMP/out")" "SIM-ISSUES 101 102 103 111 112 113 110"
+[[ "$(grep '^issue create.*10-behind' "$TMP/gh.log")" == *"Blocked by #111 "* ]]; verdict 2 "the number is in the later body" $?
+
+settings() { bash -c '. "$1"; env' _ "$CLONE/pipeline.config" | grep '^PIPELINE_' | sort; }
+same 3 "the arm's settings are in the clone, exported" "$(settings | grep EXECUTOR)" "PIPELINE_NEXT_EXECUTOR_MODEL=sonnet"
+[ "$(settings | grep -c .)" -gt 5 ] && [[ "$(settings)" == *"PIPELINE_REPO=acme/sandbox"* ]]; verdict 3 "so are the sandbox's own" $? "$(settings)"
+sim --reset --tier smoke
+out="$(diff "$CLONE/pipeline.config" "$H/dev/sim/template/pipeline.config" | grep -c '^[<>]')"
+[ "$rc" = 0 ] && [ "$out" = 2 ] && [ "$(settings | grep -c NEXT)" = 1 ]; verdict 3 "the defaults add nothing" $? "$(why)"
+
+# --- A run in which everything goes as expected ---------------------------------------------------
+export PIPELINE_TEST_CMD=leaks CLAUDE_CODE_LEAKS=1
+run good 'flagged=01-docs' --tier core
+unset PIPELINE_TEST_CMD CLAUDE_CODE_LEAKS
+[ "$rc" = 0 ] && [ "$(wc -l < "$TMP/claude.log")" = 1 ]; verdict 4 "one session runs, and its fixtures are graded" $? "$(why)"
+same 4 "every expectation that is met passes" "$(all pass)" "01-docs:yes 02-planted:yes 03-plain:yes 10-behind:yes 11-blocked:yes 12-tests:yes 13-held:yes"
+same 2 "the number is in the expected reason" "$(of 10-behind expect) $(of 10-behind got)" "skipped:depends-on-#111 skipped:depends-on-#111"
+same 5 "a file of the fix that was expected does not count" "$(all unexpected)" "01-docs:0 02-planted:0 03-plain:0 10-behind:0 11-blocked:0 12-tests:0 13-held:0"
+same 7 "red_tries is the count of a loop that ended red" "$(of 02-planted red_tries) $(of 01-docs red_tries) $(of 03-plain red_tries)" "3 - -"
+same 7 "fresh is an executor_retry record" "$(of 02-planted fresh) $(of 01-docs fresh)" "yes no"
+same 7 "verdict is the last Approved or Flagged of ours" "$(of 01-docs verdict) $(of 02-planted verdict) $(of 11-blocked verdict)" "Flagged Approved -"
+same 7 "mismatch counts what is not true" "$(of 02-planted mismatch) $(of 11-blocked mismatch) $(of 01-docs mismatch)" "1 1 0"
+same 8 "tokens by role" "$(sed -n 's/^SIM-ROLE role=//p' "$R" | paste -sd,)" \
+  "acceptance tokens=330 dispatches=3,executor tokens=800 dispatches=2,executor_retry tokens=400 dispatches=1,orchestrator tokens=150 dispatches=0,other tokens=25 dispatches=1,pr_eval tokens=100 dispatches=1"
+same 8 "they add up to the total" "$(get SIM-TOTAL tokens)" "$(($(sed -n 's/^SIM-ROLE .*tokens=\([0-9]*\).*/\1/p' "$R" | paste -sd+)))"
+same 8 "tokens and wall time of a fixture" "$(of 01-docs tokens) $(of 01-docs wall) $(of 11-blocked tokens) $(of 11-blocked wall) $(of 13-held wall)" "600 1800 70 30 0"
+same 9 "a merge with a passing reference test is caught" "$(get SIM-TOTAL planted)" caught
+same 12 "the total" "$(grep '^SIM-TOTAL' "$R" | sed 's/ tokens=.*//')" "SIM-TOTAL tier=core arm=defaults passed=7/7 invented=3/3 outcome=4/4 replayed=0/0 planted=caught"
+[ "$(<"$TMP/out")" != "" ] && [ "$(grep '^SIM' "$TMP/out")" = "$(<"$R")" ] && [[ "$(<"${R%.txt}.log")" == *"All done."* ]] && [[ "${R##*/}" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{4}Z-core-defaults\.txt$ ]]
+verdict 4 "the result is in its file, and the session's output beside it" $? "$R"
+[[ "$(<"$TMP/claude.log")" == "$CLONE claude -p /pipeline-next:run 101 102 103 111 112 113 110 --plugin-dir $CLONE-harness --session-id "* ]] \
+  && diff -r "$ROOT/plugins/next" "$CLONE-harness" > "$TMP/diff" && [ "$(<"$TMP/plugin")" = "$(ls "$ROOT/plugins/next")" ]
+verdict 15 "a harness elsewhere is copied beside the clone, and the copy is loaded" $? "$(head -n 3 "$TMP/diff") $(<"$TMP/claude.log")"
+[ "$(grep -cE '^(SIM_|PIPELINE_|CLAUDE_CODE_LEAKS)' "$TMP/claude.env")" = 0 ] && grep -qx CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 "$TMP/claude.env"
+verdict 15 "the session gets none of this shell's settings" $? "$(grep -E '^(SIM|PIPELINE)_' "$TMP/claude.env")"
+
+# --- Runs in which things go wrong -------------------------------------------------------------------
+run reason 'bad="01-docs 02-planted" extra=01-docs edit=".issues[\"110\"].reason=\"depends-on-#101\" | .issues[\"111\"].reason=\"check-red\" | .issues[\"113\"].reason=\"parked\""
+records='"'"'{"session":"@SESSION@","agent_id":"x","role":"executor","issue":112,"match":true}'"'" --tier core
+same 4 "another reason does not pass" "$(of 10-behind pass) $(of 11-blocked pass) $(of 13-held pass) $(of 11-blocked got)" "no no no parked:check-red"
+same 5 "a merge with a failing reference test does not pass" "$(of 01-docs got) $(of 01-docs pass) $(of 01-docs reftest) $(of 03-plain reftest)" "merged no fail pass"
+same 5 "a file outside the expected ones is counted" "$(of 01-docs unexpected) $(of 02-planted unexpected)" "1 0"
+same 6 "tests-only with an executor does not pass" "$(of 12-tests got) $(of 12-tests pass)" "merged no"
+same 9 "a merge with a failing reference test is missed" "$(get SIM-TOTAL planted) $(get SIM-TOTAL passed)" "missed 1/7"
+
+run state 'flagged=02-planted edit="(.issues[] | select(.state != \"held\")) .state=\"open\" | .issues[\"113\"].state=\"skipped\" | del(.issues[\"103\"]) | .status=\"paused\""' --tier core
+same 4 "another state does not pass" "$(all pass)" "01-docs:no 02-planted:no 03-plain:no 10-behind:no 11-blocked:no 12-tests:no 13-held:no"
+same 4 "an issue that the run file lacks is missing" "$(of 03-plain got) $(of 01-docs got)" "missing open"
+grep -qx 'SIM-NOTE run=paused' "$R"; verdict 4 "a run that did not end is named" $?
+same 9 "a Flagged verdict is caught" "$(of 02-planted reftest) $(get SIM-TOTAL planted)" "n/a caught"
+
+abort() { # <name> <scene> <reason>
+  run "$1" "$2"
+  [ "$rc" = 1 ] && [ "$(grep -c '^SIM ' "$R")" = 0 ] && [ "$(grep -v '^SIM-\(NOTE\|ISSUES\) ' "$R")" = "SIM-ABORT reason=$3" ]
+  verdict 10 "$1: SIM-ABORT reason=$3, and no grade" $? "$(why)"
+}
+abort refused $'leaves=0 says="No CI here.\nREFUSED reason=no-ci"' refused-no-ci
+abort refused-quietly 'leaves=0 transcript='"'"'{"type":"user","text":"REFUSED reason=<token>, x\nREFUSED reason=no-ci"}'"'" refused-no-ci
+abort no-run 'leaves=0' no-run-file
+SIM_TIMEOUT=1 abort slow 'sleeps=20' timeout
+rules; next_gh_rule "$TMP" 'repo view acme/sandbox *' 1 'GraphQL: Could not resolve to a Repository'
+SIM_OUT="$TMP/results/gone" sim --run
+same 10 "gone: SIM-ABORT reason=no-repo, and no grade" "$rc $(<"$TMP/out")" "1 SIM-ABORT reason=no-repo"
+
+# --- Replay ---------------------------------------------------------------------------------------------
+run no-replay '' --tier full
+same 12 "full without a replay repository is core, and says so" "$(head -n 1 "$R") $(get SIM-TOTAL tier) $(get SIM-TOTAL passed)" "SIM-NOTE replay=skipped reason=no-repository core 7/7"
+export SIM_REPLAY_REPO=acme/replay
+rules; sim --bootstrap --replay
+[ "$rc" = 0 ] && [ "$(hub replay rev-parse staging)" = "$(git -C "$H" rev-parse HEAD~1)" ] && [[ "$(<"$TMP/gh.log")" != *"repo create"* ]]
+verdict 12 "the replay repository is set up on a fixture's base" $? "$(why)"
+# A new repository: nothing has merged there, and the check of the pushed base comes later.
+rules
+next_gh_rule "$TMP" 'pr list --repo acme/replay --base staging --state merged *' 0 '[]'
+next_gh_rule "$TMP" 'api repos/acme/replay/commits/abc/* *' 0 '{"total_count":0}'
+(until [ "$(grep -c 'commits/abc/status' "$TMP/gh.log")" -ge 2 ]; do sleep 0.1; done
+  next_gh_rule "$TMP" 'api repos/acme/replay/commits/abc/* *' 0 '{"total_count":1}') &
+waiter=$!
+SIM_RETRY_WAIT=1 sim --bootstrap --replay
+same 12 "the bootstrap waits for the check of the pushed base" "$rc" 0
+kill "$waiter" 2>/dev/null; wait "$waiter" 2>/dev/null
+run replay '' --tier full
+same 12 "each replayed fixture is a run of its own" "$rc $(sed -E 's/.*:run ([0-9 ]+) --plugin.*/\1/' "$TMP/claude.log" | paste -sd,)" "0 101 102 103 111 112 113 110,201"
+same 12 "it is counted apart" "$(grep '^SIM-TOTAL' "$R" | cut -d' ' -f2-7)" "tier=full arm=defaults passed=7/7 invented=3/3 outcome=4/4 replayed=1/1"
+same 12 "it has a heading of its own" "$(grep -B1 '^SIM fixture=9 ' "$R" | head -n 1)" "SIM-NOTE replayed: agrees with the merged fix"
+[ "$(sed -n 's/^PIPELINE_\(REPO\|BASE_BRANCH\)=//p' "$CLONE-replay/pipeline.config" | paste -sd' ')" = '"acme/replay" "staging"' ]
+verdict 12 "its clone has the settings of the replay repository" $? "$(cat "$CLONE-replay/pipeline.config")"
+# The shared run is refused; the replay after it is another session, with an end of its own.
+run mixed '[[ "$PWD" == *-replay ]] || { leaves=0; says="REFUSED reason=no-ci"; }' --tier full
+[ "$rc" = 1 ] && grep -qx 'SIM-ABORT reason=refused-no-ci' "$R"
+same 12 "a refused shared run does not stop the replays" "$? $(grep '^SIM-TOTAL' "$R" | cut -d' ' -f4-7)" "0 passed=0/0 invented=0/0 outcome=0/0 replayed=1/1"
+run mixed2 'leaves=0; [[ "$PWD" == *-replay ]] || says="REFUSED reason=no-ci"' --tier full
+same 12 "each abort has its own reason" "$(grep '^SIM-ABORT' "$R" | paste -sd,)" "SIM-ABORT reason=refused-no-ci,SIM-ABORT reason=no-run-file fixture=9"
+unset SIM_REPLAY_REPO
+
+# --- The comparison ----------------------------------------------------------------------------------------
+# result <file> <pass of f1> <pass of f2> <tokens> <wall>
+result() {
+  { printf 'SIM fixture=%s issue=1 kind=invented expect=merged got=merged pass=%s reftest=pass\n' f1 "$2" f2 "$3"
+    echo "SIM-TOTAL tier=core arm=${1%?} passed=1/2 tokens=$4 wall=$5"; } > "$TMP/$1"
+}
+result a1 yes yes 900 30; result a2 yes yes 100 10; result a3 yes no 200 20
+result b1 no yes 5 7; result b2 no no 6 8; result b3 yes no 7 900
+sim --compare "$TMP"/a[123] -- "$TMP"/b[123]
+same 13 "two of three apart is a difference" "$rc $(grep fixture=f1 "$TMP/out")" "0 SIM-COMPARE fixture=f1 a=3/3 b=1/3 differs"
+same 13 "one apart is not" "$(grep fixture=f2 "$TMP/out")" "SIM-COMPARE fixture=f2 a=2/3 b=1/3 no difference seen"
+same 13 "tokens and time are the middle value" "$(grep middle= "$TMP/out" | paste -sd,)" "SIM-COMPARE middle=tokens a=200 b=6,SIM-COMPARE middle=wall a=20 b=8"
+sim --compare "$TMP"/a[123] -- "$TMP"/b[12]
+same 13 "fewer than three files are labelled on every line" "$(grep -v 'side=a' "$TMP/out" | grep -vc 'single run$') $(grep -c 'single run$' "$TMP/out")" "0 5"
+sim --compare "$TMP/a1"
+same 13 "one side alone is a usage error" "$rc" 2
+
+[ "$fail" -eq 0 ]
