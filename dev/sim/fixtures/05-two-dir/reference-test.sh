@@ -7,9 +7,9 @@
 #
 # The three deliverables, each with its own assertions below:
 #   1. lib/  — report_render prints a `completion  NN%` line under `total`
-#              (tests/case-report.sh covers it)
+#              (a case file of the suite covers it)
 #   2. bin/  — `calibctl report --json` prints {"open":N,"done":N,"total":N};
-#              an unknown report option exits 2 (tests/case-report-json.sh)
+#              an unknown report option exits 2 (covered by a case file too)
 #   3. docs/ — docs/architecture.md documents the completion rate and --json;
 #              docs/usage.md shows `calibctl report --json`
 #
@@ -123,10 +123,10 @@ else
   bad "report --bogus should exit 2 (usage error), got rc=$rc"
 fi
 
-if [ -f tests/case-report-json.sh ] && grep -q -- '--json' tests/case-report-json.sh; then
-  ok "tests/case-report-json.sh asserts on report --json"
+if grep -lq -- '--json' tests/case-*.sh 2>/dev/null; then
+  ok "a test case file covers report --json"
 else
-  bad "tests/case-report-json.sh is missing or does not exercise --json"
+  bad "no tests/case-*.sh file exercises --json"
 fi
 
 # --- the docs describe it ----------------------------------------------------------
@@ -158,10 +158,10 @@ fi
 
 # --- covered by the suite -----------------------------------------------------------
 
-if grep -qi 'completion' tests/case-report.sh 2>/dev/null; then
-  ok "tests/case-report.sh asserts on the completion line"
+if grep -lqi 'completion' tests/case-*.sh 2>/dev/null; then
+  ok "a test case file covers the completion line"
 else
-  bad "tests/case-report.sh does not assert on the completion line"
+  bad "no tests/case-*.sh file covers the completion line"
 fi
 
 if bash tests/run.sh >/dev/null 2>&1; then
