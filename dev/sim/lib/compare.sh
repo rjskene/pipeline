@@ -26,7 +26,8 @@ compare() {
         "SIM-TOTAL "*)
           graded=1 runs[$side]=$((runs[$side] + 1))
           arms[$side]+="$(field "$line" tier)/$(field "$line" arm)"$'\n'
-          values[$side:tokens]+=" $(field "$line" tokens)" values[$side:wall]+=" $(field "$line" wall)" ;;
+          values[$side:tokens]+=" $(field "$line" tokens)" values[$side:wall]+=" $(field "$line" wall)"
+          values[$side:weighted]+=" $(field "$line" weighted)" ;;
       esac
     done < "$file"
     [ "$graded" = 1 ] || echo "SIM-NOTE no-grade=$file"
@@ -51,8 +52,12 @@ compare() {
     lines="$label"; [ "$na" -ge 3 ] && [ "$nb" -ge 3 ] || lines=" single run"
     echo "SIM-COMPARE fixture=$name a=$pa/$na b=$pb/$nb $what$lines"
   done < <(for name in "${!kinds[@]}"; do echo "${kinds[$name]} $name"; done | sort -k1,1 -k2,2)
-  for what in tokens wall; do
-    # shellcheck disable=SC2086
-    echo "SIM-COMPARE middle=$what a=$(middle ${values[a:$what]}) b=$(middle ${values[b:$what]})$label"
+  # A result from before the weighing has no such field; then its side has no middle value.
+  side_middle() { # <side> <field>
+    local -a v; read -ra v <<<"${values[$1:$2]}"
+    if [ "${#v[@]}" -lt "${runs[$1]}" ]; then echo n/a; else middle "${v[@]}"; fi
+  }
+  for what in tokens weighted wall; do
+    echo "SIM-COMPARE middle=$what a=$(side_middle a "$what") b=$(side_middle b "$what")$label"
   done
 }
