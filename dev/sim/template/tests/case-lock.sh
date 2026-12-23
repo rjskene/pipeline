@@ -23,6 +23,10 @@ rc=0; lock_acquire other 1 || rc=$?
 assert_rc 0 "$rc" "a differently-named lock is independent"
 lock_release other
 
+# Some mkdir programs exit 0 when another process made the directory a moment earlier.
+rc=0; ( mkdir() { command mkdir -p "$@"; }; lock_acquire ledger 1 ) || rc=$?
+assert_rc 3 "$rc" "a held lock is not acquired when mkdir says it made the directory"
+
 lock_release ledger
 rc=0; lock_held ledger || rc=$?
 assert_rc 1 "$rc" "lock_held is false after release"
