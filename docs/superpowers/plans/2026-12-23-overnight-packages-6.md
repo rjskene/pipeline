@@ -6,8 +6,8 @@
 
 - The lead sends one brief of section 4 at a time, as it stands, with the commit of this file.
 - Section 2 says what may start when and beside what. Section 3 holds the rules every brief names.
-- Tags: **[Checked]** read on `staging` at `ea9d25ac`; **[Tried]** run for this document on 2026-12-23 in a scratch clone of that commit or a scratch folder, never in a checkout; **[Read]** read from GitHub without changing anything there; **[Survey]** from one of two read-only subagents of this session, which read the 74 pull requests merged on 2026-12-22 and 2026-12-23 and compared the documents with the code. A package rests on nothing tagged [Survey] alone.
-- Packages keep counting: brief 4.17 is package 17. Packages 15 and 16 are #1867 (in review) and #1868 (merged); their plan is #1866, which is not on `staging`, so nothing here links to it.
+- Tags: **[Checked]** read on `staging` at `ea9d25ac`, and no file a brief names differs at `48a28ddc`, after #1867; **[Tried]** run for this document on 2026-12-23 in a scratch clone of that commit or a scratch folder, never in a checkout; **[Read]** read from GitHub without changing anything there; **[Survey]** from one of two read-only subagents of this session, which read the 74 pull requests merged on 2026-12-22 and 2026-12-23 and compared the documents with the code. A package rests on nothing tagged [Survey] alone.
+- Packages keep counting: brief 4.17 is package 17. Packages 15 and 16 are #1867 and #1868, both merged; their plan is #1866, which is not on `staging`, so nothing here links to it.
 
 ## 2. Order
 
@@ -18,7 +18,7 @@
 | 19 | Two settings of pipeline-next as the code reads them | 4.19 | `build` | now | 4.17, 4.18, 4.9 |
 
 - **Smallest useful first:** 17 is a fault of every hook at once, 18 of one function with three readers, 19 of two sentences.
-- **Beside the open pull requests.** No file of 17, 18 or 19 is in #1845, #1852, #1860, #1828, #1866 or #1867, nor in the `OWNS` of 4.9 [Checked: their file lists on 2026-12-23]. The three share no file with each other.
+- **Beside the open pull requests.** No file of 17, 18 or 19 is in #1845, #1852, #1860, #1828 or #1866, nor in the `OWNS` of 4.9, and none was changed by #1867 [Checked: their file lists on 2026-12-23]. The three share no file with each other.
 - **No run.** None of the three needs the sandbox, the lease, a release, a ruleset or a token, and none is proved by a run of the simulation suite.
 
 ## 3. Rules that every brief names
@@ -98,7 +98,7 @@ Why: two sentences say something the code does not do, and following either has 
       - 1. plugins/next/docs/reference.md, that one sentence under the labels table: the four `PIPELINE_LABELS_` settings take one or more names separated by `|`, and init creates them; `PIPELINE_NEXT_LABEL` and `PIPELINE_NEXT_BRANCH` "take one name each", in those words, because the merge gate compares the whole value with a label's name; init does not create that label. The sentence after it, on lifecycle.md, stays.
       - 2. plugins/next/pipeline.config.example, the comment above `PIPELINE_NEXT_ACCEPTANCE_CMD`: with `{files}` the command runs once for all files; without it, "once for each file", in those words, the file after it; empty means `PIPELINE_TEST_CMD`, run that way. Only comment lines change.
       - With rough versions of both, tests/test-next-docs.sh (16), tests/test-next-config-names.sh (14) and tests/test-next-words.sh (9) pass, and `bash scripts/build-next-plugin.sh --check` exits 0 [Tried].
-      - Not here: making the gate split the value, which would change a merge script; a row for the label in labels.psv; plugins/next/docs/lifecycle.md, which is in #1867; plugins/next/docs/operations.md and security.md, which are in #1845; the old plugin's documents, which name one label [Checked: docs/release-cadence.md].
+      - Not here: making the gate split the value, which would change a merge script; a row for the label in labels.psv; plugins/next/docs/lifecycle.md; plugins/next/docs/operations.md and security.md, which are in #1845; the old plugin's documents, which name one label [Checked: docs/release-cadence.md].
     OWNS: plugins/next/docs/reference.md; plugins/next/pipeline.config.example
     OFF-LIMITS: everything else; gate files; every script and hook; every other file under plugins/next/; any run of the simulation suite
     DONE: `gh pr view <PR> --json state,baseRefName,title --jq '"\(.state) \(.baseRefName) \(.title)"'` prints `OPEN staging docs(next): two settings as the code reads them`
@@ -142,7 +142,7 @@ Why: two sentences say something the code does not do, and following either has 
   - `grep -q` under `pipefail` in the reference tests of fixtures 01, 02, 05, 07 and 10 (#1864).
   - The wording check of 01 fails on a line break (#1858); 09 wants `sort -u` or `uniq` and failed a right fix (#1857).
   - A fixture of 1703's kind for the `core` tier.
-- **#1866** (the fifth plan) waits for the owner after two flagged reviews. Its package 15 is #1867 and goes its own way; nothing in this round rests on it.
+- **#1866** (the fifth plan) waits for the owner after two flagged reviews. Its package 15 is merged as #1867; nothing in this round rests on the plan.
 
 ## 7. Left out, one line each
 
@@ -179,7 +179,7 @@ Nothing new, and nothing here waits for him. The questions of the earlier rounds
 - **Package 19** [Tried, same clone]: both sentences; the three test files of the brief exit 0; the gate's function routes a `next` issue to `staging` when the setting holds a list.
 - **Every `DONE` line that needs no pull request** prints in that clone what its brief says.
 - **The three titles** pass `scripts/check-conventional-title.sh`.
-- **No `OWNS` path** of 4.17, 4.18 or 4.19 is in an open pull request (#1845, #1852, #1860, #1828, #1866, #1867), in the `OWNS` of 4.9, in another brief of this round, or a gate file; every copied file has its source beside it [Tried: a script over the file lists].
+- **No `OWNS` path** of 4.17, 4.18 or 4.19 is in an open pull request (#1845, #1852, #1860, #1828, #1866) or in #1867, which merged while this was written, in the `OWNS` of 4.9, in another brief of this round, or a gate file; every copied file has its source beside it [Tried: a script over the file lists].
 - **The session guard's dry run** accepts each of the three briefs as `build` and refuses each without `DONE:` and without `OWNS:` [Tried].
 
 ## 11. Not verified
