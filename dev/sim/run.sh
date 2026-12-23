@@ -106,8 +106,9 @@ trap 'rm -rf "$WORK"' EXIT
 # The session and the plugin's scripts get their settings from the clone's pipeline.config. What
 # this shell exports would win over it, a SIM_ name would tell the session what it is in, and
 # when the driver itself runs inside a session, that one's CLAUDE names would change the new one.
+# What an alias such as opus means is the arm's to say.
 CLEAN=()
-while IFS= read -r name; do CLEAN+=(-u "$name"); done < <(compgen -e | grep -E '^(PIPELINE_|SIM_|CLAUDE)' \
+while IFS= read -r name; do CLEAN+=(-u "$name"); done < <(compgen -e | grep -E '^(PIPELINE_|SIM_|CLAUDE|ANTHROPIC_DEFAULT_(OPUS|SONNET|HAIKU|FABLE)_MODEL$)' \
   | grep -vE '^CLAUDE_(CONFIG_DIR|CODE_(OAUTH_TOKEN|USE_[A-Z_]+|SKIP_[A-Z_]+_AUTH))$')
 clean() { env "${CLEAN[@]}" "$@"; }
 
@@ -134,24 +135,28 @@ stage_harness() {
   fi
   mkdir -p "$(dirname "$LOAD")" && cp -R "$NEXT" "$LOAD" || die "the plugin could not be copied to $LOAD"
 }
-harness_commit() {
-  local sha; sha="$(git -C "$HARNESS" rev-parse --short=12 HEAD 2>/dev/null)"
-  [ -z "$(git -C "$HARNESS" status --porcelain -- plugins/next 2>/dev/null)" ] || sha+="-changed"
+# commit_of <checkout> <folder>: its commit, with -changed when the folder is not as committed.
+commit_of() {
+  local sha; sha="$(git -C "$1" rev-parse --short=12 HEAD 2>/dev/null)"
+  [ -z "$(git -C "$1" status --porcelain -- "$2" 2>/dev/null)" ] || sha+="-changed"
   echo "${sha:-unknown}"
 }
 
 cli_version() { local v; v="$(clean claude --version </dev/null 2>/dev/null 9>&-)"; v="${v%% *}"; echo "${v:-unknown}"; }
 
-# launch_command <issue>...: the session for these issues, in LAUNCH, and its id, in SESSION.
+# launch_command <clone> <issue>...: the session for these issues, in LAUNCH, and its id, in SESSION.
 launch_command() {
-  local line
+  local line clone="$1"; shift
   line="$(resolve_roles ORCHESTRATOR)" && [[ "$line" =~ MODEL=([a-z]+)\ EFFORT=([a-z]+) ]] \
     || die "no model for the orchestrator: $line"
   SESSION="$(python3 -c 'import uuid; print(uuid.uuid4())')" || die "no session id"
-  LAUNCH=(env "${CLEAN[@]}" CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 timeout -k 60 "$SIM_TIMEOUT"
+  LAUNCH=(env "${CLEAN[@]}" "${PIN_ENV[@]}" CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 timeout -k 60 "$SIM_TIMEOUT"
     claude -p "/pipeline-next:run $*" --plugin-dir "$LOAD" --session-id "$SESSION"
     --model "${BASH_REMATCH[1]}" --effort "${BASH_REMATCH[2]}"
-    --permission-mode auto --permission-prompts none)
+    --permission-mode auto --permission-prompts none
+    # Of all MCP servers only the project's own, and not those of who runs the suite.
+    --strict-mcp-config)
+  [ -d "$clone" ] && [ ! -f "$clone/.mcp.json" ] || LAUNCH+=(--mcp-config "$clone/.mcp.json")
 }
 
 # session <fixture>...: runs the filed fixtures in one session and grades them.
@@ -159,8 +164,8 @@ session() {
   local name numbers=() began rc reason alone=""
   for name in "$@"; do numbers+=("${ISSUE[$name]}"); done
   [ "${KIND[$1]}" != replayed ] || alone="$1"
-  launch_command "${numbers[@]}"
-  emit "SIM-NOTE session=$SESSION harness=$(harness_commit) cli=$(cli_version)${alone:+ fixture=$alone}"
+  launch_command "$CLONE" "${numbers[@]}"
+  emit "SIM-NOTE session=$SESSION harness=$(commit_of "$HARNESS" plugins/next) driver=$(commit_of "$TOP" dev/sim) cli=$(cli_version) user_md=excluded mcp=project pins=$PINS${alone:+ fixture=$alone}"
   began="$(date +%s)"
   (cd "$CLONE" && "${LAUNCH[@]}" </dev/null 9>&-) 2>&1 | tee "$WORK/said" | tee -a "${RESULT%.txt}.log"
   rc="${PIPESTATUS[0]}"
@@ -208,7 +213,7 @@ if [ "$MODE" = dry-run ]; then
   done
   plan() { # <clone> <fixture>...
     local where="$1"; shift
-    launch_command "${@/%/>}"
+    launch_command "$where" "${@/%/>}"
     emit "SIM-LAUNCH cwd=$where $(printf '%q ' "${LAUNCH[@]}")"
   }
   [ "${#SHARED[@]}" -eq 0 ] || plan "$SIM_DIR" "${SHARED[@]/#/<}"

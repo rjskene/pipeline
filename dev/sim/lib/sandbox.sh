@@ -110,14 +110,17 @@ sweep() {
 }
 
 # write_settings <pipeline.config to start from>: the clone's own two files, which git ignores
-# there whatever the project says: a commit of the run must never pick them up.
+# there whatever the project says: a commit of the run must never pick them up. The second one
+# keeps the instructions of whoever runs the suite out of the session and its agents.
 write_settings() {
+  local own="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
   printf '%s\n' /pipeline.config /.claude/settings.local.json > "$CLONE/.git/info/exclude" || die "cannot write in $CLONE"
   awk -v repo="$REPO" -v arm="$WORK/arm" '
     /^PIPELINE_REPO=/ { printf "PIPELINE_REPO=\"%s\"\n", repo; next }
     /^set \+a/ { while ((getline line < arm) > 0) print line }
     { print }' "$1" > "$CLONE/pipeline.config" \
-    && mkdir -p "$CLONE/.claude" && cp "$SIM/template/claude-settings.local.json" "$CLONE/.claude/settings.local.json" \
+    && mkdir -p "$CLONE/.claude" && jq --arg own "$own" '.claudeMdExcludes = [$own + "/CLAUDE.md", $own + "/rules/**"]' \
+      "$SIM/template/claude-settings.local.json" > "$CLONE/.claude/settings.local.json" \
     || die "the settings could not be written into $CLONE"
   [ -z "$(in_clone status --porcelain)" ] || die "the clone is not clean with its settings: $(in_clone status --porcelain | head -n 3)"
 }
