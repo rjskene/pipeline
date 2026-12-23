@@ -59,15 +59,15 @@ for text in '#1, #2' '#1 and #2' '*' '#' '#1#2' "'#1" '#1 --all'; do
 done
 next_check - "words it does not know start nothing" '[ -z "$bad" ] && [ ! -e "$STATE/run-$S.json" ] || { echo "   $bad"; false; }'
 # Without the quotes a # begins a comment, and the shell drops it and what follows.
-bad=""
-for line in "${SKILL_LINE//"'"/}" "${SKILL_LINE% --end}"; do for text in '#1 #2' '--campaign #3' '2 #3' '2 --campaign #3' '#3 --campaign'; do
+bad="" BARE="${SKILL_LINE//"'"/}" NO_BRACKETS="${SKILL_LINE/'[$ARGUMENTS]'/'$ARGUMENTS'}"
+for line in "$BARE" "$NO_BRACKETS" "${NO_BRACKETS//"'"/}" "${BARE/'[$ARGUMENTS]'/2 --end #3}" "${BARE/'[$ARGUMENTS]'/--end #3}"; do for text in '#1 #2' '--campaign #3' '2 #3' '2 --campaign #3' '#3 --campaign'; do
   [[ "$line" != *"'"* ]] || text="${text%%#*}"
   types "$text" "$line"; [ $RC -eq 2 ] && [ -z "$OUT" ] && grep -q "in quotes" <<<"$ERR" && [ "$(labels 1),$(labels 2),$(labels 3)" = ready,ready,block-failed ] || bad+=" [$line: $text]"
 done; done
-next_check - "nor does the line that lost its quotes or its --end, wherever the # stands, and it says why" \
+next_check - "nor does the line that lost its quotes or its brackets, wherever the # stands, and it says why" \
   '[ -z "$bad" ] && [ ! -e "$STATE/run-$S.json" ] || { echo "   $bad"; false; }'
-types '1 2' "${SKILL_LINE//"'"/}"
-next_check - "... but without a # nothing is lost with the quotes" '[ "$(planned)" = "SLATE=1,2" ]'
+types '#2' "$BARE"
+next_check - "... but where the # stands in one word with the bracket, nothing is lost with the quotes" '[ "$(planned)" = "SLATE=2" ]'
 three
 for form in '' '#1'; do step -- $form; done
 next_check - "... and leave no request behind that a later call would start" 'nothing_starts'

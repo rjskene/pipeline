@@ -46,16 +46,17 @@ summary() { cat "$STATE/summary-$S.md"; }
 # step [VAR=value...] [-- arguments]: one call of the script. LINES are its DISPATCH lines, LAST
 # its last line; ALL collects the output of every call, and DUE the lines not played yet.
 # As the skill does it, the first call of a session has --start; with PLAIN set, only if it is given.
-# A call with --start gets its --end here.
+# What follows --start gets its brackets here.
 step() {
-  local vars=() start=() end=()
+  local vars=() args=()
   while [ $# -gt 0 ] && [ "$1" != -- ]; do vars+=("$1"); shift; done
   [ $# -eq 0 ] || shift
-  [ -n "${PLAIN:-}" ] || [ -e "$STATE/run-$S.json" ] || [[ " $* " == *" --start "* ]] || start=(--start "")
-  [[ " ${start[*]} $* " != *" --start "* ]] || end=(--end)
-  run "$NEXT/scripts/next-step.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null TMPDIR="$D/tmp" "${vars[@]}" -- --session "$S" "${start[@]}" "$@" "${end[@]}"
+  while [ $# -gt 0 ] && [ "$1" != --start ]; do args+=("$1"); shift; done
+  if [ $# -gt 0 ]; then args+=(--start "[${*:2}]")
+  elif [ -z "${PLAIN:-}" ] && [ ! -e "$STATE/run-$S.json" ]; then args+=(--start "[]"); fi
+  run "$NEXT/scripts/next-step.sh" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null TMPDIR="$D/tmp" "${vars[@]}" -- --session "$S" "${args[@]}"
   LINES="$(grep '^DISPATCH ' <<<"$OUT")"; LAST="$(tail -n 1 <<<"$OUT")"; ALL+="$OUT"$'\n' DUE+="$LINES"$'\n'
-  [ -z "${STEP_LOG:-}" ] || printf '== %s\n%s\n%s\n' "$*" "$OUT" "$ERR" >> "$STEP_LOG"
+  [ -z "${STEP_LOG:-}" ] || printf '== %s\n%s\n%s\n' "${args[*]}" "$OUT" "$ERR" >> "$STEP_LOG"
 }
 field() { sed -nE "s/^.* $2=([^ ]*).*$/\1/p" <<<"$1"; }
 

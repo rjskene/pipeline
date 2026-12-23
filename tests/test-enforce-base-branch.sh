@@ -408,6 +408,44 @@ expect allow "ZC23 another subcommand" "$PROJ" 'gh pr -R o/r view edit -B main'
 expect allow "ZC24 a repo called edit" "$PROJ" 'gh pr -R edit list --base main'
 expect allow "ZC25 legacy scan, another subcommand" "$PROJ" "gh pr -R o/r list --base main # don${Q}t"
 
+echo "Case ZD: gh pr new, the alias of gh pr create"
+for end in '' " # don${Q}t"; do
+  n="ZD${end:+ legacy scan,}"
+  expect deny "$n --base main" "$PROJ" "gh pr new --base main --title T$end"
+  expect deny "$n without a base" "$PROJ" "gh pr new --title T$end"
+  expect deny "$n -R before it" "$PROJ" "gh pr -R o/r new --title T$end"
+  expect allow "$n --base staging" "$PROJ" "gh pr new --base staging --title T$end"
+done
+expect allow "ZD release lane" "$PROJ" 'gh pr new --base main --head staging --title T'
+expect allow "ZD the words in a quoted text" "$PROJ" 'git commit -m "docs: gh pr new --base main is refused"'
+
+echo "Case ZE: a command substitution in double quotes, or in backticks"
+B='`'
+for form in 'echo "$(@)"' 'echo "a $(true) b $(@) c"' 'echo "$(echo "$(@)")"' 'echo "${x:-$(@)}"' 'x=$(@)' \
+    "echo $B@$B" "echo \"$B@$B\"" "echo \"it's $B@$B\"" "echo \"\$(echo $B@$B)\"" "echo \"\$(bash -c '@')\""; do
+  expect deny "ZE $form, edit" "$PROJ" "${form/@/gh pr edit 1 --base main}"
+  expect deny "ZE $form, create without a base" "$PROJ" "${form/@/gh pr create --title T}"
+  expect allow "ZE $form, an accepted base" "$PROJ" "${form/@/gh pr create --base staging --title T}"
+done
+# The same words where the shell runs nothing.
+C='gh pr edit 1 --base main'
+expect allow "ZE single quotes" "$PROJ" "git commit -m 'refuse $B$C$B and \$($C)'"
+expect allow "ZE escaped in double quotes" "$PROJ" "git commit -m \"refuse \\$B$C\\$B and \\\$($C)\""
+expect allow "ZE double quotes without a substitution" "$PROJ" "git commit -m \"refuse $C\""
+expect allow "ZE quoted inside a substitution" "$PROJ" "echo \"\$(grep -c '$B$C$B' f)\""
+expect allow "ZE a heredoc body" "$PROJ" "gh pr create --base staging --title T --body \"\$(cat <<'EOF'"$'\n'"Refuses $B$C$B and \"\$($C)\", don${Q}t worry."$'\nEOF\n)"'
+expect allow "ZE a heredoc body of an interpreter" "$PROJ" "python3 - <<'PY'"$'\n'"print(\"$B$C$B\")"$'\nPY'
+
+echo "Case ZF: a line break inside gh pr edit, legacy scan"
+for cr in '' $'\r'; do for sep in " \\$cr"$'\n' "\\$cr"$'\n ' " \\$cr"$'\n  \\'"$cr"$'\n  '; do
+  n="ZF $(printf %q "$sep")"
+  expect deny "$n between pr and edit" "$PROJ" "gh pr${sep}edit 1 --base main # don${Q}t"
+  expect deny "$n between gh and pr" "$PROJ" "gh${sep}pr edit 1 --base main # don${Q}t"
+  expect deny "$n between --base and its value" "$PROJ" "gh pr edit 1 --base${sep}main # don${Q}t"
+  expect allow "$n an accepted base" "$PROJ" "gh pr${sep}edit 1 --base${sep}staging # don${Q}t"
+done; done
+expect allow "ZF another subcommand" "$PROJ" $'gh pr \\\n  view 1 --base main'" # don${Q}t"
+
 echo "Case AA: PIPELINE_NEXT_BRANCH names another branch"
 P=$(next_proj aa 'PIPELINE_NEXT_BRANCH="v5"  # note')
 expect allow "AA1 --base v5" "$P" 'gh pr create --base v5 --title T'

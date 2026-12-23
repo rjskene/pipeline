@@ -5,7 +5,8 @@ grep/awk/sed pattern is never a command. Segments headed by a shell word
 (`bash -c`, `eval`, ...) keep their operands visible - they execute. An
 unterminated quote leaves the text unmasked (fail closed).
 
-Public API: mask_command(text), segments(text), head_index(words).
+Public API: mask_command(text), segments(text), substitutions(text),
+head_index(words).
 Shared by hooks/enforce-comment-trust.py, hooks/enforce-base-branch.py and
 hooks/_deny_log.py (issue #1321). Import-clean with `re` only (win32-safe).
 """
@@ -105,11 +106,11 @@ def _segment_head_word(prefix: str) -> str:
     return _basename(words[idx]) if idx != -1 else ""
 
 
-def mask_heredoc_bodies(command: str) -> str:
+def mask_heredoc_bodies(command: str, keep_interpreted: bool = True) -> str:
     """Length-preserving: heredoc BODY lines -> MASK_CHAR fill; operator and
     terminator lines verbatim. A body owned by an INTERP_RE head word stays
     scanned (fail closed) - the rest of that command is left unmasked from
-    that operator onward."""
+    that operator onward. keep_interpreted=False masks those bodies too."""
     if "<<" not in command:
         return command
     out_lines = []
@@ -131,7 +132,7 @@ def mask_heredoc_bodies(command: str) -> str:
         for m in _HEREDOC_OP_RE.finditer(probe):
             dash = m.group(1) == "-"
             delimiter = line[m.start(3):m.end(3)]
-            if INTERP_RE.match(_segment_head_word(line[:m.start()])):
+            if keep_interpreted and INTERP_RE.match(_segment_head_word(line[:m.start()])):
                 queue = []
                 break
             queue.append((delimiter, dash))
@@ -271,6 +272,64 @@ def segments(command: str):
         inner_segs, _ = inner
         result.extend((start, iwords) for _, iwords in inner_segs if iwords)
     return result
+
+
+def substitutions(command: str) -> list:
+    """The command texts bash runs inside `$(...)` and backticks, nested ones
+    included, also within double quotes, where segments() does not look. Text
+    in single quotes, escaped, or in a heredoc body is not one. One that never
+    closes runs to the end of the text. Each is for segments() to read."""
+    text = mask_heredoc_bodies(command, keep_interpreted=False)
+    n = len(text)
+    found: list = []
+
+    # Open contexts, innermost last: [start of its text or None, quote, depth
+    # of plain parentheses]. Quoting starts afresh inside a substitution.
+    stack = [[None, "", 0]]
+    i = 0
+    while i < n:
+        ch = text[i]
+        top = stack[-1]
+        quote = top[1]
+        if quote == "'":
+            if ch == "'":
+                top[1] = ""
+        elif ch == "\\":
+            i += 1
+        elif quote == "$'":
+            if ch == "'":
+                top[1] = ""
+        elif ch == "`":
+            # Up to the next unescaped backtick, whatever quotes stand between.
+            end = i + 1
+            while end < n and text[end] != "`":
+                end += 2 if text[end] == "\\" else 1
+            inner = re.sub(r"\\([\\`$])", r"\1", text[i + 1:end])
+            found.append(inner)
+            found.extend(substitutions(inner))
+            i = end
+        elif text.startswith("$(", i):
+            i += 1
+            stack.append([i + 1, "", 0])
+        elif ch == '"':
+            top[1] = "" if quote else '"'
+        elif quote:
+            pass
+        elif text.startswith("$'", i):
+            top[1] = "$'"
+            i += 1
+        elif ch == "'":
+            top[1] = "'"
+        elif ch == "(":
+            top[2] += 1
+        elif ch == ")" and top[2]:
+            top[2] -= 1
+        elif ch == ")" and len(stack) > 1:
+            found.append(text[top[0]:i])
+            stack.pop()
+        i += 1
+    found.extend(text[start:] for start, _, _ in stack[1:])
+    return found
 
 
 def mask_command(command: str) -> str:
