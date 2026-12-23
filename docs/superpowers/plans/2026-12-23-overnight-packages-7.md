@@ -1,0 +1,76 @@
+# The doctor compares two readers of the config
+
+**Date:** 2026-12-23. **Status:** written for the lead. One package, for the builder, small, needing nothing from the owner: pipeline-next's doctor asks the hooks' reader and bash for each setting the hooks read, and reports where they differ. It is the last package of the night; what else was looked at and why it was left is in the [sixth round](2026-12-23-overnight-packages-6.md), which this file does not repeat.
+
+## 1. How to use this document
+
+- The lead sends brief 4.20 as it stands, with the commit of this file, to the builder. It may start now and may run beside 4.9.
+- Packages keep counting: brief 4.20 is package 20. Packages 17 to 19 of the sixth round are #1870, #1871 and #1872, all merged.
+- Tags: **[Checked]** read on `staging` at `8fbb5bf9`, and no file this document names differs at `10213b92`, after #1871 and #1869; **[Tried]** run for this document on 2026-12-23 in a scratch clone of `8fbb5bf9` or a scratch folder, never in a checkout; the test file and the `DONE` lines were run again in a clone of `10213b92`.
+- The three files of `OWNS` are in none of the open pull requests #1845, #1852, #1860, #1866 and #1828, and not in the `OWNS` of 4.9 [Checked: their file lists].
+
+## 2. Rules the brief names
+
+Section 3 of the sixth round holds unchanged. Written out, what this brief rests on:
+
+- **The live plugin keeps what it does today for every input it reads rightly today.** Here: a config that works today gets no new failing line from the doctor, and no other check of the doctor changes what it prints.
+- **A package's own checks are its few test files, one at a time, each in a call of its own;** CI stands for the rest.
+- **The pull request's description ends with `## Departures from this plan`:** what was built otherwise than the brief says and why, or "None."
+
+## 3. The brief
+
+### 4.20 `build`: the doctor names the settings the hooks read otherwise
+
+Good for: an operator hears from the doctor, before the first run on a project, that a hook will take another base branch than the scripts do, where today the hook says nothing and denies or lets through the wrong pull request.
+
+Why: the scripts load `pipeline.config` with bash; the hooks read it with a reader of their own, which takes the first plain `KEY=value` line and expands nothing. #1870 made the two agree on a comment after a value and left the rest, because no rule for the reader came without a loss. A check loses nothing: it changes no reading, it says where the two differ.
+
+    ROLE: build
+    GOAL: `next-doctor.sh` has one more check, `hook_config`, that compares for each setting a hook of pipeline-next reads from `pipeline.config` the value the hooks' reader gives with the value bash gives, and reports a difference: as a fail for the three branch settings, as a warn for the others.
+    CONTEXT: Rules: docs/superpowers/plans/2026-12-23-overnight-packages-7.md, section 2. Branch `claude/next-doctor-hook-config` from `origin/staging`. One slice.
+      - What is known, the two readers. plugins/next/hooks/_pipeline_config.py `read(key, default, project_dir)` returns the value of the first line `KEY=value` of the file, without quotes and without a comment; it skips a line that starts with `export` and expands nothing. Seven settings are read through it [Checked: every call in plugins/next/hooks/]: `PIPELINE_BASE_BRANCH` (enforce-base-branch.py and next-agent-guard.py, default `main`), `PIPELINE_RELEASE_BRANCH` (the same two, default `main`), `PIPELINE_NEXT_BRANCH` (enforce-base-branch.py, default `next`), `PIPELINE_LOGS_ENABLED` (_deny_log.py), `PIPELINE_TEST_CMD` (enforce-test-timeout.py), `PIPELINE_NEXT_CHECK_RETRY_MAX` (next-on-agent-stop.py) and `PIPELINE_PERMISSION_BRIDGE_TIMEOUT` (permission-bridge.py). `PIPELINE_HEADLESS` is read by no hook of pipeline-next.
+      - What is known, the fault. With `export PIPELINE_BASE_BRANCH=staging` every script takes `staging` and the base-branch hook takes `main`. The same holds for two lines for one setting (the hooks take the first, bash the last), for a value that bash expands (`"$B"`), for a line in a block that bash skips, and for a blank around `=` [Tried, each with the rough check below]. The doctor says nothing about any of them today: its `config` check loads the file with bash only.
+      - What is known, the place. The doctor is plugins/next/scripts/next-doctor.sh, pipeline-next's own file, in no build list. The marketplace installs plugins/next as the plugin's root, hooks.json runs `${CLAUDE_PLUGIN_ROOT}/hooks/...` and the doctor skill runs `${CLAUDE_PLUGIN_ROOT}/scripts/next-doctor.sh`, so the reader is at `../hooks/_pipeline_config.py` from the script's own folder [Checked: .claude-plugin/marketplace.json, hooks.json, the skill]. Its test file is tests/test-next-setup.sh, which sources tests/fixtures/next-wp1/cases-doctor.sh.
+      - 1. plugins/next/scripts/next-doctor.sh: a check `hook_config`, second in `CHECKS`, after `config`. It prints one `CHECK: hook_config status=... detail=...` line, as every check does. For each of the seven settings it takes two values from the file alone: what bash has after loading the file in an environment without the caller's variables (`env -i` with `PATH` and `HOME`), and what `read(key, "", <root>)` of the reader beside the script gives. An empty or missing value counts on both sides as the hook's default (`main`, `main`, `next`; empty for the other four). Equal for all seven: `ok`. A difference in a branch setting: `fail`. A difference in another setting only: `warn`. The detail names each setting that differs with both values, and says how to write it: `KEY="value"` on one line of its own, once, without `export` and without a variable in the value. The list of settings stands in the script with each default and its level, under a comment that says where it comes from.
+      - 2. When it cannot compare, it does not fail. No `python3` on `PATH`: `warn`, and the detail says that it was not compared and names `python3`. The reader is not beside the script, or `python3` ends with an error, or gives another number of values than asked: `warn`, not compared. No config, a syntax error in it, or a config that ends the shell: `ok`, not compared, because the `config` check already fails for it; the doctor still prints one line for each check.
+      - 3. No other check changes what it prints. The check writes nothing, and calls neither `gh` nor the network.
+      - 4. plugins/next/skills/doctor/SKILL.md: one line for `hook_config` in the list of fixes, and the description names the check. Nothing else in the skill.
+      - 5. tests/fixtures/next-wp1/cases-doctor.sh. The cases that count the doctor's lines get one more (ten to eleven, nine to ten): 11 cases fail for that alone with the new check [Tried]. New cases, each with an id that starts `ON20`: all seven settings set, two of them with a comment after the value, are `ok` and nothing fails or warns; `export PIPELINE_BASE_BRANCH="${PIPELINE_BASE_BRANCH:-main}"` is `ok`; a variable of the caller that differs from the file is `ok`; `export PIPELINE_BASE_BRANCH=staging` fails, with `main` and `staging` in the line, while `config` is ok; two lines for the base branch fail; a release branch in an `if false` block fails; a next branch written as `"$B"` fails; two other settings behind `export` warn with exit 0 and both names; `--only hook_config` prints one line and calls no `gh`; a `python3` that exits 3 warns; a `PATH` without `python3` warns; the check writes nothing. And one case that keeps the list honest: the settings that plugins/next/hooks/*.py pass to the reader are the settings of the doctor's list, no more and no fewer, so that a hook which reads a new setting fails this case until the doctor knows it. `grep -ohE '(_read_config|read_config|_pipeline_config\.read)\(\s*"PIPELINE_[A-Z_]+"' plugins/next/hooks/*.py` gives those seven today [Tried].
+      - A rough version of items 1, 2 and 5 without the last case: the test file passes 116 checks, 104 of them from before; against today's doctor the eleven count cases and eleven of the twelve new ones fail [Tried]. It added 61 lines to the script.
+      - False alarms, tried with the rough version, each `ok`: the config of the test fixture; pipeline-next's pipeline.config.example with every setting uncommented (31 settings); the old plugin's pipeline.config.example as shipped; the config of this repository's main checkout and three configs under `~/.claude/sim/`, read only [Tried].
+      - Not here: the reader itself; any hook; scripts/doctor.sh, the old plugin's doctor; a variable of the caller that differs from the file: the check compares the file alone; a hook that looks for the config in the session's folder where the scripts look in the main checkout; a setting no hook reads; plugins/next/docs/, where operations.md is held by #1845.
+    OWNS: plugins/next/scripts/next-doctor.sh; plugins/next/skills/doctor/SKILL.md; tests/fixtures/next-wp1/cases-doctor.sh
+    OFF-LIMITS: everything else; gate files; every file under hooks/ and plugins/next/hooks/; scripts/doctor.sh; plugins/next/docs/; pipeline.config and both pipeline.config.example files; any run of the simulation suite
+    DONE: `gh pr view <PR> --json state,baseRefName,title --jq '"\(.state) \(.baseRefName) \(.title)"'` prints `OPEN staging feat(next): the doctor names the settings the hooks read otherwise`
+      - `gh pr checks <PR> --json bucket --jq '[.[] | select(.bucket != "pass" and .bucket != "skipping")] | length'` prints `0`
+      - `gh pr view <PR> --json files --jq '[.files[].path] | sort | join(" ")'` prints `plugins/next/scripts/next-doctor.sh plugins/next/skills/doctor/SKILL.md tests/fixtures/next-wp1/cases-doctor.sh`
+      - `d=$(mktemp -d); git -C "$d" init -q; printf 'PIPELINE_REPO="a/b"\nexport PIPELINE_BASE_BRANCH=staging\n' > "$d/pipeline.config"; (cd "$d" && env -i PATH="$PATH" HOME="$d" bash "$OLDPWD/plugins/next/scripts/next-doctor.sh" --only hook_config; echo "rc=$?") | sed 's/ detail=.*//'` prints `CHECK: hook_config status=fail` and `rc=1`
+      - `d=$(mktemp -d); git -C "$d" init -q; printf 'PIPELINE_REPO="a/b"\nPIPELINE_BASE_BRANCH=staging   # the base\nexport PIPELINE_RELEASE_BRANCH="${PIPELINE_RELEASE_BRANCH:-main}"\n' > "$d/pipeline.config"; (cd "$d" && env -i PATH="$PATH" HOME="$d" PIPELINE_BASE_BRANCH=other bash "$OLDPWD/plugins/next/scripts/next-doctor.sh" --only hook_config; echo "rc=$?") | sed 's/ detail=.*//'` prints `CHECK: hook_config status=ok` and `rc=0`
+      - `d=$(mktemp -d); git -C "$d" init -q; printf 'PIPELINE_REPO="a/b"\nPIPELINE_BASE_BRANCH="staging"\nexport PIPELINE_TEST_CMD="npm test"\n' > "$d/pipeline.config"; (cd "$d" && env -i PATH="$PATH" HOME="$d" bash "$OLDPWD/plugins/next/scripts/next-doctor.sh" --only hook_config; echo "rc=$?") | sed 's/ detail=.*//'` prints `CHECK: hook_config status=warn` and `rc=0`
+      - `d=$(mktemp -d); git -C "$d" init -q; printf 'PIPELINE_REPO="a/b"\nexport PIPELINE_BASE_BRANCH=staging\n' > "$d/pipeline.config"; b=$(mktemp -d); for t in bash git env dirname tr grep; do ln -s "$(type -P "$t")" "$b/$t"; done; (cd "$d" && env -i PATH="$b" HOME="$d" bash "$OLDPWD/plugins/next/scripts/next-doctor.sh" --only hook_config; echo "rc=$?") | sed 's/ detail=.*//'` prints `CHECK: hook_config status=warn` and `rc=0`
+      - `d=$(mktemp -d); git -C "$d" init -q; sed 's/^# \(PIPELINE_[A-Z_]*=\)/\1/' plugins/next/pipeline.config.example > "$d/pipeline.config"; (cd "$d" && env -i PATH="$PATH" HOME="$d" bash "$OLDPWD/plugins/next/scripts/next-doctor.sh" --only hook_config; echo "rc=$?") | sed 's/ detail=.*//'` prints `CHECK: hook_config status=ok` and `rc=0`
+      - `o=$(mktemp); bash tests/test-next-setup.sh > "$o" 2>&1; echo "$? $(grep -c '^RESULT: .* 0 failed$' "$o") $(grep -c 'PASS: ON20' "$o")"` prints `0`, `1`, and at least `12`
+      - `bash tests/test-next-words.sh`, `bash tests/test-next-docs.sh` and `bash tests/test-next-build.sh` exit 0, each in a call of its own
+      - `bash scripts/build-next-plugin.sh --check >/dev/null 2>&1; echo $?` prints `0`, and `bash scripts/check-cross-cutting-guards.sh 2>&1 | grep -c '^check-cross-cutting-guards: ok$'` prints `1`
+      - `gh pr view <PR> --json body --jq .body | grep -c '^## Departures from this plan$'` prints `1`
+
+## 4. What was tried
+
+All in a scratch clone of `staging` at `8fbb5bf9`, and the test file and the `DONE` lines again at `10213b92`, with a rough version of the check, of the new cases and of the skill's two lines [Tried].
+
+- **Settled first, as asked.** The doctor's test file is tests/test-next-setup.sh with tests/fixtures/next-wp1/cases-doctor.sh. The reader sits beside the doctor in the plugin's root by the marketplace entry, hooks.json and the skill; the rough check finds it there in the clone, and warns when it does not.
+- **Configs that are right today give no failing line:** the seven of the brief's "False alarms" line, and these made-up ones: plain quoted values; unquoted values; values with a comment; all seven settings set; an `export` that ends on the hook's default; no base branch at all; empty values; a caller whose variables differ from the file.
+- **Configs that are wrong today are named:** an exported base branch (`main` against `staging`); two lines for it; a value that bash expands; a blank around `=`; a release branch in a block that bash skips; two other settings behind `export`, as a warn with exit 0; a fail and a warn together, in one line.
+- **It cannot compare, and does not fail:** no `python3` on `PATH` (warn); a `python3` that exits 3 (warn); a syntax error, an `exit 0` in the config, no config (ok, not compared).
+- **The test file:** 116 passed, 0 failed with the rough check, 104 of them from before. With today's doctor and the new cases: 94 passed, 22 failed, the eleven count cases and eleven new ones.
+- **Around it:** tests/test-next-words.sh (9), tests/test-next-docs.sh (16), tests/test-next-build.sh (44) and tests/test-next-authoring.sh (112) pass with the skill's two lines; the build check exits 0; the cross-cutting guards are ok.
+- **Every `DONE` line that needs no pull request** prints in that clone what the brief says.
+- **The session guard's dry run** accepts the brief as `build` and refuses it without `DONE:` and without `OWNS:`.
+
+## 5. What is not checked
+
+- **An installed plugin.** pipeline-next is not installed on this machine, so the place of the reader beside the doctor rests on the three manifests, not on an install. If it is wrong, the check warns "not compared" and fails nothing.
+- **The case that keeps the list honest** was tried as a grep only, not as a test case.
+- **A config with Windows line ends.** The reader strips the carriage return and bash keeps it, so the check would report a branch setting as different. That is a true difference, and the scripts are the ones that read it wrongly; it was not tried.
+- **Whether a consumer has such a config.** None is known. The check costs one `python3` call and one `bash` call in a doctor run.
+- **`PIPELINE_HEADLESS`.** The lead's word was a fail for it too. No hook of pipeline-next reads it, so it is not in the list; the old plugin's hooks do, and the old plugin's doctor is not part of this package.
