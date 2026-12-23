@@ -277,6 +277,8 @@ Initial settings [Decided]:
 
 Keyword fallback, for roles whose default model is Fable: Opus 5.5 at xhigh. Reasons [Decided]: Opus 5.5 defaults to medium, so effort is always passed; Fable can decline security-flavoured work, so the existing matcher `_high-uncertainty-match.sh` sends those issues to Opus.
 
+**As built, corrected 2026-12-23.** A role's setting is an alias (`haiku`, `sonnet`, `opus`, `fable`) or a full model id, and the run passes only the alias to an agent: the Agent tool takes no full id [Docs]. So "Opus 5.5" above means the alias `opus`, and its version is the one the installed Claude Code gives it: Opus 5.5 on 2.1.353, on which the first smoke run of the simulation suite ran, and Opus 5.6 from 2.1.354 [Docs]. `ANTHROPIC_DEFAULT_OPUS_MODEL` in the session's environment pins a version [Docs]. The [packages after the suite](../plans/2026-12-23-overnight-packages.md) put this into the plugin's documents (4.2) and give the suite pinned arms (4.3).
+
 [Proposed] mechanics
 
 - Names: `PIPELINE_NEXT_<ROLE>_MODEL` and `PIPELINE_NEXT_<ROLE>_EFFORT` (the owner's proposed names), `PIPELINE_NEXT_KEYWORD_FALLBACK` with `_MODEL` and `_EFFORT`, and `PIPELINE_NEXT_GATE_FLOOR`. Model values are aliases or full ids (verify V4); effort is validated with the copied `_effort.sh`.
