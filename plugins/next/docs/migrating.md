@@ -56,7 +56,7 @@ Look at these:
 
 | Setting | Why |
 |---|---|
-| `PIPELINE_NEXT_ACCEPTANCE_CMD` | New. Without it the run calls `PIPELINE_TEST_CMD` once for each acceptance test file, with the file's name after it. If your test command ignores that name, it runs the whole suite each time. With `{files}` in the command it runs once and gets all names in that place, for instance `npm test -- {files}` |
+| `PIPELINE_NEXT_ACCEPTANCE_CMD` | New. Without it the run calls `PIPELINE_TEST_CMD` once for each acceptance test file, with the file's name after it. If your test command ignores that name, it runs the whole suite each time. With `{files}` in the command, for instance `npm test -- {files}`, a check runs it once and puts all names in that place; before the change is built, the run still tries each file alone |
 | `PIPELINE_NEXT_CHECK_CMD` | New. Runs after the acceptance tests on every check. A type check or a linter belongs here |
 | `PIPELINE_NEXT_BROWSER_SURFACE` and the two after it | New. For a project with a browser interface |
 | `PIPELINE_NEXT_LOCK_PATHS` | New. Files that no issue may change |
