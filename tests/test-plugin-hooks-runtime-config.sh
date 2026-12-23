@@ -110,14 +110,13 @@ sed -i '/^PIPELINE_HEADLESS=/d' "$SANDBOX4/pipeline.config"
 expect_cfg 'True' "c.headless()" PIPELINE_HEADLESS=true
 expect_cfg 'False' "c.headless()"
 
-# --- Sandbox 5: a comment after an unquoted value, and `export` ---
+# --- Sandbox 5: a comment after an unquoted value ---
 # The scripts source this file, so bash says what each line means: every value is
 # asked of the reader and of bash.
 SANDBOX5=$(mktemp -d); SANDBOX4_WAS="$SANDBOX4"; SANDBOX4="$SANDBOX5"
 printf '%s\n' 'PIPELINE_BASE_BRANCH=staging   # the base' 'PIPELINE_LOGS_ENABLED=true # on' \
-  'export PIPELINE_NEXT_BRANCH=next' 'export PIPELINE_RELEASE_BRANCH="main"   # release' 'PIPELINE_REPO=a#b' \
-  'PIPELINE_LABELS_HUMAN=   # nothing' $'PIPELINE_HEADLESS=true\t# tab' \
-  'export PIPELINE_TEST_CMD=first OTHER=x' 'export PIPELINE_NEXT_LABEL=old' 'PIPELINE_NEXT_LABEL=new' \
+  'PIPELINE_RELEASE_BRANCH="main"   # release' 'PIPELINE_REPO=a#b  # note' 'PIPELINE_NEXT_BRANCH=next' \
+  'PIPELINE_LABELS_HUMAN=   # nothing' $'PIPELINE_HEADLESS=true\t# tab' "PIPELINE_TEST_CMD=a'b # c'" \
   > "$SANDBOX5/pipeline.config"
 expect_both() {  # <expected> <key>
   local got
@@ -127,18 +126,23 @@ expect_both() {  # <expected> <key>
 }
 expect_both staging PIPELINE_BASE_BRANCH
 expect_both true PIPELINE_LOGS_ENABLED
-expect_both next PIPELINE_NEXT_BRANCH
 expect_both main PIPELINE_RELEASE_BRANCH
 expect_both 'a#b' PIPELINE_REPO
+expect_both next PIPELINE_NEXT_BRANCH
 expect_both '' PIPELINE_LABELS_HUMAN
 expect_both true PIPELINE_HEADLESS
 expect_cfg 'True' "c.headless()"
-# Of two words on an `export` line the value is the first, and a later line wins.
-expect_both first PIPELINE_TEST_CMD
-expect_both new PIPELINE_NEXT_LABEL
-# These read as before: a `#` in quotes, and an `export` that only bash can expand.
-printf '%s\n' "PIPELINE_REPO=a'b # c'" 'export PIPELINE_BASE_BRANCH="${PIPELINE_BASE_BRANCH:-main}"' > "$SANDBOX5/pipeline.config"
-expect_cfg "a'b # c'" "c.read('PIPELINE_REPO')"
+# A `#` inside quotes is no comment; such a value reads as before.
+expect_cfg "a'b # c'" "c.read('PIPELINE_TEST_CMD')"
+
+# An `export` line is skipped, as before: bash may not run it, or may expand it, and a
+# wrong guess would let a pull request onto the wrong base (review of #1870).
+printf '%s\n' 'PIPELINE_BASE_BRANCH=staging' 'if false; then' '  export PIPELINE_BASE_BRANCH=main' \
+  '  export PIPELINE_HEADLESS=true' 'fi' > "$SANDBOX5/pipeline.config"
+expect_both staging PIPELINE_BASE_BRANCH
+expect_both unset PIPELINE_HEADLESS
+printf '%s\n' 'export PIPELINE_REPO=a{b,c}' 'export PIPELINE_BASE_BRANCH="${PIPELINE_BASE_BRANCH:-main}"' > "$SANDBOX5/pipeline.config"
+expect_cfg unset "c.read('PIPELINE_REPO', 'unset')"
 expect_cfg main "c.read('PIPELINE_BASE_BRANCH', 'main')"
 SANDBOX4="$SANDBOX4_WAS"
 
