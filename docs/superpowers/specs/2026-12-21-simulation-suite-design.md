@@ -1,6 +1,6 @@
 # Simulation suite: design
 
-**Date:** 2026-12-22, corrected 2026-12-23. **Status:** revised after two reviews and two checks by fresh subagents; the owner decided its three questions on 2026-12-22 (see "Decisions for the owner"). Every package of pipeline-next this design reads is merged: WP1, WP2, WP4, WP5 and WP6 on 2026-12-22, then WP3 (#1806), WP7 (#1807) and WP9 (#1820, its documentation). The parts that waited for those two were read against what they built and corrected on 2026-12-23; they carry the tag **[Corrected]**. The owner started the build on 2026-12-23; the briefs are in the [build plan](../plans/2026-12-23-simulation-suite-build.md).
+**Date:** 2026-12-22, corrected 2026-12-23. **Status:** revised after two reviews and two checks by fresh subagents; the owner decided its three questions on 2026-12-22 (see "Decisions for the owner"). Every package of pipeline-next this design reads is merged: WP1, WP2, WP4, WP5 and WP6 on 2026-12-22, then WP3 (#1806), WP7 (#1807) and WP9 (#1820, its documentation). The parts that waited for those two were read against what they built and corrected on 2026-12-23; they carry the tag **[Corrected]**. The owner started the build on 2026-12-23; the briefs are in the [build plan](../plans/2026-12-23-simulation-suite-build.md). SP1 to SP5 are merged, and the first `smoke` run is in (#1839); what it settled is under "Not verified", and what follows from it is in the [packages after the suite](../plans/2026-12-23-overnight-packages.md).
 **Sources:** [structure plan](../plans/2026-12-21-dev-structure-plan.md), section 11; [acceleration plan](../plans/2026-12-21-dev-acceleration-plan.md), decision 9; [pipeline-next design](2026-12-20-pipeline-next-design.md) ("the next spec"); brief 5.12 of the [briefs document](../plans/2026-12-21-pipeline-next-build.md).
 
 **Tags.** [Exists]: read in the repository or on GitHub, or run on it, on 2026-12-22. [Default]: a choice made here, to correct if wrong. [Decided]: the owner's decision of 2026-12-22. [Corrected]: waited for a pipeline-next package, and was read against what that package built on 2026-12-23.
@@ -215,13 +215,19 @@ Nothing does any more. What was read on 2026-12-23, on `staging` at `cef02fc7`:
 
 ## Not verified
 
-- That a body in pipeline-next's format is still accepted by the current plugin. G3 needs it; nobody has tried it.
-- That a headless session can drive `/pipeline-next:run`, a skill only a person may invoke, to its end. The first `smoke` run shows it.
-- A source for the tries of a check loop that ended green. Candidates: the hook's messages in the executor's transcript, or the check logs kept per head.
+- That a body in pipeline-next's format is still accepted by the current plugin. G3 needs it; nobody has tried it. (pipeline-next's own validator accepts every fixture's body, `tests/test-sim-fixtures.sh`; that says nothing about the current plugin.)
 - What this repository's own tracked settings and hooks do in a replay session: the base commit carries `.claude/settings.json`.
 - H3 for the issues that changed tests and other files and were not looked at: neither run nor read. SP3 harvests them.
 - That a push of a base commit to the replay repository's `staging` gets a check there. It follows from the CI file; no such repository exists.
-- That usage by role can be read from the agent transcripts of a pipeline-next run. No such run was parsed.
 - F3 for `10-web-filter`: its reference test exits 9 when no headless browser is on the path, so without one it fails on the base for the wrong reason and cannot pass with a solution.
 - That this repository's CI runs in a private copy without changes (secrets, runners, minutes).
-- Any usage figure for a pipeline-next run.
+- A usage figure for a `core` run. The first baseline gives it.
+
+Settled since, on 2026-12-23:
+
+- **A headless session can drive `/pipeline-next:run` to its end:** the first `smoke` run, three issues merged (#1839).
+- **Usage by role can be read from the transcripts:** the same run; its figures were counted a second time with a separate script and agree.
+- **The tries of a check loop that ended green:** pipeline-next writes them to `green-loops.jsonl` (#1842), and the result's `green_tries` reads them.
+- **A usage figure:** 6,126,335 tokens for the three `smoke` fixtures, of which 90% are cache reads.
+
+New on 2026-12-23, from that run: every agent had the user's own `CLAUDE.md` in its context; `opus` meant Opus 5.5 on the installed Claude Code; the older pull requests and closed issues of the sandbox stay readable through `gh`, though its git history no longer holds them (#1841). Packages 1 and 3 of the plan named above take these up.
