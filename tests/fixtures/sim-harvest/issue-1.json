@@ -1,0 +1,1 @@
+{"body": "## Problem\r\n\r\n`greet` stops after one word.\r\nIt should print `hello world`, $HOME or not.\r\n", "title": "greet: say \"more\" than hello"}
