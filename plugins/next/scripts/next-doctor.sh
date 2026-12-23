@@ -12,12 +12,16 @@
 # Exit: 0 no check failed, 1 a check failed, 2 usage error.
 set -uo pipefail
 
-CHECKS=(config browser plugins ci verify_skill review_md claude_version git_version env_overrides)
+CHECKS=(config browser plugins ci verify_skill review_md claude_version git_version gh_version env_overrides)
 # The oldest Claude Code version the plugin is written for.
 MIN_CLAUDE="2.1.292"
 # The oldest git that has `merge-tree --write-tree`, with which next-lock.sh looks at a
 # locked file that the base branch changed.
 MIN_GIT="2.38"
+# The oldest gh with every option and field the scripts use: `gh pr merge
+# --match-head-commit` (2.13), `gh pr checks --json` (2.50), and the fields
+# closingIssuesReferences (2.72) and closedByPullRequestsReferences (2.73).
+MIN_GH="2.73"
 
 usage() {
   echo "Usage: next-doctor.sh [--only <check>] [--help]"
@@ -249,6 +253,21 @@ check_git_version() {
     report git_version warn "git $out is older than $MIN_GIT; an issue is parked when the base branch changes one of its locked files"
   else
     report git_version ok "git $out"
+  fi
+}
+
+check_gh_version() {
+  local out
+  out="$(gh --version 2>/dev/null </dev/null)"
+  if ! [[ "$out" =~ [0-9]+\.[0-9]+ ]]; then
+    report gh_version warn "gh --version could not be read; $MIN_GH or later is needed"
+    return
+  fi
+  out="${BASH_REMATCH[0]}"
+  if older "$out" "$MIN_GH"; then
+    report gh_version warn "gh $out is older than $MIN_GH: below 2.13 no pull request merges, below 2.50 the state of CI is not read, below 2.73 an issue's pull request may not be found; update it"
+  else
+    report gh_version ok "gh $out"
   fi
 }
 
