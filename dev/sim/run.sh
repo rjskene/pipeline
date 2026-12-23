@@ -28,7 +28,7 @@
 #                    <SIM_DIR>-replay, the other clone, and <SIM_DIR>-harness, the plugin's copy
 #   SIM_TIMEOUT      seconds one session may take (default 10800)
 #   SIM_TEST_TIMEOUT seconds one reference test may take (default 600)
-#   SIM_RETRY_WAIT   seconds before a pull request that could not be read is read again (default 10)
+#   SIM_RETRY_WAIT   seconds before GitHub is asked again for something it did not have (default 10)
 #   SIM_OUT          folder of the result files (default docs/retros/sim/ of this checkout)
 #
 # Exit: 0 done, whatever the grades; 1 an error, or a run without a grade (SIM-ABORT); 2 usage.

@@ -115,13 +115,19 @@ reset_sandbox() {
   write_settings "$SIM/template/pipeline.config"
 }
 reset_replay() { # <fixture>
-  local out
+  local out try
   sweep
   # harvest.sh takes its repository from the current folder.
   out="$(cd "$TOP" && bash "$SIM/harvest.sh" --push "${DIR[$1]}" --to "$REPO")" || die "the base of $1 was not pushed: $out"
   in_clone fetch -q --prune origin || die "$REPO could not be fetched"
   clean_clone "refs/remotes/origin/$BASE"
   write_settings "$SIM/lib/replay.config"
+  # In a new repository only the pushed base can show that there is CI, and pipeline-next starts
+  # no run without. The check appears a little after the push. A run without it says so itself.
+  for try in {1..12}; do
+    (cd "$CLONE" && clean bash "$NEXT/scripts/next-doctor.sh" --only ci </dev/null 9>&-) >/dev/null 2>&1 && return
+    [ "$try" = 12 ] || sleep "${SIM_RETRY_WAIT:-10}"
+  done
 }
 
 # file_issues <fixture>...: in this order, so that a named fixture has its number.

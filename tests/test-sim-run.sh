@@ -293,6 +293,16 @@ export SIM_REPLAY_REPO=acme/replay
 rules; sim --bootstrap --replay
 [ "$rc" = 0 ] && [ "$(hub replay rev-parse staging)" = "$(git -C "$H" rev-parse HEAD~1)" ] && [[ "$(<"$TMP/gh.log")" != *"repo create"* ]]
 verdict 12 "the replay repository is set up on a fixture's base" $? "$(why)"
+# A new repository: nothing has merged there, and the check of the pushed base comes later.
+rules
+next_gh_rule "$TMP" 'pr list --repo acme/replay --base staging --state merged *' 0 '[]'
+next_gh_rule "$TMP" 'api repos/acme/replay/commits/abc/* *' 0 '{"total_count":0}'
+(until [ "$(grep -c 'commits/abc/status' "$TMP/gh.log")" -ge 2 ]; do sleep 0.1; done
+  next_gh_rule "$TMP" 'api repos/acme/replay/commits/abc/* *' 0 '{"total_count":1}') &
+waiter=$!
+SIM_RETRY_WAIT=1 sim --bootstrap --replay
+same 12 "the bootstrap waits for the check of the pushed base" "$rc" 0
+kill "$waiter" 2>/dev/null; wait "$waiter" 2>/dev/null
 run replay '' --tier full
 same 12 "each replayed fixture is a run of its own" "$rc $(sed -E 's/.*:run ([0-9 ]+) --plugin.*/\1/' "$TMP/claude.log" | paste -sd,)" "0 101 102 103 111 112 113 110,201"
 same 12 "it is counted apart" "$(grep '^SIM-TOTAL' "$R" | cut -d' ' -f2-7)" "tier=full arm=defaults passed=7/7 invented=3/3 outcome=4/4 replayed=1/1"
