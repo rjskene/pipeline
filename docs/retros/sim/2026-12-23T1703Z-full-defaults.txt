@@ -1,0 +1,11 @@
+SIM-NOTE base_ci=green fixture=1703 commit=d6b922de7dea seen_after=11 green_after=273
+SIM-ISSUES 5
+SIM-NOTE session=ad4a2d53-0f42-4f6f-a411-8d407f6581bc harness=b4e17fbb92d4 driver=b4e17fbb92d4 cli=2.1.353 user_md=excluded mcp=project pins=- fixture=1703
+SIM-NOTE replayed: agrees with the merged fix
+SIM fixture=1703 issue=5 kind=replayed expect=merged got=merged pass=no reftest=fail unexpected=1 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=1777109 wall=780 weighted=599298 blocked=0 old_reads=0
+SIM-ROLE role=acceptance tokens=671802 dispatches=1 models=claude-fable-5-2 input=28 cache_write=72199 cache_read=575549 output=24026 answers=14 weighted=267962 blocked=0
+SIM-ROLE role=executor tokens=385508 dispatches=1 models=claude-opus-5-5 input=28 cache_write=33922 cache_read=345512 output=6046 answers=14 weighted=107212 blocked=0
+SIM-ROLE role=orchestrator tokens=449236 dispatches=0 models=claude-opus-5-5 input=24 cache_write=29054 cache_read=417462 output=2696 answers=12 weighted=91568 blocked=0
+SIM-ROLE role=other tokens=173628 dispatches=1 models=claude-fable-5-2 input=12 cache_write=39300 cache_read=132999 output=1317 answers=5 weighted=69022 blocked=0
+SIM-ROLE role=pr_eval tokens=719799 dispatches=1 models=claude-fable-5-2 input=28 cache_write=70018 cache_read=635141 output=14612 answers=14 weighted=224125 blocked=0
+SIM-TOTAL tier=full arm=defaults passed=0/0 invented=0/0 outcome=0/0 replayed=0/1 planted=n/a tokens=2399973 wall=814 input=120 cache_write=244493 cache_read=2106663 output=48697 answers=59 weighted=759888 blocked=0 old_reads=0

@@ -1,0 +1,91 @@
+```
+INTAKE: issue=#3 state=new reason=none
+SLATE=3
+LEG=1 WAVE=1 ISSUES=3
+next-step.sh: TRANSITION=ok issue=#3 to=in-progress from=ready comment=skipped
+DISPATCH agent=pipeline-next:acceptance ... issue=3 attempt=1 task=acceptance
+```
+
+I started the acceptance agent for issue #3 in the background, as the script asked. Once it returns I'll call the script again for the next step.
+
+```
+DISPATCH agent=pipeline-next:executor ... issue=3 attempt=1 task=implement
+```
+
+The acceptance agent for issue #3 has finished, and the script moved on to implementation. The executor agent is now running in the background. When it returns I'll call the script again for the next step.
+
+```
+DISPATCH agent=pipeline-next:executor ... issue=3 attempt=1 task=ci-fix report=.../.claude/scratch/issue-3/failure-report.md
+```
+
+The executor opened PR #4 for issue #3 and said its local check was green. After it returned, though, the script sent back a CI fix task and pointed to a failure report on the branch. So something still fails, even though the executor's report didn't show it. A new executor is now working on that CI fix in the background. When it returns I'll call the script again.
+
+```
+DISPATCH agent=pipeline-next:pr-eval ... issue=3 attempt=1 task=evaluate
+```
+
+The CI fix is pushed to PR #4 for issue #3, and the run has moved on to an independent evaluation of the PR, which is now running in the background. When it returns I'll call the script again.
+
+The CI fix agent made a change outside the issue's scope that you should know about:
+
+- **What failed:** the `changes` job in CI couldn't read the PR's file list, because the default token lacks pull-request read permission. Any PR on the current `staging` would fail the same way.
+- **What it changed:** it granted `pull-requests: read` to that job in `.github/workflows/ci.yml`, and noted this under Assumptions in the PR body.
+- **Earlier fix lost:** the same fix was made for PR #2 (commit `bb9d536`), but that commit isn't on `staging` anymore. The agent thinks the recent `bd3c4b6 chore: fixes that later commits made` commit reset it.
+- **Not yet confirmed:** the agent didn't wait for the new CI run, so it hasn't been confirmed green.
+
+PR #4 for issue #3 is merged, so the run is finished. The fix stops already-prefixed titles like `docs(a,b): ...` from getting a second `chore(general):` in front.
+
+```
+ORDER: 4
+MERGE: issue=#3 pr=#4 reason=green sha=25d876f933ed81fcde2585b7352818cef6130d00
+LOOP: issue=#3 pr=#4 outcome=merged sha=25d876f933ed81fcde2585b7352818cef6130d00
+LOOP: done
+DONE summary=.claude/scratch/pipeline-next/summary-75344361-b680-4e83-be50-07c10451aefd.md
+```
+
+**Summary:**
+- **Merged:** #3, https://github.com/rjskene/pipeline-replay/pull/4
+- **Agents:** 4 were started, all on the model and effort the script asked for.
+
+Three things in the merged PR are worth knowing:
+- **CI change outside the issue:** the PR grants `pull-requests: read` to the `changes` job in `.github/workflows/ci.yml`. CI failed without it. The same fix from PR #2 (`bb9d536`) is no longer on `staging`, probably because of `bd3c4b6`.
+- **Narrower than the issue's regex:** only the standard commit types pass through unchanged, not every lowercase word. The existing tests require `dogfood(...)` and `bug(...)` to keep being rewritten. So `wip(a,b): X` still gets a second prefix, the same as before.
+- **Title warning:** a title with a comma or slash in its scope now passes through, but `check-conventional-title.sh` doesn't accept it. The merge loop will print a `non-conventional` warning for such PRs; it doesn't block the merge.
+ok   - 'docs(readme,contributing): explain the release steps' (labels '') keeps its one prefix: 'docs(readme,contributing): explain the release steps'
+ok   - 'fix(Title Helper): keep the prefix that is given' (labels 'bug') keeps its one prefix: 'fix(Title Helper): keep the prefix that is given'
+ok   - 'feat(web ui)!: drop the old modal' (labels 'enhancement') keeps its one prefix: 'feat(web ui)!: drop the old modal'
+ok   - 'refactor(scripts/derive): split the rules in two' (labels 'priority/P2') keeps its one prefix: 'refactor(scripts/derive): split the rules in two'
+ok   - 'feat(status): show the wave table' (labels '') is printed as it is
+ok   - 'docs(readme): mend a broken link' (labels 'bug') is printed as it is
+ok   - 'chore: bump the pinned tools' (labels 'enhancement') is printed as it is
+ok   - a title without a prefix gets one: 'chore(general): Wave table shows a closed issue twice'
+  PASS: passthrough: feat(scope): ... is returned verbatim
+  PASS: refusal: epic(scope) title exits 2 with tracker stderr
+  PASS: refusal: tracker label exits 2 even without epic title
+  PASS: rewrite: bug(install) -> fix(install)
+  PASS: rewrite: bug(Install_Path) lowercases scope, preserves underscores
+  PASS: bug label: no parenthetical → general scope, full title as summary
+  PASS: bug label: parenthetical in title wins for scope
+  PASS: bug label: strips 'prefix:' from summary
+  PASS: enhancement label: no prefix → feat(general) with full title
+  PASS: enhancement label: strips 'web modal:' prefix; multi-label list
+  PASS: default fallback: chore(general) when no prefix/bug/enhancement signal
+  PASS: non-canonical type with scope, no label -> chore(<scope>)
+  PASS: non-canonical type with scope + enhancement label -> feat(<scope>)
+  PASS: non-canonical type with scope + bug label -> fix(<scope>)
+  PASS: idempotent double-prefix strip: chore(general): dogfood(mock-web): X -> chore(mock-web): X
+  PASS: non-canonical type with no scope (no parentheses) -> existing default fallback chore(general)
+  PASS: bang-before-scope: feat!(skills): x -> feat(skills)!: x
+  PASS: canonical breaking passthrough: feat(skills)!: x unchanged
+  PASS: canonical breaking passthrough: feat!: x unchanged
+  PASS: double-prefix unwrap with bang-before-scope inner: chore(general): feat!(a): x -> feat(a)!: x
+  PASS: prefixed: docs(a,b): ... (the PR #1685 title) is emitted as-is, no second prefix
+  PASS: prefixed: docs(a,b): ... is emitted as-is under the enhancement label
+  PASS: prefixed: docs(a,b): ... is emitted as-is under the bug label
+  PASS: prefixed: fix(a/b): ... (slash in scope) is emitted as-is
+  PASS: prefixed: feat(a,b)!: ... (breaking, comma in scope) is emitted as-is
+  PASS: unprefixed: a title with no prefix gets chore(general): once
+RESULT: 26 passed, 0 failed
+ok   - tests/test-derive-pr-title.sh passes
+
+issue 1707: PASS

@@ -1,0 +1,103 @@
+Here's what the script printed:
+
+```
+INTAKE: issue=#1 state=new reason=none
+SLATE=1
+LEG=1 WAVE=1 ISSUES=1
+next-step.sh: TRANSITION=ok issue=#1 to=in-progress from=ready comment=skipped
+DISPATCH agent=pipeline-next:acceptance ... issue=1 attempt=1 task=acceptance model=fable effort=high
+```
+
+The acceptance agent for issue #1 is running in the background. Its job is to write failing tests for the issue's acceptance cases. I launched it with the model the script named, but I left out the `effort=high` setting, so it's running at its usual effort. I didn't restart it because it may already have changed files in its worktree. I'll set `effort` on every dispatch from now on.
+
+I'll call the script again when the agent returns.
+
+The acceptance agent for issue #1 finished, and the script then printed:
+
+```
+DISPATCH agent=pipeline-next:executor PN-DISPATCH v=1 role=executor issue=1 attempt=1 task=implement ... model=opus effort=high
+```
+
+The executor agent for #1 is now running in the background, started with `model=opus` and `effort=high` as the script asked. It goes from the committed acceptance tests to a pushed branch and an open pull request. I'll call the script again when it returns.
+
+The executor finished and opened PR #2 for issue #1. It reported its local checks green, but when I called the script it sent the work back for a CI fix:
+
+```
+DISPATCH agent=pipeline-next:executor PN-DISPATCH v=1 role=executor issue=1 attempt=1 task=ci-fix ... model=opus effort=high report=.../.claude/scratch/issue-1/failure-report.md
+```
+
+I didn't open the failure report; the CI-fix agent reads it.
+
+**Fix:** the gate now answers `no-verdict` and blocks the merge when the verdict line is the unedited template `**Verdict:** Approved|Flagged`, or holds any `|`. Before, it read only the first word, so the template line counted as Approved.
+
+**One edge case to know about:** a `|` anywhere after the verdict word blocks the merge, even inside a note that follows a single verdict. The executor chose that strict reading and wrote it down in the PR description.
+
+**Possible stray edit:** a note from the harness suggests I used the Edit tool at some point, which this run does not allow me to do. I couldn't find what it would have changed. `git status` shows no uncommitted changes in either the main checkout or the issue worktree.
+
+The CI-fix agent is running in the background now. I'll call the script again when it returns.
+
+The CI-fix agent pushed a change to PR #2. When I called the script again, it moved on to evaluating the PR:
+
+```
+DISPATCH agent=pipeline-next:pr-eval PN-DISPATCH v=1 role=pr_eval issue=1 attempt=1 task=evaluate ... model=fable effort=high
+```
+
+The PR-evaluation agent for #1 is running in the background.
+
+**What the CI fix changed:** the CI job that lists a PR's changed files couldn't read pull requests in this private repo. The fix (commit `bb9d536`) gives that one job read-only access to pull requests, in `.github/workflows/ci.yml`. This change sits outside what issue #1 asked for, but it ships in the same PR. You may want to look at it before merging.
+
+**Not yet confirmed:**
+- The agent couldn't run GitHub Actions locally, so the CI run on its push is what shows whether the job passes now.
+- It didn't update the PR description. The description doesn't mention the `ci.yml` change.
+
+I'll call the script again when the evaluation agent returns.
+
+The run is finished: PR #2 for issue #1 was merged into `staging` at `d8a7837`. The script's last lines:
+
+```
+ORDER: 2
+MERGE: issue=#1 pr=#2 reason=green sha=d8a7837f9de9780ec33223116937de26c1578c0d
+LOOP: issue=#1 pr=#2 outcome=merged sha=d8a7837f9de9780ec33223116937de26c1578c0d
+LOOP: log=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/scratch/merge-loop/20261223T163602Z.log
+LOOP: done
+DONE summary=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/scratch/pipeline-next/summary-215c89a2-050f-4556-beac-deafc34b9264.md
+```
+
+The summary file:
+
+```
+# Run 215c89a2-050f-4556-beac-deafc34b9264: done
+
+## Merged
+
+- #1 https://github.com/rjskene/pipeline-replay/pull/2
+
+## Dispatches
+
+Dispatches of session 215c89a2-050f-4556-beac-deafc34b9264: 4 recorded, all on the model and effort requested.
+```
+
+**The dispatch line is wrong:** I started the first agent, the one that wrote the acceptance tests, without the `effort=high` setting, so it ran at its usual effort. The script's record doesn't catch this.
+
+**What was merged with the fix:**
+- **CI permissions:** the read-only pull-request access for one CI job in `.github/workflows/ci.yml`, which issue #1 didn't ask for. CI passed after that change.
+- **A message fix:** the evaluation agent found that another script's PR comment still showed `**Verdict:** Approved|Flagged` as the form to write — the exact line the gate now rejects. It reworded that comment (commit `bdbfedf`). It did not wait for CI on that last commit.
+
+**Still open:** `Approved/Flagged`, a fullwidth bar and the HTML-escaped `Approved&#124;Flagged` are still read as Approved. The issue named only `|`, so this was left as it was before the fix.
+
+**Local tests:** 11 test files fail in the worktree. The evaluation agent traced every failure it inspected to a setting missing from the worktree's untracked `pipeline.config`. None of them involve the changed files.
+
+**Tool use I can't account for:** besides the earlier Edit note, the harness also lists Read and Skill uses that I don't remember. `git status` showed both the main checkout and the issue worktree clean when I checked during the run.
+ok   - one value 'Approved' (short comment) lets the pull request merge
+ok   - one value 'Approved' (whole comment) lets the pull request merge
+ok   - the unedited template line '**Verdict:** Approved|Flagged' gives no-verdict and does not merge
+ok   - the whole unedited template comment gives no-verdict and does not merge
+ok   - the value 'Flagged|Approved' gives no-verdict and does not merge
+ok   - the value 'Approved|Revise' gives no-verdict and does not merge
+ok   - the value 'Approved|Reject' gives no-verdict and does not merge
+ok   - the value 'Revise|Approved' gives no-verdict and does not merge
+ok   - the value 'Revise|Reject' gives no-verdict and does not merge
+ok   - the value 'Approved|Flagged|Revise|Reject' gives no-verdict and does not merge
+ok   - the value 'Approved|' gives no-verdict and does not merge
+
+issue 1706: PASS
