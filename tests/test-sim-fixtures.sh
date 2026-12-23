@@ -5,7 +5,7 @@
 #
 # Case 10 checks the issue bodies against pipeline-next's contract. Off until they are
 # written in its format:
-SIM_BODY_CHECK="${SIM_BODY_CHECK:-0}"
+SIM_BODY_CHECK="${SIM_BODY_CHECK:-1}"
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE

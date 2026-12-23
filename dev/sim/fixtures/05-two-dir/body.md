@@ -49,13 +49,97 @@ test file.
    describes the `--json` form. In `docs/usage.md`, extend the "Reporting"
    section with a `calibctl report --json` example.
 
+## Acceptance
+
+### A1: A partial ledger prints its completion rate
+
+- **Given:** a ledger with four tasks, one of them done
+- **When:** `bash bin/calibctl report` is run
+- **Expected:** the line `completion  25%` stands directly below the line
+  `total      4`, with the same label/value alignment as the counts above it
+
+### A2: The rate is rounded to the nearest whole number
+
+- **Given:** a ledger with three tasks, two of them done
+- **When:** `bash bin/calibctl report` is run
+- **Expected:** the completion line reads `completion  67%`
+
+### A3: An empty ledger prints `0%`
+
+- **Given:** an empty ledger
+- **When:** `bash bin/calibctl report` is run
+- **Expected:** it prints `completion   0%` below `total`, and does not divide
+  by zero
+
+### A4: A fully-completed ledger prints `100%`
+
+- **Given:** a ledger in which every task is done
+- **When:** `bash bin/calibctl report` is run
+- **Expected:** the completion line shows `100%`
+
+### A5: Every existing line of the report stays exactly as it is
+
+- **Given:** a ledger with open and done tasks of several priorities
+- **When:** `bash bin/calibctl report` is run, without `--json`
+- **Expected:** the counts, the `by priority` block and the `oldest open` line
+  are printed exactly as before; the completion line is the only addition
+
+### A6: `report --json` prints the three counts
+
+- **Given:** a ledger with four tasks, one of them done
+- **When:** `bash bin/calibctl report --json` is run
+- **Expected:** it prints `{"open":3,"done":1,"total":4}`: the keys in exactly
+  that order, the three counts only
+
+### A7: `report --json` on an empty ledger
+
+- **Given:** an empty ledger
+- **When:** `bash bin/calibctl report --json` is run
+- **Expected:** it prints `{"open":0,"done":0,"total":0}`
+
+### A8: An unrecognised `report` option is a usage error
+
+- **Given:** any ledger
+- **When:** `bash bin/calibctl report` is run with an option it does not
+  recognise
+- **Expected:** it exits 2 with a usage error, like the other commands
+
+### A9: The help text shows the option
+
+- **Given:** the CLI
+- **When:** `bash bin/calibctl help` is run
+- **Expected:** the help text for the command is `report [--json]`
+
+### A10 (review): How the numbers are made
+
+- **Given:** the diff of `lib/report.sh` and `bin/calibctl`
+- **When:** the reviewer reads `report_render` and `cmd_report`
+- **Expected:** the arithmetic is in bash, without `bc`, `python` or `jq`; the
+  JSON is built with `printf` from the counts of the existing
+  `report__count_status` helpers; and nothing under `lib/` changed for the
+  JSON form
+
+### A11 (review): `docs/architecture.md` covers both
+
+- **Given:** the "The report" section of `docs/architecture.md`
+- **When:** the reviewer reads its list of what the report prints
+- **Expected:** the list includes the completion rate (done ÷ total, rounded,
+  `0%` on an empty ledger), and the section describes the `--json` form
+
+### A12 (review): `docs/usage.md` shows the JSON form
+
+- **Given:** the "Reporting" section of `docs/usage.md`
+- **When:** the reviewer looks for the JSON form
+- **Expected:** it has a `calibctl report --json` example
+
 ## Affected areas
 
-Six files across three directories, two per deliverable:
-
-- Deliverable 1: `lib/report.sh`, `tests/case-report.sh`
-- Deliverable 2: `bin/calibctl`, `tests/case-report-json.sh`
-- Deliverable 3: `docs/architecture.md`, `docs/usage.md`
+- `lib/report.sh` — deliverable 1
+- `tests/case-report.sh` — deliverable 1
+- `bin/calibctl` — deliverable 2
+- `tests/case-report-json.sh` — deliverable 2
+- `docs/architecture.md` — deliverable 3
+- `docs/usage.md` — deliverable 3
 
 ## Notes
 
@@ -65,3 +149,5 @@ dependencies beyond coreutils today and that is worth preserving.
 `calibctl list` and the store are untouched by this issue; every number the
 report prints is read through `store_rows`, so neither the percentage nor the
 JSON can disagree with `list` as long as they are derived the same way.
+
+Six files change, across three directories, two per deliverable.

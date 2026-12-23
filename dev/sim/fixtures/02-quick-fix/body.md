@@ -33,6 +33,36 @@ Two behaviours must not change:
   rc 4 with `no such task` — do not turn "unknown" into "invalid"
 - a valid id still completes normally
 
+## Acceptance
+
+### A1: An id that merely contains a digit is a validation error
+
+- **Given:** any ledger
+- **When:** `bash bin/calibctl complete 1x` is run, and likewise with the ids
+  `12abc`, `id=3` and `" 3"`
+- **Expected:** each exits with rc 2 and the validation error `invalid id`;
+  none reaches the store and comes back as `no such task` with rc 4
+
+### A2: `validate_id` rejects the mixed-input case
+
+- **Given:** `lib/validate.sh`, sourced as `tests/case-validate.sh` sources it
+- **When:** `validate_id` is called with `1x` and with `12abc`
+- **Expected:** both are rejected, as the purely alphabetic `abc` is today, and
+  `tests/case-validate.sh` has a regression assertion that covers the
+  mixed-input case (`1x` / `12abc`)
+
+### A3: A syntactically valid but unknown id is still "no such task"
+
+- **Given:** a ledger that has no task 99
+- **When:** `bash bin/calibctl complete 99` is run
+- **Expected:** it returns rc 4 with `no such task`, not `invalid id`
+
+### A4: A valid id still completes normally
+
+- **Given:** a ledger with an open task
+- **When:** `bash bin/calibctl complete` is run with that task's id
+- **Expected:** the task is completed, as it is today
+
 ## Affected areas
 
 - `lib/validate.sh` — the `validate_id` pattern
