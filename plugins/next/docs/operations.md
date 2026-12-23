@@ -139,6 +139,8 @@ LEAK: issues=12,15 paths=src/config.py
 
 While the agents of issues 12 and 15 were at work, `src/config.py` changed in the main checkout. Agents work in their own worktrees, so none of them should have done that. An edit of your own looks the same.
 
+The line also names `.claude/scratch/pipeline-next/issue-<number>.json`, the run's state of an issue that is out with an agent. Only the run's script writes it, and it decides by it, so read what the run did with that issue afterwards with care.
+
 Nothing was repaired and the run went on. Look at the change, then keep it or undo it:
 
 ```bash
@@ -183,9 +185,9 @@ The label `block-failed` stays in the last two cases. It does no harm on a close
 | Reason | What it means | What to do |
 |---|---|---|
 | `acceptance-blocked` | A case cannot be made to fail for the reason it gives. The case or the code is not what the issue says | Correct the case, or close the issue if the work is done |
-| `acceptance-failed` | Two agents in a row left no usable tests, or a step after them kept failing | Read the comment. Often the case is vague, or the acceptance command does not run a single file. `not done after 480 seconds` means that `PIPELINE_INSTALL_CMD` took too long. `Body is too long` means that the issue locks more files than fit in a comment, about 500: split it, or shorten `PIPELINE_NEXT_LOCK_PATHS` |
+| `acceptance-failed` | Two agents in a row left no usable tests, or a step after them kept failing | Read the comment. Often the case is vague, or the acceptance command does not run a single file. `its case table leaves out A2` means that both agents skipped that case. A git hook of the project that runs the tests before each commit refuses tests that must fail first, and an agent may not skip it: let the hook run less. `not done after 480 seconds` means that `PIPELINE_INSTALL_CMD` took too long. `Body is too long` means that the issue locks more files than fit in a comment, about 500: split it, or shorten `PIPELINE_NEXT_LOCK_PATHS` |
 | `check-red` | Both executors ended with a red check | Read [the check's log](#read-a-failed-check). If a case asks for something impossible, correct it. If the issue is too big, split it |
-| `executor-incomplete` | No finished pull request: something is not committed or not pushed, or git or GitHub kept failing | The comment names what is missing |
+| `executor-incomplete` | No finished pull request: something is not committed or not pushed, its title is not a conventional commit title, or git or GitHub kept failing | The comment names what is missing |
 | `ci-red` | CI is still red after the repairs allowed | Read the failed job. If it fails on the base branch too, repair that first |
 | `no-ci` | No check ran on the pull request | See why the workflow does not start: its branches, its path filters, or a conflict |
 | `eval-flagged` | The evaluator found something that was not repaired | Read the last `## PR Evaluation` comment on the pull request |
