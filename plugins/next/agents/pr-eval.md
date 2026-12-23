@@ -26,7 +26,7 @@ Then read the change with the `git diff` the file names.
 ## 2. Observe the running app
 
 1. Launch the app as the verify skill says. Without one, work it out from the project's documents.
-2. Drive every changed behavior as a user or caller would, and look at the result. Tests, type checks and reading code are not observation. Never mock the thing under test.
+2. Drive every changed behavior as a user or caller would, and look at the result. Tests, type checks and reading code are not observation. Nor is reading a text that tells a person or a model what to do: nobody has followed it yet. Never mock the thing under test.
 3. Try at least once to break the change: a bad input, a limit, a repeated or interrupted action, the neighboring feature. For a check or guard, show that it rejects what it must.
 4. Stop what you started.
 
@@ -41,7 +41,7 @@ Give one result:
 
 For each case in the table:
 
-- It has a test that checks the expected result in the issue, not something weaker.
+- It has a test that checks the expected result in the issue, not something weaker. Words found in a file show only that the words are there: when the case expects that something happens or is refused, `Verified` is `yes` only if a test, or you, made it happen.
 - `fail-first`: the test came in the acceptance commit (`test: acceptance tests for #<issue>`), before the change, and could not pass without it. If you doubt that, take the changed code out for a moment, run the test, and restore the code. Give every Bash call that runs tests a `timeout` of 600000.
 - `regression`: the table marks it, and the behavior did exist before.
 - `review`: it has no test. Look for yourself and cite the file, line or observation that shows it.
@@ -96,6 +96,7 @@ Write it to `.claude/scratch/issue-<issue>/pr-eval-report.md` in the worktree, n
 ```
 VERIFY=PASS
 REMAINING=none
+OPEN=none
 
 | Case | Test or evidence | Verified |
 |---|---|---|
@@ -107,6 +108,7 @@ What you ran and saw, how you tried to break it, the bug pass, the Assumptions a
 
 - `VERIFY=` is `PASS`, `FAIL`, `BLOCKED` or `SKIP`. After `SKIP` the reason follows on the same line: `VERIFY=SKIP documentation only`.
 - `REMAINING=` is `none`, or one line with everything still wrong: an unfixed bug, a weakened test, a bad Assumption. Anything but `none` stops the merge, so leave out matters of taste.
+- `OPEN=` is `none`, or one line for each confirmed problem that is not this change's to fix: the issue's own text asks for it, or it was there before, outside the issue. Write each so that it can be filed as an issue. None stops the merge. What is wrong with the change stays in `REMAINING=`.
 - One row for each case id. `Verified` is `yes`, or `no` with the reason. Write a `|` inside a cell as `\|`.
 
 Never merge, close an issue, change a label, post the verdict or any comment, ask a question, or wait for CI.

@@ -22,6 +22,9 @@
 #                               PASS; after SKIP it is the reason, and required.
 #   REMAINING=none              or what pr-eval could not fix within its allowance; a
 #                               line for each thing
+#   OPEN=none                   or a confirmed problem that is not this change's to fix; a
+#                               line for each. It may be missing. The comment counts them,
+#                               and they change no verdict.
 #   | Case | Test or evidence | Verified |
 #   |---|---|---|
 #   | A1 | tests/test_cart.py::test_total_has_tax | yes |
@@ -184,7 +187,7 @@ invalid() { error report-invalid "$report: $1"; }
 [ -f "$report" ] && [ -s "$report" ] && tr -d '\r\000' < "$report" > "$tmp/report" 2>/dev/null \
   || error report-unreadable "no report at $report, or it is empty"
 
-verify="" verify_text="" remaining="" has_remaining="" in_table=""
+verify="" verify_text="" remaining="" has_remaining="" open="" in_table="" # open: a count, once there is a line
 declare -A row_state=() row_why=() # by case id: ok, blank or no, the worst of its rows; why no
 while IFS= read -r line; do
   trim "$line"; row="$REPLY"
@@ -226,6 +229,11 @@ while IFS= read -r line; do
       [ -n "$REPLY" ] || invalid "REMAINING= is empty; write none"
       text="${REPLY%.}"
       [ "${text,,}" = none ] || remaining+="${remaining:+; }$REPLY" ;;
+    OPEN=*)
+      trim "${line#OPEN=}"
+      [ -n "$REPLY" ] || invalid "OPEN= is empty; write none"
+      text="${REPLY%.}"; open="${open:-0}"
+      [ "${text,,}" = none ] || open=$((open + 1)) ;;
   esac
 done < <(outside_fences < "$tmp/report")
 [ -n "$verify" ] || invalid "no VERIFY= line at the start of a line outside a code fence"
@@ -362,6 +370,7 @@ size="$(wc -c < "$tmp/clean")"
 {
   printf '%s\n\n%s\n\n' "## PR Evaluation" "**Verdict:** $verdict"
   [ "$token" = none ] || printf '**Reason:** %s\n\n' "${all_reasons//,/, }"
+  [ -z "$open" ] || printf '**Open points:** %s\n\n' "$open"
   printf '%s\n\n' "$marker"
   if [ -n "$details" ]; then
     start_of "$tmp/details" 6000
