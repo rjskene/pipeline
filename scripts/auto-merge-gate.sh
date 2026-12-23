@@ -4,11 +4,11 @@
 # Source this file; it exposes:
 #   auto_merge_should_fire <issue> <pr>
 #       - prints exactly one reason token, returns 0 only when token == green.
-#       - Tokens: green, block-flag, block-label, block-cage-tests-diff,
-#         block-verdict, no-verdict, block-capability-refused,
+#       - Tokens: green, block-flag, block-labels-unread, block-label,
+#         block-cage-tests-diff, block-verdict, no-verdict, block-capability-refused,
 #         block-base-mismatch, block-ci, block-mergeable, block-mergestate.
-#       - Order: env (MANUAL_MERGE=1) > label (manual-merge on issue) >
-#         cage-tests-diff > verdict (block-verdict | no-verdict) >
+#       - Order: env (MANUAL_MERGE=1) > labels-unread > label (manual-merge
+#         on issue) > cage-tests-diff > verdict (block-verdict | no-verdict) >
 #         block-capability-refused > base-mismatch > CI rollup > mergeable >
 #         mergeStateStatus.
 #       - The verdict source is the LAST PR comment with a line starting
@@ -51,18 +51,25 @@
 #         --auto-merge emergency lane, which never produces an evaluator
 #         verdict — issue #659). Every other check is unchanged, and the
 #         MANUAL_MERGE env + manual-merge label opt-outs still precede it.
-#       - block-base-mismatch fires when the PR's baseRefName !=
-#         $PIPELINE_BASE_BRANCH — eval-time defense-in-depth for the
+#       - block-base-mismatch fires when the PR's baseRefName is not the
+#         branch pr_base_for_issue prints — eval-time defense-in-depth for the
 #         enforce-base-branch hook (see #295, dev/audits/295-root-cause.md).
-#         Next-branch aware (#1148): baseRefName == $PIPELINE_NEXT_BRANCH
-#         (default `next`) is ALSO accepted when the PR's issue carries
-#         ${PIPELINE_NEXT_LABEL:-next} or the legacy alias
-#         `next-major-release`; otherwise a `next` base still blocks.
+#       - block-labels-unread fires when the issue's labels cannot be read in
+#         three tries, PIPELINE_MERGEABILITY_POLL_SECS (default 5) apart. It
+#         blocks every issue: neither the operator's manual-merge label nor a
+#         routing to the next branch can be ruled out.
 #       - An UNKNOWN mergeable (GitHub computes it lazily) is settled before
 #         block-mergeable (#1545): re-read `--json mergeable,mergeStateStatus`
 #         (never the rollup) every PIPELINE_MERGEABILITY_POLL_SECS (default 5)
 #         up to PIPELINE_MERGEABILITY_POLL_MAX total reads (default 12, the
 #         rollup read counting as #1); still UNKNOWN => block-mergeable.
+#   pr_base_for_issue <issue>
+#       - prints the branch the issue's PR must target: ${PIPELINE_NEXT_BRANCH:-next}
+#         for an issue labelled ${PIPELINE_NEXT_LABEL:-next} or with the legacy alias
+#         `next-major-release` (#1148), else $PIPELINE_BASE_BRANCH. Prints nothing and
+#         returns 1 when the labels cannot be read in three tries,
+#         PIPELINE_MERGEABILITY_POLL_SECS (default 5) apart.
+#         pr-eval-preflight.sh has the same rule; change both.
 #   parse_manual_merge_argv <args>...
 #       - sets MANUAL_MERGE=1 when --manual-merge appears in argv at any
 #         position; prints the remaining args (one per line) to stdout.
@@ -77,6 +84,38 @@
 # Verdict-source filter (file scope so tests can run it with real jq). jq `^`
 # anchors to string start only, hence `(^|\n)` for a line-anchored heading.
 _AMG_EVAL_JQ='[.comments[] | select(.body | test("(^|\\n)## (PR )?Evaluation\\b"))] | last | .body'
+# Verdict line, shared with fullsend-clear-block-label.sh.
+_AMG_VERDICT_RE='\*\*Verdict:\*\* (Approved|Flagged[^[:space:]|]*|Revise|Reject)([[:space:]]|$)'
+
+# _amg_labels <issue>: the names of its labels as a JSON array; three tries, then 1.
+_amg_labels() {
+  local labels try
+  for try in 1 2 3; do
+    [ "$try" = 1 ] || sleep "${PIPELINE_MERGEABILITY_POLL_SECS:-5}"
+    labels=$(gh issue view "$1" --repo "$PIPELINE_REPO" --json labels \
+      --jq '[.labels[].name]' 2>/dev/null) || continue
+    jq -e 'type == "array"' <<<"$labels" >/dev/null 2>&1 || continue
+    printf '%s\n' "$labels"
+    return 0
+  done
+  return 1
+}
+
+# _amg_base_for_labels <JSON array>: the branch these labels route to.
+_amg_base_for_labels() {
+  if jq -e --arg l "${PIPELINE_NEXT_LABEL:-next}" \
+       'index($l) != null or index("next-major-release") != null' <<<"$1" >/dev/null; then
+    echo "${PIPELINE_NEXT_BRANCH:-next}"
+  else
+    echo "$PIPELINE_BASE_BRANCH"
+  fi
+}
+
+pr_base_for_issue() {
+  local labels
+  labels=$(_amg_labels "$1") || return 1
+  _amg_base_for_labels "$labels"
+}
 
 auto_merge_should_fire() {
   local issue="$1" pr="$2"
@@ -91,8 +130,14 @@ auto_merge_should_fire() {
     return 1
   fi
 
-  if gh issue view "$issue" --repo "$PIPELINE_REPO" --json labels \
-       --jq '.labels[].name' 2>/dev/null | grep -qx manual-merge; then
+  # One read for the opt-out here and the routing below.
+  local labels
+  if ! labels=$(_amg_labels "$issue"); then
+    echo "[auto-merge-gate] ERROR: the labels of issue $issue could not be read in three tries, so its manual-merge label and the base of PR $pr are unproven" >&2
+    echo block-labels-unread
+    return 1
+  fi
+  if jq -e 'index("manual-merge") != null' <<<"$labels" >/dev/null; then
     echo block-label
     return 1
   fi
@@ -129,7 +174,7 @@ auto_merge_should_fire() {
     verdict=$(gh pr view "$pr" --repo "$PIPELINE_REPO" --json comments \
       --jq "$_AMG_EVAL_JQ" \
       2>/dev/null \
-      | grep -oE '\*\*Verdict:\*\* (Approved|Flagged[^[:space:]|]*|Revise|Reject)([[:space:]]|$)' \
+      | grep -oE "$_AMG_VERDICT_RE" \
       | head -1 | awk '{print $2}' | tr -d '\r')
     if [ -z "$verdict" ]; then
       echo no-verdict
@@ -170,7 +215,7 @@ auto_merge_should_fire() {
   fi
 
   # Defense-in-depth (issue #295): refuse to merge when the PR's baseRefName
-  # diverges from $PIPELINE_BASE_BRANCH. The enforce-base-branch PreToolUse
+  # diverges from the branch its issue is routed to. The enforce-base-branch PreToolUse
   # hook covers gh pr create + gh pr edit --base at write time, but it has
   # bypassed in production (a stale rendered spawn script, removed in #1636;
   # consumer settings.json shadowing) — see dev/audits/295-root-cause.md. This
@@ -207,29 +252,11 @@ auto_merge_should_fire() {
     echo block-base-mismatch
     return 1
   fi
-  if [ "$base" != "$PIPELINE_BASE_BRANCH" ]; then
-    # Next-branch aware acceptance (#1148): a PR targeting
-    # $PIPELINE_NEXT_BRANCH (default `next`) is a valid base ONLY when the
-    # PR's issue is next-routed — carries ${PIPELINE_NEXT_LABEL:-next} or
-    # the legacy alias `next-major-release` (see #1128 execute-side
-    # routing). This mirrors setup-worktree.sh's next-branch actuation so
-    # the autonomous greenlight gate does not block every next-routed PR.
-    # A PR targeting `next` for a NON-next issue still block-base-mismatch.
-    local next_branch="${PIPELINE_NEXT_BRANCH:-next}"
-    if [ "$base" = "$next_branch" ]; then
-      local next_label="${PIPELINE_NEXT_LABEL:-next}"
-      local issue_labels
-      issue_labels=$(gh issue view "$issue" --repo "$PIPELINE_REPO" --json labels \
-        --jq '[.labels[].name]' 2>/dev/null)
-      if ! printf '%s' "$issue_labels" | jq -e --arg l "$next_label" \
-           'index($l) != null or index("next-major-release") != null' >/dev/null 2>&1; then
-        echo block-base-mismatch
-        return 1
-      fi
-    else
-      echo block-base-mismatch
-      return 1
-    fi
+  # The branch is the one the issue's labels route to (#1128, #1148): a next-routed
+  # PR blocks on $PIPELINE_BASE_BRANCH as any other PR does on $PIPELINE_NEXT_BRANCH.
+  if [ "$base" != "$(_amg_base_for_labels "$labels")" ]; then
+    echo block-base-mismatch
+    return 1
   fi
 
   local rollup mergeable mergestate

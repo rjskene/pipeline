@@ -105,7 +105,7 @@ layer 3: hook        enforce-base-branch.py PreToolUse  (gh pr create + gh pr ed
 
 1. **Eval-time** — `baseRefName == $PIPELINE_BASE_BRANCH` assertion in `auto-merge-gate.sh` with a TOCTOU re-check immediately before `gh pr merge` (load-bearing zero-data-loss gate, #295).
 2. **Skill-level** — quoted `--base "$PIPELINE_BASE_BRANCH"` in `execute-issue-plan` Step 9b at PR creation.
-3. **Hook** — `enforce-base-branch.py` PreToolUse, covering both `gh pr create` and `gh pr edit --base` retargets.
+3. **Hook** — `enforce-base-branch.py` PreToolUse, covering both `gh pr create` and `gh pr edit --base` retargets. It accepts the base branch and `PIPELINE_NEXT_BRANCH` (default `next`); whether the issue is routed to next is checked by the eval-time layer.
 
 **Hook alone insufficient (#295 bypass cases):**
 - consumer `settings.json` layout shadowed the plugin-registered matcher; or

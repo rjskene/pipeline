@@ -475,6 +475,16 @@ assert_file_contains "15a eval-plan invokes sweep" "$EVAL_SKILL" "exact-match-gu
 assert_file_contains "15b eval-plan threads test roots" "$EVAL_SKILL" "PIPELINE_TEST_ROOTS="
 # #1660: the evaluator scopes needle pins to the files the plan edits.
 assert_file_contains "15c eval-plan passes --against" "$EVAL_SKILL" "--against"
+# #1769: the skill-edit coverage bullet carries the script header's consumer rule.
+COVERAGE_BULLET="$(grep -F -- '- **Skill-edit coverage:**' "$EVAL_SKILL" || true)"
+for tok15 in 'EXACT_MATCH_SUPPRESSED>0' '--all' 'case-insensitively' 'SUBJECT' 'grep -rniF'; do
+  inc
+  if grep -qF -- "$tok15" <<<"$COVERAGE_BULLET"; then
+    pass_msg "15d skill-edit coverage bullet names $tok15"
+  else
+    fail_msg "15d skill-edit coverage bullet lacks $tok15"
+  fi
+done
 
 # ---------------------------------------------------------------------------
 # Case 16 — fail-loud wiring: the vacuous-scope token is named AND tied to Revise.

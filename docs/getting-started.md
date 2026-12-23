@@ -56,6 +56,10 @@ It ships three skills:
 
 `/pipeline:init` upgrades a `/pipeline-lite:init`-headed config in place instead of refusing to clobber it.
 
+## Next install
+
+`pipeline-next` is a third plugin in the same marketplace. It runs issues to merge unattended, from acceptance cases that you accept beforehand, and needs CI on pull requests. Use it instead of `pipeline`, not beside it: enable one of the two in a project. Install, first run and every command are in its own documents, starting at [plugins/next/README.md](../plugins/next/README.md); coming from `pipeline`, read [plugins/next/docs/migrating.md](../plugins/next/docs/migrating.md).
+
 ## Manual `pipeline.config` fallback
 
 If you prefer to write `pipeline.config` by hand instead of running `/pipeline:init`, follow the manual-configuration steps in the README ["Install + first run"](../README.md#install--first-run) section, which lists the config keys and points to `pipeline.config.example` for the full set of options.

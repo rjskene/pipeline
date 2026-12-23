@@ -67,7 +67,15 @@ git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 # staging's — the literal below must match the hardcoded `origin/staging`
 # merge target, so this deliberately does NOT read $PIPELINE_BASE_BRANCH.
 # The swap helper below still runs regardless of branch.
-if [ "$(git -C "$REPO_ROOT" symbolic-ref --short HEAD 2>/dev/null)" = "staging" ]; then
+#
+# A held campaign lease (dev/scripts/trunk-lease.sh) also skips it: scripts are
+# read fresh from disk but skill bodies are cached per session, so moving the
+# checkout under a running campaign would give it a mixed-version harness. The
+# campaign advances the checkout itself.
+LEASE_FILE="$REPO_ROOT/.claude/scratch/dev/lease.json"
+if grep -qE '"role"[[:space:]]*:[[:space:]]*"campaign"' "$LEASE_FILE" 2>/dev/null; then
+  :
+elif [ "$(git -C "$REPO_ROOT" symbolic-ref --short HEAD 2>/dev/null)" = "staging" ]; then
   # Fetch origin/staging — swallow network/auth errors.
   git -C "$REPO_ROOT" fetch --quiet origin staging 2>/dev/null || exit 0
 

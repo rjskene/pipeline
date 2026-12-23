@@ -16,7 +16,8 @@ note_pass() { PASS=$((PASS + 1)); }
 
 # --- Sandbox 1: enforce-base-branch.py reads PIPELINE_BASE_BRANCH ---
 SANDBOX1=$(mktemp -d)
-trap 'rm -rf "$SANDBOX1" "$SANDBOX3"' EXIT
+SANDBOX3="" SANDBOX4=""
+trap 'rm -rf "$SANDBOX1" "$SANDBOX3" "$SANDBOX4"' EXIT
 cat > "$SANDBOX1/pipeline.config" <<'EOF'
 PIPELINE_BASE_BRANCH="custom-base"
 PIPELINE_WORKTREE_PREFIX="alt"
@@ -73,6 +74,41 @@ if [ "$resolved" = "acme/widget" ]; then
 else
   note_fail "_pipeline_config.read('PIPELINE_REPO') returned '$resolved', expected 'acme/widget'"
 fi
+
+# --- Sandbox 4: quoted values with an inline comment, and headless() (#1722) ---
+# pipeline.config.example documents most knobs as `KEY="value"   # note`, so a
+# config copied from it must yield the bare value, not the quotes and the note.
+SANDBOX4=$(mktemp -d)
+cat > "$SANDBOX4/pipeline.config" <<'EOF'
+PIPELINE_LABELS_HUMAN="human"   # note
+PIPELINE_LABELS_EXCLUDED="excluded|evolve"
+PIPELINE_REPO="a#b"
+PIPELINE_HEADLESS="true"  # note
+EOF
+
+cfg_call() {  # <python expression over _pipeline_config> [ENV=value...]
+  local expr="$1"; shift
+  env -u PIPELINE_HEADLESS CLAUDE_PROJECT_DIR="$SANDBOX4" "$@" python3 -c "
+import sys
+sys.path.insert(0, '$REPO_ROOT/hooks')
+import _pipeline_config as c
+print($expr)
+" 2>&1 | tail -1 || true
+}
+expect_cfg() {  # <expected> <expression> [ENV=value...]
+  local want="$1" got; shift
+  got=$(cfg_call "$@")
+  if [ "$got" = "$want" ]; then note_pass; else note_fail "$* returned '$got', expected '$want'"; fi
+}
+
+expect_cfg 'human' "c.read('PIPELINE_LABELS_HUMAN')"
+expect_cfg 'excluded|evolve' "c.read('PIPELINE_LABELS_EXCLUDED')"
+expect_cfg 'a#b' "c.read('PIPELINE_REPO')"
+expect_cfg 'True' "c.headless()"
+expect_cfg 'False' "c.headless()" PIPELINE_HEADLESS=false
+sed -i '/^PIPELINE_HEADLESS=/d' "$SANDBOX4/pipeline.config"
+expect_cfg 'True' "c.headless()" PIPELINE_HEADLESS=true
+expect_cfg 'False' "c.headless()"
 
 # --- Invariant: renamed plain .py files exist, old .template files do not ---
 for f in enforce-base-branch.py; do

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
+  "name": "pipeline-next",
+  "version": "0.26.2",
+  "description": "Pipeline Next — acceptance-first unattended pipeline: an issue's acceptance cases become locked tests, one executor implements, CI and one independent evaluator check, green merges.",
+  "author": {
+    "name": "rjskene",
+    "url": "https://github.com/rjskene/pipeline"
+  },
+  "homepage": "https://github.com/rjskene/pipeline",
+  "repository": "https://github.com/rjskene/pipeline",
+  "license": "MIT",
+  "keywords": [
+    "pipeline",
+    "github-issues",
+    "automation",
+    "acceptance-tests",
+    "ci",
+    "claude-code"
+  ]
+}

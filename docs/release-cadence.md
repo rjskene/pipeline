@@ -4,11 +4,13 @@ This repo uses a **two-branch model** with [release-please](https://github.com/g
 
 ## How a release happens
 
+A release runs in a `trunk` session holding a `release` lease ([dev-structure.md](dev-structure.md)).
+
 1. Feature PRs merge to `staging` using Conventional Commits (`feat:`, `fix:`, `chore:`, etc.). CI runs on every push to `staging` and on PRs.
 2. When ready to release, open the promotion PR `staging` → `main` (`main` is `PIPELINE_RELEASE_BRANCH`; `enforce-base-branch.py` admits exactly this `--base <release> --head <base>` shape, #1379): `gh pr create --repo <owner/repo> --base main --head staging --title "chore: promote staging to main" --body "…"` — and merge-commit it (`gh pr merge --merge`) — fast-forward is acceptable when branches are linear, but merge-commits are the canonical path because they preserve per-PR conventional-commit history for release-please. The `enforce-base-branch.py` hook admits this one shape only when `--base` equals `PIPELINE_RELEASE_BRANCH` (default `main`) AND `--head` equals the configured `PIPELINE_BASE_BRANCH` (#1356); any other head, or an omitted `--head`, is still denied.
-3. On every push to `main`, the `release-please` workflow (`.github/workflows/release-please.yml`) opens — or updates — a Release PR titled `chore(main): release X.Y.Z`. The Release PR bumps `version` in `.claude-plugin/plugin.json` and `plugins/lite/.claude-plugin/plugin.json`, and `metadata.version`, `plugins[0].version` and `plugins[1].version` in `.claude-plugin/marketplace.json` (synced via `extra-files` in `release-please-config.json`; alignment guarded by `tests/test-plugin-versions-aligned.sh`), and appends to `CHANGELOG.md`.
+3. On every push to `main`, the `release-please` workflow (`.github/workflows/release-please.yml`) opens — or updates — a Release PR titled `chore(main): release X.Y.Z`. The Release PR bumps `version` in `.claude-plugin/plugin.json`, `plugins/lite/.claude-plugin/plugin.json` and `plugins/next/.claude-plugin/plugin.json`, and `metadata.version` and every `plugins[i].version` in `.claude-plugin/marketplace.json` (synced via `extra-files` in `release-please-config.json`; alignment guarded by `tests/test-plugin-versions-aligned.sh`), and appends to `CHANGELOG.md`.
 4. Merge-commit the Release PR (`gh pr merge --merge`). release-please then creates the `vX.Y.Z` git tag and a corresponding GitHub Release automatically.
-5. Back-sync to staging happens automatically — the back-sync-release workflow (`.github/workflows/back-sync-release.yml`) merges the release commit onto staging (`--ff-only` when possible; `-X theirs` strategy-option when staging has overlapping work, so main wins on collisions — release-please's version-manifest bumps on main are strictly newer than staging for the files they touch) on every push to `main` matching `chore(main): release …`. On a true delete/modify conflict that `-X theirs` cannot resolve, it opens a draft PR `release-back-sync/<sha>` against staging for human resolution instead of failing the workflow.
+5. Back-sync to staging happens automatically — the back-sync-release workflow (`.github/workflows/back-sync-release.yml`) merges the release commit onto staging (`--ff-only` when possible; `-X theirs` strategy-option when staging has overlapping work, so main wins on collisions — release-please's version-manifest bumps on main are strictly newer than staging for the files they touch) on every push to `main` matching `chore(main): release …`. On a true delete/modify conflict that `-X theirs` cannot resolve, it opens a draft PR `release-back-sync/<sha>` against staging for human resolution instead of failing the workflow. The push to `staging` uses the `BACK_SYNC_DEPLOY_KEY` deploy key once it is set (`dev/scripts/setup-back-sync-key.sh`); a rejected push fails the job.
 6. **Reload the plugin** so subsequent dogfood sessions pick up the new code:
    ```
    /plugin uninstall pipeline@claude-pipeline
@@ -77,10 +79,17 @@ against other next-work before it reaches the release trunk.
   Both knobs are commented-defaulted in `pipeline.config.example` (lines 14–15)
   — nothing to seed; the read-site default owns them.
 - **Next-aware auto-merge greenlight (#1151).** The `auto-merge-gate.sh` base
-  check is next-branch-aware: a PR whose base is `next` greenlights only when its
-  issue actually carries the `next` label (or the legacy alias); an unlabelled
-  PR against `next` still blocks. This keeps the base-branch enforcement invariant
-  intact for the second base.
+  check follows the label both ways: the PR of an issue with the `next` label (or
+  the legacy alias) greenlights only against `next`, any other PR only against the
+  base branch. `pr-eval-preflight.sh` checks the same before the evaluation.
+  Labels that cannot be read in three tries block every PR, also an ordinary one:
+  the preflight then holds its evaluation back, and the gate its merge
+  (`block-labels-unread`), because the `manual-merge` label could be there too.
+- **PR creation.** `execute-issue-plan` asks `pr_base_for_issue` in
+  `auto-merge-gate.sh` for the base. The `enforce-base-branch.py` hook accepts
+  `PIPELINE_NEXT_BRANCH` as well as the base branch, from any checkout. It does
+  not read the issue's labels; the gate above checks the routing. A next branch
+  named like `PIPELINE_RELEASE_BRANCH` is not accepted.
 - **Doctor 100-char cap trim (#1149).** `doctor --fix labels` trims the `next`
   label's description to stay under GitHub's 100-character label-description cap
   when it seeds the canonical label set.

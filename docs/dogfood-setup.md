@@ -283,6 +283,8 @@ orchestrator session**:
 - **Everything else reads fresh:** inline `Agent(subagent_type=...)` subagents whose prompt says "follow
   `skills/.../SKILL.md`", scripts (`plan-waves.sh`, `setup-worktree.sh`, …), and the
   BODIES of already-registered hook scripts (repo-rooted) all read the current on-disk file.
+- **A held campaign lease holds the fast-forward:** `dogfood-refresh.sh` does not
+  move the checkout until it is released ([dev-structure.md](dev-structure.md)).
 
 So: to test a just-merged change that lives in an **orchestrator-driven** skill
 body (`run`/`status`, `fullsend` dispatch logic), restart the session after

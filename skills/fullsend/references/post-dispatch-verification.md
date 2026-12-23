@@ -12,7 +12,7 @@ Immediately AFTER the inline foreground `Agent` batch returns (every dispatched 
    |--------|----------|
    | `complete` | issue verified pushed + PR-open + labelled; proceed to 6b. |
    | `recover-push` | committed-but-unpushed: **orchestrator-owned** — the orchestrator runs `git push -u origin <branch>` itself, then re-runs the helper. |
-   | `recover-pr` | branch pushed, no PR: orchestrator runs `gh pr create --base "$PIPELINE_BASE_BRANCH"`, then re-run the helper. |
+   | `recover-pr` | branch pushed, no PR: orchestrator runs `gh pr create --base <base>`, then re-run the helper. `<base>` is the branch named in the worktree's `.claude/base-branch` (the next branch for an issue routed there), written out: the base-branch hook expands no variable but `$PIPELINE_BASE_BRANCH`, the fallback when the file is missing. |
    | `recover-label` | PR open, issue still `in-progress`: orchestrator applies `pr-open` / removes `in-progress`, then re-run the helper. |
    | `recover-redispatch` | no committed work / no resolvable branch: re-dispatch a **FRESH** execute `Agent` for `<N>` (never resume the stranded agent; at most once per issue per wave). |
 

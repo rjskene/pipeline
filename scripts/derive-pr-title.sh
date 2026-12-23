@@ -7,6 +7,11 @@
 #
 # Usage: derive-pr-title.sh <issue-number> [--title-override <str>]
 #                                          [--labels-override <comma-or-space-list>]
+#                                          [--summary <str>]
+#
+# --summary is the delivered change: it replaces the text after `: `, while the
+# issue title and labels still decide type, scope and `!`. A type prefix in it
+# is dropped; a blank one falls back to the issue title.
 #
 # The overrides are for unit testing; in production the helper fetches title
 # and labels via `gh issue view "$N" --repo "$PIPELINE_REPO" --json title,labels`.
@@ -15,15 +20,21 @@
 # Exit 2: issue is a tracker (epic) — refusal message on stderr, stdout empty.
 set -euo pipefail
 
+# CONVENTIONAL_TITLE_REGEX — the one title gate, shared with pre-PR validation
+# and the merge gate in scripts/fullsend-merge-loop.sh.
+# shellcheck source=scripts/check-conventional-title.sh
+source "$(dirname "${BASH_SOURCE[0]}")/check-conventional-title.sh"
+
 N="${1:-}"
 if [ -z "$N" ]; then
-  echo "usage: derive-pr-title.sh <issue-number> [--title-override <str>] [--labels-override <list>]" >&2
+  echo "usage: derive-pr-title.sh <issue-number> [--title-override <str>] [--labels-override <list>] [--summary <str>]" >&2
   exit 64
 fi
 shift || true
 
 TITLE_OVERRIDE=""
 LABELS_OVERRIDE=""
+SUMMARY=""
 TITLE_OVERRIDDEN=0
 LABELS_OVERRIDDEN=0
 
@@ -39,12 +50,19 @@ while [ "$#" -gt 0 ]; do
       LABELS_OVERRIDDEN=1
       shift 2
       ;;
+    --summary)
+      SUMMARY="${2:-}"
+      shift 2
+      ;;
     *)
       echo "derive-pr-title: unknown argument '$1'" >&2
       exit 64
       ;;
   esac
 done
+
+SUMMARY=$(printf '%s' "$SUMMARY" | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//')
+if [[ "$SUMMARY" =~ $CONVENTIONAL_TITLE_REGEX ]]; then SUMMARY="${SUMMARY#*: }"; fi
 
 # Neutralize set -u for callers that don't source pipeline.config first
 # (e.g. the test harness, or ad-hoc invocations). The explicit guard below
@@ -93,7 +111,9 @@ refuse_tracker() {
 # survives round-trip through GitHub's PR title field unchanged. Every other
 # shell metachar ($, backticks, single quotes, ;, &&) is left to the
 # executor's quoting boundary. See issue #361 for the full rationale.
+# Every exit path emits through here, so --summary is applied here once.
 emit_title() {
+  [ -z "$SUMMARY" ] || set -- "${1%%: *}: $SUMMARY"
   printf '%s\n' "$1" | sed $'s|\\.\\./|..\xe2\x81\x84|g'
 }
 
@@ -128,7 +148,7 @@ normalize_scope() {
 }
 
 # Bang-before-scope variant: type!(scope): rest -> canonical type(scope)!: rest
-# so the CC_RE passthrough below emits a breaking marker release-please
+# so the passthrough below emits a breaking marker release-please
 # understands. See issue #1498.
 BANG_SCOPE_RE='^(feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)!\(([^\)]+)\):[[:space:]]+(.+)$'
 if [[ "$TITLE" =~ $BANG_SCOPE_RE ]]; then
@@ -154,12 +174,15 @@ if [[ "$TITLE" =~ $CANON_ANYSCOPE_RE ]]; then
   exit 0
 fi
 
-# Conventional-commits passthrough — keep this regex in sync with
-# CONVENTIONAL_TITLE_REGEX in scripts/check-conventional-title.sh, the title
-# gate used by execute-issue-plan pre-PR validation and the merge gate in
-# scripts/fullsend-merge-loop.sh.
-CC_RE='^(feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)(\([a-z0-9_-]+\))?!?: .+'
-if [[ "$TITLE" =~ $CC_RE ]]; then
+# Unscoped canonical type: collapse the whitespace after the colon. The gate
+# regex rejects `fix:  x`, which would otherwise lose its type below.
+UNSCOPED_RE='^(feat|fix|chore|refactor|docs|ci|perf|test|build|style|revert)(!?):[[:space:]]+([^[:space:]].*)$'
+if [[ "$TITLE" =~ $UNSCOPED_RE ]]; then
+  TITLE="${BASH_REMATCH[1]}${BASH_REMATCH[2]}: ${BASH_REMATCH[3]}"
+fi
+
+# Conventional-commits passthrough.
+if [[ "$TITLE" =~ $CONVENTIONAL_TITLE_REGEX ]]; then
   emit_title "$TITLE"
   exit 0
 fi

@@ -10,7 +10,8 @@ set -uo pipefail
 #
 # Substrate: a fixture COPY of scripts/ whose auto-merge-gate.sh is a fake
 # (`FAKE_GATE_<issue>` env, default green), a stub `gh` on PATH that logs every
-# call, and two real `git init` worktree dirs supplying the branches.
+# call, and two real `git init` worktree dirs supplying the branches. The
+# next-branch cases run a second copy that keeps the REAL gate.
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REAL="$ROOT/scripts/fullsend-merge-green.sh"
@@ -46,10 +47,24 @@ case "$1 $2" in
     esac ;;
   "pr view")
     case "$args" in
-      *baseRefName*) echo "$PIPELINE_BASE_BRANCH" ;;
+      *baseRefName*) echo "${GH_BASE_REF-$PIPELINE_BASE_BRANCH}" ;;
       *mergeCommit*) echo "abc123" ;;
+      # The next two are read by the real gate only.
+      *"--json comments "*) printf '## Evaluation\n\n**Verdict:** Approved\n' ;;
+      *"--json statusCheckRollup"*)
+        echo '{"statusCheckRollup":[{"name":"x","conclusion":"SUCCESS"}],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN"}' ;;
       *) echo "" ;;
     esac ;;
+  "issue view")
+    # GH_LABELS: the issue's labels, space-separated; "unreadable" fails the read,
+    # and GH_LABELS_ONCE=1 the first one
+    [ "${GH_LABELS:-}" = unreadable ] && exit 1
+    [ "${GH_LABELS_ONCE:-}" != 1 ] || [ "$(grep -c '^gh issue view' "$GH_LOG")" -gt 1 ] || exit 1
+    case "$args" in
+      *" [.labels[].name] "*) jq -nc '$ARGS.positional' --args -- ${GH_LABELS:-} ;;
+      *".labels[].name "*) printf '%s\n' ${GH_LABELS:-} ;;
+    esac ;;
+  "api "*) echo "modified:src/app.js:" ;;
   "pr merge")
     # #1570: fail the first GH_MERGE_FAILS merges (stdout noise + stderr message)
     c=$(cat "$MERGE_COUNT" 2>/dev/null || echo 0); c=$((c + 1)); echo "$c" > "$MERGE_COUNT"
@@ -141,6 +156,42 @@ grep -qx 'MERGE: issue=#7 pr=#42 reason=block-ci' <<<"$OUT" \
   && pass_msg "(d) re-gate non-green before retry => gate token, no detail" || fail_msg "(d) line wrong: $OUT"
 [ "$MERGES" -eq 1 ] && pass_msg "(d) no merge after gate went non-green" || fail_msg "(d) merges=$MERGES"
 grep -q '^gh pr comment 42' "$GH_LOG" && fail_msg "(d) footer posted" || pass_msg "(d) no footer"
+
+echo "-- behaviour: the next branch, with the real gate --"
+mkdir -p "$TMP/real"
+cp -r "$ROOT/scripts/." "$TMP/real/"
+# expect <green|token> <desc> [VAR=val...] — the MERGE: line, and a merge call only on green
+expect() {
+  local want="$1" desc="$2" line merges=0; shift 2
+  line="MERGE: issue=#7 pr=#42 reason=$want"
+  [ "$want" = green ] && { line="$line sha=abc123"; merges=1; }
+  run_one "$TMP/real" PIPELINE_BASE_BRANCH=staging "$@"
+  if grep -qx "$line" <<<"$OUT" && [ "$MERGES" -eq "$merges" ]; then
+    pass_msg "$desc => $want"
+  else
+    fail_msg "$desc: wanted $want, merges=$MERGES out=$OUT err=$(cat "$TMP/err")"
+  fi
+}
+M=block-base-mismatch
+expect green "(e) base next, label next" GH_BASE_REF=next GH_LABELS="pr-open next"
+expect green "(f) base next, legacy label" GH_BASE_REF=next GH_LABELS="next-major-release"
+expect $M "(g) base next, no next label" GH_BASE_REF=next GH_LABELS="pr-open"
+expect block-labels-unread "(h) base next, labels unreadable" GH_BASE_REF=next GH_LABELS=unreadable
+expect block-labels-unread "(h2) base staging, labels unreadable" GH_LABELS=unreadable
+expect block-label "(h3) manual-merge, and the first read fails" GH_LABELS=manual-merge GH_LABELS_ONCE=1
+expect $M "(i) another base, label next" GH_BASE_REF=main GH_LABELS=next
+expect $M "(j) empty base, label next" GH_BASE_REF= GH_LABELS=next
+expect green "(k) named next branch and label" PIPELINE_NEXT_BRANCH=v5 PIPELINE_NEXT_LABEL=five GH_BASE_REF=v5 GH_LABELS=five
+expect $M "(l) base next, next branch named v5" PIPELINE_NEXT_BRANCH=v5 GH_BASE_REF=next GH_LABELS=next
+expect $M "(l2) base staging, label next" GH_LABELS=next
+expect $M "(l3) base staging, legacy label" GH_LABELS=next-major-release
+# The base branch needs no label; the gate reads the labels once to know that.
+for next in next staging; do
+  expect green "(m) base staging, next branch named $next" PIPELINE_NEXT_BRANCH=$next GH_LABELS=pr-open
+  [ "$(grep -c 'baseRefName' "$GH_LOG")" -eq 2 ] && [ "$(grep -cF '[.labels[].name]' "$GH_LOG")" -eq 1 ] \
+    && pass_msg "(m) one base read here, one in the gate, one routing-label read" \
+    || fail_msg "(m) extra gh calls: $(cat "$GH_LOG")"
+done
 
 echo "-- static: re-gate sits before gh pr merge in the REAL script (code lines only) --"
 first_line() { grep -nE -- "$1" "$REAL" | grep -vE '^[0-9]+:[[:space:]]*#' | head -1 | cut -d: -f1; }

@@ -16,7 +16,7 @@ Label flow: `(none) → plan-pending → plan-reviewed → plan-approved → in-
 
 Consumer-repo contract (branch model, worktree naming, labels, issue templates, markers, minimal config): [docs/consumer-contract.md](docs/consumer-contract.md).
 
-- **`staging`** (or whatever `PIPELINE_BASE_BRANCH` is set to in `pipeline.config`) — the base branch for all pipeline work. PRs target this branch. The orchestrator session runs here.
+- **`staging`** (or whatever `PIPELINE_BASE_BRANCH` is set to in `pipeline.config`) — the base branch for all pipeline work. PRs target this branch. The run orchestrator (a `trunk` session holding the lease) runs here.
 - **`main`** — the release branch. release-please tracks `main` and cuts releases from it.
 - **`feature/*`** — feature branches created by `/pipeline:execute-issue-plan` in worktrees, one per issue. Merged back to the base branch via PR.
 - **`next`** — the next-integration branch for breaking-change / next-major work. An issue carrying the `next` label (`PIPELINE_NEXT_LABEL`, default `next`; legacy alias `next-major-release` also honored) has its feature PR base routed onto `PIPELINE_NEXT_BRANCH` (default `next`) instead of `PIPELINE_BASE_BRANCH` (#1131); the auto-merge greenlight base check is next-branch-aware. See [docs/release-cadence.md](docs/release-cadence.md).
@@ -62,10 +62,14 @@ Tracker issues (label: `tracker`) are coordination artifacts that roll up child 
 - PATH D runs the `tdd-implementer` discipline inline (no further subagent dispatch) and goes through `evaluate-issue-pr` like any other path.
 - Authoritative spec lives in `skills/classify-issue/SKILL.md`, `skills/plan-issue/references/classification.md`, and `skills/execute-issue-plan/SKILL.md`.
 
+## Agent topology (dogfood-only)
+
+Work on this repo is split across a lead session and briefed subsessions; roles, rules, brief and report formats: [docs/dev-structure.md](docs/dev-structure.md). The main checkout is the live plugin: never edit it by hand, work in a worktree. Pipeline stage agents ignore this section.
+
 ## Design Principles
 
-1. **Issues are the unit of work.** All planned work lives in GitHub issues. Specs, brainstorm notes, and design docs are transient — they get converted to issues and deleted.
-2. **Human gates matter.** Plan review and PR review are independent agents with their own context; a Revise that cannot be bound as amendments, a `block-*` verdict, or a permission denial holds for the operator instead of being routed around, and `--manual-merge` keeps the merge itself manual. The pipeline automates the work between human decisions, not the decisions themselves.
+1. **Two lanes, one source of work each.** Issues are the unit of *pipeline* work: specs, brainstorm notes and design docs for it are transient — they get converted to issues and deleted. Session-built work is driven by an approved spec or plan under `docs/superpowers/`, without issues.
+2. **Human gates matter.** Plan review and PR review are independent agents with their own context; a Revise that cannot be bound as amendments, a `block-*` verdict, or a permission denial holds for the operator instead of being routed around, and `--manual-merge` keeps the merge itself manual. The pipeline automates the work between human decisions, not the decisions themselves. In the session lane the human gate is the approval of the plan; merge is automatic after CI and an independent review.
 3. **Procedures are inline.** Pipeline skills carry their own procedures — no external skill plugin is required at any stage.
 4. **Isolation by default.** Execution happens in git worktrees. The main workspace stays clean.
 

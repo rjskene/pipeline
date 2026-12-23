@@ -39,7 +39,7 @@ cat > "$TMP/bin/gh" <<'SHIM'
 ALL_ARGS="$*"
 case "$ALL_ARGS" in
   *"issue view"*"--json labels"*)
-    printf '\n'
+    printf '[]\n'
     ;;
   *"pr view"*"--json baseRefName"*)
     printf 'staging\n'

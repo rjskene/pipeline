@@ -26,8 +26,9 @@ harness classifier enforces them from outside the pipeline:
   script's worktree-local copy (`./scripts/derive-pr-title.sh <N>`) rather than
   a main-checkout absolute path — every worktree mirrors `scripts/`.
 - **Release promotion lane (#1356).** `enforce-base-branch.py`, a surviving
-  guard, denies every `gh pr create`/`gh pr edit --base` off the worktree base
-  except the exact promotion shape
+  guard, denies every `gh pr create`/`gh pr edit --base` that targets neither
+  the worktree base nor `PIPELINE_NEXT_BRANCH` (default `next`), except the
+  exact promotion shape
   `--base <PIPELINE_RELEASE_BRANCH> --head <PIPELINE_BASE_BRANCH>`; omit
   `--head` and it still blocks. See docs/release-cadence.md step 2.
 - **Auditing a denial (#1352).** A surviving guard's denial appends a record to
@@ -119,6 +120,8 @@ export CLAUDE_PLUGIN_ROOT=<repo-working-tree>   # in dogfood the repo tree IS th
 - `PIPELINE_REPO` does not reliably propagate into subshells; `export` it (also
   bites `post-plan.sh`, `derive-pr-title.sh`, `setup-worktree.sh`,
   `cleanup-worktree.sh`, `auto-merge-gate.sh`).
+- Stale skill bodies are no longer a reason to hand-drive: run each campaign in a
+  fresh `trunk` session ([dev-structure.md](dev-structure.md)).
 
 ## 4. Subagent type availability
 
@@ -238,22 +241,43 @@ the CR is invisible in most output. This bit many scripts across the tree.
 ## 12. Headless / unattended runs (issue #1286)
 
 When `PIPELINE_HEADLESS` is true, fullsend and every stage it dispatches must
-not end a turn on an operator question — at each of the five decision sites
+not end a turn on an operator question — at each of the six decision sites
 (`merge-policy`, `unread-config-knob`, `ci-red-budget`, `permission-denied`,
-`ci-wait`) it
+`ci-wait`, `requirement-ambiguity`) it
 applies the documented default, logs one
 `HEADLESS-DEFAULT: <site> decision=<what> reason=<why>` line, and continues;
 see `skills/fullsend/SKILL.md` for the full contract. Interactive mode (the
 knob unset or false) is unchanged — the operator prompts stay.
+
+**Requirement ambiguity (#1722).** A planner or executor that meets an
+under-specified requirement takes the most conservative reading that meets the
+acceptance criteria. The choice lands under `**Assumptions:**` in the PR body,
+where the PR evaluator may flag it. A destructive or irreversible choice is
+never defaulted: that step is skipped and listed as Flagged.
 
 **The CI-wait yield (#1424).** Print mode waits only on dispatched background
 `Agent`s (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, #1306), so a backgrounded
 Bash or `Monitor` CI poll lets the process exit the moment the model stops
 calling tools — stranding the slate. Poll CI in the FOREGROUND. The
 `enforce-ci-wait` Stop hook has two branches: the unchanged `evaluate-issue-pr`
-sequence gate, and a headless fullsend-scoped slate gate that denies Stop while
-any slate issue is `in-progress` or unparked `pr-open`, capped at 40 blocks per
-session then fail-open.
+sequence gate, and a headless slate gate for sessions started with
+`/pipeline:fullsend` or `/pipeline:campaign`. The slate gate denies Stop while
+any slate issue is `in-progress` or unparked `pr-open`, or has not reached
+execute (no lifecycle label, `plan-pending`, `plan-reviewed`, `plan-approved`),
+capped at 40 blocks per session then fail-open.
+
+**Plan-stage stops (#1722).** The gate lets a session stop before execute when
+its last `scripts/usage-gate.sh` decision was `pause-5h` (until `resume_at`) or
+`halt-7d`, or while a background agent is running. An issue the run has given up
+on must carry the human label (`PIPELINE_LABELS_HUMAN`): fullsend Step 8 applies
+it with `scripts/transition-issue.sh`, and without it the gate reads the issue as
+unfinished. That label also keeps the issue out of later runs until an operator
+removes it.
+
+**The ask block (#1722).** `hooks/enforce-headless-no-ask.py` denies the
+`AskUserQuestion` tool while the knob is true. Set in `pipeline.config`, the knob
+applies this to every session in the project, not only pipeline runs. Hook
+registrations are cached per session, so restart after an update.
 
 ## 13. Skill fences carry no awk field references (issue #1287)
 

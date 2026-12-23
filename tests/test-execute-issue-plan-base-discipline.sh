@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Test: execute-issue-plan SKILL.md Step 9b mandates quoted --base + non-empty guard.
 #
-# Three assertions:
+# Four assertions:
 #  (a) Quoted form --base "$PIPELINE_BASE_BRANCH" appears in Step 9b; unquoted form does not.
 #  (b) A non-empty guard `if [ -z "$PIPELINE_BASE_BRANCH" ]; then` precedes `gh pr create \`.
 #  (c) Prose cross-references the eval-time defense and names the orchestrator-owned
 #      merge procedure that fires it (#1444 relocated it out of evaluate-issue-pr Step 11
 #      into skills/fullsend/references/auto-merge-gate.md).
+#  (d) The step's first fence, run as it stands, prints the next branch for an issue with a
+#      next label and the base branch for any other; the text says to use that name.
 
 set -euo pipefail
 
@@ -97,4 +99,27 @@ if ! printf '%s\n' "$section" | awk '
   exit 1
 fi
 
+# (d) Run the fence that picks the base, with a gh that answers $LABELS.
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/bin"
+printf '#!/bin/bash\n[ -n "$LABELS" ] || exit 1\ncase "$*" in "issue view 12 "*"--json labels"*) echo "$LABELS" ;; *) exit 1 ;; esac\n' > "$tmp/bin/gh"
+chmod +x "$tmp/bin/gh"
+fence="$(awk '/^[[:space:]]*```bash/ { on=1; next } /^[[:space:]]*```/ { if (on) exit } on' <<<"$section")"
+picks() { # <labels, or empty when gh fails>: what the fence prints for issue 12
+  LABELS="$1" PATH="$tmp/bin:$PATH" CLAUDE_PLUGIN_ROOT="$PWD" PIPELINE_REPO=o/r PIPELINE_BASE_BRANCH=staging \
+    PIPELINE_NEXT_BRANCH=next PIPELINE_NEXT_LABEL=next PIPELINE_MERGEABILITY_POLL_SECS=0 bash -c "${fence//<N>/12}" 2>/dev/null || true
+}
+for row in '["next"]|next' '["bug","next-major-release"]|next' '["bug"]|staging' '[]|staging' '|'; do
+  got="$(picks "${row%|*}")"
+  if [ "$got" != "${row#*|}" ]; then
+    echo "FAIL: Step 9b picks base '$got' for labels '${row%|*}', expected '${row#*|}'"
+    exit 1
+  fi
+done
+if ! grep -qE 'other than `\$PIPELINE_BASE_BRANCH`: write it as `--base`' <<<"$section"; then
+  echo "FAIL: Step 9b does not say to open the PR against the branch the fence prints"
+  exit 1
+fi
+
+echo "PASS: execute-issue-plan Step 9b routes by the issue's labels"
 echo "PASS: execute-issue-plan Step 9b mandates quoted --base + non-empty guard + cross-ref"

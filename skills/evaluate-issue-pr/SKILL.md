@@ -24,7 +24,7 @@ Dispatch: `skills/fullsend/SKILL.md` Step 7. Model: `PIPELINE_STAGE_MODEL_PR_EVA
 
 # Issue Evaluator
 
-Review the PR against its approved plan: check off every plan item; look for what was NOT done. **Fix-vs-flag:** fix small issues yourself (typos, missing imports, off-by-one); flag anything touching **more than 3 files** or needing new design decisions. Never refactor beyond the plan.
+Review the PR against its approved plan. **Fix-vs-flag:** fix small issues yourself (typos, missing imports, off-by-one); flag anything touching **more than 3 files** or needing new design decisions. Never refactor beyond the plan.
 
 ## Executable verification (guard / gate / matcher / assertion / security claims)
 
@@ -66,7 +66,7 @@ A guard that passes is not evidence until you have seen it fail on something.
 
 4. **Two-phase review.** Run the orchestrator-injected review skills (`PIPELINE_PATH_<X>_SKILLS_EVALUATE_PR`) first if present.
 
-   **Phase 1 — Plan compliance.** Every "Files to change" entry modified as described; schema / API / frontend / test changes made or skipped; flag scope creep and missing work. A planned non-test artifact path not tracked by `git ls-files` is missing work.
+   **Phase 1 — Plan compliance.** Every "Files to change" entry modified as described; schema / API / frontend / test changes made or skipped; flag scope creep and missing work. A planned non-test artifact path not tracked by `git ls-files` is missing work. Read the PR body's `**Assumptions:**`: one contradicting the acceptance criteria, or defaulting a destructive choice, is grounds for Flagged; cite it.
 
    **Phase 2 — Code quality.** CI: Step 5 (only Step 5 runs `--watch`). One foreground call, at most once per eval, never via `run_in_background`:
    ```bash
@@ -74,7 +74,7 @@ A guard that passes is not evidence until you have seen it fail on something.
    ```
    Look for debug leftovers, missing boundary error handling, injection/XSS, untested features.
 
-   - **Executable verification:** verify every diff claim matching the trigger list by EXECUTING it plus a negative control, never by reading; an unexecuted claim is never reported verified.
+   - **Executable verification:** apply that section to every diff claim matching its trigger list.
 
 <!-- BEGIN CI_CHECK -->
 5. **CI status — trust the preflight line, re-arm after a push.** A red PR never receives Approved. Act on the `PREFLIGHT=`/`REASON=` line from `scripts/pr-eval-preflight.sh`:
@@ -109,7 +109,7 @@ A guard that passes is not evidence until you have seen it fail on something.
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT}/scripts/evaluate-issue-pr-rebase-check.sh" <PR>
    ```
-   Only on `REBASE=needed`: `git rebase origin/$PIPELINE_BASE_BRANCH`, push, re-arm Step 5. Textual conflict ⇒ `git rebase --abort`, evaluate the un-rebased branch, record `REBASE=conflict`. Flag semantic conflicts.
+   Only on `REBASE=needed`: `git rebase origin/<base>` (`<base>`: the PR's `baseRefName`), push, re-arm Step 5. Textual conflict ⇒ `git rebase --abort`, evaluate the un-rebased branch, record `REBASE=conflict`. Flag semantic conflicts.
 
 9. **Post** on the PR only — the gate reads only `## Evaluation` comments (else `no-verdict`); no issue mirror: `gh pr comment <PR> --repo $PIPELINE_REPO --body "<evaluation>"`:
 
@@ -141,5 +141,5 @@ A guard that passes is not evidence until you have seen it fail on something.
 
 ## Constraints
 - Never read executor logs. Only inputs: the trust-gated plan comment plus its trusted `## Plan Evaluation` when the verdict is `Revise`, PR diff, worktree code.
-- Never skip tsc or tests. Commits go to the feature branch; PRs target `PIPELINE_BASE_BRANCH`.
+- Never skip tsc or tests. Commits go to the feature branch; never retarget the PR.
 - Never merge, close issues, or change `pr-open` labels.

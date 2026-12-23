@@ -6,16 +6,18 @@ set -uo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: bash "${CLAUDE_PLUGIN_ROOT}/scripts/execute-issue-plan-pre-pr.sh" <N>
+Usage: bash "${CLAUDE_PLUGIN_ROOT}/scripts/execute-issue-plan-pre-pr.sh" <N> [--summary '<str>']
 
 Run from inside the feature worktree (the guards inspect the cwd's branch).
 1. Derives the PR title via scripts/derive-pr-title.sh <N>: exit 2 (tracker)
-   or any other non-zero exit aborts.
+   or any other non-zero exit aborts. --summary is the delivered change; it
+   replaces the issue title's text after the type and scope.
 2. Runs scripts/check-cross-cutting-guards.sh once (cruft, config drift,
    namespace, golden-seed, README-anchor) and prints its output; a non-zero
    exit, or an "INERT: check-branch-cruft.sh" line, aborts.
 On success the LAST stdout line is PR_TITLE=<title> (exit 0); pass that title
-literally to gh pr create --title. Every abort prints an ABORT: line and exits 1.
+literally to gh pr create --title. Every abort prints an ABORT: line and exits 1;
+a bad argument prints this usage to stderr and exits 2.
 Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH, CLAUDE_PLUGIN_ROOT (defaults to this repo).
 USAGE
 }
@@ -25,13 +27,21 @@ case "${1:-}" in
   '') usage >&2; exit 2 ;;
 esac
 N="$1"
+shift
+SUMMARY=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --summary) [ "$#" -ge 2 ] || { usage >&2; exit 2; }; SUMMARY="$2"; shift 2 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+done
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$SELF_DIR/.." && pwd)}"
 # shellcheck source=scripts/_resolve-config.sh
 [ -f "$SELF_DIR/_resolve-config.sh" ] && source "$SELF_DIR/_resolve-config.sh"
 
-PR_TITLE=$("${CLAUDE_PLUGIN_ROOT}/scripts/derive-pr-title.sh" "$N")
+PR_TITLE=$("${CLAUDE_PLUGIN_ROOT}/scripts/derive-pr-title.sh" "$N" ${SUMMARY:+--summary "$SUMMARY"})
 rc=$?
 if [ "$rc" -eq 2 ]; then
   # exit 2 = tracker (epic title or `tracker` label) — these never get PRs.

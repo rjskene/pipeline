@@ -52,7 +52,7 @@ ALL_ARGS="$*"
 echo "gh $ALL_ARGS" >> "${CALL_LOG:-/dev/null}"
 case "$ALL_ARGS" in
   *"issue view"*"--json labels"*)
-    printf '%s\n' ${GH_LABELS:-}
+    jq -nc '$ARGS.positional' --args -- ${GH_LABELS:-}
     ;;
   *"pr view"*"--json baseRefName"*)
     printf '%s\n' "${GH_BASE_REF:-staging}"

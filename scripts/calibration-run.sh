@@ -59,9 +59,9 @@ set -uo pipefail
 # headless run's environment from --profile; dev/calib/template/pipeline.config
 # passes it through (${PIPELINE_TRUST_PROFILE:-strict}) so the sandbox resolvers
 # run under the profile under test (#1291).
-# That launch environment also sets PIPELINE_HEADLESS=true (the
-# seam the fullsend headless contract reads; nothing consumes it yet, which is
-# why it is an injected var rather than a knob) and UNSETS
+# That launch environment also sets PIPELINE_HEADLESS=true (the marker of
+# the fullsend headless contract, read by enforce-headless-no-ask.py,
+# enforce-ci-wait.py and the skills; an injected var, not a knob) and UNSETS
 # ALLOW_ORCHESTRATOR_EDIT, which the loop session driving this script exports —
 # a harmless legacy scrub: no shipped hook reads it since #1635 (removal: #1636).
 #
@@ -567,7 +567,7 @@ commit_sandbox() {
   # `--ignore-unmatch` makes this safe whether or not `add --all` staged it.
   git -C "$SANDBOX" rm --cached --ignore-unmatch --quiet \
     -- ".claude/$LOCAL_SETTINGS_BASENAME" || return 1
-  # #1478: run artefacts never ride the seed commit. A tracked
+  # #1478: run artifacts never ride the seed commit. A tracked
   # .claude/logs-archive/<ts>/agent-costs.jsonl in calib-base is restored by
   # every --reset and re-prices a prior run's rows. On a sandbox whose logs were
   # already committed this also stages their removal (one-time cleanup).

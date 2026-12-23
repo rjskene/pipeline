@@ -116,7 +116,7 @@ fi
 # --- Next-branch routing (#1128) -------------------------------------------
 # The hook is branch-agnostic: it reads whatever setup-worktree.sh wrote into
 # .claude/base-branch as EXPECTED_BASE. For a next-labelled worktree that file
-# contains `next`, so --base next is the only allowed create target. EXPECTED_BASE
+# contains `next`, so --base next is the only allowed create target there. EXPECTED_BASE
 # resolves at hook import, so each case runs in a FRESH hook process against a
 # project whose base-branch is `next`.
 NEXT_PROJ="$WORKDIR/proj-next"
@@ -310,6 +310,148 @@ fi
 echo "Case Y: unterminated quote (legacy scan) — --base main --head staging still blocks (fail-closed)"
 inc; rc=$(run_hook 'gh pr create --base main --head staging --title "T')
 [ "$rc" != "0" ] && pass_msg "Case Y: blocked (legacy scan has no release lane)" || fail_msg "Case Y: expected rc!=0, got rc=$rc"
+
+# --- Next branch accepted from any checkout --------------------------------
+# PIPELINE_NEXT_BRANCH (default next) is accepted as well as EXPECTED_BASE.
+
+# expect <allow|deny> <desc> <project> <command>
+expect() {
+  local want="$1" desc="$2" got rc
+  inc; rc=$(run_hook_in "$3" "$4")
+  case "$rc" in 0) got=allow ;; 2) got=deny ;; *) got="rc=$rc" ;; esac
+  if [ "$got" = "$want" ]; then
+    pass_msg "$desc: $want"
+  else
+    fail_msg "$desc: expected $want, got $got, stderr: $(cat "$WORKDIR/err")"
+  fi
+}
+# next_proj <name> [config line]... — print a new project whose base is staging
+next_proj() {
+  local dir="$WORKDIR/$1"; shift
+  mkdir -p "$dir"
+  printf '%s\n' 'PIPELINE_BASE_BRANCH="staging"' "$@" > "$dir/pipeline.config"
+  echo "$dir"
+}
+
+echo "Case Z: base staging, PIPELINE_NEXT_BRANCH unset"
+expect allow "Z1 create --base next" "$PROJ" 'gh pr create --base next --title T --body B'
+expect allow "Z2 create --base=next" "$PROJ" 'gh pr create --base=next --title T --body B'
+expect allow "Z3 create --base quoted next" "$PROJ" 'gh pr create --base "next" --title T --body B'
+expect allow "Z4 edit --base next" "$PROJ" 'gh pr edit 1 --base next'
+expect allow "Z5 create --base staging" "$PROJ" 'gh pr create --base staging --title T'
+expect deny "Z6 create --base other" "$PROJ" 'gh pr create --base other --title T'
+inc
+if grep -q "'staging' or 'next'" "$WORKDIR/err"; then
+  pass_msg "Z7 denial names both accepted branches"
+else
+  fail_msg "Z7 denial does not name both accepted branches: $(cat "$WORKDIR/err")"
+fi
+expect deny "Z8 edit --base other" "$PROJ" 'gh pr edit 1 --base other'
+expect deny "Z9 create without --base" "$PROJ" 'gh pr create --title next'
+# A create needs the long flag, for next as for the base branch.
+expect deny "Z10 create -B next" "$PROJ" 'gh pr create -B next --title T'
+expect deny "Z11 create -B staging" "$PROJ" 'gh pr create -B staging --title T'
+expect deny "Z12 release branch with head next" "$PROJ" 'gh pr create --base main --head next --title T'
+# An unterminated quote sends the command to the legacy text scan.
+expect allow "Z13 legacy scan, --base next" "$PROJ" 'gh pr create --base next --title "T'
+expect deny "Z14 legacy scan, --base other" "$PROJ" 'gh pr create --base other --title "T'
+
+echo "Case ZB: the short flag -B"
+expect deny "ZB1 edit -B other" "$PROJ" 'gh pr edit 1 -B other'
+expect deny "ZB2 edit -B main" "$PROJ" 'gh pr edit 1 -B main --title T'
+expect deny "ZB3 edit -Bmain" "$PROJ" 'gh pr edit 1 -Bmain'
+expect deny "ZB4 edit -B=main" "$PROJ" 'gh pr edit 1 -B=main'
+expect deny "ZB5 edit -B quoted main" "$PROJ" 'gh pr edit 1 -B "main"'
+expect allow "ZB6 edit -B staging" "$PROJ" 'gh pr edit 1 -B staging'
+expect allow "ZB7 edit -B next" "$PROJ" 'gh pr edit 1 -B next'
+expect allow "ZB8 edit -B variable of the base branch" "$PROJ" 'gh pr edit 1 -B "$PIPELINE_BASE_BRANCH"'
+expect deny "ZB9 edit --base staging -B main" "$PROJ" 'gh pr edit 1 --base staging -B main'
+expect deny "ZB10 create --base staging -B main" "$PROJ" 'gh pr create --base staging -B main --title T'
+expect deny "ZB11 create --base staging -dB main" "$PROJ" 'gh pr create --base staging -dB main --title T'
+expect allow "ZB12 -B of another command" "$PROJ" 'grep -B 3 x f; gh pr edit 1 --title T'
+expect deny "ZB13 legacy scan, edit -B main" "$PROJ" 'gh pr edit 1 -B main --title "T'
+expect allow "ZB14 legacy scan, edit -B next" "$PROJ" 'gh pr edit 1 -B next --title "T'
+# An unpaired quote in a comment is enough for the legacy scan; bash runs these commands.
+Q="'"
+expect deny "ZB15 legacy scan, -B main on a later line" "$PROJ" "# don${Q}t lose the title"$'\n'"gh pr edit 1 \\"$'\n  --title T \\\n  -B main'
+expect deny "ZB16 legacy scan, -B main after a quoted &" "$PROJ" "gh pr edit 1 --title \"docs: a & b\" -B main # don${Q}t"
+expect deny "ZB17 legacy scan, quoted -B" "$PROJ" "gh pr edit 1 \"-B\" main # don${Q}t"
+expect allow "ZB18 legacy scan, -B next on a later line" "$PROJ" "# don${Q}t"$'\n'"gh pr edit 1 \\"$'\n  -B next'
+expect allow "ZB19 legacy scan, -B of an earlier command" "$PROJ" "grep -B 3 x f # don${Q}t"$'\n'"gh pr edit 1 --title T"
+expect deny "ZB20 a second --base" "$PROJ" "gh pr edit 1 --base staging --base main"
+expect deny "ZB21 a second --base=" "$PROJ" "gh pr create --base staging --base=main --title T"
+expect deny "ZB22 legacy scan, a second --base" "$PROJ" "gh pr edit 1 --base staging --base main # don${Q}t"
+expect allow "ZB23 the same accepted branch twice" "$PROJ" "gh pr create --base staging -B staging --base next --title T"
+
+echo "Case ZC: flags before the subcommand, as gh takes them"
+i=0
+for form in 'gh pr -R o/r' 'gh pr --repo o/r' 'gh pr --repo=o/r' 'gh pr -R=o/r' 'gh pr -Ro/r' 'gh -R o/r pr' 'gh --repo=o/r pr' 'gh pr "-R" "o/r"'; do
+  i=$((i + 1))
+  # The second round has an unpaired quote in a comment: the legacy scan.
+  for end in '' " # don${Q}t"; do
+    n="ZC$i${end:+ legacy scan,} $form"
+    expect deny "$n edit --base main" "$PROJ" "$form edit 1 --base main$end"
+    expect deny "$n edit -B main" "$PROJ" "$form edit 1 -B main$end"
+    expect allow "$n edit --base staging" "$PROJ" "$form edit 1 --base staging$end"
+    expect allow "$n edit -B next" "$PROJ" "$form edit 1 -B next$end"
+    expect allow "$n edit without a base" "$PROJ" "$form edit 1 --title T$end"
+    expect deny "$n create --base main" "$PROJ" "$form create --base main --title T$end"
+    expect deny "$n create without a base" "$PROJ" "$form create --title T$end"
+    expect allow "$n create --base staging" "$PROJ" "$form create --base staging --title T$end"
+    expect allow "$n create --base next" "$PROJ" "$form create --base next --title T$end"
+  done
+done
+expect deny "ZC20 the base before edit" "$PROJ" 'gh pr -B main edit 1'
+expect deny "ZC21 legacy scan, the base before edit" "$PROJ" "gh pr -B main edit 1 # don${Q}t"
+expect allow "ZC22 release lane" "$PROJ" 'gh pr -R o/r create --base main --head staging --title T'
+expect allow "ZC23 another subcommand" "$PROJ" 'gh pr -R o/r view edit -B main'
+expect allow "ZC24 a repo called edit" "$PROJ" 'gh pr -R edit list --base main'
+expect allow "ZC25 legacy scan, another subcommand" "$PROJ" "gh pr -R o/r list --base main # don${Q}t"
+
+echo "Case AA: PIPELINE_NEXT_BRANCH names another branch"
+P=$(next_proj aa 'PIPELINE_NEXT_BRANCH="v5"  # note')
+expect allow "AA1 --base v5" "$P" 'gh pr create --base v5 --title T'
+expect deny "AA2 --base next" "$P" 'gh pr create --base next --title T'
+expect allow "AA5 edit -B v5" "$P" 'gh pr edit 1 -B v5'
+expect deny "AA6 edit -B next" "$P" 'gh pr edit 1 -B next'
+P=$(next_proj aa-empty 'PIPELINE_NEXT_BRANCH=""')
+expect allow "AA3 empty value means next" "$P" 'gh pr create --base next --title T'
+expect deny "AA4 empty value admits no empty base" "$P" 'gh pr create --base "" --title T'
+
+echo "Case AB: PIPELINE_NEXT_BRANCH in the environment; pipeline.config wins"
+for row in "$PROJ|0" "$WORKDIR/aa|2"; do
+  inc
+  set +e
+  echo '{"tool_input":{"command":"gh pr create --base v6 --title T"}}' | env -i \
+    HOME="$HOME" \
+    PATH="/usr/bin:/bin" \
+    PIPELINE_NEXT_BRANCH=v6 \
+    CLAUDE_PROJECT_DIR="${row%|*}" \
+    python3 "$HOOK" >"$WORKDIR/out" 2>"$WORKDIR/err"
+  rc=$?
+  set -e
+  if [ "$rc" = "${row#*|}" ]; then
+    pass_msg "AB $(basename "${row%|*}"): rc=$rc"
+  else
+    fail_msg "AB $(basename "${row%|*}"): expected rc=${row#*|}, got rc=$rc, stderr: $(cat "$WORKDIR/err")"
+  fi
+done
+
+echo "Case AC: a next branch named like the release branch opens nothing"
+P=$(next_proj ac-default 'PIPELINE_NEXT_BRANCH="main"')
+expect deny "AC1 --base main" "$P" 'gh pr create --base main --title T'
+expect deny "AC2 --base main --head feature/x" "$P" 'gh pr create --base main --head feature/x --title T'
+expect deny "AC3 edit --base main" "$P" 'gh pr edit 1 --base main'
+expect allow "AC4 release lane" "$P" 'gh pr create --base main --head staging --title T'
+P=$(next_proj ac-named 'PIPELINE_NEXT_BRANCH="release"' 'PIPELINE_RELEASE_BRANCH="release"')
+expect deny "AC5 named release branch" "$P" 'gh pr create --base release --title T'
+P=$(next_proj ac-empty 'PIPELINE_NEXT_BRANCH="main"' 'PIPELINE_RELEASE_BRANCH=""')
+expect deny "AC6 empty release setting" "$P" 'gh pr create --base main --title T'
+
+echo "Case AD: a next branch named like the base branch"
+P=$(next_proj ad 'PIPELINE_NEXT_BRANCH="staging"')
+expect allow "AD1 --base staging" "$P" 'gh pr create --base staging --title T'
+expect deny "AD2 --base next" "$P" 'gh pr create --base next --title T'
 
 echo ""
 echo "================================"

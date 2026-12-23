@@ -111,8 +111,10 @@ Set one without the other and the run silently exercises the wrong harness.
 The session is launched with `env -u ALLOW_ORCHESTRATOR_EDIT` — a harmless
 legacy scrub of the retired PATH C guard's override (no shipped hook reads it
 since #1635; its removal is #1636) — and with
-`PIPELINE_HEADLESS=true` — the seam the fullsend headless contract (#1286) will
-read. Nothing consumes that marker yet.
+`PIPELINE_HEADLESS=true`, the marker of the fullsend headless contract (#1286).
+Two hooks read it: `enforce-headless-no-ask.py` denies a question to the user, and
+`enforce-ci-wait.py` denies a stop while the slate is unfinished. The fullsend,
+`execute-issue-plan` and evolve skills apply their headless defaults under it.
 
 The launcher scrubs every inherited `PIPELINE_*` env var before setting only
 what the run needs; sourcing the clone config in the launching shell is
@@ -238,7 +240,7 @@ while there is nothing to answer.
 - `--hooks off` does NOT strip the bridge. It is the deny rail, not a guard, and
   stripping it would confound arm 2 of the hook-necessity experiment.
 - `PIPELINE_HEADLESS_PERMISSIONS=bypass` restores the old flag for one run, with
-  no bridge dir exported — honoured by both launchers (`calibration-run.sh`,
+  no bridge dir exported — honored by both launchers (`calibration-run.sh`,
   `evolve-loop.sh`). Reach for it when nobody will be watching
   the queue; every unanswered escalation otherwise costs the full timeout.
 - `bridge_prompts=<n>` on the `CALIB-TOTAL` line is the measurement. Expect ≤ 3.

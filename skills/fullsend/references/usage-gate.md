@@ -5,12 +5,12 @@
 > 2. **NEVER `ScheduleWakeup`** (or any delay-based one-shot) at `resume_at` — it is turn-coupled and can fire while still throttled.
 > 3. **The ONLY resume mechanism is a recurring `CronCreate` on `13,38 * * * *`** — turn-independent.
 
-`scripts/usage-gate.sh` reads real account usage (the endpoint behind `/usage`) and emits ONE decision line; the script decides, this prose obeys. Knobs: `PIPELINE_USAGE_GATE_ENABLED` (default `true`) and `PIPELINE_USAGE_GATE_THRESHOLD_PCT` (default `85`, both windows).
+`scripts/usage-gate.sh` reads real account usage (the endpoint behind `/usage`) and emits ONE decision line; the script decides, this prose obeys. Knobs: `PIPELINE_USAGE_GATE_ENABLED` (default `true`), `PIPELINE_USAGE_GATE_THRESHOLD_PCT` (default `85`, both windows), `PIPELINE_USAGE_GATE_SEVEN_DAY_ENABLED` and `PIPELINE_USAGE_GATE_FIVE_HOUR_ENABLED` (default `true`; `false` mutes that window). The script reads these only from its environment, never from `pipeline.config`, so load the file in the same shell as the call.
 
 **Invocation (never gate-fatal):**
 
 ```bash
-GATE_LINE=$(bash "${CLAUDE_PLUGIN_ROOT}/scripts/usage-gate.sh" || true)
+GATE_LINE=$(source ./pipeline.config >/dev/null; bash "${CLAUDE_PLUGIN_ROOT}/scripts/usage-gate.sh" || true)
 ```
 
 Relay `$GATE_LINE` in the run log, then branch on `decision=`:
@@ -27,7 +27,7 @@ Relay `$GATE_LINE` in the run log, then branch on `decision=`:
      Do NOT hand-reconstruct it: the script sources the `13,38 * * * *` cadence, the marker `usage-resume re-check`, the re-check firing-contract prompt, `resume_at`, and the `/pipeline:fullsend <remaining issue numbers> <original flags>` resume command. "Delete self" means `CronList` → match the marker → `CronDelete`. Report the slate, "worst-case resume by `<resume_at>`" and the cron id.
   3. STOP the turn. Labels untouched; the gate runs only BETWEEN waves.
 
-  **Re-check firing contract** (each firing is a tiny turn): run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/usage-gate.sh"`, relay the line, then:
+  **Re-check firing contract** (each firing is a tiny turn): run `( source ./pipeline.config >/dev/null; bash "${CLAUDE_PLUGIN_ROOT}/scripts/usage-gate.sh" )`, relay the line, then:
   - **`proceed`** → `CronList` → match `usage-resume re-check` → `CronDelete` self, then fire the resume command.
   - **`pause-5h`** → STOP; the recurring cron persists and re-checks next firing.
   - **`halt-7d`** → `CronList` → `CronDelete` self, then a LOUD report (seven-day %, reset date, manual resume command). Never auto-resume.

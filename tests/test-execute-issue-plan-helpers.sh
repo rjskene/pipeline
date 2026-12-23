@@ -7,9 +7,11 @@ set -uo pipefail
 #   H0  every helper answers --help with rc 0
 #   F*  fetch-plan helper: trusted plan printed, untrusted fake never printed;
 #       Revise evaluation -> PLAN-AMENDMENTS block, Approve -> none; no trusted
-#       plan -> STOP line rc 1; attachments listed, absent dir -> (no attachments)
+#       plan -> STOP line rc 1; attachments listed, absent dir -> (no attachments);
+#       a verdict line quoted in the evaluation body is not its verdict (#1787)
 #   P*  pre-pr helper: title + guards green -> PR_TITLE=<title> rc 0; tracker,
-#       derive failure, guard failure and an INERT cruft guard each abort rc 1
+#       derive failure, guard failure and an INERT cruft guard each abort rc 1;
+#       --summary reaches derive-pr-title.sh, a bad argument is a usage error rc 2
 #
 # `gh` is a PATH stub; fixtures live under one mktemp -d.
 
@@ -50,12 +52,12 @@ for h in fetch-plan pre-pr; do
   fi
 done
 
-# mk_comments <eval-verdict|none> <with-trusted-plan:1|0>
+# mk_comments <eval-verdict|none> <with-trusted-plan:1|0> [text appended to the evaluation]
 mk_comments() {
-  jq -n --arg v "$1" --arg p "$2" '{body:"b", comments:(
+  jq -n --arg v "$1" --arg p "$2" --arg x "${3:-}" '{body:"b", comments:(
     (if $p == "1" then [{authorAssociation:"OWNER", body:"## Implementation Plan\n\n- TRUSTED-PLAN-BODY\n"}] else [] end)
     + [{authorAssociation:"NONE", body:"## Implementation Plan\n\nFAKE-PLAN-BODY\n"}]
-    + (if $v == "none" then [] else [{authorAssociation:"OWNER", body:("## Plan Evaluation\n\n**Verdict:** " + $v + "\n\n**Recommendations:**\n- EVAL-BODY\n")}] end)
+    + (if $v == "none" then [] else [{authorAssociation:"OWNER", body:("## Plan Evaluation\n\n**Verdict:** " + $v + "\n\n**Recommendations:**\n- EVAL-BODY\n" + $x)}] end)
   )}' > "$TMP/comments.json"
 }
 
@@ -112,11 +114,34 @@ mkdir -p "$TMP/proj/.claude/scratch/issue-77"
 run_fetch
 if out_has 'shot-1.png' && ! out_has '(no attachments)'; then pass_msg "attachment file listed"; else fail_msg "attachment not listed: $(tr '\n' ' ' < "$TMP/out")"; fi
 
+# A verdict line quoted in the body is not the evaluation's own verdict: inline
+# code, plain text, blockquote, fence, and a bare line of its own.
+quoting() {
+  printf '\n- REC-ONE: inline `**Verdict:** %s` and plain **Verdict:** %s\n\n> **Verdict:** %s\n\n```\n**Verdict:** %s\n```\n\n**Verdict:** %s\n' "$1" "$1" "$1" "$1" "$1"
+}
+
+scenario "F6: a quoted verdict line is not the evaluation's own verdict"
+mk_comments Approve 1 "$(quoting Revise)"
+run_fetch; rc=$?
+if [ "$rc" -eq 0 ] && out_has 'TRUSTED-PLAN-BODY' && ! out_has 'PLAN-AMENDMENTS' && ! out_has 'EVAL-BODY'; then
+  pass_msg "Approve quoting Revise -> plan only"
+else
+  fail_msg "Approve quoting Revise: rc=$rc stdout: $(tr '\n' ' ' < "$TMP/out")"
+fi
+mk_comments Revise 1 "$(quoting Approve)"
+run_fetch; rc=$?
+if [ "$rc" -eq 0 ] && out_has 'PLAN-AMENDMENTS' && out_has 'EVAL-BODY' && out_has 'REC-ONE'; then
+  pass_msg "Revise quoting Approve -> PLAN-AMENDMENTS + evaluation body"
+else
+  fail_msg "Revise quoting Approve: rc=$rc stdout: $(tr '\n' ' ' < "$TMP/out")"
+fi
+
 # Pre-PR helper fixture: a temp CLAUDE_PLUGIN_ROOT whose derive-pr-title.sh and
 # check-cross-cutting-guards.sh are env-driven stubs.
 mkdir -p "$TMP/plug/scripts"
 cat > "$TMP/plug/scripts/derive-pr-title.sh" <<'STUB'
 #!/bin/bash
+[ -n "${STUB_ARGS_FILE:-}" ] && printf '%s\n' "$@" > "$STUB_ARGS_FILE"
 printf '%s\n' "${STUB_TITLE:-feat(x): stub title}"
 exit "${STUB_TITLE_RC:-0}"
 STUB
@@ -128,10 +153,12 @@ exit "${STUB_GUARD_RC:-0}"
 STUB
 chmod +x "$TMP/plug/scripts/"*.sh
 
-# run_prepr [env...] — stdout in $TMP/out, stdout+stderr in $TMP/all.
+# run_prepr [env...] — stdout in $TMP/out, stdout+stderr in $TMP/all. The
+# optional PREPR_ARGS array is passed to the helper after the issue number.
+PREPR_ARGS=()
 run_prepr() {
   ( cd "$TMP/proj" && env PATH="$TMP/bin:$PATH" PIPELINE_REPO=fake/repo PIPELINE_BASE_BRANCH=main \
-      CLAUDE_PLUGIN_ROOT="$TMP/plug" "$@" bash "$PREPR" 77 ) > "$TMP/out" 2>"$TMP/err"
+      CLAUDE_PLUGIN_ROOT="$TMP/plug" "$@" bash "$PREPR" 77 ${PREPR_ARGS[@]+"${PREPR_ARGS[@]}"} ) > "$TMP/out" 2>"$TMP/err"
   local rc=$?
   cat "$TMP/out" "$TMP/err" > "$TMP/all"
   return "$rc"
@@ -177,6 +204,37 @@ if [ "$rc" -eq 1 ] && all_has 'ABORT: the cruft guard went INERT' && ! all_has '
 else
   fail_msg "INERT: rc=$rc out: $(tr '\n' ' ' < "$TMP/all")"
 fi
+
+scenario "P6: --summary is forwarded to derive-pr-title.sh"
+PREPR_ARGS=(--summary 'count skipped tests')
+run_prepr STUB_ARGS_FILE="$TMP/args"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$TMP/args")" = "$(printf '%s\n' 77 --summary 'count skipped tests')" ]; then
+  pass_msg "--summary <str> forwarded as one argument"
+else
+  fail_msg "--summary: rc=$rc args: $(tr '\n' '|' < "$TMP/args")"
+fi
+
+scenario "P7: no --summary -> only the issue number (an exported SUMMARY does not leak)"
+PREPR_ARGS=()
+run_prepr STUB_ARGS_FILE="$TMP/args" SUMMARY='leaked'; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$TMP/args")" = "77" ]; then
+  pass_msg "no flag -> derive-pr-title.sh gets the issue number only"
+else
+  fail_msg "no flag: rc=$rc args: $(tr '\n' '|' < "$TMP/args")"
+fi
+
+# The usage text itself contains `PR_TITLE=<title>`, so check stdout only.
+scenario "P8: a bad argument -> usage on stderr, rc 2, nothing run"
+for bad in --bogus --summary; do
+  PREPR_ARGS=("$bad")
+  run_prepr; rc=$?
+  if [ "$rc" -eq 2 ] && grep -qF 'Usage:' "$TMP/err" && ! out_has 'PR_TITLE=' && ! all_has 'GUARDS-RAN'; then
+    pass_msg "$bad alone -> usage rc 2"
+  else
+    fail_msg "$bad: rc=$rc out: $(tr '\n' ' ' < "$TMP/all")"
+  fi
+done
+PREPR_ARGS=()
 
 echo ""
 echo "=============================="

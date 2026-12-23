@@ -80,6 +80,7 @@ When `PIPELINE_HEADLESS=true`, fullsend and every dispatched stage MUST NOT end 
 - **ci-red-budget** (Step 6b `red-retry`/`red-budget-exhausted`). `HEADLESS-DEFAULT: ci-red-budget decision=autonomous-retry-then-flag reason=continue-the-wave`.
 - **permission-denied** (`PermissionRequest` bridge timeout/deny, or a Bash result containing `denied by the Claude Code auto mode classifier`). `HEADLESS-DEFAULT: permission-denied decision=skip-step reason=classifier-deny site=<step> issue=#<N>` — retry an identical classifier-denied command ONCE, then skip the step, label unchanged, list it Flagged in Step 8's table, continue the slate; a bridge timeout/deny skips without retry.
 - **ci-wait** (any PR-CI wait). `HEADLESS-DEFAULT: ci-wait decision=foreground-poll reason=print-mode-exits-on-idle` — poll FOREGROUND via `scripts/await-pr-checks.sh` then `timeout 590 gh pr checks --watch` until terminal.
+- **requirement-ambiguity** (under-specified requirement). `HEADLESS-DEFAULT: requirement-ambiguity decision=<choice> reason=<why> issue=#<N>` — take the most conservative reading meeting the acceptance criteria; record it under the PR body's `**Assumptions:**`. Destructive or irreversible choice: never default; skip the step, list it Flagged.
 
 ## Campaign mode
 
@@ -243,14 +244,14 @@ git -C "$MAIN_REPO" fetch --quiet origin "$PIPELINE_BASE_BRANCH"
 A wave-N PR that fails to merge does **not** halt every later wave:
 
 - **Transient (defer, do NOT halt):** `block-ci` or `pending` — let Step 6b run to terminal; green ⇒ proceed, `red-budget-exhausted` ⇒ hard block.
-- **Hard block (scoped halt):** `block-mergestate`, `block-mergeable`, `block-verdict`, `no-verdict`, `block-capability-refused`, `block-base-mismatch`, `block-cage-tests-diff`, or an exhausted CI retry budget.
+- **Hard block (scoped halt):** `block-mergestate`, `block-mergeable`, `block-verdict`, `no-verdict`, `block-capability-refused`, `block-base-mismatch`, `block-labels-unread`, `block-cage-tests-diff`, or an exhausted CI retry budget.
 
 **Dependency closure.** Seed `{blocked issue}`; walk the `EDGE` map to a fixpoint, adding any issue whose `blockers=` names a member or whose `files=` shares a path with one, **transitively** — computed from the emitted edges, NOT from the human-readable `Wave N:` lines. In-closure issues are reported `Skipped (depends on blocked #<N>)`; **independent later-wave issues outside the closure may still proceed**; merged work is never rolled back.
 
 ### Self-mutation callout
 
 An issue editing the fullsend machinery is a self-mutation: it takes effect **only after merge** (and the operator's pull). Work happens in an isolated **worktree**.
-8. **Report** — a summary table of every issue's final stage and flags, with a **Classification mismatch** column (current-label path vs recommended, when they diverged):
+8. **Park, then report.** Headless: first label every slate issue this run gave up on before `in-progress`, or the Stop guard reads it as unfinished: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/transition-issue.sh" --batch <N>... --to "${PIPELINE_LABELS_HUMAN:-human}" --comment "<reason>"`. Report — a summary table of every issue's final stage and flags, with a **Classification mismatch** column (current-label path vs recommended, when they diverged):
    ```
    FULL SEND COMPLETE
    ================================================================
