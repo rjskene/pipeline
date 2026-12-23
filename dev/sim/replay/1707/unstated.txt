@@ -1,0 +1,23 @@
+tests/test-derive-pr-title.sh	canonical type, comma scope: docs(plan-issue,evaluate-issue-plan): surface X -> normalized scope
+tests/test-derive-pr-title.sh	docs(plan-issue-evaluate-issue-plan): surface X
+tests/test-derive-pr-title.sh	docs(plan-issue,evaluate-issue-plan): surface X
+tests/test-derive-pr-title.sh	canonical type, comma+space+dot scope: docs(README, CLAUDE.md): x -> docs(readme-claude-md): x
+tests/test-derive-pr-title.sh	docs(readme-claude-md): x
+tests/test-derive-pr-title.sh	docs(README, CLAUDE.md): x
+tests/test-derive-pr-title.sh	canonical type, uppercase scope + trailing bang: fix(Derive-PR)!: x -> fix(derive-pr)!: x
+tests/test-derive-pr-title.sh	fix(derive-pr)!: x
+tests/test-derive-pr-title.sh	fix(Derive-PR)!: x
+tests/test-derive-pr-title.sh	canonical type, space scope + trailing bang: feat(a b)!: x -> feat(a-b)!: x
+tests/test-derive-pr-title.sh	feat(a-b)!: x
+tests/test-derive-pr-title.sh	feat(a b)!: x
+tests/test-derive-pr-title.sh	prefixed passthrough with bug label: fix(derive-pr-title): x unchanged
+tests/test-derive-pr-title.sh	fix(derive-pr-title): x
+tests/test-derive-pr-title.sh	unprefixed title with bug label -> fix(general): <title>
+tests/test-derive-pr-title.sh	fix(general): random unprefixed title
+tests/test-derive-pr-title.sh	random unprefixed title
+tests/test-derive-pr-title.sh	double-prefix unwrap, free-form inner scope: chore(general): docs(README, x): y -> docs(readme-x): y
+tests/test-derive-pr-title.sh	docs(readme-x): y
+tests/test-derive-pr-title.sh	chore(general): docs(README, x): y
+tests/test-derive-pr-title.sh	non-canonical type, free-form scope: dogfood(Mock Web): X -> chore(mock-web): X
+tests/test-derive-pr-title.sh	chore(mock-web): X
+tests/test-derive-pr-title.sh	dogfood(Mock Web): X

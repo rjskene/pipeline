@@ -1,0 +1,193 @@
+tests/test-cleanup-worktree-refs-only.sh	$(cd 
+tests/test-cleanup-worktree-refs-only.sh	 && pwd)
+tests/test-cleanup-worktree-refs-only.sh	$REPO_ROOT/scripts/cleanup-worktree.sh
+tests/test-cleanup-worktree-refs-only.sh	  PASS: $1
+tests/test-cleanup-worktree-refs-only.sh	  FAIL: $1
+tests/test-cleanup-worktree-refs-only.sh	rm -rf "$WORKDIR"
+tests/test-cleanup-worktree-refs-only.sh	$proj/.claude/logs
+tests/test-cleanup-worktree-refs-only.sh	$proj/pipeline.config
+tests/test-cleanup-worktree-refs-only.sh	fake/repo
+tests/test-cleanup-worktree-refs-only.sh	staging
+tests/test-cleanup-worktree-refs-only.sh	$proj/wt-${issue}-foo
+tests/test-cleanup-worktree-refs-only.sh	$proj/stub
+tests/test-cleanup-worktree-refs-only.sh	$stub_dir/git
+tests/test-cleanup-worktree-refs-only.sh	$wt  abc123 [feature/foo]
+tests/test-cleanup-worktree-refs-only.sh	git worktree \$2
+tests/test-cleanup-worktree-refs-only.sh	feature/foo
+tests/test-cleanup-worktree-refs-only.sh	$stub_dir/gh
+tests/test-cleanup-worktree-refs-only.sh	gh $*
+tests/test-cleanup-worktree-refs-only.sh	--json
+tests/test-cleanup-worktree-refs-only.sh	pr list
+tests/test-cleanup-worktree-refs-only.sh	MERGED
+tests/test-cleanup-worktree-refs-only.sh	pr view
+tests/test-cleanup-worktree-refs-only.sh	issue view
+tests/test-cleanup-worktree-refs-only.sh	OPEN
+tests/test-cleanup-worktree-refs-only.sh	%s\n
+tests/test-cleanup-worktree-refs-only.sh	HTTP 502
+tests/test-cleanup-worktree-refs-only.sh	--force
+tests/test-cleanup-worktree-refs-only.sh	$WORKDIR/p-$TESTS
+tests/test-cleanup-worktree-refs-only.sh	$PROJ/gh.log
+tests/test-cleanup-worktree-refs-only.sh	$tag: rc=$RC
+tests/test-cleanup-worktree-refs-only.sh	^gh issue close 42
+tests/test-cleanup-worktree-refs-only.sh	$tag: no issue close 42
+tests/test-cleanup-worktree-refs-only.sh	--add-label merged
+tests/test-cleanup-worktree-refs-only.sh	$tag: no --add-label merged
+tests/test-cleanup-worktree-refs-only.sh	(Refs
+tests/test-cleanup-worktree-refs-only.sh	$tag: Refs comment posted
+tests/test-cleanup-worktree-refs-only.sh	$tag: legacy close + merged label
+tests/test-cleanup-worktree-refs-only.sh	s/^/    /
+tests/test-cleanup-worktree-refs-only.sh	$tag: issue 42 closed
+tests/test-cleanup-worktree-refs-only.sh	$tag: merged label added
+tests/test-cleanup-worktree-refs-only.sh	--remove-label pr-open
+tests/test-cleanup-worktree-refs-only.sh	$tag: pr-open not stripped (refs-only finalize)
+tests/test-cleanup-worktree-refs-only.sh	--remove-label quick-fix
+tests/test-cleanup-worktree-refs-only.sh	$tag: path label stripped (not refs-only)
+tests/test-cleanup-worktree-refs-only.sh	gh issue comment 42 --repo fake/repo --body Merged via #999 (Refs — issue left open)
+tests/test-cleanup-worktree-refs-only.sh	$tag: no Refs comment
+tests/test-cleanup-worktree-refs-only.sh	left open
+tests/test-cleanup-worktree-refs-only.sh	$tag: stdout lacks 'left open'
+tests/test-cleanup-worktree-refs-only.sh	^git worktree remove
+tests/test-cleanup-worktree-refs-only.sh	$tag: worktree not removed
+tests/test-cleanup-worktree-refs-only.sh	CLEANUP-SUMMARY: issue=42 pr=999
+tests/test-cleanup-worktree-refs-only.sh	$tag: no CLEANUP-SUMMARY
+tests/test-cleanup-worktree-refs-only.sh	$tag: issue left open, refs-only labels, Refs comment, worktree removed, summary emitted
+tests/test-cleanup-worktree-refs-only.sh	Case a: Refs #42 body -> issue left open
+tests/test-cleanup-worktree-refs-only.sh	{"closingIssuesReferences":[],"body":"Refs #42"}
+tests/test-cleanup-worktree-refs-only.sh	Case b: Closes #42 body -> legacy close
+tests/test-cleanup-worktree-refs-only.sh	{"closingIssuesReferences":[],"body":"Closes #42"}
+tests/test-cleanup-worktree-refs-only.sh	Case c: empty closing read -> legacy close
+tests/test-cleanup-worktree-refs-only.sh	Case d: --force, no PR -> legacy close, no pr view
+tests/test-cleanup-worktree-refs-only.sh	^gh pr view
+tests/test-cleanup-worktree-refs-only.sh	(d) pr view called with PR_NUM=none
+tests/test-cleanup-worktree-refs-only.sh	(d) no pr view call
+tests/test-cleanup-worktree-refs-only.sh	Case e: Refs #42 body, comment read fails -> still rc 0 + summary
+tests/test-cleanup-worktree-refs-only.sh	  $TESTS cases: PASS=$PASS FAIL=$FAIL
+tests/test-finish-manual-merge.sh	pr view
+tests/test-finish-manual-merge.sh	 comments 
+tests/test-finish-manual-merge.sh	Case F: Refs-only PR → issue left open
+tests/test-finish-manual-merge.sh	$TMP/case-f
+tests/test-finish-manual-merge.sh	pr-open,manual-merge,quick-fix
+tests/test-finish-manual-merge.sh	OPEN
+tests/test-finish-manual-merge.sh	{"closingIssuesReferences":[],"body":"Refs #655"}
+tests/test-finish-manual-merge.sh	$F/stdout
+tests/test-finish-manual-merge.sh	$F/stderr
+tests/test-finish-manual-merge.sh	issue close 655
+tests/test-finish-manual-merge.sh	refs-only: issue close 655 recorded
+tests/test-finish-manual-merge.sh	--add-label merged
+tests/test-finish-manual-merge.sh	refs-only: --add-label merged recorded
+tests/test-finish-manual-merge.sh	--remove-label pr-open
+tests/test-finish-manual-merge.sh	refs-only: no --remove-label pr-open recorded
+tests/test-finish-manual-merge.sh	--remove-label quick-fix
+tests/test-finish-manual-merge.sh	refs-only: path label stripped
+tests/test-finish-manual-merge.sh	issue comment 655 --repo rjskene/pipeline --body Merged via #4242 (Refs — issue left open)
+tests/test-finish-manual-merge.sh	refs-only: no Refs comment recorded
+tests/test-finish-manual-merge.sh	FINISHED: issue=655 pr=4242 labels=refs-only closed=no
+tests/test-finish-manual-merge.sh	refs-only: FINISHED line wrong: $(cat 
+tests/test-finish-manual-merge.sh	refs-only: no close, no merged, pr-open stripped, Refs comment, FINISHED refs-only
+tests/test-finish-manual-merge.sh	s/^/    /
+tests/test-finish-manual-merge.sh	refs-only: helper exited $rc; expected 0
+tests/test-finish-manual-merge.sh	    stderr:
+tests/test-finish-manual-merge.sh	s/^/      /
+tests/test-finish-manual-merge.sh	Case G: Closes PR → legacy close
+tests/test-finish-manual-merge.sh	$TMP/case-g
+tests/test-finish-manual-merge.sh	pr-open,manual-merge
+tests/test-finish-manual-merge.sh	{"closingIssuesReferences":[],"body":"Closes #655"}
+tests/test-finish-manual-merge.sh	$G/stdout
+tests/test-finish-manual-merge.sh	$G/stderr
+tests/test-finish-manual-merge.sh	closes: no issue close 655 recorded
+tests/test-finish-manual-merge.sh	closes: no --add-label merged recorded
+tests/test-finish-manual-merge.sh	(Refs
+tests/test-finish-manual-merge.sh	closes: Refs comment recorded
+tests/test-finish-manual-merge.sh	FINISHED: issue=655 pr=4242 labels=merged closed=yes
+tests/test-finish-manual-merge.sh	closes: FINISHED line wrong: $(cat 
+tests/test-finish-manual-merge.sh	closes: legacy close + merged + FINISHED merged
+tests/test-finish-manual-merge.sh	closes: helper exited $rc; expected 0
+tests/test-pr-closes-issue.sh	$(cd 
+tests/test-pr-closes-issue.sh	 && pwd)
+tests/test-pr-closes-issue.sh	$ROOT/scripts/_pr-closes-issue.sh
+tests/test-pr-closes-issue.sh	  PASS: $1
+tests/test-pr-closes-issue.sh	  FAIL: $1
+tests/test-pr-closes-issue.sh	rm -rf "$TMP"
+tests/test-pr-closes-issue.sh	FAIL: $LIB_SRC missing
+tests/test-pr-closes-issue.sh	$TMP/bin
+tests/test-pr-closes-issue.sh	$TMP/s
+tests/test-pr-closes-issue.sh	$TMP/s/_pr-closes-issue.sh
+tests/test-pr-closes-issue.sh	$TMP/s/finalize-issue-labels.sh
+tests/test-pr-closes-issue.sh	FAKE
+tests/test-pr-closes-issue.sh	finalize $*
+tests/test-pr-closes-issue.sh	$TMP/bin/gh
+tests/test-pr-closes-issue.sh	STUB
+tests/test-pr-closes-issue.sh	gh $*
+tests/test-pr-closes-issue.sh	pr view
+tests/test-pr-closes-issue.sh	HTTP 502
+tests/test-pr-closes-issue.sh	issue view
+tests/test-pr-closes-issue.sh	issue comment
+tests/test-pr-closes-issue.sh	$TMP/gh.log
+tests/test-pr-closes-issue.sh	$TMP/bin:$PATH
+tests/test-pr-closes-issue.sh	$(env 
+tests/test-pr-closes-issue.sh	 bash -c 'set -euo pipefail; source 
+tests/test-pr-closes-issue.sh	; pr_closes_issue 
+tests/test-pr-closes-issue.sh	 o/r; echo 
+tests/test-pr-closes-issue.sh	$TMP/err
+tests/test-pr-closes-issue.sh	pr_closes_issue: closingIssuesReferences arm
+tests/test-pr-closes-issue.sh	{"closingIssuesReferences":[{"number":7}],"body":"Refs #7"}
+tests/test-pr-closes-issue.sh	refs [{number:7}] => true
+tests/test-pr-closes-issue.sh	out=[$OUT] rc=$RC
+tests/test-pr-closes-issue.sh	closingIssuesReferences,body
+tests/test-pr-closes-issue.sh	reads --json closingIssuesReferences,body
+tests/test-pr-closes-issue.sh	gh calls: $(cat 
+tests/test-pr-closes-issue.sh	pr_closes_issue: body keyword arm (empty refs, non-default base)
+tests/test-pr-closes-issue.sh	Closes #7
+tests/test-pr-closes-issue.sh	fixes: #7
+tests/test-pr-closes-issue.sh	Resolves #7
+tests/test-pr-closes-issue.sh	{\"closingIssuesReferences\":[],\"body\":\"$body\"}
+tests/test-pr-closes-issue.sh	body '$body' => true
+tests/test-pr-closes-issue.sh	body '$body' out=[$OUT]
+tests/test-pr-closes-issue.sh	Refs #7
+tests/test-pr-closes-issue.sh	Closes #70
+tests/test-pr-closes-issue.sh	body '$body' => false
+tests/test-pr-closes-issue.sh	pr_closes_issue: non-numeric issue/PR => empty, no gh call
+tests/test-pr-closes-issue.sh	{"closingIssuesReferences":[],"body":"Refs #7"}
+tests/test-pr-closes-issue.sh	rc=0
+tests/test-pr-closes-issue.sh	pr=none => empty
+tests/test-pr-closes-issue.sh	pr=none out=[$OUT]
+tests/test-pr-closes-issue.sh	pr=none => no gh call
+tests/test-pr-closes-issue.sh	issue=abc => empty
+tests/test-pr-closes-issue.sh	issue=abc out=[$OUT]
+tests/test-pr-closes-issue.sh	issue=abc => no gh call
+tests/test-pr-closes-issue.sh	pr_closes_issue: gh failure => empty, rc 0 under set -euo pipefail
+tests/test-pr-closes-issue.sh	gh failure => empty, rc 0
+tests/test-pr-closes-issue.sh	; refs_only_finalize 7 45 o/r; echo 
+tests/test-pr-closes-issue.sh	refs_only_finalize: refs-only labels + Refs comment
+tests/test-pr-closes-issue.sh	%s\n
+tests/test-pr-closes-issue.sh	^rc=0$
+tests/test-pr-closes-issue.sh	rc 0
+tests/test-pr-closes-issue.sh	rc=$RC out=[$OUT] err=$(cat 
+tests/test-pr-closes-issue.sh	finalize 7 --repo o/r --refs-only
+tests/test-pr-closes-issue.sh	finalize-issue-labels.sh 7 --repo o/r --refs-only
+tests/test-pr-closes-issue.sh	calls: $(cat 
+tests/test-pr-closes-issue.sh	gh issue comment 7 --repo o/r --body Merged via #45 (Refs — issue left open)
+tests/test-pr-closes-issue.sh	Refs comment posted
+tests/test-pr-closes-issue.sh	Issue #7 left open: PR #45 only references it.
+tests/test-pr-closes-issue.sh	left-open line
+tests/test-pr-closes-issue.sh	out=[$OUT]
+tests/test-pr-closes-issue.sh	issue close
+tests/test-pr-closes-issue.sh	issue closed
+tests/test-pr-closes-issue.sh	no issue close
+tests/test-pr-closes-issue.sh	refs_only_finalize: idempotent comment
+tests/test-pr-closes-issue.sh	^gh issue comment
+tests/test-pr-closes-issue.sh	existing Refs comment => no second comment
+tests/test-pr-closes-issue.sh	startswith("Merged via #45 (Refs")
+tests/test-pr-closes-issue.sh	comment check keyed on 'Merged via #45 (Refs'
+tests/test-pr-closes-issue.sh	refs_only_finalize: comment read fails under set -euo pipefail
+tests/test-pr-closes-issue.sh	rc 0 on failed comment read
+tests/test-pr-closes-issue.sh	rc=$RC out=[$OUT]
+tests/test-pr-closes-issue.sh	^gh issue comment 7
+tests/test-pr-closes-issue.sh	comment still posted
+tests/test-pr-closes-issue.sh	refs_only_finalize: finalize + comment failures are WARNs, never fatal
+tests/test-pr-closes-issue.sh	$(cat 
+tests/test-pr-closes-issue.sh	; printf '%s\n' 
+tests/test-pr-closes-issue.sh	WARN emitted
+tests/test-pr-closes-issue.sh	no WARN; err=$(cat 
+tests/test-pr-closes-issue.sh	) out=[$OUT]
+tests/test-pr-closes-issue.sh	  PASS=$PASS FAIL=$FAIL

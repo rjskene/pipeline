@@ -1,0 +1,34 @@
+tests/test-enforce-test-timeout.sh	Task 2: backgrounded-to-file shape
+tests/test-enforce-test-timeout.sh	bash scripts/run-test-suite.sh > .claude/scratch/suite.log 2>&1 &
+tests/test-enforce-test-timeout.sh	nohup bash tests/test-a.sh >/tmp/a.log 2>&1 & echo started
+tests/test-enforce-test-timeout.sh	bash scripts/run-test-suite.sh &> .claude/scratch/s.log &
+tests/test-enforce-test-timeout.sh	bash scripts/run-test-suite.sh > s.log 2>&1 & echo started
+tests/test-enforce-test-timeout.sh	bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-test-suite.sh > "$OUT/s.log" 2>&1 &
+tests/test-enforce-test-timeout.sh	bg allow: $c
+tests/test-enforce-test-timeout.sh	$(payload 
+tests/test-enforce-test-timeout.sh	bash scripts/run-test-suite.sh &
+tests/test-enforce-test-timeout.sh	bash scripts/run-test-suite.sh 2> err.log &
+tests/test-enforce-test-timeout.sh	bash scripts/run-test-suite.sh > s.log 2>&1 && echo done
+tests/test-enforce-test-timeout.sh	bash scripts/run-test-suite.sh > s.log 2>&1 & wait
+tests/test-enforce-test-timeout.sh	bash scripts/run-test-suite.sh > s.log 2>&1 & bash scripts/wait-for-sentinel.sh s.log RESULT
+tests/test-enforce-test-timeout.sh	bash scripts/run-test-suite.sh > s.log 2>&1 & "${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh" s.log RESULT
+tests/test-enforce-test-timeout.sh	bash tests/test-a.sh > a.log 2>&1 & while ! grep -q RESULT a.log; do sleep 5; done
+tests/test-enforce-test-timeout.sh	bash tests/test-a.sh > a.log 2>&1 & sleep 300
+tests/test-enforce-test-timeout.sh	bash tests/test-a.sh > a.log 2>&1 & fg
+tests/test-enforce-test-timeout.sh	bash tests/test-a.sh > a.log 2>&1 & tail --pid=$! -f a.log
+tests/test-enforce-test-timeout.sh	bash tests/test-a.sh > a.log 2>&1 & bash tests/test-b.sh
+tests/test-enforce-test-timeout.sh	bash -c "bash tests/test-a.sh > a.log 2>&1 &"
+tests/test-enforce-test-timeout.sh	(bash tests/test-a.sh > a.log 2>&1 &)
+tests/test-enforce-test-timeout.sh	bash tests/test-a.sh > $(mktemp) 2>&1 &
+tests/test-enforce-test-timeout.sh	cd /x && bash tests/test-a.sh 2>&1
+tests/test-enforce-test-timeout.sh	bg deny: $c
+tests/test-run-test-suite-changed-only.sh	--chunk 1/8
+tests/test-run-test-suite-changed-only.sh	overruns
+tests/test-run-test-suite-changed-only.sh	step-6b-prose: Step 6b names --changed-only as the primary form ('When base CI is green'), reads the CHANGED-ONLY: summary, and keeps --chunk 1/8 as the fallback, also when it overruns the 600s cap
+tests/test-run-test-suite-changed-only.sh	$ROOT/skills/evaluate-issue-pr/SKILL.md
+tests/test-run-test-suite-changed-only.sh	$(grep -F '7. **Fix**' 
+tests/test-run-test-suite-changed-only.sh	 || true)
+tests/test-run-test-suite-changed-only.sh	FAIL: could not extract the Step 7 line from $EVAL_SKILL (marker '7. **Fix**' moved?)
+tests/test-run-test-suite-changed-only.sh	$WHY step7-missing:[$1];
+tests/test-run-test-suite-changed-only.sh	--chunk k/8
+tests/test-run-test-suite-changed-only.sh	eval-step-7-prose: evaluate-issue-pr Step 7 re-runs use --changed-only, --chunk k/8 on overrun, and PR CI as the full-suite backstop
