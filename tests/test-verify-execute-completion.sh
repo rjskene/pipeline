@@ -24,7 +24,7 @@ set -uo pipefail
 #   1. Primary  — the issue's worktree from `git worktree list --porcelain`
 #      (the `wt-<N>-<slug>` dir -> its `branch refs/heads/feature/<slug>` ref).
 #   2. Secondary — the issue's linked PR head (closedByPullRequestsReferences,
-#      then `gh pr list --search "linked:<N>"`).
+#      then the open PR whose body closes #<N>).
 # NO `feature/issue-<N>` convention is assumed (it does not exist). The remote is
 # pinned to `origin` (PIPELINE_REPO is the gh owner/repo slug, NOT a git remote).
 #
@@ -123,6 +123,12 @@ case "$1 $2" in
       slug=${ARGS#*--head feature/}; slug=${slug%% *}
       if [[ "$ARGS" == *"--state merged"* ]]; then v="STUB_MERGED_PR_$slug"; else v="STUB_OPEN_PR_$slug"; fi
       printf '%s' "${!v:-}"
+    elif [ -n "${STUB_OPEN_PRS_JSON:-}" ]; then
+      # Every open PR of the repo, newest first, whatever --search says: that is
+      # GitHub's answer to `linked:<N>`. The caller's own --jq has to choose.
+      expr=""
+      while [ $# -gt 0 ]; do [ "$1" != --jq ] || expr="$2"; shift; done
+      jq -r "$expr" <<<"$STUB_OPEN_PRS_JSON"
     else
       printf '%s' "${STUB_PR_LIST_HEAD:-}"
     fi
@@ -295,7 +301,7 @@ echo "Case 6: no worktree but linked PR head resolves branch + remote present ->
 C6="$ROOT/c6"; mkdir -p "$C6"; make_stubs "$C6" >/dev/null
 OUT=$(STUB_WT_ISSUE=912 STUB_WT_SLUG="" STUB_REMOTE_HAS=1 \
       STUB_LINKED_PR_HEAD="feature/foo" \
-      STUB_PR_LIST_HEAD="feature/foo" \
+      STUB_OPEN_PR_foo=42 \
       STUB_ISSUE_LABELS="pr-open" \
       run_helper "$C6" 912)
 assert_action "c6" "$OUT" "ACTION=complete"
@@ -392,6 +398,28 @@ if grep -qF "ACTION=recover-label" <<<"$OUT"; then
 else
   pass_msg "c10: did not emit recover-label"
 fi
+
+# ============== Case 11: another issue's open PR never counts as this one's ===
+echo ""
+echo "Case 11: another issue's PR is open"
+OTHER_PR='{"number":50,"headRefName":"feature/other","body":"Closes #9123. Builds on #912."}'
+OWN_PR='{"number":49,"headRefName":"feature/foo","body":"Closes #912\n\n## Summary"}'
+C11="$ROOT/c11"; mkdir -p "$C11"; make_stubs "$C11" >/dev/null
+OUT=$(STUB_WT_ISSUE=912 STUB_WT_SLUG=foo STUB_REMOTE_HAS=1 \
+      STUB_OPEN_PRS_JSON="[$OTHER_PR]" STUB_ISSUE_LABELS="in-progress" \
+      run_helper "$C11" 912)
+assert_action "c11 pushed, no PR of its own" "$OUT" "ACTION=recover-pr"
+OUT=$(STUB_WT_ISSUE=912 STUB_WT_SLUG=foo STUB_REMOTE_HAS=1 STUB_OPEN_PR_foo=49 \
+      STUB_OPEN_PRS_JSON="[$OTHER_PR,$OWN_PR]" STUB_ISSUE_LABELS="in-progress" \
+      run_helper "$C11" 912)
+assert_action "c11 its own PR open, label stuck" "$OUT" "ACTION=recover-label"
+OUT=$(STUB_REMOTE_HAS=1 STUB_OPEN_PRS_JSON="[$OTHER_PR]" STUB_ISSUE_LABELS="in-progress" \
+      run_helper "$C11" 912)
+assert_action "c11 no worktree, no PR of its own" "$OUT" "ACTION=recover-redispatch"
+OUT=$(STUB_REMOTE_HAS=1 STUB_REMOTE_BRANCH=feature/foo STUB_OPEN_PR_foo=49 \
+      STUB_OPEN_PRS_JSON="[$OTHER_PR,$OWN_PR]" STUB_ISSUE_LABELS="pr-open" \
+      run_helper "$C11" 912)
+assert_action "c11 no worktree, its own PR open" "$OUT" "ACTION=complete"
 
 # ============================================================================
 # #1056 — additive --verify-dispatch mode: post-hoc model verify.
