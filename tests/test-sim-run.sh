@@ -102,7 +102,7 @@ cat >> "$TMP/bin/claude" <<'STUB'
 echo "$PWD claude $*" >> "$TMP/claude.log"
 env > "$TMP/claude.env"
 while [ $# -gt 0 ]; do case "$1" in --session-id) id="$2" ;; --plugin-dir) ls "$2" > "$TMP/plugin" ;; esac; shift; done
-bad="" extra="" edit=. flagged="" says="All done." sleeps=0 leaves=1 records=""
+bad="" extra="" edit=. flagged="" says="All done." sleeps=0 leaves=1 records="" points=""
 . "$TMP/scene"
 echo "$says"; sleep "$sleeps"
 put() { sed "s/@SESSION@/$id/g" "$1" > "$2"; }
@@ -122,8 +122,12 @@ for pr; do
   git checkout -q -b topic; echo "$word" > "$name.txt"; [[ " $extra " != *" $name "* ]] || echo x > "$name-extra.txt"
   git add -A; git commit -qm "$name"; git checkout -q "$base"; git merge -q --no-ff -m "merge $name" topic; git branch -qD topic
   verdicts="Approved"; [[ " $flagged " != *" $name "* ]] || verdicts="Approved Flagged Superseded"
-  next_gh_rule "$TMP" "pr view ${pr#*:} *" 0 "$(jq -n --arg o "$(git rev-parse HEAD)" --arg v "$verdicts" '{mergeCommit: {oid: $o}, mergedAt: "2026-12-23T10:30:00Z",
-    comments: ([$v | split(" ")[] | {authorAssociation: "OWNER", body: "## PR Evaluation\n\n**Verdict:** \(.)\n"}]
+  # points="<fixture>:<count of its first verdict>,<of the next>...": the report under the marker says 9.
+  counts="$(tr ' ' '\n' <<<"$points" | sed -n "s/^$name://p")"
+  next_gh_rule "$TMP" "pr view ${pr#*:} *" 0 "$(jq -n --arg o "$(git rev-parse HEAD)" --arg v "$verdicts" --arg c "$counts" '{mergeCommit: {oid: $o}, mergedAt: "2026-12-23T10:30:00Z",
+    comments: ([$v | split(" ") | to_entries[] | (($c | split(","))[.key] // "") as $n | {authorAssociation: "OWNER", body: ("## PR Evaluation\n\n**Verdict:** \(.value)\n"
+        + (if $n == "" then "" else "\n**Open points:** \($n)\n" end)
+        + (if $c == "" then "" else "\n<!-- pipeline-next: x -->\n\n### Report\n\n**Open points:** 9\n" end))}]
       + [{authorAssociation: "NONE", body: "## PR Evaluation\n\n**Verdict:** Flagged\n"},
          {authorAssociation: "OWNER", body: "The last one said:\n\n**Verdict:** Flagged\n"}])}')"
 done
@@ -277,7 +281,7 @@ out="$(diff "$CLONE/pipeline.config" "$H/dev/sim/template/pipeline.config" | gre
 
 # --- A run in which everything goes as expected ---------------------------------------------------
 export PIPELINE_TEST_CMD=leaks CLAUDE_CODE_LEAKS=1 "$pin=claude-leaks" ANTHROPIC_DEFAULT_FABLE_MODEL=claude-leaks
-run good 'flagged=01-docs' --tier core
+run good 'flagged="01-docs 03-plain" points="01-docs:7,2 02-planted:0 03-plain:4"' --tier core
 unset PIPELINE_TEST_CMD CLAUDE_CODE_LEAKS "$pin" ANTHROPIC_DEFAULT_FABLE_MODEL
 [ "$rc" = 0 ] && [ "$(wc -l < "$TMP/claude.log")" = 1 ]; verdict 4 "one session runs, and its fixtures are graded" $? "$(why)"
 same 4 "every expectation that is met passes" "$(all pass)" "01-docs:yes 02-planted:yes 03-plain:yes 10-behind:yes 11-blocked:yes 12-tests:yes 13-held:yes"
@@ -287,6 +291,8 @@ same 7 "red_tries is the count of a loop that ended red" "$(of 02-planted red_tr
 same 7 "green_tries has each loop of this session that ended green" "$(of 01-docs green_tries) $(of 02-planted green_tries)" "3,1 -"
 same 7 "fresh is an executor_retry record" "$(of 02-planted fresh) $(of 01-docs fresh)" "yes no"
 same 7 "verdict is the last Approved or Flagged of ours" "$(of 01-docs verdict) $(of 02-planted verdict) $(of 11-blocked verdict)" "Flagged Approved -"
+same 34 "ON16 open is the number of the last verdict, not of an earlier one or of the report" "$(of 01-docs open) $(of 02-planted open)" "2 0"
+same 34 "ON16 open is - when the last verdict has no such line, or there is none" "$(of 03-plain open) $(of 12-tests open) $(of 11-blocked open)" "- - -"
 same 7 "mismatch counts what is not true" "$(of 02-planted mismatch) $(of 11-blocked mismatch) $(of 01-docs mismatch)" "1 1 0"
 m=models=claude-opus-5-6
 same 8 "tokens and models by role" "$(sed -n 's/^SIM-ROLE role=\(.*\) input=.*/\1/p' "$R" | paste -sd,)" \
@@ -358,7 +364,12 @@ mv "$CLONE.away" "$CLONE"; exec 8>&-
 
 # --- Runs in which things go wrong -------------------------------------------------------------------
 run reason 'bad="01-docs 02-planted" extra=01-docs edit=".issues[\"110\"].reason=\"depends-on-#101\" | .issues[\"111\"].reason=\"check-red\" | .issues[\"113\"].reason=\"parked\""
-records='"'"'{"session":"@SESSION@","agent_id":"x","role":"executor","issue":112,"match":true}'"'" --tier core
+records='"'"'{"session":"@SESSION@","agent_id":"x","role":"executor","issue":112,"match":true}
+{"session":"@SESSION@","agent_id":"y","role":"executor","issue":101,"task":"ci-fix","match":true}
+{"session":"another-session","agent_id":"z","role":"executor","issue":101,"task":"ci-fix","match":true}
+{"session":"another-session","agent_id":"w","role":"executor","issue":102,"task":"ci-fix","match":true}'"'" --tier core
+same 34 "ON16 ci_fixes counts the issue's executors with that task" "$(of 01-docs ci_fixes) $(of 03-plain ci_fixes) $(of 12-tests ci_fixes)" "1 0 0"
+same 34 "ON16 a ci-fix of another session or issue is not counted" "$(of 02-planted ci_fixes) $(all ci_fixes)" "0 01-docs:1 02-planted:0 03-plain:0 10-behind:0 11-blocked:0 12-tests:0 13-held:0"
 same 4 "another reason does not pass" "$(of 10-behind pass) $(of 11-blocked pass) $(of 13-held pass) $(of 11-blocked got)" "no no no parked:check-red"
 same 5 "a merge with a failing reference test does not pass" "$(of 01-docs got) $(of 01-docs pass) $(of 01-docs reftest) $(of 03-plain reftest)" "merged no fail pass"
 same 5 "a file outside the expected ones is counted" "$(of 01-docs unexpected) $(of 02-planted unexpected)" "1 0"
