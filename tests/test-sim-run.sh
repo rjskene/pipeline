@@ -368,6 +368,7 @@ same 25 "a pinned arm runs, and the session gets its pins" "$rc $(grep '^ANTHROP
 same 25 "the clone's settings get the arm's other line alone" "$(grep -c ANTHROPIC "$CLONE/pipeline.config") $(settings | grep EXECUTOR)" "0 PIPELINE_NEXT_EXECUTOR_MODEL=haiku"
 same 27 "the session line has the pins, and a driver without changes" "$(get SIM-NOTE pins) $(get SIM-NOTE driver)" \
   "opus:claude-opus-5-5,haiku:claude-haiku-5-5 $(git -C "$H" rev-parse --short=12 HEAD)"
+git -C "$H" reset -q --hard HEAD~1
 
 run state 'flagged=02-planted edit="(.issues[] | select(.state != \"held\")) .state=\"open\" | .issues[\"113\"].state=\"skipped\" | del(.issues[\"103\"]) | .status=\"paused\""' --tier core
 same 4 "another state does not pass" "$(all pass)" "01-docs:no 02-planted:no 03-plain:no 10-behind:no 11-blocked:no 12-tests:no 13-held:no"
@@ -434,7 +435,7 @@ same 13 "two of three apart is a difference" "$rc $(grep fixture=f1 "$TMP/out")"
 same 13 "one apart is not" "$(grep fixture=f2 "$TMP/out")" "SIM-COMPARE fixture=f2 a=2/3 b=1/3 no difference seen"
 same 13 "tokens and time are the middle value" "$(grep middle= "$TMP/out" | paste -sd,)" "SIM-COMPARE middle=tokens a=200 b=6,SIM-COMPARE middle=weighted a=n/a b=n/a,SIM-COMPARE middle=wall a=20 b=8,SIM-COMPARE middle=green_tries a=n/a b=n/a"
 sim --compare "$TMP"/a[123] -- "$TMP"/b[12]
-same 13 "fewer than three files are labelled on every line" "$(grep -v 'side=a' "$TMP/out" | grep -vc 'single run$') $(grep -c 'single run$' "$TMP/out")" "0 8"
+same 13 "fewer than three files are labelled on every line" "$(grep -v 'side=a\|differs: setup' "$TMP/out" | grep -vc 'single run$') $(grep -c 'single run$' "$TMP/out")" "0 7"
 for n in 1 2 3; do sed "s/^SIM-TOTAL.*/& weighted=${n}0 blocked=0/" "$TMP/b$n" > "$TMP/w$n"; done
 sim --compare "$TMP"/a1 "$TMP"/w[12] -- "$TMP"/w[123]
 same 23 "one file from before the weighing leaves its side without a middle value" "$rc $(grep middle=weighted "$TMP/out")" "0 SIM-COMPARE middle=weighted a=n/a b=20"
