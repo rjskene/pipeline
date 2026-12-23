@@ -562,8 +562,6 @@ titled() {
     "Everything else is done. Correct the title, for example: gh pr edit $PR --title 'fix(export): quote every field'" > "$tmp/err"
   REPORT=""   # a fresh executor's report is about the failure before it
   once_more "$1" executor-incomplete title
-  # The title is no commit, so idle_fix must not take the next executor's work for none.
-  i_put "$1" 'if .want then .exec.head="" else . end'
   return 1
 }
 stage_execute() {
