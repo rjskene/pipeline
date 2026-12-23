@@ -104,7 +104,9 @@ mkdir -p "$R/skills/plan-issue" "$R/agents"
 : > "$R/skills/plan-issue/SKILL.md"
 : > "$R/agents/tdd-implementer.md"
 git -C "$R" init -q
-git -C "$R" add skills/plan-issue/SKILL.md agents/tdd-implementer.md
+mkdir -p "$R/app/[id]" "$R/pages" "$R/[locale]"
+: > "$R/app/[id]/page.tsx"; : > "$R/pages/[...slug].tsx"; : > "$R/[locale]/layout.tsx"
+git -C "$R" add .
 
 # Both call sites run under `set -euo pipefail`, so the shared helper is
 # exercised under strict mode too: a zero-match `grep` inside it must yield
@@ -535,6 +537,48 @@ else
   dump "got:" "$B17_OUT"
 fi
 
+# ---- ON18: a bracket in a tracked path is part of the path, not a pattern ----
+# By its form `pages/[id].tsx` cannot be told from `src/[ab].py`: the tree tells them.
+echo "ON18: tracked paths with a bracket are read; patterns and untracked ones are not"
+inc
+ON18_OUT=$(run_bp bp_body_paths '## Affected areas
+
+- `app/[id]/page.tsx` and `pages/[...slug].tsx`
+- `app/[id]/not-there-yet.tsx`
+- `src/[ab].py`
+')
+if [ "$ON18_OUT" = $'app/[id]/page.tsx\npages/[...slug].tsx' ]; then
+  pass_msg "ON18: an issue body gives exactly the two tracked paths"
+else
+  fail_msg "ON18: expected exactly app/[id]/page.tsx and pages/[...slug].tsx"
+  dump "got:" "$ON18_OUT"
+fi
+
+inc
+ON18_OUT=$(run_bp bp_plan_files '**Files to change:**
+- `app/[id]/page.tsx` — the route
+- `src/[ab].py` — a pattern
+')
+if [ "$ON18_OUT" = 'app/[id]/page.tsx' ]; then
+  pass_msg "ON18: a plan's files to change give the tracked path only"
+else
+  fail_msg "ON18: expected exactly app/[id]/page.tsx from the plan"
+  dump "got:" "$ON18_OUT"
+fi
+
+inc
+ON18_OUT=$(run_bp bp_body_paths '## Affected areas
+
+- `./app/[id]/page.tsx`: the route (see `pages/[...slug].tsx`).
+- `[locale]/layout.tsx`, `app/[id]/*.tsx`, `src/[ab].py`:
+')
+if [ "$ON18_OUT" = "$(printf '%s\n' 'app/[id]/page.tsx' 'pages/[...slug].tsx' '[locale]/layout.tsx' | sort)" ]; then
+  pass_msg "ON18: punctuation beside the path and a bracket folder at the root do no harm"
+else
+  fail_msg "ON18: expected the three tracked paths, without punctuation and whole"
+  dump "got:" "$ON18_OUT"
+fi
+
 # ============================================================================
 # P group — plan-waves.sh call-site parity
 # ============================================================================
@@ -621,6 +665,19 @@ if _gq="$(printf '%s\n' "$P4B_OUT" | grep -E '^Wave 2:')" && grep -q 'agents/tdd
 else
   fail_msg "P4b: expected a 'Wave 2:' line citing agents/tdd-implementer.md"
   dump "stdout:" "$P4B_OUT"
+fi
+
+# ---- ON18: two issues on one tracked bracket path are kept apart -------------
+echo "ON18: two issues that name app/[id]/page.tsx serialize"
+inc
+write_issue "$S" 13 "priority/P2" 'Edits `app/[id]/page.tsx`.'
+write_issue "$S" 14 "priority/P2" 'Also edits `app/[id]/page.tsx`.'
+ON18_OUT=$(run_plan_waves --stage=execute 13 14 2>"$TMP/on18.err" || true)
+if grep -E '^Wave 2:.*app/\[id\]/page\.tsx' <<<"$ON18_OUT" >/dev/null; then
+  pass_msg "ON18: Wave 2 serialization cites app/[id]/page.tsx"
+else
+  fail_msg "ON18: expected a 'Wave 2:' line citing app/[id]/page.tsx"
+  dump "stdout:" "$ON18_OUT"
 fi
 
 # ============================================================================
