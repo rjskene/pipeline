@@ -244,7 +244,7 @@ git -C "$MAIN_REPO" fetch --quiet origin "$PIPELINE_BASE_BRANCH"
 A wave-N PR that fails to merge does **not** halt every later wave:
 
 - **Transient (defer, do NOT halt):** `block-ci` or `pending` — let Step 6b run to terminal; green ⇒ proceed, `red-budget-exhausted` ⇒ hard block.
-- **Hard block (scoped halt):** `block-mergestate`, `block-mergeable`, `block-verdict`, `no-verdict`, `block-capability-refused`, `block-base-mismatch`, `block-cage-tests-diff`, or an exhausted CI retry budget.
+- **Hard block (scoped halt):** `block-mergestate`, `block-mergeable`, `block-verdict`, `no-verdict`, `block-capability-refused`, `block-base-mismatch`, `block-labels-unread`, `block-cage-tests-diff`, or an exhausted CI retry budget.
 
 **Dependency closure.** Seed `{blocked issue}`; walk the `EDGE` map to a fixpoint, adding any issue whose `blockers=` names a member or whose `files=` shares a path with one, **transitively** — computed from the emitted edges, NOT from the human-readable `Wave N:` lines. In-closure issues are reported `Skipped (depends on blocked #<N>)`; **independent later-wave issues outside the closure may still proceed**; merged work is never rolled back.
 

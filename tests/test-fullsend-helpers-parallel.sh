@@ -50,7 +50,11 @@ case "$1 $2" in
       *baseRefName*) echo "${GH_BASE:-}" ;;
       *) echo "" ;;
     esac ;;
-  "issue view") printf '%s\n' ${GH_LABELS:-} ;;
+  "issue view")
+    case "$*" in
+      *"[.labels[].name]"*) jq -nc '$ARGS.positional' --args -- ${GH_LABELS:-} ;;
+      *) printf '%s\n' ${GH_LABELS:-} ;;
+    esac ;;
   "api "*) exit 1 ;;
 esac
 exit 0

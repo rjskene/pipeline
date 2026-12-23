@@ -210,7 +210,7 @@ if [ -f "$S/fullsend-block-merge.sh" ]; then
   if grep -q '^BLOCK: issue=#7 pr=#42 reason=block-ci' <<<"$OUT"; then pass_msg "BLOCK: line emitted"; else fail_msg "BLOCK line: $OUT"; fi
   run bash "$S/fullsend-block-merge.sh" 7:block-base-mismatch
   if grep -q 'retarget-pr.sh 42 evolve' "$GH_LOG" && grep -q 'gh pr edit 42 --base evolve' "$GH_LOG"; then pass_msg "base-mismatch comment carries the retarget suggestion"; else fail_msg "retarget suggestion missing"; fi
-  for c in "next|next|0" "next-major-release|next|0" "nextish|evolve|0" "next|evolve|1"; do
+  for c in "next|next|0" "next-major-release|next|0" "nextish|evolve|0"; do
     IFS='|' read -r LB WANT LRC <<<"$c"
     GH_LABELS="$LB" GH_LABELS_RC="$LRC" run bash "$S/fullsend-block-merge.sh" 7:block-base-mismatch
     if grep -q "retarget-pr.sh 42 $WANT\`" "$GH_LOG" && grep -q "gh pr edit 42 --base $WANT\`" "$GH_LOG" \
@@ -218,6 +218,25 @@ if [ -f "$S/fullsend-block-merge.sh" ]; then
       pass_msg "base-mismatch, label $LB (read rc $LRC) => retarget to $WANT, one label read"
     else
       fail_msg "base-mismatch, label $LB (read rc $LRC): $(cat "$GH_LOG")"
+    fi
+  done
+  GH_LABELS=next GH_LABELS_RC=1 run bash "$S/fullsend-block-merge.sh" 7:block-base-mismatch
+  if grep -qF 'labels of issue #7 could not be read' "$GH_LOG" && grep -qF 'is `next` if the issue is labelled `next` or `next-major-release`, else `evolve`' "$GH_LOG" \
+     && grep -qF 'retarget-pr.sh 42 <branch>`' "$GH_LOG"; then
+    pass_msg "base-mismatch, labels unreadable => names the failed read and both branches, picks none"
+  else
+    fail_msg "base-mismatch, labels unreadable: $(cat "$GH_LOG")"
+  fi
+  # The gate could not read the labels; whether this script can makes no difference.
+  for LRC in 0 1; do
+    GH_LABELS_RC=$LRC run bash "$S/fullsend-block-merge.sh" 7:block-labels-unread
+    if grep -q 'pr comment 42 .*Auto-merge skipped: block-labels-unread.* labels of issue #7 could not be read' "$GH_LOG" \
+       && grep -q 'gh issue view 7 --repo .* --json labels. answers.*`manual-merge`.*re-run the merge loop' "$GH_LOG" \
+       && ! grep -qE 'baseRefName|retarget|--base|evolve' "$GH_LOG" \
+       && [ "$OUT" = "BLOCK: issue=#7 pr=#42 reason=block-labels-unread comment=posted label=applied" ]; then
+      pass_msg "labels-unread (read rc $LRC) => names the read and what to do, no branch"
+    else
+      fail_msg "labels-unread (read rc $LRC): out=$OUT $(cat "$GH_LOG")"
     fi
   done
   PIPELINE_NEXT_LABEL=v2 PIPELINE_NEXT_BRANCH=v2-dev GH_LABELS=v2 run bash "$S/fullsend-block-merge.sh" 7:block-base-mismatch
@@ -239,6 +258,8 @@ if [ -f "$S/fullsend-block-merge.sh" ]; then
   run bash "$S/fullsend-block-merge.sh" 7:block-verdict
   if grep -qF "$MARK" "$GH_LOG"; then fail_msg "marker posted on a label that was already there"; else pass_msg "label already present => no marker"; fi
   unset GH_LABELS
+  GH_LABELS_RC=1 run bash "$S/fullsend-block-merge.sh" 7:block-verdict
+  if grep -qF "$MARK" "$GH_LOG"; then fail_msg "marker posted though the labels could not be read"; else pass_msg "labels unreadable => no marker"; fi
   run bash "$S/fullsend-block-merge.sh" 7:block-ci
   if grep -qF "$MARK" "$GH_LOG"; then fail_msg "block-ci posted the marker"; else pass_msg "block-ci => no marker"; fi
   unset GH_PR_NUM

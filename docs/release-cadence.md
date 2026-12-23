@@ -83,7 +83,8 @@ against other next-work before it reaches the release trunk.
   the legacy alias) greenlights only against `next`, any other PR only against the
   base branch. `pr-eval-preflight.sh` checks the same before the evaluation.
   Labels that cannot be read in three tries block every PR, also an ordinary one:
-  the preflight then holds its evaluation back, and the gate its merge.
+  the preflight then holds its evaluation back, and the gate its merge
+  (`block-labels-unread`), because the `manual-merge` label could be there too.
 - **PR creation.** `execute-issue-plan` asks `pr_base_for_issue` in
   `auto-merge-gate.sh` for the base. The `enforce-base-branch.py` hook accepts
   `PIPELINE_NEXT_BRANCH` as well as the base branch, from any checkout. It does

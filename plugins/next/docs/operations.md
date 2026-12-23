@@ -203,6 +203,7 @@ The label `block-failed` stays in the last two cases. It does no harm on a close
 | `gate-supersede` | After an approval the pull request had to be repaired, and the approval could not be withdrawn. No agent went on, so that nothing new merges under the old approval | The comment has GitHub's message. Start over |
 | `gate-verdict-untrusted` | The last evaluation comment is by someone without write access | Delete that comment |
 | `gate-label` | The issue has the label that holds back a merge | Remove it, or merge by hand |
+| `gate-labels-unread` | The issue's labels could not be read in three tries. One of them can hold back the merge | If GitHub answers again and the issue has no label that should hold it, merge by hand |
 | `gate-base-mismatch`, `gate-base` | The pull request goes into another branch than `PIPELINE_BASE_BRANCH` | Do not merge it as it is |
 | `gate-mergeable`, `gate-mergestate` | GitHub does not call the pull request ready to merge, most often because a branch rule asks for something a run cannot give, such as a review | Change the rule, or merge by hand |
 | `gate-merge-failed` | GitHub refused the merge | The comment has GitHub's message |
