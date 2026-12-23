@@ -115,7 +115,8 @@ for pr; do
   verdicts="Approved"; [[ " $flagged " != *" $name "* ]] || verdicts="Approved Flagged Superseded"
   next_gh_rule "$TMP" "pr view ${pr#*:} *" 0 "$(jq -n --arg o "$(git rev-parse HEAD)" --arg v "$verdicts" '{mergeCommit: {oid: $o}, mergedAt: "2026-12-23T10:30:00Z",
     comments: ([$v | split(" ")[] | {authorAssociation: "OWNER", body: "## PR Evaluation\n\n**Verdict:** \(.)\n"}]
-      + [{authorAssociation: "NONE", body: "## PR Evaluation\n\n**Verdict:** Flagged\n"}, {authorAssociation: "OWNER", body: "thanks"}])}')"
+      + [{authorAssociation: "NONE", body: "## PR Evaluation\n\n**Verdict:** Flagged\n"},
+         {authorAssociation: "OWNER", body: "The last one said:\n\n**Verdict:** Flagged\n"}])}')"
 done
 git push -q origin "$base"
 STUB

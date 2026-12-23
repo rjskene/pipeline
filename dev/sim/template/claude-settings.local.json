@@ -1,5 +1,5 @@
 {
-  "$comment": "dev/sim/run.sh copies this into the sandbox's clone as .claude/settings.local.json. No marketplace install of pipeline or pipeline-next is enabled there: the session loads the build under test with --plugin-dir, and a project uses only one of the two.",
+  "$comment": "No marketplace install of pipeline or pipeline-next is enabled here: the plugin is loaded with --plugin-dir, and a project uses only one of the two.",
   "enabledPlugins": {
     "pipeline@claude-pipeline": false,
     "pipeline@claude-pipeline-local": false,

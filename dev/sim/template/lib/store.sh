@@ -18,8 +18,8 @@
 CALIB_STATUS_OPEN="open"
 CALIB_STATUS_DONE="done"
 
-# Root directory for all mutable state. Overridable so the test suite (and the
-# reference tests in the calibration slate) can point at a scratch directory.
+# Root directory for all mutable state. Overridable so the test suite can point
+# at a scratch directory.
 store_home() {
   printf '%s\n' "${CALIB_HOME:-$PWD/.calib}"
 }
