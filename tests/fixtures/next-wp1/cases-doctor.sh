@@ -131,12 +131,13 @@ empty-both|ok||PIPELINE_BASE_BRANCH=staging\nPIPELINE_RELEASE_BRANCH=""\nPIPELIN
 empty-export|ok||PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_RELEASE_BRANCH=""
 defaults|ok||PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_NEXT_CHECK_RETRY_MAX=3\nexport PIPELINE_PERMISSION_BRIDGE_TIMEOUT=840\nexport PIPELINE_LOGS_ENABLED=false
 logs-off|ok||PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_LOGS_ENABLED=no
-numbers|warn|PIPELINE_NEXT_CHECK_RETRY_MAX (hooks: 3, scripts: 5), PIPELINE_PERMISSION_BRIDGE_TIMEOUT (hooks: 840, scripts: 60)|PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_NEXT_CHECK_RETRY_MAX=5\nexport PIPELINE_PERMISSION_BRIDGE_TIMEOUT=60
+numbers|warn|PIPELINE_NEXT_CHECK_RETRY_MAX, PIPELINE_PERMISSION_BRIDGE_TIMEOUT;|PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_NEXT_CHECK_RETRY_MAX=5\nexport PIPELINE_PERMISSION_BRIDGE_TIMEOUT=60
 if-false|fail|PIPELINE_RELEASE_BRANCH (hooks: prod, scripts: main)|PIPELINE_BASE_BRANCH=staging\nif false; then\n  PIPELINE_RELEASE_BRANCH=prod\nfi
 variable|fail|PIPELINE_NEXT_BRANCH (hooks: $B, scripts: v2)|PIPELINE_BASE_BRANCH=staging\nB=v2\nPIPELINE_NEXT_BRANCH="$B"
-warn|warn|PIPELINE_LOGS_ENABLED (hooks: false, scripts: true), PIPELINE_TEST_CMD (hooks: nothing, scripts: npm test)|PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_LOGS_ENABLED=true\nexport PIPELINE_TEST_CMD="npm test"
-both-levels|fail|PIPELINE_BASE_BRANCH .*PIPELINE_TEST_CMD |export PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_TEST_CMD="npm test"
-line-break|warn|hooks: "one, scripts: one\\ntwo)|PIPELINE_BASE_BRANCH=staging\nPIPELINE_TEST_CMD="one\ntwo"
+warn|warn|PIPELINE_LOGS_ENABLED, PIPELINE_TEST_CMD;|PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_LOGS_ENABLED=true\nexport PIPELINE_TEST_CMD="npm test"
+both-levels|fail|PIPELINE_BASE_BRANCH (hooks: main, scripts: staging), PIPELINE_TEST_CMD;|export PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_TEST_CMD="npm test"
+line-break|fail|(hooks: "one, scripts: one\.\.\.)|PIPELINE_BASE_BRANCH=staging\nPIPELINE_NEXT_BRANCH="one\ntwo"
+line-break-warn|warn|PIPELINE_TEST_CMD;|PIPELINE_BASE_BRANCH=staging\nPIPELINE_TEST_CMD="one\ntwo"
 line-end|fail|(hooks: staging, scripts: staging\\r)|PIPELINE_BASE_BRANCH=staging\r
 prints|ok||echo hello; echo oops >&2; set -e\nPIPELINE_BASE_BRANCH=staging
 own-names|ok||set -- a b; key=x; IFS=,; set -f; set -u\nPIPELINE_BASE_BRANCH=staging
@@ -144,8 +145,8 @@ once-only|ok||[ -z "${LOADED:-}" ] || return 0; LOADED=1\nPIPELINE_BASE_BRANCH=s
 syntax|ok|not compared|PIPELINE_BASE_BRANCH=staging\nif [
 ends|ok|not compared|PIPELINE_BASE_BRANCH=staging\nexit 0
 EOF
-doc_config 'PIPELINE_BASE_BRANCH=staging' "export PIPELINE_TEST_CMD=\"$(printf 'x%.0s' {1..5000})\""; doc_run -- --only hook_config
-next_check ON20-long "a very long value is cut" 'doc_hook warn "xxx\.\.\.)" && [ "${#OUT}" -lt 600 ]'
+doc_config 'PIPELINE_BASE_BRANCH=staging' "export PIPELINE_NEXT_BRANCH=$(printf 'x%.0s' {1..5000})"; doc_run -- --only hook_config
+next_check ON20-long "a very long value is cut" 'doc_hook fail "xxx\.\.\.)" && [ "${#OUT}" -lt 600 ]'
 doc_config 'PIPELINE_BASE_BRANCH=staging' '[ "${WHO:?}" = me ] ||' '  PIPELINE_BASE_BRANCH=other'; doc_run WHO=me -- --only hook_config
 next_check ON20-reads "a config that reads another variable of the caller gets it: ok" 'doc_hook ok'
 doc_config ': "${PIPELINE_TEST_CMD:?}"' 'PIPELINE_BASE_BRANCH=staging'; doc_run PIPELINE_TEST_CMD=x -- --only hook_config
@@ -179,6 +180,23 @@ next_check ON20-no-python "no python3: warn, not compared, and python3 is named"
 mkdir -p "$D/alone"; cp "$NEXT/scripts/next-doctor.sh" "$D/alone/"
 OUT="$(cd "$P" && env -i PATH="$PATH" HOME="$D/home" bash "$D/alone/next-doctor.sh" --only hook_config 2>"$D/err")"; RC=$?; ERR="$(cat "$D/err")"
 next_check ON20-no-reader "the hooks' reader is not beside the script: warn, not compared" 'doc_hook warn "not compared"'
+# A value can hold a password or a token. Neither the lines nor stderr may show it.
+echo 'hush-hush' > "$D/home/.tok"
+while IFS='|' read -r id status line; do
+  for first in 'true' 'set -xv'; do
+    doc_config "$first" 'PIPELINE_BASE_BRANCH=staging' "$line"; doc_run DATABASE_URL=db://me:hush-hush@host
+    next_check "ON20-secret-$id" "a full run after '$first' names the setting of '$line' and not its secret" \
+      'doc_line hook_config "$status" "${line%%=*}" && [ "$(wc -l <<<"$OUT")" -eq 11 ] && ! grep hush-hush <<<"$OUT$ERR" >/dev/null'
+  done
+done <<'EOF'
+variable|warn|PIPELINE_TEST_CMD="DATABASE_URL=$DATABASE_URL npm test"
+command|warn|PIPELINE_TEST_CMD="TOKEN=$(cat ~/.tok) npm test"
+behind|fail|PIPELINE_NEXT_BRANCH=v2; TOKEN=hush-hush
+joined|fail|PIPELINE_NEXT_BRANCH=v2;TOKEN=hush-hush
+EOF
+doc_config 'PIPELINE_BASE_BRANCH=staging' 'export PIPELINE_TEST_CMD="TOKEN=hush-hush npm test"'; doc_run
+next_check ON20-secret-export "a full run names an exported setting and not the secret in it" \
+  'doc_line hook_config warn PIPELINE_TEST_CMD && [ "$(wc -l <<<"$OUT")" -eq 11 ] && ! grep hush-hush <<<"$OUT$ERR" >/dev/null'
 # A hook that reads a new setting fails this until the doctor knows it.
 # doc_read_by <hooks folder>: the settings its hooks read; the reader's headless() reads one more.
 doc_read_by() {

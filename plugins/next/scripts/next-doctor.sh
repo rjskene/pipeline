@@ -86,12 +86,13 @@ bash_reads=()
 caller_next="${PIPELINE_NEXT_BRANCH:-}"
 if [ -f "$cfg" ] && [ -z "$cfg_ends" ] && [ "${only:-hook_config}" = hook_config ]; then
   mapfile -d '' -t bash_reads < <(
+    exec 2>/dev/null   # a `set -x` in the file would show the values
     unset "${HOOK_SETTINGS[@]%% *}"
     set +u -a
     # shellcheck disable=SC1090
     . "$cfg" >/dev/null 2>&1 </dev/null || true
     for name in "${HOOK_SETTINGS[@]%% *}"; do printf '%s\0' "${!name-$UNSET}"; done
-    printf 'end\0') 2>/dev/null
+    printf 'end\0')
 fi
 if [ -f "$cfg" ] && [ -z "$cfg_ends" ]; then
   # A PIPELINE_* variable that is already exported, even as empty, wins over the
@@ -138,15 +139,18 @@ check_config() {
   fi
 }
 
-# shown <value>: sets REPLY to the value as a report shows it, on one line and not too long.
+# shown <branch>: sets REPLY to it as a report shows it: up to the first character that ends
+# a word for bash, because the hooks also take what follows on the line, and not too long.
 shown() {
-  REPLY="${1//$'\r'/\\r}"; REPLY="${REPLY//$'\n'/\\n}"
-  [ "${#REPLY}" -le 80 ] || REPLY="${REPLY:0:80}..."
+  local all="${1//$'\r'/\\r}"
+  REPLY="${all%%[[:space:];&|]*}"; REPLY="${REPLY:0:80}"
+  [ "$REPLY" = "$all" ] || REPLY+="..."
   REPLY="${REPLY:-nothing}"
 }
 check_hook_config() {
   local hooks="$SELF_DIR/../hooks" count="${#HOOK_SETTINGS[@]}" i key level default by_hooks by_bash
-  local status=ok differ="" hook_reads=()
+  local status=ok differ="" hook_reads=() -
+  { set +xv; } 2>/dev/null   # the file may have turned them on, and they show the values
   if [ ! -f "$cfg" ] || [ -n "$cfg_ends" ] || ! bash -n "$cfg" 2>/dev/null; then
     report hook_config ok "not compared: bash cannot load pipeline.config, see the check config"
     return
@@ -186,7 +190,10 @@ sys.stdout.buffer.write(b"".join(os.fsencode(value) + b"\0" for value in values)
     # the scripts do: it works for as long as the caller sets it.
     [ "$key" != PIPELINE_NEXT_BRANCH ] || [ -z "$caller_next" ] || [ -n "${hook_reads[i]/#$UNSET/}" ] || level=warn
     [ "$status" = fail ] || status="$level"
-    shown "$by_hooks"; differ+="${differ:+, }$key (hooks: $REPLY"
+    differ+="${differ:+, }$key"
+    # Only a branch is shown with its values: a test command can hold a password.
+    [[ "$key" = *_BRANCH ]] || continue
+    shown "$by_hooks"; differ+=" (hooks: $REPLY"
     shown "$by_bash"; differ+=", scripts: $REPLY)"
   done
   if [ "$status" = ok ]; then
