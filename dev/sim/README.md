@@ -123,8 +123,10 @@ printed into the `.log` beside it. A `SIM` line per fixture:
 | `unexpected` | files the pull request changed outside `expected-files.txt`. A new test under another name counts; it does not make `pass` a `no` |
 | `red_tries` | checks the last executor had when its check loop ended red. `-`: it ended green |
 | `green_tries` | checks that each loop took that ended green, in order: `3,1` is an executor whose third check was green and a later one, such as a CI fix, green at once. `-`: no loop ended green |
+| `ci_fixes` | executors sent with the task `ci-fix`: CI was red on the pull request or at the merge, or the check stayed red after such a fix. `red_tries` does not count those |
 | `fresh` | a second, fresh executor ran |
 | `verdict` | the last Approved or Flagged on the pull request, also when it was withdrawn later |
+| `open` | problems the evaluator confirmed and left, as that verdict counts them. `-`: a verdict from before that count, or none |
 | `mismatch` | agents that did not run, or not provably, on the model and effort they were given |
 | `tokens` | input, cache and output of the issue's agents. Subagent transcripts can hold too little output |
 | `wall` | seconds from its first agent's start to its merge, or to its last agent's end |
