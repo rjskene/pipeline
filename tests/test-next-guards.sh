@@ -1,7 +1,8 @@
 #!/bin/bash
 # test-next-guards — the hooks that keep a run going, next-run-guard.py and
 # next-no-ask.py, in a scratch project; the denial records of the four hand-written
-# hooks; and what no hand-written file of the plugin may contain (WP7 cases 5, 6, 7, 10).
+# hooks; what no hand-written file of the plugin may contain (WP7 cases 5, 6, 7, 10); and
+# that the texts pass on the model and effort of a dispatch, which no hook checks (#1810).
 #
 # The hooks run from a temp copy of the plugin whose path has a space. Its next-step.sh
 # and next-check.sh are stubs. The scan at the end reads the plugin itself.
@@ -238,5 +239,36 @@ printf 'Run it in the foreground, with the Bash tool'"'"'s timeout\nset to 60000
 printf 'Run it in the foreground:\n\n    %s\n' "$CALL" > "$T/bad.md"
 next_check - "control: a skill text without the timeout is told from one with it" 'calls_step "$T/good.md" && ! calls_step "$T/bad.md"'
 next_check - "the run skill calls next-step.sh with the 600000 timeout" 'calls_step "$NEXT/skills/run/SKILL.md"'
+
+# passes_on FILE: under DISPATCH the skill gives the Agent call's `model` the value of
+# `model=`, and its `effort` that of `effort=`.
+passes_on() {
+  local item name line
+  item="$(awk '/^- \*\*`/ { on = /`DISPATCH / } on' "$1")"
+  grep -q 'Agent call' <<<"$item" || return 1
+  for name in model effort; do
+    line="$(grep -F "\`$name\`" <<<"$item")"
+    [[ "$line" == *"\`$name=\`"* ]] || return 1
+  done
+}
+# searches_as_told FILE: the executor dispatches its searches with both values of its line.
+searches_as_told() {
+  local line text
+  line="$(grep -i 'search.*dispatch an agent with' "$1")"
+  for text in '`search_model`' '`search_effort`' 'first line'; do [[ "$line" == *"$text"* ]] || return 1; done
+}
+# without TEXT FILE: a copy of FILE without that text, in $T/cut.md; it fails if there is none.
+without() { grep -qF -e "$1" "$2" && python3 -c 'import sys; print(open(sys.argv[2]).read().replace(sys.argv[1], ""))' "$1" "$2" > "$T/cut.md"; }
+RUN_MD="$NEXT/skills/run/SKILL.md" EXEC_MD="$NEXT/agents/executor.md"
+next_check - "the run skill passes model= and effort= of a dispatch line to the Agent call" 'passes_on "$RUN_MD"'
+BAD=""; for text in '`model`' '`effort`' '`model=`' '`effort=`' '  - `model` and `effort`: the values of `model=` and `effort=`'; do
+  without "$text" "$RUN_MD" && ! passes_on "$T/cut.md" || BAD+=" [$text]"
+done
+next_check - "control: not when one of the names or values is gone, or the line" '[ -z "$BAD" ] || { echo "   $BAD"; false; }'
+next_check - "the executor dispatches a search with search_model and search_effort of its line" 'searches_as_told "$EXEC_MD"'
+BAD=""; for text in '`search_model`' '`search_effort`' ' with `search_model` and `search_effort` from the first line'; do
+  without "$text" "$EXEC_MD" && ! searches_as_told "$T/cut.md" || BAD+=" [$text]"
+done
+next_check - "control: not when either is gone, or both" '[ -z "$BAD" ] || { echo "   $BAD"; false; }'
 
 next_done

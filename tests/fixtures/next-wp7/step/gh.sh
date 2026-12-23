@@ -20,6 +20,7 @@
 S="$DIR/gh"; O="$DIR/origin.git"
 args="$*"; printf '%s\n' "${args//$'\n'/ }" >> "$S/log"
 [ -z "${PIPELINE_MERGE_LOOP_WALL_SECS:-}" ] || echo "$PIPELINE_MERGE_LOOP_WALL_SECS" >> "$S/walls"
+[ -z "${PIPELINE_MERGE_LOOP_WALL_SECS:-}" ] || echo "$PIPELINE_MERGE_LOOP_WALL_SECS/${PIPELINE_MERGE_LOOP_CI_WAIT_SECS:-}" >> "$S/waits"
 while IFS='|' read -r pattern message; do
   # shellcheck disable=SC2053
   [ -z "$pattern" ] || [[ "$args" != $pattern ]] || {
