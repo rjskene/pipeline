@@ -1,0 +1,1 @@
+docs(scripting): describe how to call calibctl from a script
