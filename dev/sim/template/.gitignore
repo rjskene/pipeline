@@ -1,9 +1,10 @@
 # calibctl runtime state
 .calib/
 
-# pipeline runtime artifacts
+# the pipeline's settings and runtime files
+pipeline.config
+.claude/settings.local.json
 .claude/logs/
-.claude/logs-archive/
 .claude/worktrees/
 .claude/scratch/
 

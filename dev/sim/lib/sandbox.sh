@@ -1,0 +1,182 @@
+# sandbox.sh — the sandbox repositories: whether they may be written to, their clones, the
+# reset and the issues. Sourced by run.sh.
+#
+# Only what is the suite's own is closed or deleted on GitHub: issues whose title ends in a run
+# tag, and pull requests and branches named feature/<number of such an issue>-. The sandbox
+# repository is shared with the calibration suite. The base branch is moved without asking.
+BASE_TAG=sim-base
+TAG_RE=' \[s[0-9]{8}\]$'
+RUN_TAG="[s$(date -u +%d%H%M%S)]"
+
+no_repo() { abort_run no-repo; say "$1 is not on GitHub, or this account cannot see it"; exit 1; }
+plain_name() { # <address>: owner/name in lower case
+  local n="${1,,}"
+  n="${n%/}" n="${n%.git}" n="${n//://}"
+  printf '%s' "$n" | grep -oE '[^/]+/[^/]+$'
+}
+# guard_local <owner/name>: refuses the repository this checkout is of, without a call.
+guard_local() {
+  local own config
+  config="$(git -C "$TOP" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../pipeline.config"
+  for own in "$(plain_name "$(git -C "$TOP" remote get-url origin 2>/dev/null)")" "${PIPELINE_REPO:-}" \
+    "$(sed -n 's/^\(export \)\{0,1\}PIPELINE_REPO=["'\'']\{0,1\}\([^"'\'' ]*\).*/\2/p' "$config" 2>/dev/null | tail -n 1)"; do
+    [ "${1,,}" != "${own,,}" ] || die "$1 is this checkout's own repository, not a sandbox; nothing was changed"
+  done
+}
+# guard <owner/name>: the same, also for an old name of that repository. No such repository: abort.
+guard() {
+  local name
+  guard_local "$1"
+  if ! name="$(gh repo view "$1" --json nameWithOwner --jq .nameWithOwner 2>"$WORK/err" </dev/null)"; then
+    grep -qiE 'could not resolve|not found' "$WORK/err" && return 1
+    die "$1 could not be looked up: $(tail -n 1 "$WORK/err")"
+  fi
+  guard_local "$name"
+}
+
+# use_repo <owner/name> <clone> <base branch>: the repository the functions below work on.
+use_repo() {
+  REPO="$1" CLONE="$2" BASE="$3"
+  STATE="$CLONE/.claude/scratch/pipeline-next"
+  guard "$REPO" || no_repo "$REPO"
+  open_clone
+}
+in_clone() { git -C "$CLONE" "$@"; }
+# open_clone: makes the clone. One that this suite did not make is left alone: a reset deletes
+# everything in it that is not committed.
+open_clone() {
+  if [ ! -e "$CLONE" ]; then
+    mkdir -p "$(dirname "$CLONE")"
+    git clone -q "https://github.com/$REPO.git" "$CLONE" && in_clone config maintenance.auto false && in_clone config sim.clone true \
+      || die "$REPO could not be cloned to $CLONE"
+  fi
+  [ "$(in_clone config --local --get sim.clone 2>/dev/null)" = true ] \
+    && [ "$(plain_name "$(in_clone config --local --get remote.origin.url)")" = "${REPO,,}" ] \
+    || die "$CLONE is not the suite's clone of $REPO; set SIM_DIR to another folder"
+  in_clone fetch -q --prune --force --tags origin || die "$REPO could not be fetched"
+}
+# clean_clone <commit>: the base branch on that commit, and nothing else in the clone.
+clean_clone() {
+  local path name
+  while IFS= read -r path; do
+    [ "$path" = "$(cd "$CLONE" && pwd -P)" ] || in_clone worktree remove --force --force "$path" 2>/dev/null || rm -rf -- "$path"
+  done < <(in_clone worktree list --porcelain | sed -n 's/^worktree //p')
+  in_clone worktree prune
+  in_clone checkout -q -f -B "$BASE" "$1" && in_clone clean -ffdxq || die "$CLONE could not be put back"
+  while IFS= read -r name; do in_clone branch -q -D "$name" || die "the branch $name is still in $CLONE"; done \
+    < <(in_clone for-each-ref --format='%(refname:short)' refs/heads | grep -vxF "$BASE")
+}
+
+# sweep: the issues, pull requests and branches that earlier runs left on GitHub.
+sweep() {
+  local n state head
+  local -A ours=()
+  gh issue list --repo "$REPO" --state all --limit 5000 --json number,title,state </dev/null > "$WORK/issues" \
+    || die "the issues of $REPO could not be listed"
+  while read -r n state; do ours[$n]="$state"; done \
+    < <(jq -r --arg re "$TAG_RE" '.[] | select(.title | test($re)) | "\(.number) \(.state)"' "$WORK/issues")
+  gh pr list --repo "$REPO" --state open --limit 1000 --json number,headRefName </dev/null > "$WORK/prs" \
+    || die "the pull requests of $REPO could not be listed"
+  while read -r n head; do
+    [[ "$head" =~ ^feature/([0-9]+)- ]] && [ -n "${ours[${BASH_REMATCH[1]}]:-}" ] || continue
+    gh pr close "$n" --repo "$REPO" >/dev/null </dev/null || die "the pull request #$n could not be closed"
+  done < <(jq -r '.[] | "\(.number) \(.headRefName)"' "$WORK/prs")
+  in_clone ls-remote --heads origin 'refs/heads/feature/*' > "$WORK/heads" || die "the branches of $REPO could not be listed"
+  while read -r _ head; do
+    [[ "$head" =~ ^refs/heads/feature/([0-9]+)- ]] && [ -n "${ours[${BASH_REMATCH[1]}]:-}" ] || continue
+    in_clone push -q origin --delete "$head" || die "the branch $head could not be deleted"
+  done < "$WORK/heads"
+  for n in "${!ours[@]}"; do
+    [ "${ours[$n]}" = OPEN ] || continue
+    gh issue close "$n" --repo "$REPO" --reason "not planned" >/dev/null </dev/null || die "the issue #$n could not be closed"
+  done
+}
+
+# write_settings <pipeline.config to start from>: the clone's own two files, which git ignores
+# there whatever the project says: a commit of the run must never pick them up.
+write_settings() {
+  printf '%s\n' /pipeline.config /.claude/settings.local.json > "$CLONE/.git/info/exclude" || die "cannot write in $CLONE"
+  awk -v repo="$REPO" -v arm="$WORK/arm" '
+    /^PIPELINE_REPO=/ { printf "PIPELINE_REPO=\"%s\"\n", repo; next }
+    /^set \+a/ { while ((getline line < arm) > 0) print line }
+    { print }' "$1" > "$CLONE/pipeline.config" \
+    && mkdir -p "$CLONE/.claude" && cp "$SIM/template/claude-settings.local.json" "$CLONE/.claude/settings.local.json" \
+    || die "the settings could not be written into $CLONE"
+  [ -z "$(in_clone status --porcelain)" ] || die "the clone is not clean with its settings: $(in_clone status --porcelain | head -n 3)"
+}
+
+reset_sandbox() {
+  local at
+  at="$(in_clone rev-parse -q --verify "refs/tags/$BASE_TAG^{commit}")" || die "$REPO has no tag $BASE_TAG; run --bootstrap first"
+  sweep
+  clean_clone "$at"
+  [ "$(in_clone rev-parse -q --verify "refs/remotes/origin/$BASE")" = "$at" ] \
+    || in_clone push -q --force-with-lease origin "$BASE" || die "$BASE of $REPO could not be put back"
+  write_settings "$SIM/template/pipeline.config"
+}
+reset_replay() { # <fixture>
+  local out
+  sweep
+  # harvest.sh takes its repository from the current folder.
+  out="$(cd "$TOP" && bash "$SIM/harvest.sh" --push "${DIR[$1]}" --to "$REPO")" || die "the base of $1 was not pushed: $out"
+  in_clone fetch -q --prune origin || die "$REPO could not be fetched"
+  clean_clone "refs/remotes/origin/$BASE"
+  write_settings "$SIM/lib/replay.config"
+}
+
+# file_issues <fixture>...: in this order, so that a named fixture has its number.
+file_issues() {
+  local name other body url numbers=()
+  for name in "$@"; do
+    body="$(cat "${DIR[$name]}/body.md")"
+    for other in $(named_by "$name"); do
+      body="${body//"{{issue:$other}}"/"${ISSUE[$other]}"}"
+      EXPECT[$name]="${EXPECT[$name]//"{{issue:$other}}"/"${ISSUE[$other]}"}"
+    done
+    url="$(gh issue create --repo "$REPO" --title "$(cat "${DIR[$name]}/title.txt") $RUN_TAG" --body "$body" --label ready </dev/null)" \
+      && [[ "$url" =~ /issues/([0-9]+)$ ]] || die "the issue of $name could not be filed: $url"
+    ISSUE[$name]="${BASH_REMATCH[1]}"
+    numbers+=("${ISSUE[$name]}")
+  done
+  emit "SIM-ISSUES ${numbers[*]}"
+}
+
+# --- Setting a repository up --------------------------------------------------------------
+
+setup_plugin() { (cd "$CLONE" && clean bash "$NEXT/scripts/$1" </dev/null 9>&-) || die "$1 found a problem in $REPO"; }
+
+bootstrap() {
+  : > "$WORK/arm"
+  use_repo "$SIM_REPO" "$SIM_DIR" main
+  local start
+  start="$(in_clone rev-parse -q --verify "refs/tags/$BASE_TAG^{commit}" || in_clone rev-parse -q --verify refs/remotes/origin/main)" \
+    || die "$REPO has no branch main"
+  clean_clone "$start"
+  in_clone rm -rq --ignore-unmatch . && cp -R "$SIM/template/." "$CLONE/" \
+    && rm -f -- "$CLONE/pipeline.config" "$CLONE/claude-settings.local.json" && in_clone add -A || die "the project could not be copied into $CLONE"
+  in_clone diff --cached --quiet || in_clone commit -qm "chore: the simulation suite's project" || die "the project could not be committed"
+  write_settings "$SIM/template/pipeline.config"
+  setup_plugin next-init.sh
+  [ -z "$(in_clone status --porcelain)" ] || die "next-init.sh changed the project; dev/sim/template/ lacks: $(in_clone diff | grep '^+[^+]')"
+  in_clone tag -f "$BASE_TAG" >/dev/null && in_clone push -q --force origin main "refs/tags/$BASE_TAG" \
+    || die "$BASE_TAG could not be pushed"
+  setup_plugin next-doctor.sh
+  emit "SIM-NOTE bootstrap=done repository=$REPO $BASE_TAG=$(in_clone rev-parse HEAD)"
+}
+
+bootstrap_replay() {
+  [ -n "$SIM_REPLAY_REPO" ] || usage "--bootstrap --replay needs SIM_REPLAY_REPO"
+  local first="" dir
+  : > "$WORK/arm"
+  if ! guard "$SIM_REPLAY_REPO"; then
+    [ "$CREATE" = 1 ] || no_repo "$SIM_REPLAY_REPO"
+    gh repo create "$SIM_REPLAY_REPO" --private </dev/null || die "$SIM_REPLAY_REPO could not be created"
+  fi
+  for dir in "$SIM"/replay/*/; do [ ! -d "$dir" ] || { dir="${dir%/}"; first="${dir##*/}"; DIR[$first]="$dir"; break; }; done
+  if [ -z "$first" ]; then emit "SIM-NOTE bootstrap=no-fixture repository=$SIM_REPLAY_REPO"; return; fi
+  use_repo "$SIM_REPLAY_REPO" "$SIM_DIR-replay" staging
+  reset_replay "$first"
+  setup_plugin next-init.sh
+  setup_plugin next-doctor.sh
+  emit "SIM-NOTE bootstrap=done repository=$REPO base=$(in_clone rev-parse HEAD)"
+}

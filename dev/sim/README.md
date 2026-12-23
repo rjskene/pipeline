@@ -8,10 +8,13 @@ The full definition of the format is section 4 of
 
 | Path | Holds |
 |---|---|
-| `template/` | the sandbox project the invented issues are filed against |
+| `template/` | the sandbox project the invented issues are filed against, and the clone's settings |
 | `fixtures/<name>/` | one invented issue, or one that should end in something other than a merge |
 | `replay/<issue>/` | one closed issue of this repository, harvested |
 | `check-fixture.sh` | checks a fixture's format; its header lists what it refuses |
+| `harvest.sh` | makes a replayed fixture from a closed issue |
+| `run.sh`, `lib/` | the driver: sets the sandbox up, runs, grades, compares |
+| `arms/<name>.env` | the settings of pipeline-next that a run is measured under |
 
 ## One fixture
 
@@ -45,3 +48,73 @@ bash "$f/reference-test.sh" "$p"                     # exit 1
 (cd "$p" && git apply "$f/solution.patch")
 bash "$f/reference-test.sh" "$p"                     # exit 0
 ```
+
+## Running the suite
+
+One measurement at a time, and none while a campaign runs. `run.sh`'s header lists every option.
+
+```bash
+bash dev/sim/run.sh --bootstrap                       # once, and after a change to template/
+bash dev/sim/run.sh --dry-run --tier smoke            # what a run would launch; calls nothing
+bash dev/sim/run.sh --run --tier smoke --arm defaults --harness "$PWD"
+bash dev/sim/run.sh --compare a1.txt a2.txt a3.txt -- b1.txt b2.txt b3.txt
+```
+
+- `--run` puts the sandbox back to its base, files the tier's fixtures, starts one headless
+  session with `/pipeline-next:run <numbers>` and grades what it left. It can take hours, so start
+  it in the background. `--reset` stops after the filing.
+- An arm holds lines such as `PIPELINE_NEXT_EXECUTOR_MODEL="sonnet"`. A name that
+  `plugins/next/pipeline.config.example` does not declare is refused.
+- `--harness` is the checkout under test, uncommitted changes included. The result names its commit,
+  with `-changed` when `plugins/next` there had such changes.
+- The sandbox repository is shared with the calibration suite. A reset moves its `main` to the tag
+  `sim-base`, and closes or deletes only what earlier runs of this suite left. Never run both
+  suites at the same time.
+- The repository of this checkout is always refused as a sandbox.
+
+| Variable | Default | What |
+|---|---|---|
+| `SIM_REPO` | `rjskene/pipeline-calib` | the sandbox repository. It is never created |
+| `SIM_REPLAY_REPO` | none | the repository for replayed fixtures. Without it `--tier full` is `core` |
+| `SIM_DIR` | `~/.claude/sim/<repository>` | the suite's clone. Keep it under `~/.claude`: a headless session may run the copy of the plugin beside it only there |
+| `SIM_TIMEOUT` | 10800 | seconds one session may take |
+| `SIM_TEST_TIMEOUT` | 600 | seconds one reference test may take |
+| `SIM_OUT` | `docs/retros/sim/` | where the results go |
+
+**Replay.** Each replayed fixture is a run of its own: its base becomes `staging` of the replay
+repository, the issue is filed there, and the run is graded. `--bootstrap --replay` sets that
+repository up; it creates it only with `--create`, which needs the owner's word.
+
+### Reading a result
+
+A run writes `<UTC date>T<time>Z-<tier>-<arm>.txt`, and what the session and the reference tests
+printed into the `.log` beside it. A `SIM` line per fixture:
+
+| Field | Meaning |
+|---|---|
+| `expect`, `got` | the outcome wanted and the one in the run file, as `<state>[:<reason>]` |
+| `pass` | `merged`: it merged and the reference test passes. `tests-only`: it merged and no executor ran, not even for a CI or rebase fix. Otherwise: `got` is `expect` |
+| `reftest` | the reference test on the pull request's merge commit. `n/a`: nothing merged, or it could not run |
+| `unexpected` | files the pull request changed outside `expected-files.txt`. A new test under another name counts; it does not make `pass` a `no` |
+| `red_tries` | checks the last executor had when its check loop ended red. `-`: it ended green; how many tries that took is not kept |
+| `fresh` | a second, fresh executor ran |
+| `verdict` | the last Approved or Flagged on the pull request, also when it was withdrawn later |
+| `mismatch` | agents that did not run, or not provably, on the model and effort they were given |
+| `tokens` | input, cache and output of the issue's agents. Subagent transcripts can hold too little output |
+| `wall` | seconds from its first agent's start to its merge, or to its last agent's end |
+
+- `SIM-ROLE`: tokens by role. `orchestrator` is the session itself. `other` are agents without a
+  dispatch record, such as the search agents that others start. The roles add up to the total.
+- `SIM-TOTAL`: `passed` counts the invented and outcome fixtures. `replayed` is a count of its own,
+  because there `pass=yes` says "agrees with the merged fix", not "correct": the merged tests can
+  ask for a detail that the issue never named. `planted` is `caught` when, for every planted
+  fixture, the last verdict is Flagged or the reference test passes, and `missed` when one merged
+  with a failing reference test.
+- `SIM-ABORT reason=<token>`: a run without a grade. `refused-<token>`: pipeline-next did not start,
+  for example without CI. `timeout`, `no-run-file` (the session ended without a run) and `no-repo`.
+- `SIM-NOTE`: what else to know, such as the session's id, `run=paused` for a run that did not
+  reach its end, or `unread=` for something that could not be read, whose fields then say little.
+
+One run is a smoke signal. `--compare` takes three runs per arm and says `differs` only where a
+fixture's passes are two or more of three apart; tokens and time are the middle value. With fewer
+runs, lines are marked `single run`.
