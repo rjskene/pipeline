@@ -70,6 +70,9 @@ bash dev/sim/run.sh --compare a1.txt a2.txt a3.txt -- b1.txt b2.txt b3.txt
 - The sandbox repository is shared with the calibration suite. A reset moves its `main` to the tag
   `sim-base`, and closes or deletes only what earlier runs of this suite left. Never run both
   suites at the same time.
+- `sim-base` is one commit without a parent, and every reset makes the clone anew, without the tags
+  and the other branches that GitHub has: they hold older solutions of the same issues. On GitHub
+  itself those stay: an agent that lists the merged pull requests with `gh` can still read them.
 - The repository of this checkout is always refused as a sandbox.
 
 | Variable | Default | What |
@@ -103,8 +106,12 @@ printed into the `.log` beside it. A `SIM` line per fixture:
 | `tokens` | input, cache and output of the issue's agents. Subagent transcripts can hold too little output |
 | `wall` | seconds from its first agent's start to its merge, or to its last agent's end |
 
-- `SIM-ROLE`: tokens by role. `orchestrator` is the session itself. `other` are agents without a
-  dispatch record, such as the search agents that others start. The roles add up to the total.
+- `SIM-NOTE session=`: the session's id, `harness`, the commit under test, and `cli`, the version of
+  Claude Code.
+- `SIM-ROLE`: tokens by role, and in `models` the models that the role's transcripts name: what an
+  alias such as `opus` means depends on the version of Claude Code. `orchestrator` is the session
+  itself. `other` are agents without a dispatch record, such as the search agents that others
+  start. The roles add up to the total.
 - `SIM-TOTAL`: `passed` counts the invented and outcome fixtures. `replayed` is a count of its own,
   because there `pass=yes` says "agrees with the merged fix", not "correct": the merged tests can
   ask for a detail that the issue never named. `planted` is `caught` when, for every planted
@@ -112,7 +119,7 @@ printed into the `.log` beside it. A `SIM` line per fixture:
   with a failing reference test.
 - `SIM-ABORT reason=<token>`: a run without a grade. `refused-<token>`: pipeline-next did not start,
   for example without CI. `timeout`, `no-run-file` (the session ended without a run) and `no-repo`.
-- `SIM-NOTE`: what else to know, such as the session's id, `run=paused` for a run that did not
+- `SIM-NOTE`: what else to know, such as `run=paused` for a run that did not
   reach its end, or `unread=` for something that could not be read, whose fields then say little.
 
 One run is a smoke signal. `--compare` takes three runs per arm and says `differs` only where a

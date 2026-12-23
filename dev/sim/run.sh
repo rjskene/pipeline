@@ -131,6 +131,8 @@ harness_commit() {
   echo "${sha:-unknown}"
 }
 
+cli_version() { local v; v="$(clean claude --version </dev/null 2>/dev/null 9>&-)"; v="${v%% *}"; echo "${v:-unknown}"; }
+
 # launch_command <issue>...: the session for these issues, in LAUNCH, and its id, in SESSION.
 launch_command() {
   local line
@@ -149,7 +151,7 @@ session() {
   for name in "$@"; do numbers+=("${ISSUE[$name]}"); done
   [ "${KIND[$1]}" != replayed ] || alone="$1"
   launch_command "${numbers[@]}"
-  emit "SIM-NOTE session=$SESSION harness=$(harness_commit)${alone:+ fixture=$alone}"
+  emit "SIM-NOTE session=$SESSION harness=$(harness_commit) cli=$(cli_version)${alone:+ fixture=$alone}"
   began="$(date +%s)"
   (cd "$CLONE" && "${LAUNCH[@]}" </dev/null 9>&-) 2>&1 | tee "$WORK/said" | tee -a "${RESULT%.txt}.log"
   rc="${PIPESTATUS[0]}"

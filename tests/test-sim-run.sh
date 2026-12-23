@@ -61,9 +61,12 @@ fixture fixtures/13-held outcome core held:body-missing-acceptance no
   && git commit -qm harness && git push -q origin main)
 fixture replay/9 replayed full merged no
 (cd "$H" && git add -A && git commit -qm replay && git push -q origin main)
-# The sandbox as another suite left it.
+# The sandbox as another suite left it, with a tag of its own.
 (git clone -q https://github.com/acme/sandbox.git "$TMP/seed" 2>/dev/null && cd "$TMP/seed" && echo old > old.txt && git add -A \
-  && git commit -qm old && git branch other && git branch feature/90-x && git branch feature/91-y && git push -q origin --all)
+  && git commit -qm old && git branch other && git branch feature/90-x && git branch feature/91-y && git tag old-base && git push -q origin --all)
+
+hub sandbox fetch -q "$TMP/seed" refs/tags/old-base:refs/tags/old-base
+old="$(hub sandbox rev-parse old-base)"
 
 next_gh_stub "$TMP"
 rules() {
@@ -202,11 +205,16 @@ SIM_DIR="$TMP/mine/x" sim --reset
 rules
 sim --reset
 [ "$rc" = 1 ] && [[ "$(<"$TMP/err")" == *"run --bootstrap first"* ]]; verdict 14 "a reset needs a bootstrap" $? "$(why)"
+hub sandbox tag sim-base "$(hub sandbox commit-tree -p "$old" -m newer "$old^{tree}")"
+sim --reset
+[ "$rc" = 1 ] && [[ "$(<"$TMP/err")" == *"run --bootstrap first"* ]]; verdict 14 "a sim-base on top of older commits needs one too" $? "$(why)"
 sim --bootstrap
 base="$(hub sandbox rev-parse sim-base^{commit})"
 [ "$rc" = 0 ] && [ "$(hub sandbox rev-parse main)" = "$base" ] \
   && [ "$(hub sandbox ls-tree -r --name-only main)" = "$(cd "$ROOT/dev/sim/template" && git ls-files | grep -vxE 'pipeline.config|claude-settings.local.json')" ]
 verdict 14 "the bootstrap puts the project into the sandbox and tags it" $? "$(why)"
+[ "$(hub sandbox rev-list --count sim-base)" = 1 ] && [[ "$(hub sandbox log --format=%B sim-base)" != *[Ss]im* ]]
+verdict 16 "sim-base has no commit below it, and its message names no suite" $? "$(hub sandbox log sim-base)"
 sim --bootstrap
 same 14 "a second bootstrap changes nothing" "$rc $(hub sandbox rev-parse sim-base^{commit})" "0 $base"
 
@@ -219,6 +227,15 @@ sim --reset --tier core --arm executor-sonnet
   && [ ! -e "$CLONE/.claude/scratch" ] && [ -z "$(git -C "$CLONE" status --porcelain)" ] \
   && [ "$(git -C "$CLONE" worktree list | wc -l) $(git -C "$CLONE" branch --format='%(refname:short)')" = "1 main" ]
 verdict 2 "the reset puts the sandbox and its clone back" $? "$(why)"
+refs() { git -C "$CLONE" for-each-ref --format='%(refname)' | paste -sd' '; }
+same 16 "the clone has one commit, and no other branch or tag" "$(git -C "$CLONE" rev-list --all --reflog --count) $(refs)" \
+  "1 refs/heads/main refs/remotes/origin/HEAD refs/remotes/origin/main"
+! git -C "$CLONE" cat-file -e "$old" 2>/dev/null; verdict 16 "nor the old commits under their own names" $?
+for n in 101 102; do hub sandbox update-ref "refs/heads/feature/$n-new" "$base"; done
+git -C "$CLONE" fetch -q origin
+same 16 "a later fetch brings the run's own branches alone" "$(refs)" \
+  "refs/heads/main refs/remotes/origin/HEAD refs/remotes/origin/feature/101-new refs/remotes/origin/feature/102-new refs/remotes/origin/main"
+for n in 101 102; do hub sandbox update-ref -d "refs/heads/feature/$n-new"; done
 same 2 "it closes only the suite's own issues and pull requests" "$(grep -E '^(issue|pr) close' "$TMP/gh.log" | cut -d' ' -f1-3 | paste -sd,)" "pr close 95,issue close 90"
 same 2 "it deletes only the suite's own branches" "$(hub sandbox for-each-ref --format='%(refname:short)' refs/heads | paste -sd' ')" "feature/91-y main other"
 out="$(grep '^issue create' "$TMP/gh.log" | sed -E 's/.*--title title of ([^ ]+) \[s[0-9]{8}\] --body .* --label ready$/\1/' | paste -sd' ')"
@@ -245,8 +262,10 @@ same 7 "red_tries is the count of a loop that ended red" "$(of 02-planted red_tr
 same 7 "fresh is an executor_retry record" "$(of 02-planted fresh) $(of 01-docs fresh)" "yes no"
 same 7 "verdict is the last Approved or Flagged of ours" "$(of 01-docs verdict) $(of 02-planted verdict) $(of 11-blocked verdict)" "Flagged Approved -"
 same 7 "mismatch counts what is not true" "$(of 02-planted mismatch) $(of 11-blocked mismatch) $(of 01-docs mismatch)" "1 1 0"
-same 8 "tokens by role" "$(sed -n 's/^SIM-ROLE role=//p' "$R" | paste -sd,)" \
-  "acceptance tokens=330 dispatches=3,executor tokens=800 dispatches=2,executor_retry tokens=400 dispatches=1,orchestrator tokens=150 dispatches=0,other tokens=25 dispatches=1,pr_eval tokens=100 dispatches=1"
+m=models=claude-opus-5-6
+same 8 "tokens and models by role" "$(sed -n 's/^SIM-ROLE role=//p' "$R" | paste -sd,)" \
+  "acceptance tokens=330 dispatches=3 models=claude-opus-5-5,claude-opus-5-6,executor tokens=800 dispatches=2 $m,executor_retry tokens=400 dispatches=1 $m,orchestrator tokens=150 dispatches=0 $m,other tokens=25 dispatches=1 $m,pr_eval tokens=100 dispatches=1 $m"
+same 17 "the version of the CLI" "$(get SIM-NOTE cli)" 9.9.9
 same 8 "they add up to the total" "$(get SIM-TOTAL tokens)" "$(($(sed -n 's/^SIM-ROLE .*tokens=\([0-9]*\).*/\1/p' "$R" | paste -sd+)))"
 same 8 "tokens and wall time of a fixture" "$(of 01-docs tokens) $(of 01-docs wall) $(of 11-blocked tokens) $(of 11-blocked wall) $(of 13-held wall)" "600 1800 70 30 0"
 same 9 "a merge with a passing reference test is caught" "$(get SIM-TOTAL planted)" caught

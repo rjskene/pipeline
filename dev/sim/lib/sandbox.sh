@@ -43,29 +43,46 @@ use_repo() {
 }
 in_clone() { git -C "$CLONE" "$@"; }
 # open_clone: makes the clone. One that this suite did not make is left alone: a reset deletes
-# everything in it that is not committed.
+# everything in it.
 open_clone() {
-  if [ ! -e "$CLONE" ]; then
-    mkdir -p "$(dirname "$CLONE")"
-    git clone -q "https://github.com/$REPO.git" "$CLONE" && in_clone config maintenance.auto false && in_clone config sim.clone true \
-      || die "$REPO could not be cloned to $CLONE"
-  fi
+  [ -e "$CLONE" ] || new_clone
   [ "$(in_clone config --local --get sim.clone 2>/dev/null)" = true ] \
     && [ "$(plain_name "$(in_clone config --local --get remote.origin.url)")" = "${REPO,,}" ] \
     || die "$CLONE is not the suite's clone of $REPO; set SIM_DIR to another folder"
-  in_clone fetch -q --prune --force --tags origin || die "$REPO could not be fetched"
 }
-# clean_clone <commit>: the base branch on that commit, and nothing else in the clone.
-clean_clone() {
-  local path name
-  while IFS= read -r path; do
-    [ "$path" = "$(cd "$CLONE" && pwd -P)" ] || in_clone worktree remove --force --force "$path" 2>/dev/null || rm -rf -- "$path"
-  done < <(in_clone worktree list --porcelain | sed -n 's/^worktree //p')
-  in_clone worktree prune
-  in_clone checkout -q -f -B "$BASE" "$1" && in_clone clean -ffdxq || die "$CLONE could not be put back"
-  while IFS= read -r name; do in_clone branch -q -D "$name" || die "the branch $name is still in $CLONE"; done \
-    < <(in_clone for-each-ref --format='%(refname:short)' refs/heads | grep -vxF "$BASE")
+# new_clone: an empty clone in the place of the old one, whose objects and reflogs hold what
+# earlier runs merged.
+new_clone() {
+  local path
+  if [ -e "$CLONE" ]; then
+    while IFS= read -r path; do rm -rf -- "$path"; done < <(in_clone worktree list --porcelain | sed -n 's/^worktree //p')
+    rm -rf -- "$CLONE"
+  fi
+  mkdir -p "$(dirname "$CLONE")" && git init -q -b "$BASE" "$CLONE" && in_clone config sim.clone true \
+    && in_clone config maintenance.auto false && in_clone remote add origin "https://github.com/$REPO.git" \
+    && in_clone config remote.origin.tagOpt --no-tags || die "$CLONE could not be made"
 }
+# fill_clone: a new clone with the base branch checked out. The branches that GitHub has besides
+# it now are shut out, also from later fetches: they hold solutions of these issues. Those that
+# the run pushes come in. No tag does.
+fill_clone() {
+  local head
+  new_clone
+  in_clone ls-remote --heads origin > "$WORK/heads" || die "the branches of $REPO could not be listed"
+  while read -r _ head; do
+    [ "$head" = "refs/heads/$BASE" ] || in_clone config --add remote.origin.fetch "^$head" || die "$CLONE could not be made"
+  done < "$WORK/heads"
+  in_clone fetch -q origin || die "$REPO could not be fetched"
+  in_clone checkout -q -B "$BASE" "origin/$BASE" && in_clone remote set-head origin "$BASE" >/dev/null || die "$REPO has no branch $BASE"
+}
+# tagged: the commit of sim-base on GitHub, fetched. Nothing when there is no such tag.
+tagged() {
+  local ref
+  ref="$(in_clone ls-remote origin "refs/tags/$BASE_TAG")" || die "the tags of $REPO could not be listed"
+  [ -n "$ref" ] || return 0
+  in_clone fetch -q origin "refs/tags/$BASE_TAG" && in_clone rev-parse 'FETCH_HEAD^{commit}' || die "$BASE_TAG of $REPO could not be fetched"
+}
+is_root() { [ "$(in_clone rev-list --count "$1")" = 1 ]; }
 
 # sweep: the issues, pull requests and branches that earlier runs left on GitHub.
 sweep() {
@@ -107,11 +124,12 @@ write_settings() {
 
 reset_sandbox() {
   local at
-  at="$(in_clone rev-parse -q --verify "refs/tags/$BASE_TAG^{commit}")" || die "$REPO has no tag $BASE_TAG; run --bootstrap first"
+  at="$(tagged)" || exit 1
+  [ -n "$at" ] || die "$REPO has no tag $BASE_TAG; run --bootstrap first"
+  is_root "$at" || die "$BASE_TAG of $REPO has older commits below it, which hold solutions; run --bootstrap first"
   sweep
-  clean_clone "$at"
-  [ "$(in_clone rev-parse -q --verify "refs/remotes/origin/$BASE")" = "$at" ] \
-    || in_clone push -q --force-with-lease origin "$BASE" || die "$BASE of $REPO could not be put back"
+  in_clone push -q --force origin "$at:refs/heads/$BASE" || die "$BASE of $REPO could not be put back"
+  fill_clone
   write_settings "$SIM/template/pipeline.config"
 }
 reset_replay() { # <fixture>
@@ -119,8 +137,7 @@ reset_replay() { # <fixture>
   sweep
   # harvest.sh takes its repository from the current folder.
   out="$(cd "$TOP" && bash "$SIM/harvest.sh" --push "${DIR[$1]}" --to "$REPO")" || die "the base of $1 was not pushed: $out"
-  in_clone fetch -q --prune origin || die "$REPO could not be fetched"
-  clean_clone "refs/remotes/origin/$BASE"
+  fill_clone
   write_settings "$SIM/lib/replay.config"
   # In a new repository only the pushed base can show that there is CI, and pipeline-next starts
   # no run without. The check appears a little after the push. A run without it says so itself.
@@ -154,20 +171,24 @@ setup_plugin() { (cd "$CLONE" && clean bash "$NEXT/scripts/$1" </dev/null 9>&-) 
 bootstrap() {
   : > "$WORK/arm"
   use_repo "$SIM_REPO" "$SIM_DIR" main
-  local start
-  start="$(in_clone rev-parse -q --verify "refs/tags/$BASE_TAG^{commit}" || in_clone rev-parse -q --verify refs/remotes/origin/main)" \
-    || die "$REPO has no branch main"
-  clean_clone "$start"
+  local at tree
+  fill_clone
   in_clone rm -rq --ignore-unmatch . && cp -R "$SIM/template/." "$CLONE/" \
     && rm -f -- "$CLONE/pipeline.config" "$CLONE/claude-settings.local.json" && in_clone add -A || die "the project could not be copied into $CLONE"
-  in_clone diff --cached --quiet || in_clone commit -qm "chore: the simulation suite's project" || die "the project could not be committed"
+  # One commit without a parent: what is below it, an agent can read. Its message says nothing
+  # of a suite, for the same reason.
+  tree="$(in_clone write-tree)" && at="$(tagged)" || die "the project could not be committed"
+  if [ -z "$at" ] || ! is_root "$at" || [ "$(in_clone rev-parse "$at^{tree}")" != "$tree" ]; then
+    at="$(in_clone commit-tree "$tree" -m "feat: calibctl, a small task ledger")" || die "the project could not be committed"
+  fi
+  in_clone reset -q --hard "$at" || die "the project could not be committed"
   write_settings "$SIM/template/pipeline.config"
   setup_plugin next-init.sh
   [ -z "$(in_clone status --porcelain)" ] || die "next-init.sh changed the project; dev/sim/template/ lacks: $(in_clone diff | grep '^+[^+]')"
-  in_clone tag -f "$BASE_TAG" >/dev/null && in_clone push -q --force origin main "refs/tags/$BASE_TAG" \
+  in_clone push -q --force origin "$at:refs/heads/main" "$at:refs/tags/$BASE_TAG" \
     || die "$BASE_TAG could not be pushed"
   setup_plugin next-doctor.sh
-  emit "SIM-NOTE bootstrap=done repository=$REPO $BASE_TAG=$(in_clone rev-parse HEAD)"
+  emit "SIM-NOTE bootstrap=done repository=$REPO $BASE_TAG=$at"
 }
 
 bootstrap_replay() {
