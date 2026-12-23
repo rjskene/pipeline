@@ -1,6 +1,6 @@
 # What the baseline changes
 
-**Date:** 2026-12-23. **Status:** written for the lead, after the first baseline of the simulation suite (#1857: three `core` runs) and the second `smoke` run (#1858), both merged. Two packages: 12, for the builder, settles the replay bases; 13, for the lab, is the replay run the owner allowed. No further package follows from the figures; section 5 says why, and section 7 names what was left out. The amendment on the number of answers is in the [second round](2026-12-23-overnight-packages-2.md), section 6. No new question for the owner; the two of the [first round](2026-12-23-overnight-packages.md) stay as they are, and section 8 has two figures for the first of them.
+**Date:** 2026-12-23. **Status:** written for the lead, after the first baseline of the simulation suite (#1857: three `core` runs) and the second `smoke` run (#1858), both merged. Two packages: 12, for the builder, settles the replay bases; 13, for the lab, is the replay run the owner allowed. No further package follows from the figures; section 5 says why, and section 7 names what was left out. The amendment on the number of answers is in the [second round](2026-12-23-overnight-packages-2.md), section 6. **Amended on 2026-12-23,** after the first replayed fixture: package 14 (brief 4.14) corrects the patch of the bases, and 4.13 has a note for its last three fixtures. No new question for the owner; the two of the [first round](2026-12-23-overnight-packages.md) stay as they are, and section 8 has two figures for the first of them.
 
 ## 1. How to use this document
 
@@ -15,9 +15,11 @@
 |---|---|---|---|---|---|
 | 12 | A replay base carries its patch, and a red base starts no session | 4.12 | `build` | now | 4.4, 4.8, 4.9 |
 | 13 | The replayed issues, once, on bases shown green | 4.13 | `lab` | when 12 is merged and no other run is going | 4.4, 4.8, 4.9 |
+| 14 | The replay bases let CI read a pull request's files | 4.14 | `build` | now; the lab's last three fixtures wait for its merge | 4.4, 4.8, 4.9 |
 
 - **12 before 13:** the one CI run the replay repository has had was red by chance (section 4.12, "What is known"), and a session on such a base repairs tests its issue never named.
 - **Beside the open pull requests.** No file of 12 or 13 is in #1845 (4.4), #1852 (4.8) or #1828, nor in the `OWNS` of 4.9 [Checked: their file lists on 2026-12-23]. #1858 merged while this was written; it added result files only.
+- **14 between two halves of 13:** fixtures 1706 and 1707 ran on the first patch; 1703, 1708 and 1705 run when 14 is merged. Its files are those of 12, which is merged (#1861), and of no open pull request [Checked on 2026-12-23: #1845, #1852, #1828, #1860].
 - **13 is a run.** While it goes, the rule of the first round holds again: nothing else against the two sandbox repositories, and a package's own checks are its few test files, one at a time.
 
 ## 3. Rules that every brief names
@@ -80,6 +82,39 @@ Good for: the first figures of pipeline-next on real issues of this repository, 
       - every result file has, for each of its fixtures, either a `SIM fixture=` line after a `SIM-NOTE base_ci=green fixture=` line, or a `SIM-ABORT` line
       - the report holds the fields of item 4 for every fixture that ran, names every fixture that did not run with the reason, and has the sentence about one run
 
+**Amended on 2026-12-23,** after fixture 1706, to pass on to the lab with the merge of 4.14:
+
+- **1706 and 1707 stand as they are** and are named apart in the report: they ran on the first patch, one try of the check loop and one red try went to the token's rights, and `unexpected` holds `.github/workflows/ci.yml`. If the transcripts show it, the report has the tokens of that one agent for each of the two.
+- **The other three** run on the harness that holds 4.14, in the order of item 3: 1703, 1708, 1705. The limits stay, and the 40,000,000 count 1706 and 1707 in. The report names both harness commits.
+- **Item 1 is not repeated.** The tests job is unchanged, and the gate reads each new base's own CI. All five commits are new, so the two times of every `base_ci` note count again, also for 1703.
+- **Stop and report** if the first CI of 1703's pull request is red in the job `changes` again.
+
+### 4.14 `build`: the replay bases let CI read a pull request's files
+
+Good for: the last three replayed fixtures keep both tries of their check loop for faults of their own.
+
+Why: fixture 1706 passed (merged, `reftest=pass`, 3,720,631 tokens, 1938 s) [Lab], but the first CI of its pull request was red by the setup, and the agent spent one of its two tries on it. A fixture runs once. With the fault, a fixture that has a red CI of its own has one try left and may park, and every check loop shows a red try from the same made cause. The figures of item 2 and of the `DONE` list in 4.12 (44 lines, 8 changed lines, five commits) are those of #1861 and stay as its record.
+
+    ROLE: build
+    GOAL: the `base.patch` of the five replayed fixtures also gives the job `changes` the right to read a pull request, so that the first CI of a pull request in the private replay repository is not red by the setup.
+    CONTEXT: Rules: docs/superpowers/plans/2026-12-23-overnight-packages-4.md, section 3. Branch `claude/sim-replay-bases-2` from `origin/staging`. One slice. It is wanted soon: the lab's replay run waits for it after fixture 1707.
+      - What is known. In `rjskene/pipeline-replay` the first CI of fixture 1706's pull request was red in the job `changes`: `dorny/paths-filter@v3`, "Resource not accessible by integration" [Read: run 51378819835]. The bases' `.github/workflows/ci.yml` has no `permissions:` at all, and a private repository's token cannot list a pull request's files without `pull-requests: read`. On a push the job reads git and passes, so the base's own CI was green. The agent of that run added `permissions:` with `contents: read` and `pull-requests: read` to the job `changes`; the next two runs of the pull request and the push after the merge passed that job [Read: runs 51379855553, 51383380079, 51384664233]. That cost one of the two tries of the check loop, and it would in every fixture.
+      - 1. The five files dev/sim/replay/1703, 1705, 1706, 1707 and 1708 `base.patch` get the same new content, 47 lines. It is the output of `git diff` in a scratch checkout of base `cf5ada7c52fd` after today's patch is applied (`git apply`) and these three lines are put into `.github/workflows/ci.yml` right after the `runs-on:` line of the job `changes`, at that line's depth: `permissions:`, then, two spaces deeper, `contents: read` and `pull-requests: read`. No comment and no other line. The other two jobs get no `permissions:`. All of this works as written [Tried, in a scratch clone, with the push of all five fixtures against a bare repository]; the five commits are in the `DONE` list.
+      - 2. dev/sim/README.md, the row of `base.patch` in the table of a fixture's files: it says that the patch holds what the base needs for a green CI of its own and of its pull requests. Nothing else there changes.
+      - No test changes: tests/test-sim-harvest.sh makes a patch of its own, and nothing under tests/ reads the five files' content [Checked: `grep -rn 'base\.patch' tests/`].
+      - Not here: dev/sim/harvest.sh, dev/sim/run.sh and dev/sim/lib/; the settings of the replay repository, which are the owner's; a `permissions:` block for the whole workflow; a push to either sandbox repository.
+    OWNS: dev/sim/replay/*/base.patch; dev/sim/README.md
+    OFF-LIMITS: everything else; gate files; every other file under dev/sim/; tests/; plugins/next/; docs/retros/sim/; ~/.claude/sim/; any run or push against rjskene/pipeline-calib or rjskene/pipeline-replay
+    DONE: `gh pr view <PR> --json state,baseRefName,title --jq '"\(.state) \(.baseRefName) \(.title)"'` prints `OPEN staging fix(sim): the replay bases let CI read a pull request's files`
+      - `gh pr checks <PR> --json bucket --jq '[.[] | select(.bucket != "pass" and .bucket != "skipping")] | length'` prints `0`
+      - `gh pr view <PR> --json files --jq '[.files[].path | select(test("^dev/sim/(replay/[0-9]+/base\\.patch|README\\.md)$") | not)] | length'` prints `0`
+      - `sha256sum dev/sim/replay/*/base.patch | cut -d' ' -f1 | sort -u | wc -l` prints `1`, `wc -l < dev/sim/replay/1703/base.patch` prints `47`, and `grep -c '^[-+][^-+]' dev/sim/replay/1703/base.patch` prints `11`
+      - `grep -c '^+      pull-requests: read$' dev/sim/replay/1703/base.patch` prints `1`, and `grep -c '^+    runs-on: ubuntu-24.04$' dev/sim/replay/1703/base.patch` prints `3`
+      - `d=$(mktemp -d); git init -q --bare "$d/r.git"; for n in 1703 1705 1706 1707 1708; do bash dev/sim/harvest.sh --push dev/sim/replay/$n --to "$d/r.git" 2>/dev/null | sed 's/.* patched=//' | cut -c1-12; done` prints `d6b922de7dea`, `94ed667f00c5`, `fa3cbccdabd1`, `cfa399eeb1a7` and `a6aec57f3e11`, one to a line; another id means another patch and is a departure to explain
+      - `bash tests/test-sim-harvest.sh` and `bash tests/test-sim-fixtures.sh` exit 0, each in a call of its own
+      - `bash scripts/check-cross-cutting-guards.sh 2>&1 | grep -c '^check-cross-cutting-guards: ok$'` prints `1`
+      - `gh pr view <PR> --json body --jq .body | grep -c '^## Departures from this plan$'` prints `1`
+
 ## 5. What the figures say
 
 Three `core` runs on harness `ecdd7c46` [Tried: `dev/sim/run.sh --usage` on the three result files, and counted from the transcripts].
@@ -125,6 +160,7 @@ Three `core` runs on harness `ecdd7c46` [Tried: `dev/sim/run.sh --usage` on the 
 | Not new bases from after #1701 | left out | five new fixtures, each to be harvested and judged; the five there are sound |
 | A red base | no session; the fixture is aborted and named | a session on it would spend its tokens on tests the issue never named |
 | How long the driver waits for a base's CI | 1800 seconds | the first run in the new repository started 190 seconds after the push and took 6 minutes [Lab, Read] |
+| The token's rights in the replay repository | three lines in the patch, on the job `changes` only | the repository's settings are the owner's; the agent's own fix, the same three lines, was green on the runner |
 | The replay run | the smallest fixture first, then one call each, with two limits | no replayed issue has run; the owner allowed the run without an estimate |
 | The limits | 12M tokens for the first fixture, 40M for all | about twice the baseline's largest fixture; about a quarter more than the middle `core` run |
 
@@ -155,13 +191,16 @@ Nothing new to decide. For question 7.1 of the first round, a second baseline, t
 - **A fresh subagent** read both briefs and the amended paragraph against the tree and the scratch copy, without running a test: no file forced outside an `OWNS`, no `DONE` line that prints something else, seven wrong statements and ten doubts. All are taken into this version or stand as lines of section 10.
 - **No `OWNS` path** of 4.12 is in an open pull request, in the `OWNS` of 4.9 or a gate file, and each that is no pattern exists. The session guard's dry run accepts both briefs for their roles and refuses each without `DONE:`, and 4.12 without `OWNS:`.
 
+- **Brief 4.14** [Read, Tried]: the red job and the green ones after the agent's fix, from the runs of `rjskene/pipeline-replay`, read only. The new patch was made in a scratch clone of the first base; the merged dev/sim/harvest.sh pushed it for all five fixtures to a bare repository, twice, with the same five commits, each a change of the two files; dev/sim/check-fixture.sh accepts a folder with it. The session guard's dry run accepts the brief and refuses it without `DONE:` and without `OWNS:`.
+
 ## 10. Not verified
 
-- **That the older image takes the rest of the chance failures away.** It rests on what `od` does on this machine and on the tools named in the broken pipes. No CI ran on `ubuntu-24.04` for this document. Item 1 of 4.13 is the test, and it costs no token.
+- **That the older image takes the rest of the chance failures away.** It rests on what `od` does on this machine and on the tools named in the broken pipes. No CI ran on `ubuntu-24.04` for this document. Item 1 of 4.13 is the test, and it costs no token. **Since tried** [Lab]: the three runs of the first patched base were green on that image, with 0, 3 and 0 test files failing in the parallel pass. The three of the second run (test-plan-issue-classifies-inline.sh, test-resolve-execute-dispatch.sh, test-run-retro.sh) each had a broken pipe of `cat` or `printf`, none of `od`, and all passed in the retry. So the older image does not take the chance failures away; the helper's line does take away the one that failed twice, and the retry caught the rest.
 - **That the bases' test suite passes on the `ubuntu-24.04` image at all.** It passes daily on this machine, which is Ubuntu 24.04.3 with `jq` 1.7.
 - **Which tool the image `ubuntu-26.04` has behind `od` and `cat`,** and so why they write in pieces there.
 - **Whether GitHub lists a workflow run for a pushed commit before its first job starts,** and so whether `seen_after` is the time the lab saw (190 seconds). The gate does not depend on it.
 - **The new test cases of 4.12:** tried as rough cases in the scratch copy, not written as the brief words them. Not tried at all: a base that turns green on a later read, a read that fails, and every case of the harvest test.
 - **What GitHub does when the same commit is pushed to `staging` again,** and that a run started again shows as one run with its new conclusion. Item 3 of 4.13 rests on both.
 - **The minutes of CI a private repository may use** on the owner's account. One CI run of the pipeline's suite took 6 minutes there.
+- **The three lines of 4.14 as a patch on a base** in the replay repository: seen there only as the agent's edit, which has a comment more. What that one try cost in tokens was not read.
 - **Everything tagged [Lab].**
