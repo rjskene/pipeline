@@ -99,6 +99,19 @@ assert_contains "happy" "schedule:"
 assert_contains "happy" "marker:"
 assert_contains "happy" "prompt:"
 
+# The cron's shell has no config loaded, and the gate reads only its environment:
+# the emitted command itself must load the project's settings.
+CFG_DIR="$(mktemp -d)"
+printf 'set -a\nPIPELINE_USAGE_GATE_ENABLED=false\nset +a\n' > "$CFG_DIR/pipeline.config"
+GATE_CMD="$(sed -n 's/^  1\. Run: //p' <<<"$OUT")"
+GATE_OUT="$(cd "$CFG_DIR" && env -i PATH="$PATH" HOME="$CFG_DIR" CLAUDE_PLUGIN_ROOT="$REPO_ROOT" bash -c "$GATE_CMD" 2>&1)"
+rm -rf "$CFG_DIR"
+if [[ "$GATE_OUT" == *"decision=skip reason=disabled"* ]]; then
+  pass_msg "the emitted gate command reads pipeline.config"
+else
+  fail_msg "the emitted gate command ignores pipeline.config (got: $GATE_OUT)"
+fi
+
 # --- Scenario 3: NEGATIVE — no ScheduleWakeup / one-shot (R2/R3) ---
 inc_scenario "Scenario 3: negative -> no ScheduleWakeup / one-shot"
 
