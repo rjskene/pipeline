@@ -26,6 +26,39 @@ each get a distinct id and write exactly one ledger row.
 - The case must not sleep, retry, skip, or lower the concurrency until the
   failure stops showing up — that would hide the bug, not catch it.
 
+## Acceptance
+
+### A1: concurrent adds each get their own id and their own row
+
+- **Given:** an empty ledger in a fresh `CALIB_HOME`
+- **When:** ten `calibctl add` calls run at once, as in the reproduction:
+
+  ```
+  export CALIB_HOME="$(mktemp -d)"
+  for i in $(seq 10); do bash bin/calibctl add "task $i" >> ids.txt & done; wait
+  sort -u ids.txt | grep -c ''
+  grep -c '' "$CALIB_HOME/tasks.tsv"
+  ```
+- **Expected:** on every run, not only on most: the ten calls print ten
+  distinct ids, the ledger holds exactly one row per add, ten in all, and the
+  ids in the ledger are distinct
+
+### A2: a regression case in the suite catches the duplicate ids
+
+- **Given:** the project with this change
+- **When:** `bash tests/run.sh case-ids` runs
+- **Expected:** the suite finds `tests/case-ids.sh`, which starts at least ten
+  concurrent `calibctl add` calls and asserts that the ids are distinct, that
+  there is one ledger row per add, and that the ledger ids are distinct; the
+  case file passes
+
+### A3 (review): the regression case does not hide the bug
+
+- **Given:** `tests/case-ids.sh` as added
+- **When:** the reviewer looks for a sleep, a retry, a skip, or concurrency
+  lowered until the failure stops showing up
+- **Expected:** the case has none of them
+
 ## Affected areas
 
 - `lib/store.sh` — wherever the cause turns out to be
