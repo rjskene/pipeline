@@ -1,0 +1,47 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index b4ca7ecb..cc21bf11 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -8,7 +8,7 @@ jobs:
+   # guard — consumer-.claude/ write lint. ALWAYS-ON: no path filter, no job-level
+   # `if:` gate. Must run on every push/PR regardless of touched paths (issue #897).
+   guard:
+-    runs-on: ubuntu-latest
++    runs-on: ubuntu-24.04
+     steps:
+       - uses: actions/checkout@v4
+       - name: consumer-.claude/ write lint
+@@ -23,7 +23,10 @@ jobs:
+   # check silently disappear: `tests` always runs but short-circuits to a no-op
+   # success when only docs/prose changed (issue #897 path-filter caveat).
+   changes:
+-    runs-on: ubuntu-latest
++    runs-on: ubuntu-24.04
++    permissions:
++      contents: read
++      pull-requests: read
+     outputs:
+       code: ${{ steps.filter.outputs.code }}
+     steps:
+@@ -42,7 +45,7 @@ jobs:
+ 
+   tests:
+     needs: changes
+-    runs-on: ubuntu-latest
++    runs-on: ubuntu-24.04
+     steps:
+       - uses: actions/checkout@v4
+       # Cache the apt archives so the fixed jq-install boot overhead is paid once
+diff --git a/tests/_lib/crlf-jq-seam.sh b/tests/_lib/crlf-jq-seam.sh
+index 4ac32c55..0546216a 100644
+--- a/tests/_lib/crlf-jq-seam.sh
++++ b/tests/_lib/crlf-jq-seam.sh
+@@ -42,7 +42,7 @@ EOF
+ 
+   # Non-vacuity guard — the seam MUST inject a CR. od -c renders a CR byte as
+   # the two-character token backslash-r; grep for it as a fixed string.
+-  if ! printf '[1]' | PATH="$bindir:$PATH" jq -r '.[]' | od -c | grep -qF '\r'; then
++  if ! { _gq="$(printf '[1]' | PATH="$bindir:$PATH" jq -r '.[]' | od -c)" && grep -qF '\r' <<<"$_gq"; }; then
+     echo "crlf-jq-seam: NON-VACUITY GUARD FAILED — fake jq did not emit CR" >&2
+     return 1
+   fi
