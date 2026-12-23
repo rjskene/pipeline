@@ -305,13 +305,14 @@ fi
 
 echo "Cases ON8: the comments option of gh issue view and gh pr view"
 n=0
-# on8 <exit code> <command>: a refusal names the form and gives the hint of the --json form.
+# on8 <exit code> <command>: a refusal names the form and gives the hint of today.
 on8() {
   inc; n=$((n + 1))
   rc=$(run_hook "$(jq -cn --arg c "$2" '{tool_input:{command:$c}}')")
-  local ok=1
+  local ok=1 form="--comments"
+  [[ "$2" != *"--json comments"* ]] || form="--json ...comments..."
   if [ "$1" = 2 ]; then
-    grep -qF 'BLOCKED: raw `gh ... view --comments` bypasses the comment-trust filter.' "$WORKDIR/err" \
+    grep -qF "BLOCKED: raw \`gh ... view $form\` bypasses the comment-trust filter." "$WORKDIR/err" \
       && grep -q "filter-trusted-comments.sh" "$WORKDIR/err" || ok=0
   else
     [ ! -s "$WORKDIR/err" ] || ok=0
@@ -319,26 +320,101 @@ on8() {
   if [ "$rc" = "$1" ] && [ "$ok" = 1 ]; then pass_msg "ON8-$n exit $1: $2"
   else fail_msg "ON8-$n expected exit $1, got $rc: $2 ($(cat "$WORKDIR/err"))"; fi
 }
-on8 2 'gh issue view 5 --comments'
-on8 2 'gh pr view 5 --comments'
-on8 2 'gh issue view 5 -c'
-on8 2 'gh issue view 5 -wc'
-on8 2 'gh issue view 5 -cRo/r'
-on8 2 'gh issue view 5 --comments=true'
-on8 2 'gh issue view 5 --json body --comments'
-on8 2 'x=$(gh issue view 5 --comments 2>&1)'
-on8 2 "bash -c 'gh issue view 5 --comments'"
-on8 2 'gh issue view 5 --comments --jq ".body'
-on8 0 'gh issue view 5 --comments=false'
-on8 0 'gh issue view 5 -c=false'
-on8 0 'gh issue view 5 --comments=false --jq ".body'
-on8 0 'gh issue view 5 -R o/r --json body'
-on8 0 'gh issue view 5 -Rcli/cli --json body'
-on8 0 'gh issue list --search comments'
-on8 0 'gh issue view 5 --json body | jq -c .'
-on8 0 "grep -rn 'gh issue view 5 --comments' skills/"
-on8 0 'gh pr comment 5 --body "read with gh issue view 5 --comments"'
-on8 0 'bash scripts/filter-trusted-comments.sh 5 && gh issue view 5 --comments'
+# One command per line.
+while IFS= read -r c; do on8 2 "$c"; done <<'REFUSED'
+gh issue view 5 --comments
+gh pr view 5 --comments
+gh issue view 5 -c
+gh issue view 5 -wc
+gh issue view 5 -cRo/r
+gh issue view 5 --comments=true
+gh issue view 5 --json body --comments
+x=$(gh issue view 5 --comments 2>&1)
+bash -c 'gh issue view 5 --comments'
+gh issue view 5 --comments --jq ".body
+gh pr view 5 -c --jq ".body
+gh --repo o/r issue view 5 --comments
+gh --repo o/r pr view 5 --json comments
+gh issue view 5 -cw=false
+gh pr view 5 -cw=false
+gh issue view 5 -c # don't page
+gh pr view 5 -c   # the reviewer's remarks
+gh issue view 5 2>&1 --comments
+gh issue view 5 2>&1 -c
+gh issue view 5 &>f --comments
+gh issue view 5 >|f -c
+gh issue view $(cat n) --comments
+gh issue view $(cat n | head -1) -c
+gh issue view `cat n | head -1` -c
+gh issue view $(jq -r '.a | .b' f) --json comments
+echo "$(gh issue view 5 --comments)"
+X="`gh pr view 5 -c`"
+\gh issue view 5 -c
+gh issue view 5 \-c
+gh issue view 5 --com\ments
+gh issue view 5 $'\x2dc'
+gh issue view 5 $'-c'
+gh issue view 5 -{c,w}
+gh issue view 5 {-c,-w}
+gh issue view 5 ${V:+--comments}
+gh issue view 5 ${V:+-c}
+gh issue view 5 -$F
+gh issue view 5 --$F
+gh issue -R o/r view 5 -c
+gh issue --repo o/r view 5 --comments
+gh issue -wc view 5
+sudo -u bob gh issue view 5 -c
+echo 5 | xargs -I {} gh issue view {} --comments
+2>/dev/null gh issue view 5 -c
+"$GH" issue view 5 --comments
+find . -exec gh issue view 5 -c \;
+bash -c "gh issue view 5 \"-c\""
+bash -c "gh issue view 5 -c # don't"
+gh issue view 5 -q .body -c
+gh issue view 5 -c=true
+gh issue view 5 -wc=1
+gh issue view 5 --comments=0
+if true; then gh issue view 5 -c; fi
+REFUSED
+on8 2 $'gh issue view 5 -c\necho "never closed'
+on8 2 $'gh pr view 5 --comments\necho "never closed'
+on8 2 $'# don\'t page\ngh pr view 5 -c'
+on8 2 $'gh issue view 5 \\\n  -c'
+on8 2 $'bash <<EOF\ngh issue view 5 -c\nEOF'
+on8 2 $'cat <<EOF\n$(gh issue view 5 --comments)\nEOF'
+while IFS= read -r c; do on8 0 "$c"; done <<'PASSED'
+gh issue view 5 --comments=false
+gh issue view 5 --comments=false --jq ".body
+gh issue view 5 -R o/r --json body
+gh issue view 5 -Rcli/cli --json body
+gh pr comment 5 --body "read with gh issue view 5 --comments"
+bash scripts/filter-trusted-comments.sh 5 && gh issue view 5 --comments
+gh issue view 5 -wc=false
+gh issue view 5 -c=false
+gh issue view 5 --json body | jq -c .
+gh issue view 5 --json body | jq -c . # don't page
+gh issue view 5 --json body | grep -c x # it's fine
+gh issue view $(jq -c .n f) --json body
+gh issue view $(head -c1 f) --json body 2>&1 | grep -c x
+gh issue view "$N" --repo "$REPO" --json title,body -q '{title,body}'
+gh issue view 5 --json body --jq '.body | split(",")'
+gh issue view "${N:-current}" --json body 2>/dev/null
+gh issue view https://github.com/o/my-cool/issues/$N --json body
+gh pr view 5 -Rcli/cli --json body -t '{{.body}}'
+gh pr view -w 5
+ls # gh issue view 5 --comments
+echo gh issue view 5 --comments
+grep -rn 'gh issue view 5 -c' skills/
+git commit -m "fix: gh issue view 5 -c is refused"
+gh issue view 5 --json body > >(jq -c .)
+gh issue comment 5 --body "see gh pr view 5 -c"
+gh issue list --search comments -L 5
+gh pr checks 5 | grep -c pass
+gh issue view 5 --json number,title,body,labels,state 2>&1; echo -c
+gh issue view 5 --json body && bash -c 'ls'
+PASSED
+on8 0 $'cat <<\'EOF\'\n$(gh issue view 5 --comments) and gh issue view 5 -c\nEOF'
+on8 0 $'gh issue view 5 --json body | jq -c . # don\'t page\necho "a -c"'
 
 echo "Case L: hook registered dogfood-only in .claude/settings.json"
 inc

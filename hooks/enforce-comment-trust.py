@@ -12,7 +12,8 @@ Blocked (exit 2 + BLOCKED: stderr):
   - `gh pr view ... --json <fields>`    where `comments` is one of the fields
     (both the `--json body,comments` and `--json=body,comments` forms)
   - `gh issue view ...` and `gh pr view ...` with `--comments` or its short
-    form `-c`, also among other short options; `--comments=false` passes
+    form `-c`, also among other short options; `--comments=false` passes. A
+    word in an option's place that cannot be read for certain counts as one
   - any command invoking `fetch-issue-attachments.sh`
 
 Allowed (exit 0):
@@ -25,11 +26,15 @@ Scope: decides from DEQUOTED SEGMENTS (hooks/command_mask.py: `segments()`,
 depth-1 recursion into a `-c`/`eval` operand) rather than a whole-text regex,
 so a raw form living only in a quoted/heredoc/pattern operand is not a
 command; an unterminated quote falls back to the pre-#1321 whole-text scan
-(`_legacy_scan`, fail closed, never fewer blocks). Two further known gaps,
+(`_legacy_scan`, fail closed, never fewer blocks). What passes those checks is
+read a second time as the shell and `gh` read it (`_reads_comments_as_run`):
+without shell comments, with an open quote closed, past redirections and
+substitutions, and inside substitutions in double quotes. Known gaps,
 accepted as out of this layer's contract scope (the helper remains the
 hard-drop boundary): (1) only the first `--json` flag is inspected, though
 `gh` itself rejects duplicate `--json` flags; (2) comments read through
-`gh api` are not blocked.
+`gh api` are not blocked; (3) nor is an option that only the run brings in: a
+whole word from a variable (`gh issue view $ARGS`) or from xargs' input.
 """
 import re
 import sys
@@ -37,7 +42,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from subagent_log_utils import read_event_stdin  # noqa: E402
-from command_mask import segments, head_index  # noqa: E402
+from command_mask import (  # noqa: E402
+    segments, head_index, substitutions, mask_heredoc_bodies, _scan, _shell_input,
+)
 try:  # #1352 fail-open: a partial hook install (e.g. a legacy
     # subtree copy missing this file) must never crash a guard hook.
     from _deny_log import log_denial  # noqa: E402
@@ -77,36 +84,158 @@ def _json_field_list(command):
     return [f.strip() for f in m.group(1).split(",") if f.strip()]
 
 
-def _is_comments_option(word):
-    """True for `--comments` and its short form `-c`, alone, with a value other
-    than `false`, or in a word of short options."""
-    name, _, value = word.partition("=")
-    if value == "false":
-        return False
-    return name == "--comments" or bool(re.match(r"-(w*c|[A-Za-z]*c[A-Za-z]*$)", name))
-
-
 def _reads_comments(words):
-    """The form in which `words`, a `gh issue|pr view` segment, reads comments:
-    `--comments`, or `--json ...comments...` when the (first) `--json` field
-    list includes `comments`. None when it reads none."""
+    """True iff `words` is a `gh issue|pr view` segment whose (first)
+    `--json` field list includes `comments`."""
     i = head_index(words)
     if i == -1 or _basename(words[i]) != "gh":
-        return None
+        return False
     if words[i + 1:i + 3] not in (["issue", "view"], ["pr", "view"]):
-        return None
-    if any(_is_comments_option(w) for w in words[i + 3:]):
-        return "--comments"
-    for j in range(i + 3, len(words)):
-        w = words[j]
+        return False
+    return _json_comments(words[i + 3:])
+
+
+def _json_comments(args):
+    """True iff the first `--json` field list of `args` includes `comments`."""
+    for j, w in enumerate(args):
         if w == "--json":
-            fields_str = words[j + 1] if j + 1 < len(words) else ""
+            fields_str = args[j + 1] if j + 1 < len(args) else ""
         elif w.startswith("--json="):
             fields_str = w[len("--json="):]
         else:
             continue
         fields = [f.strip() for f in fields_str.split(",") if f.strip()]
-        return "--json ...comments..." if "comments" in fields else None
+        return "comments" in fields
+    return False
+
+
+def _may_become_option(word):
+    """True when the shell can make a comments option of `word`, which does not
+    start with a dash: an escape in $'...', a list in braces, an option inside
+    `${...}`. `$N` alone is taken for what it stands for."""
+    word = word.replace(":-", ":")  # the default in `${N:-current}`, no option
+    return bool(re.search(
+        r"\\[0-9xuU]|\{[^}]*(?:,|\.\.)|IFS|(?<!\w)-(?:-comments|[A-Za-z]*c[A-Za-z]*)(?!\w)", word))
+
+
+def _comments_option(args):
+    """True when `args`, the words after `gh issue|pr view`, ask for comments,
+    or hold a word in an option's place that cannot be read for certain."""
+    is_value = False
+    for w in args:
+        was_value, is_value = is_value, False
+        if w.startswith("--"):
+            name, _, value = w.partition("=")
+            if name == "--comments" and value != "false":
+                return True
+            if not was_value:
+                if not re.fullmatch(r"--[a-z-]*", name):
+                    return True
+                is_value = w in ("--jq", "--template", "--json", "--repo")
+        elif w.startswith("-"):
+            if re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", w):
+                return True
+            for k, letter in enumerate(w[1:], 2):
+                if letter in "qtR":  # the rest is its value, else the next word
+                    is_value = not was_value and k == len(w)
+                    break
+                if letter == "c" and w[k:] != "=false":
+                    return True
+                if not letter.isalpha() and not was_value:
+                    return True
+                if w[k:k + 1] == "=":  # a value belongs to the letter before it
+                    break
+        elif not was_value and _may_become_option(w):
+            return True
+    return False
+
+
+def _view_args(words):
+    """The words after `gh` of each `gh issue|pr view` in a segment, without
+    those two. `gh` need not come first (`xargs -I {} gh`, `find -exec gh`) and
+    takes options before `view` too; a word from a variable may be `gh`."""
+    if words and _basename(words[0]) in ("echo", "printf"):
+        return
+    for i, w in enumerate(words):
+        if w.startswith("#"):
+            return
+        if _basename(w) not in ("gh", "gh.exe") and "$" not in w:
+            continue
+        names, after_option = [], False
+        for j in range(i + 1, len(words)):
+            if words[j].startswith("-"):
+                after_option = True
+            elif words[j] in (("view",) if names else ("issue", "pr")):
+                names.append(j)
+                after_option = False
+                if len(names) == 2:
+                    yield [x for k, x in enumerate(words[i + 1:], i + 1) if k not in names]
+                    break
+            elif after_option:
+                after_option = False
+            else:
+                break
+
+
+def _closed(text):
+    """`text` without its shell comments and with an open quote closed, so that
+    _scan can read it; quotes are read as _scan reads them."""
+    out, quote, i = [], "", 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and quote != "'":
+            if i + 1 < len(text):
+                out.append(text[i:i + 2])
+            i += 2
+            continue
+        if quote:
+            if ch == quote[-1]:
+                quote = ""
+        elif text.startswith("$'", i):
+            quote = "$'"
+            out.append("$")
+            i += 1
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#" and (i == 0 or text[i - 1] in " \t\n;&|()"):
+            while i < len(text) and text[i] != "\n":
+                i += 1
+            continue
+        out.append(text[i])
+        i += 1
+    return "".join(out) + quote[-1:]
+
+
+def _in_one_piece(text, inner):
+    """`text` with each of its substitutions `inner` as one word and without the
+    `&` and `|` of a redirection, at which _scan would end the command."""
+    for sub in sorted(set(inner), key=len, reverse=True):
+        for left, right in (("$(", ")"), ("<(", ")"), (">(", ")"), ("`", "`")):
+            text = text.replace(left + sub + right, "$_")
+    return re.sub(r"[<>]&|&>|>\|", "> ", text)
+
+
+def _reads_comments_as_run(command):
+    """The form in which any `gh issue|pr view` that `command` runs reads
+    comments, or None. Every reading of a text counts, so that a wrong one hides
+    nothing that another one shows."""
+    if "view" not in re.sub(r"\\\n|[\\\"']", "", command):
+        return None  # most commands: spares them the readings below
+    texts = [command]
+    for text in texts:  # grows by the texts that the shell runs in turn
+        masked = mask_heredoc_bodies(text)
+        closed = _closed(masked)
+        inner = substitutions(text) + substitutions(closed)  # a heredoc body holds some too
+        for reading in (masked, closed, _in_one_piece(closed, inner)):
+            scanned = _scan(reading, unescape=True)
+            for _, words in scanned[0] if scanned else []:
+                for args in _view_args(words):
+                    if _json_comments(args):
+                        return "--json ...comments..."
+                    if _comments_option(args):
+                        return "--comments"
+                inner.append(_shell_input(words))
+        texts += [t for t in dict.fromkeys(inner) if t and t not in texts]
     return None
 
 
@@ -124,26 +253,27 @@ def _invokes_attachments(words):
     return any(_basename(c) == "fetch-issue-attachments.sh" for c in candidates)
 
 
+def _deny_form(form, command, tool_name, session_id):
+    reason = (
+        f"BLOCKED: raw `gh ... view {form}` bypasses "
+        "the comment-trust filter.\n" + HELPER_HINT
+    )
+    print(reason, file=sys.stderr)
+    log_denial("enforce-comment-trust", tool_name, reason, command,
+                session_id=session_id)
+    return 2
+
+
 def _legacy_scan(command: str, tool_name: str = "Bash", session_id=None) -> int:
     """Pre-#1321 whole-text scan - used ONLY when segments() cannot parse the
     command (unterminated quote). Fail closed: never fewer blocks than
     before #1321."""
     if re.search(r"\bgh\s+(?:issue|pr)\s+view\b", command):
         fields = _json_field_list(command)
-        form = None
         if fields and "comments" in fields:
-            form = "--json ...comments..."
-        elif re.search(r"\bgh\s+(?:issue|pr)\s+view\b.*--comments(?!=false\b)(?![\w-])", command, re.S):
-            form = "--comments"
-        if form:
-            reason = (
-                f"BLOCKED: raw `gh ... view {form}` bypasses "
-                "the comment-trust filter.\n" + HELPER_HINT
-            )
-            print(reason, file=sys.stderr)
-            log_denial("enforce-comment-trust", tool_name, reason, command,
-                        session_id=session_id)
-            return 2
+            return _deny_form("--json ...comments...", command, tool_name, session_id)
+        if re.search(r"\bgh\s+(?:issue|pr)\s+view\b.*--comments(?!=false\b)(?![\w-])", command, re.S):
+            return _deny_form("--comments", command, tool_name, session_id)
     if "fetch-issue-attachments.sh" in command:
         reason = (
             "BLOCKED: direct `fetch-issue-attachments.sh` bypasses the "
@@ -174,19 +304,13 @@ def main():
 
     segs = segments(command)
     if segs is None:
-        return _legacy_scan(command, tool_name=tool_name, session_id=session_id)
+        rc = _legacy_scan(command, tool_name=tool_name, session_id=session_id)
+        if rc:
+            return rc
 
-    for _, words in segs:
-        form = _reads_comments(words)
-        if form:
-            reason = (
-                f"BLOCKED: raw `gh ... view {form}` bypasses "
-                "the comment-trust filter.\n" + HELPER_HINT
-            )
-            print(reason, file=sys.stderr)
-            log_denial("enforce-comment-trust", tool_name, reason, command,
-                        session_id=session_id)
-            return 2
+    for _, words in segs or []:
+        if _reads_comments(words):
+            return _deny_form("--json ...comments...", command, tool_name, session_id)
         if _invokes_attachments(words):
             reason = (
                 "BLOCKED: direct `fetch-issue-attachments.sh` bypasses the "
@@ -197,6 +321,9 @@ def main():
                         session_id=session_id)
             return 2
 
+    form = _reads_comments_as_run(command)
+    if form:
+        return _deny_form(form, command, tool_name, session_id)
     return 0
 
 
