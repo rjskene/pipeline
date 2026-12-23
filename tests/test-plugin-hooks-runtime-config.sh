@@ -16,8 +16,8 @@ note_pass() { PASS=$((PASS + 1)); }
 
 # --- Sandbox 1: enforce-base-branch.py reads PIPELINE_BASE_BRANCH ---
 SANDBOX1=$(mktemp -d)
-SANDBOX3="" SANDBOX4=""
-trap 'rm -rf "$SANDBOX1" "$SANDBOX3" "$SANDBOX4"' EXIT
+SANDBOX3="" SANDBOX4="" SANDBOX5=""
+trap 'rm -rf "$SANDBOX1" "$SANDBOX3" "$SANDBOX4" "$SANDBOX5"' EXIT
 cat > "$SANDBOX1/pipeline.config" <<'EOF'
 PIPELINE_BASE_BRANCH="custom-base"
 PIPELINE_WORKTREE_PREFIX="alt"
@@ -109,6 +109,38 @@ expect_cfg 'False' "c.headless()" PIPELINE_HEADLESS=false
 sed -i '/^PIPELINE_HEADLESS=/d' "$SANDBOX4/pipeline.config"
 expect_cfg 'True' "c.headless()" PIPELINE_HEADLESS=true
 expect_cfg 'False' "c.headless()"
+
+# --- Sandbox 5: a comment after an unquoted value, and `export` ---
+# The scripts source this file, so bash says what each line means: every value is
+# asked of the reader and of bash.
+SANDBOX5=$(mktemp -d); SANDBOX4_WAS="$SANDBOX4"; SANDBOX4="$SANDBOX5"
+printf '%s\n' 'PIPELINE_BASE_BRANCH=staging   # the base' 'PIPELINE_LOGS_ENABLED=true # on' \
+  'export PIPELINE_NEXT_BRANCH=next' 'export PIPELINE_RELEASE_BRANCH="main"   # release' 'PIPELINE_REPO=a#b' \
+  'PIPELINE_LABELS_HUMAN=   # nothing' $'PIPELINE_HEADLESS=true\t# tab' \
+  'export PIPELINE_TEST_CMD=first PIPELINE_OTHER=x' 'export PIPELINE_NEXT_LABEL=old' 'PIPELINE_NEXT_LABEL=new' \
+  > "$SANDBOX5/pipeline.config"
+expect_both() {  # <expected> <key>
+  local got
+  expect_cfg "$1" "c.read('$2', 'unset')"
+  got=$(env -i "$BASH" -c '. "$1"; echo "${!2-unset}"' _ "$SANDBOX5/pipeline.config" "$2")
+  if [ "$got" = "$1" ]; then note_pass; else note_fail "bash reads '$got' for $2, expected '$1'"; fi
+}
+expect_both staging PIPELINE_BASE_BRANCH
+expect_both true PIPELINE_LOGS_ENABLED
+expect_both next PIPELINE_NEXT_BRANCH
+expect_both main PIPELINE_RELEASE_BRANCH
+expect_both 'a#b' PIPELINE_REPO
+expect_both '' PIPELINE_LABELS_HUMAN
+expect_both true PIPELINE_HEADLESS
+expect_cfg 'True' "c.headless()"
+# Of two words on an `export` line the value is the first, and a later line wins.
+expect_both first PIPELINE_TEST_CMD
+expect_both new PIPELINE_NEXT_LABEL
+# These read as before: a `#` in quotes, and an `export` that only bash can expand.
+printf '%s\n' "PIPELINE_REPO=a'b # c'" 'export PIPELINE_BASE_BRANCH="${PIPELINE_BASE_BRANCH:-main}"' > "$SANDBOX5/pipeline.config"
+expect_cfg "a'b # c'" "c.read('PIPELINE_REPO')"
+expect_cfg main "c.read('PIPELINE_BASE_BRANCH', 'main')"
+SANDBOX4="$SANDBOX4_WAS"
 
 # --- Invariant: renamed plain .py files exist, old .template files do not ---
 for f in enforce-base-branch.py; do
