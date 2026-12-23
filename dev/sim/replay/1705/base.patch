@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
-index b4ca7ecb..87bfeefb 100644
+index b4ca7ecb..cc21bf11 100644
 --- a/.github/workflows/ci.yml
 +++ b/.github/workflows/ci.yml
 @@ -8,7 +8,7 @@ jobs:
@@ -11,16 +11,19 @@ index b4ca7ecb..87bfeefb 100644
      steps:
        - uses: actions/checkout@v4
        - name: consumer-.claude/ write lint
-@@ -23,7 +23,7 @@ jobs:
+@@ -23,7 +23,10 @@ jobs:
    # check silently disappear: `tests` always runs but short-circuits to a no-op
    # success when only docs/prose changed (issue #897 path-filter caveat).
    changes:
 -    runs-on: ubuntu-latest
 +    runs-on: ubuntu-24.04
++    permissions:
++      contents: read
++      pull-requests: read
      outputs:
        code: ${{ steps.filter.outputs.code }}
      steps:
-@@ -42,7 +42,7 @@ jobs:
+@@ -42,7 +45,7 @@ jobs:
  
    tests:
      needs: changes
