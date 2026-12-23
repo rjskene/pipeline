@@ -4,13 +4,15 @@
 #
 # LINE ORDER IS LOAD-BEARING — do not reorder:
 #   PR derivation (fail-closed) -> TOCTOU baseRefName re-read (refuses all but
-#   the base branch and the next branch) -> re-gate
+#   the base branch and the next branch) -> head commit read (before the gate,
+#   so a later push is never merged unjudged) -> re-gate
 #   (auto_merge_should_fire on live PR state; it alone decides whether the issue
 #   is routed to the next branch, so that rule has no copy here;
 #   non-green => MERGE: reason=<token>, no merge) -> guarded
-#   `gh pr merge --merge --delete-branch` (synchronous, never auto-merge; a
-#   "Head branch is out of date" refusal sleeps, re-gates and retries, bounded
-#   by PIPELINE_MERGE_RETRY_MAX) -> merge
+#   `gh pr merge --merge --delete-branch --match-head-commit <the head read>`
+#   (synchronous, never auto-merge; GitHub refuses it for any other head; a
+#   "Head branch is out of date" refusal sleeps, re-reads the head, re-gates and
+#   retries, bounded by PIPELINE_MERGE_RETRY_MAX) -> merge
 #   SHA capture -> screenshot-URL rewrite (after the SHA it pins to, before the
 #   footer) -> `Auto-merged:` footer -> green MERGE: line (before the label flip,
 #   so the fail-loud exit below can never hide a completed merge) -> closing
@@ -28,7 +30,8 @@ usage() {
   cat <<'USAGE'
 Usage: fullsend-merge-green.sh <N>...
 
-Merges each greenlit issue's PR and prints ONE line per issue:
+Merges each greenlit issue's PR, at the head commit read before the gate's last check
+(--match-head-commit), and prints ONE line per issue:
   MERGE: issue=#<N> pr=#<P> reason=<green|block-base-mismatch|block-no-pr|block-merge-failed|<any fullsend-gate.sh block-* token or no-verdict>> [sha=<sha>] [detail="<first stderr line, <=120 chars>"]
 Every block-* / no-verdict line still needs fullsend-block-merge.sh. Exit 1 only on a
 genuine `gh issue close` failure (fail-loud).
@@ -59,6 +62,17 @@ case "$CR_STATE" in
   no-log-dir|unresolvable-root) echo "NOTE: capability arm skipped/DORMANT: $CR_LINE" >&2 ;;
 esac
 
+# head_commit <pr>: the commit at the PR's head; nothing after three failed reads.
+head_commit() {
+  local oid try
+  for try in 1 2 3; do
+    [ "$try" = 1 ] || sleep "${PIPELINE_MERGEABILITY_POLL_SECS:-5}"
+    oid=$(gh pr view "$1" --repo "$PIPELINE_REPO" --json headRefOid --jq .headRefOid 2>/dev/null) || continue
+    [ -z "$oid" ] || { printf '%s\n' "$oid"; return 0; }
+  done
+  return 1
+}
+
 for N in "$@"; do
   ISSUE="$N"
   fullsend_resolve_pr "$N"
@@ -71,18 +85,22 @@ for N in "$@"; do
     REASON="block-base-mismatch"
     echo "MERGE: issue=#$ISSUE pr=#$PR_NUM reason=$REASON"; continue
   fi
+  HEAD_OID=$(head_commit "$PR_NUM") \
+    || { echo "MERGE: issue=#$ISSUE pr=#$PR_NUM reason=block-merge-failed detail=\"head commit not read\""; continue; }
   REGATE=$(auto_merge_should_fire "$ISSUE" "$PR_NUM")
   [ "$REGATE" = green ] || { echo "MERGE: issue=#$ISSUE pr=#$PR_NUM reason=$REGATE"; continue; }
   MAX=${PIPELINE_MERGE_RETRY_MAX:-3}; SECS=${PIPELINE_MERGEABILITY_POLL_SECS:-5}; k=0
   while :; do
     # stderr-only capture: gh stdout stays on stdout (fd 3), MERR gets stderr.
-    { MERR=$(gh pr merge "$PR_NUM" --repo "$PIPELINE_REPO" --merge --delete-branch 2>&1 1>&3 3>&-); MRC=$?; } 3>&1
+    { MERR=$(gh pr merge "$PR_NUM" --repo "$PIPELINE_REPO" --merge --delete-branch --match-head-commit "$HEAD_OID" 2>&1 1>&3 3>&-); MRC=$?; } 3>&1
     [ -n "$MERR" ] && printf '%s\n' "$MERR" >&2
     [ "$MRC" -eq 0 ] && break
     if grep -qi 'head branch is out of date' <<<"$MERR" && [ "$k" -lt "$MAX" ]; then
       k=$((k + 1))
       echo "fullsend-merge-green: pr=#$PR_NUM merge refused (head out of date), retry $k/$MAX in ${SECS}s" >&2
       sleep "$SECS"
+      HEAD_OID=$(head_commit "$PR_NUM") \
+        || { echo "MERGE: issue=#$ISSUE pr=#$PR_NUM reason=block-merge-failed detail=\"head commit not read\""; continue 2; }
       REGATE=$(auto_merge_should_fire "$ISSUE" "$PR_NUM")
       [ "$REGATE" = green ] || { echo "MERGE: issue=#$ISSUE pr=#$PR_NUM reason=$REGATE"; continue 2; }
       continue

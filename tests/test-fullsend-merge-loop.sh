@@ -92,6 +92,7 @@ case "$1 $2" in
       *mergeStateStatus,baseRefName*)  # the real rebase check (s10)
         v="GH_BASE_$3"; printf '{"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY","baseRefName":"%s"}\n' "${!v:-$PIPELINE_BASE_BRANCH}" ;;
       *baseRefName*) v="GH_BASE_$3"; echo "${!v-$PIPELINE_BASE_BRANCH}" ;;
+      *headRefOid*) echo "${GH_HEAD-head0}" ;;
       *mergeCommit*) echo "abc$3" ;;
       *statusCheckRollup*)
         # first line of $FAKE_GATE_DIR/rollup-<P>.seq (consumed) when non-empty
