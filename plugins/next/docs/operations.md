@@ -263,6 +263,7 @@ All of it is in the main checkout, under `.claude/`, and git ignores it. `<sessi
 | `scratch/pipeline-next/check-<issue>.json`, `check-<issue>-<commit>.log` | the last check of the issue, and the log of each |
 | `scratch/pipeline-next/pr-eval-context-<issue>.md` | what the evaluator was given |
 | `scratch/pipeline-next/dispatches.jsonl` | every agent of every run, with the model it asked for and got |
+| `scratch/pipeline-next/green-loops.jsonl` | for each executor whose check ended green, how many checks that took |
 | `scratch/merge-loop/` | the logs of the merge step |
 | `logs/hook-denials.jsonl` | every command a hook refused |
 
