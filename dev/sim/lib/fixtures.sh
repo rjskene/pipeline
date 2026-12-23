@@ -57,20 +57,34 @@ select_fixtures() {
 }
 
 # read_arm: the arm's settings, in $WORK/arm. Every name must be one the plugin declares, or a
-# misspelled one would measure the defaults.
+# misspelled one would measure the defaults. Which version of a family an alias stands for is no
+# setting of the plugin: such lines go to the session alone, as PIN_ENV, and to the result, as PINS.
 read_arm() {
   local file="$SIM/arms/$ARM.env" line name
+  local pin_re='^ANTHROPIC_DEFAULT_(OPUS|SONNET|HAIKU|FABLE)_MODEL=("?)([A-Za-z0-9._:/@-]+)\2$'
+  local -A pinned=()
+  PIN_ENV=() PINS=""
   local line_re='^(PIPELINE_NEXT_[A-Z0-9_]+)=("[^"$`\]*"|[A-Za-z0-9._/:@%+,-]*)$'
   [ -f "$file" ] || die "there is no arm $ARM in dev/sim/arms/"
   : > "$WORK/arm"
   while IFS= read -r line || [ -n "$line" ]; do
     [[ "$line" =~ ^[[:space:]]*(#.*)?$ ]] && continue
+    if [[ "$line" =~ $pin_re ]]; then
+      [[ "${BASH_REMATCH[3]}" == *claude-* ]] || die "arms/$ARM.env: not a full model id: $line"
+      pinned[${BASH_REMATCH[1]}]="${BASH_REMATCH[3]}"
+      continue
+    fi
     [[ "$line" =~ $line_re ]] || die "arms/$ARM.env: not a setting of pipeline-next: $line"
     name="${BASH_REMATCH[1]}"
     grep -qE "^#? ?$name=" "$NEXT/pipeline.config.example" \
       || die "arms/$ARM.env: plugins/next/pipeline.config.example declares no $name"
     printf '%s\n' "$line" >> "$WORK/arm"
   done < "$file"
+  for name in OPUS SONNET HAIKU FABLE; do
+    [ -n "${pinned[$name]:-}" ] || continue
+    PIN_ENV+=("ANTHROPIC_DEFAULT_${name}_MODEL=${pinned[$name]}") PINS+="${PINS:+,}${name,,}:${pinned[$name]}"
+  done
+  PINS="${PINS:--}"
   resolve_roles --table > /dev/null || die "arms/$ARM.env has a value that pipeline-next refuses"
 }
 # resolve_roles <argument of next-resolve-role.sh>: under the arm alone, without a clone.

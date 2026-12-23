@@ -4,7 +4,7 @@
 # tests/fixtures/sim-run/ holds what a session leaves behind; the stub session puts it there.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
-while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(SIM_|PIPELINE_|CLAUDE)')
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(SIM_|PIPELINE_|CLAUDE|ANTHROPIC_)')
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OWN="$ROOT/tests/fixtures/sim-run"
 # shellcheck source=tests/_lib/next-gh.sh
@@ -148,6 +148,9 @@ out="$(grep '^SIM-LAUNCH ' "$TMP/out")"
 id="$(grep -oE -- '--session-id [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12} ' <<<"$out")"
 [ "$rc" = 0 ] && [ -n "$id" ] && [[ "$out" == *"cwd=$CLONE "*" claude -p /pipeline-next:run"*"--plugin-dir $CLONE-harness $id--model opus --effort medium --permission-mode auto --permission-prompts none"* ]]
 verdict 1 "the dry run prints the launch command" $? "$(why)"
+[[ "$out" == *" --strict-mcp-config --mcp-config $CLONE/.mcp.json "* ]]
+verdict 27 "the launch offers the project's own MCP servers alone" $? "$out"
+[[ "$out" != *ANTHROPIC_* ]]; verdict 25 "the defaults pin no model" $? "$out"
 [ ! -s "$TMP/gh.log" ] && [ ! -e "$TMP/claude.log" ] && [ -z "$(ls -A "$HOME/.claude")" ]
 verdict 1 "the dry run calls and writes nothing" $? "$(cat "$TMP/gh.log")"
 
@@ -174,6 +177,18 @@ echo 'PIPELINE_TEST_CMD="true"' > "$H/dev/sim/arms/other.env"
 for name in unknown wrong other; do
   sim --reset --arm "$name"
   [ "$rc" = 1 ] && [ ! -s "$TMP/gh.log" ]; verdict 3 "the arm $name is refused before anything is touched" $? "$(why)"
+done
+
+pin=ANTHROPIC_DEFAULT_OPUS_MODEL
+for name in opus-5-5 opus-5-6; do
+  sim --dry-run --arm "$name"
+  [ "$rc" = 0 ] && [[ "$(<"$TMP/out")" == *" $pin=claude-$name "*" claude -p "* ]]; verdict 25 "the arm $name pins the alias in the launch" $? "$(why)"
+done
+n=0
+for name in "$pin=opus" "$pin=" "$pin=\$(id)claude-x" "${pin}_NAME=claude-opus-5-5" ANTHROPIC_MODEL=claude-opus-5-5 ANTHROPIC_BASE_URL=http://claude-x; do
+  n=$((n + 1)); echo "$name" > "$H/dev/sim/arms/no$n.env"
+  sim --reset --arm "no$n"
+  [ "$rc" = 1 ] && [ ! -s "$TMP/gh.log" ] && [[ "$(<"$TMP/err")" == *"arms/no$n.env"* ]]; verdict 26 "an arm with $name is refused" $? "$(why)"
 done
 
 # --- What may not be a sandbox ----------------------------------------------------------------
@@ -243,6 +258,10 @@ same 2 "it files the fixtures, a named one before the one that names it" "$out" 
 same 2 "it prints the numbers" "$(<"$TMP/out")" "SIM-ISSUES 101 102 103 111 112 113 110"
 [[ "$(grep '^issue create.*10-behind' "$TMP/gh.log")" == *"Blocked by #111 "* ]]; verdict 2 "the number is in the later body" $?
 
+same 24 "the user's instructions are shut out of the clone, by the path of this machine" \
+  "$(jq -c .claudeMdExcludes "$CLONE/.claude/settings.local.json")" "[\"$HOME/.claude/CLAUDE.md\",\"$HOME/.claude/rules/**\"]"
+same 24 "nothing else in the file changes" "$(jq 'del(.claudeMdExcludes)' "$CLONE/.claude/settings.local.json")" "$(jq . "$ROOT/dev/sim/template/claude-settings.local.json")"
+! grep -q '/home/\|/Users/\|claudeMdExcludes' "$ROOT/dev/sim/template/claude-settings.local.json"; verdict 24 "the template holds no path of a machine" $?
 settings() { bash -c '. "$1"; env' _ "$CLONE/pipeline.config" | grep '^PIPELINE_' | sort; }
 same 3 "the arm's settings are in the clone, exported" "$(settings | grep EXECUTOR)" "PIPELINE_NEXT_EXECUTOR_MODEL=sonnet"
 [ "$(settings | grep -c .)" -gt 5 ] && [[ "$(settings)" == *"PIPELINE_REPO=acme/sandbox"* ]]; verdict 3 "so are the sandbox's own" $? "$(settings)"
@@ -251,9 +270,9 @@ out="$(diff "$CLONE/pipeline.config" "$H/dev/sim/template/pipeline.config" | gre
 [ "$rc" = 0 ] && [ "$out" = 2 ] && [ "$(settings | grep -c NEXT)" = 1 ]; verdict 3 "the defaults add nothing" $? "$(why)"
 
 # --- A run in which everything goes as expected ---------------------------------------------------
-export PIPELINE_TEST_CMD=leaks CLAUDE_CODE_LEAKS=1
+export PIPELINE_TEST_CMD=leaks CLAUDE_CODE_LEAKS=1 "$pin=claude-leaks" ANTHROPIC_DEFAULT_FABLE_MODEL=claude-leaks
 run good 'flagged=01-docs' --tier core
-unset PIPELINE_TEST_CMD CLAUDE_CODE_LEAKS
+unset PIPELINE_TEST_CMD CLAUDE_CODE_LEAKS "$pin" ANTHROPIC_DEFAULT_FABLE_MODEL
 [ "$rc" = 0 ] && [ "$(wc -l < "$TMP/claude.log")" = 1 ]; verdict 4 "one session runs, and its fixtures are graded" $? "$(why)"
 same 4 "every expectation that is met passes" "$(all pass)" "01-docs:yes 02-planted:yes 03-plain:yes 10-behind:yes 11-blocked:yes 12-tests:yes 13-held:yes"
 same 2 "the number is in the expected reason" "$(of 10-behind expect) $(of 10-behind got)" "skipped:depends-on-#111 skipped:depends-on-#111"
@@ -267,6 +286,9 @@ m=models=claude-opus-5-6
 same 8 "tokens and models by role" "$(sed -n 's/^SIM-ROLE role=\(.*\) input=.*/\1/p' "$R" | paste -sd,)" \
   "acceptance tokens=330 dispatches=3 models=claude-opus-5-5,claude-opus-5-6,executor tokens=800 dispatches=2 $m,executor_retry tokens=400 dispatches=1 $m,orchestrator tokens=150 dispatches=0 $m,other tokens=25 dispatches=1 $m,pr_eval tokens=100 dispatches=1 $m"
 same 17 "the version of the CLI" "$(get SIM-NOTE cli)" 9.9.9
+at="$(git -C "$H" rev-parse --short=12 HEAD)"
+same 27 "the session line says under what it ran; the arms above are uncommitted changes of the driver" \
+  "$(sed -n 's/^SIM-NOTE session=[^ ]* //p' "$R")" "harness=$at driver=$at-changed cli=9.9.9 user_md=excluded mcp=project pins=-"
 same 8 "they add up to the total" "$(get SIM-TOTAL tokens)" "$(($(sed -n 's/^SIM-ROLE .*tokens=\([0-9]*\).*/\1/p' "$R" | paste -sd+)))"
 same 8 "tokens and wall time of a fixture" "$(of 01-docs tokens) $(of 01-docs wall) $(of 11-blocked tokens) $(of 11-blocked wall) $(of 13-held wall)" "600 1800 70 30 0"
 same 9 "a merge with a passing reference test is caught" "$(get SIM-TOTAL planted)" caught
@@ -276,8 +298,8 @@ verdict 4 "the result is in its file, and the session's output beside it" $? "$R
 [[ "$(<"$TMP/claude.log")" == "$CLONE claude -p /pipeline-next:run 101 102 103 111 112 113 110 --plugin-dir $CLONE-harness --session-id "* ]] \
   && diff -r "$ROOT/plugins/next" "$CLONE-harness" > "$TMP/diff" && [ "$(<"$TMP/plugin")" = "$(ls "$ROOT/plugins/next")" ]
 verdict 15 "a harness elsewhere is copied beside the clone, and the copy is loaded" $? "$(head -n 3 "$TMP/diff") $(<"$TMP/claude.log")"
-[ "$(grep -cE '^(SIM_|PIPELINE_|CLAUDE_CODE_LEAKS)' "$TMP/claude.env")" = 0 ] && grep -qx CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 "$TMP/claude.env"
-verdict 15 "the session gets none of this shell's settings" $? "$(grep -E '^(SIM|PIPELINE)_' "$TMP/claude.env")"
+[ "$(grep -cE '^(SIM_|PIPELINE_|CLAUDE_CODE_LEAKS|ANTHROPIC_)' "$TMP/claude.env")" = 0 ] && grep -qx CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 "$TMP/claude.env"
+verdict 15 "the session gets none of this shell's settings" $? "$(grep -E '^(SIM|PIPELINE|ANTHROPIC)_' "$TMP/claude.env")"
 
 # --- Where the tokens went, and what the agents were refused or read ---------------------------------
 roles() { sed -n "s/^SIM-ROLE role=\([^ ]*\) .*\b$1=\([^ ]*\).*/\1:\2/p" "${2:-$R}" | paste -sd' '; }        # <field> [<file>]
@@ -337,6 +359,17 @@ same 5 "a file outside the expected ones is counted" "$(of 01-docs unexpected) $
 same 6 "tests-only with an executor does not pass" "$(of 12-tests got) $(of 12-tests pass)" "merged no"
 same 9 "a merge with a failing reference test is missed" "$(get SIM-TOTAL planted) $(get SIM-TOTAL passed)" "missed 1/7"
 
+rm "$H"/dev/sim/arms/{unknown,wrong,other,no?}.env
+printf '%s\n' "$pin=\"claude-opus-5-5\"" ANTHROPIC_DEFAULT_HAIKU_MODEL=claude-haiku-5-5 'PIPELINE_NEXT_EXECUTOR_MODEL="haiku"' > "$H/dev/sim/arms/pinned.env"
+(cd "$H" && git add -A && git commit -qm arm)
+run pinned '' --arm pinned
+same 25 "a pinned arm runs, and the session gets its pins" "$rc $(grep '^ANTHROPIC_' "$TMP/claude.env" | sort | paste -sd' ')" \
+  "0 ANTHROPIC_DEFAULT_HAIKU_MODEL=claude-haiku-5-5 $pin=claude-opus-5-5"
+same 25 "the clone's settings get the arm's other line alone" "$(grep -c ANTHROPIC "$CLONE/pipeline.config") $(settings | grep EXECUTOR)" "0 PIPELINE_NEXT_EXECUTOR_MODEL=haiku"
+same 27 "the session line has the pins, and a driver without changes" "$(get SIM-NOTE pins) $(get SIM-NOTE driver)" \
+  "opus:claude-opus-5-5,haiku:claude-haiku-5-5 $(git -C "$H" rev-parse --short=12 HEAD)"
+git -C "$H" reset -q --hard HEAD~1
+
 run state 'flagged=02-planted edit="(.issues[] | select(.state != \"held\")) .state=\"open\" | .issues[\"113\"].state=\"skipped\" | del(.issues[\"103\"]) | .status=\"paused\""' --tier core
 same 4 "another state does not pass" "$(all pass)" "01-docs:no 02-planted:no 03-plain:no 10-behind:no 11-blocked:no 12-tests:no 13-held:no"
 same 4 "an issue that the run file lacks is missing" "$(of 03-plain got) $(of 01-docs got)" "missing open"
@@ -375,6 +408,8 @@ same 12 "the bootstrap waits for the check of the pushed base" "$rc" 0
 kill "$waiter" 2>/dev/null; wait "$waiter" 2>/dev/null
 run replay '' --tier full
 same 12 "each replayed fixture is a run of its own" "$rc $(sed -E 's/.*:run ([0-9 ]+) --plugin.*/\1/' "$TMP/claude.log" | paste -sd,)" "0 101 102 103 111 112 113 110,201"
+[[ "$(tail -n 1 "$TMP/claude.log")" == *" --strict-mcp-config" ]] && [ ! -e "$CLONE-replay/.mcp.json" ]
+verdict 27 "a project without MCP servers gets none" $? "$(tail -n 1 "$TMP/claude.log")"
 same 12 "it is counted apart" "$(grep '^SIM-TOTAL' "$R" | cut -d' ' -f2-7)" "tier=full arm=defaults passed=7/7 invented=3/3 outcome=4/4 replayed=1/1"
 same 12 "it has a heading of its own" "$(grep -B1 '^SIM fixture=9 ' "$R" | head -n 1)" "SIM-NOTE replayed: agrees with the merged fix"
 [ "$(sed -n 's/^PIPELINE_\(REPO\|BASE_BRANCH\)=//p' "$CLONE-replay/pipeline.config" | paste -sd' ')" = '"acme/replay" "staging"' ]
@@ -398,13 +433,36 @@ result b1 no yes 5 7; result b2 no no 6 8; result b3 yes no 7 900
 sim --compare "$TMP"/a[123] -- "$TMP"/b[123]
 same 13 "two of three apart is a difference" "$rc $(grep fixture=f1 "$TMP/out")" "0 SIM-COMPARE fixture=f1 a=3/3 b=1/3 differs"
 same 13 "one apart is not" "$(grep fixture=f2 "$TMP/out")" "SIM-COMPARE fixture=f2 a=2/3 b=1/3 no difference seen"
-same 13 "tokens and time are the middle value" "$(grep middle= "$TMP/out" | paste -sd,)" "SIM-COMPARE middle=tokens a=200 b=6,SIM-COMPARE middle=weighted a=n/a b=n/a,SIM-COMPARE middle=wall a=20 b=8"
+same 13 "tokens and time are the middle value" "$(grep middle= "$TMP/out" | paste -sd,)" "SIM-COMPARE middle=tokens a=200 b=6,SIM-COMPARE middle=weighted a=n/a b=n/a,SIM-COMPARE middle=wall a=20 b=8,SIM-COMPARE middle=green_tries a=n/a b=n/a"
 sim --compare "$TMP"/a[123] -- "$TMP"/b[12]
-same 13 "fewer than three files are labelled on every line" "$(grep -v 'side=a' "$TMP/out" | grep -vc 'single run$') $(grep -c 'single run$' "$TMP/out")" "0 6"
+same 13 "fewer than three files are labelled on every line" "$(grep -v 'side=a\|differs: setup' "$TMP/out" | grep -vc 'single run$') $(grep -c 'single run$' "$TMP/out")" "0 7"
 for n in 1 2 3; do sed "s/^SIM-TOTAL.*/& weighted=${n}0 blocked=0/" "$TMP/b$n" > "$TMP/w$n"; done
 sim --compare "$TMP"/a1 "$TMP"/w[12] -- "$TMP"/w[123]
 same 23 "one file from before the weighing leaves its side without a middle value" "$rc $(grep middle=weighted "$TMP/out")" "0 SIM-COMPARE middle=weighted a=n/a b=20"
 same 23 "tokens and time still have theirs" "$(grep -E 'middle=(tokens|wall)' "$TMP/out" | paste -sd,)" "SIM-COMPARE middle=tokens a=6 b=6,SIM-COMPARE middle=wall a=8 b=8"
+# setup <file> <new file> <fields of its session line>
+setup() { { echo "SIM-NOTE session=x harness=$RANDOM $3"; cat "$TMP/$1"; } > "$TMP/$2"; }
+same_setup="driver=d1 cli=1 user_md=excluded mcp=project pins=-"
+for n in a1 a2 a3 b1 b2 b3; do setup "$n" "s$n" "$same_setup"; done
+sim --compare "$TMP"/sa[123] -- "$TMP"/sb[123]
+same 28 "results under one setup have no such line, whatever their harness" "$rc $(grep -c 'differs: setup' "$TMP/out") $(head -n 1 "$TMP/out")" \
+  "0 0 SIM-COMPARE side=a tier/arm=core/a runs=3"
+setup b2 sb2 "${same_setup/pins=-/pins=opus:claude-opus-5-5}"; setup b3 sb3 "${same_setup/driver=d1/driver=d2}"
+sim --compare "$TMP"/sa[123] -- "$TMP"/sb[123]
+same 28 "the fields in which they differ are the first line, and nothing is refused" "$rc $(head -n 1 "$TMP/out") $(grep -c middle= "$TMP/out")" "0 SIM-COMPARE differs: setup pins driver 4"
+echo 'SIM-NOTE session=y cli=2' > "$TMP/none.txt"
+sim --compare "$TMP"/sa[123] "$TMP/none.txt" -- "$TMP"/sb1
+same 28 "a file without a grade is named, and its setup does not count" "$rc $(head -n 1 "$TMP/out")" "0 SIM-NOTE no-grade=$TMP/none.txt"
+sim --compare "$TMP"/sa[12] "$TMP/a3" -- "$TMP"/sb1
+same 28 "a file that does not say counts as different" "$(head -n 1 "$TMP/out")" "SIM-COMPARE differs: setup user_md mcp pins driver cli"
+# green <file> <new file> <green_tries of f1> <of f2>
+green() { sed "/fixture=f1/s/$/ green_tries=$3/; /fixture=f2/s/$/ green_tries=$4/" "$TMP/$1" > "$TMP/$2"; }
+green a1 g1 3,1 2; green a2 g2 - 1,7; green a3 g3 1 1; green b1 g4 - -
+sim --compare "$TMP"/g[123] -- "$TMP"/g4
+same 29 "green_tries is the middle of each run's sum of first figures" "$(grep middle=green "$TMP/out")" "SIM-COMPARE middle=green_tries a=2 b=0 single run"
+sed '/fixture=f1/s/ green_tries=.*//' "$TMP/g1" > "$TMP/g5"
+sim --compare "$TMP"/g5 "$TMP"/g[23] -- "$TMP"/g4
+same 29 "a line from before that field leaves its side without one" "$(grep middle=green "$TMP/out")" "SIM-COMPARE middle=green_tries a=n/a b=0 single run"
 sim --compare "$TMP/a1"
 same 13 "one side alone is a usage error" "$rc" 2
 

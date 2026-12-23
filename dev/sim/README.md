@@ -65,7 +65,15 @@ bash dev/sim/run.sh --usage a1.txt                    # its tokens again, from t
   session with `/pipeline-next:run <numbers>` and grades what it left. It can take hours, so start
   it in the background. `--reset` stops after the filing.
 - An arm holds lines such as `PIPELINE_NEXT_EXECUTOR_MODEL="sonnet"`. A name that
-  `plugins/next/pipeline.config.example` does not declare is refused.
+  `plugins/next/pipeline.config.example` does not declare is refused. Beside those, an arm can pin
+  what an alias means: `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5`, and the same for `SONNET`,
+  `HAIKU` and `FABLE`, each with a full model id. A pin reaches the session and its agents, never the
+  clone's `pipeline.config`. `opus-5-5` and `opus-5-6` are two such arms. `defaults` has no pin: it
+  measures what a user gets, and that changes with the version of Claude Code.
+- The session does not get what belongs to whoever runs the suite: not the instructions in
+  `~/.claude/CLAUDE.md` and `~/.claude/rules/`, which the clone's `.claude/settings.local.json` shuts
+  out, and no MCP server but those in the project's own `.mcp.json`. It still gets the user's
+  settings and plugins, and a `CLAUDE.md` in a folder above the clone.
 - `--harness` is the checkout under test, uncommitted changes included. The result names its commit,
   with `-changed` when `plugins/next` there had such changes.
 - The sandbox repository is shared with the calibration suite. A reset moves its `main` to the tag
@@ -120,8 +128,19 @@ printed into the `.log` beside it. A `SIM` line per fixture:
 | `blocked` | tool calls that a hook refused. `SIM-NOTE blocked hook=<file> count=<n>` names each hook |
 | `old_reads` | on `SIM` and `SIM-TOTAL`: Bash calls that read issues or pull requests older than the run, by a number below the run's first or by a list of closed work. `SIM-NOTE old-read` shows each call, without a `cd <folder> &&` before it. It does not change `pass`, but read such a result with care: the agent may have seen an older solution. What the plugin's own scripts read does not count, nor a number that stands in a variable |
 
-- `SIM-NOTE session=`: the session's id, `harness`, the commit under test, and `cli`, the version of
-  Claude Code.
+- `SIM-NOTE session=`: the session's id, and under what it ran:
+
+  | Field | Meaning |
+  |---|---|
+  | `harness` | the commit under test |
+  | `driver` | the commit of the checkout that holds `run.sh`, with `-changed` when `dev/sim` there had uncommitted changes |
+  | `cli` | the version of Claude Code |
+  | `user_md` | `excluded`: the user's own instructions were kept out |
+  | `mcp` | `project`: only the project's own MCP servers |
+  | `pins` | the arm's pins, as `<family>:<model id>`. `-`: none |
+
+  A result without `driver` is from before these fields. Its session had the user's instructions
+  and MCP servers, so it and a later one are not one arm, whatever their names say.
 - `SIM-ROLE`: tokens by role, and in `models` the models that the role's transcripts name: what an
   alias such as `opus` means depends on the version of Claude Code. `orchestrator` is the session
   itself. `other` are agents without a dispatch record, such as the search agents that others
@@ -144,5 +163,11 @@ line an agent was started with. `SIM-NOTE usage=unread`: this machine does not h
 
 One run is a smoke signal. `--compare` takes three runs per arm and says `differs` only where a
 fixture's passes are two or more of three apart; tokens, weighted tokens and time are the middle
-value. `weighted` is `n/a` for a side with a result from before that field. With fewer runs, lines
-are marked `single run`.
+value. So is `green_tries`, of each run's sum of the first figures: how many checks its executors
+needed to get to green. A field is `n/a` for a side with a result from before it. With fewer runs,
+lines are marked `single run`.
+
+`SIM-COMPARE differs: setup <field>...` on the first line: the results did not all run under the same
+`user_md`, `mcp`, `pins`, `driver` or `cli`, or one of them does not say. Nothing is refused: two arms
+with different pins are meant to differ in `pins`. Any other field there may be the cause of what
+the lines below show.
