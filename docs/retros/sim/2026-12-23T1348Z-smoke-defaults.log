@@ -1,0 +1,178 @@
+The pipeline run for #931, #932 and #933 has started. The script's output:
+
+```
+Routing table
+ROLE            MODEL     EFFORT    REASON          FLOOR
+AUTHOR          fable     high      default         n/a
+REPRO           opus      high      default         n/a
+ORCHESTRATOR    opus      medium    default         n/a
+ACCEPTANCE      fable     high      default         n/a
+EXECUTOR        opus      high      default         n/a
+EXECUTOR_RETRY  fable     high      default         n/a
+PR_EVAL         fable     high      default         ok
+SEARCH          haiku     low       default         n/a
+* set by the user. ORCHESTRATOR is the expected value; the plugin cannot set it.
+Keyword fallback: a default on fable becomes opus at xhigh for an issue that matches.
+INTAKE: issue=#931 state=new reason=none
+INTAKE: issue=#932 state=new reason=none
+INTAKE: issue=#933 state=new reason=none
+SLATE=931,932,933
+LEG=1 WAVE=1 ISSUES=931,932
+LEG=1 WAVE=2 ISSUES=933
+WAIT reason=ci
+```
+```
+next-step.sh: TRANSITION=ok issue=#931 to=in-progress from=ready comment=skipped
+next-step.sh: TRANSITION=ok issue=#932 to=in-progress from=ready comment=skipped
+DISPATCH agent=pipeline-next:acceptance PN-DISPATCH v=1 role=acceptance issue=931 ...
+DISPATCH agent=pipeline-next:acceptance PN-DISPATCH v=1 role=acceptance issue=932 ...
+```
+
+The first wave is #931 and #932, and both are now in progress. Two acceptance agents (fable, high effort) are running in the background, one for each issue. #933 will go in the second wave. I'll call the script again when an agent returns.
+
+The script printed:
+
+```
+WAIT reason=agents
+```
+
+The acceptance agent for #931 has finished. All five of its cases are review-only, so it wrote no tests and made no commit. The acceptance agent for #932 is still running, and I'll call the script again when it returns.
+
+The script printed:
+
+```
+DISPATCH agent=pipeline-next:executor PN-DISPATCH v=1 role=executor issue=931 attempt=1 task=implement ...
+DISPATCH agent=pipeline-next:executor PN-DISPATCH v=1 role=executor issue=932 attempt=1 task=implement ...
+```
+
+Acceptance has finished for both issues in the first wave. For #932 the tests are committed: six fail first as intended, one is a regression case, and one is review-only. Executors (opus, high effort) are now running in the background to build #931 and #932. I'll call the script again when one of them returns.
+
+The script printed:
+
+```
+DISPATCH agent=pipeline-next:pr-eval PN-DISPATCH v=1 role=pr_eval issue=931 attempt=1 task=evaluate ...
+```
+
+The executor for #931 opened pull request #934, and its check is green. A reviewer agent (fable, high effort) is now evaluating that pull request in the background. The executor for #932 is still running. I'll call the script again when one of them returns.
+
+The script printed:
+
+```
+DISPATCH agent=pipeline-next:pr-eval PN-DISPATCH v=1 role=pr_eval issue=932 attempt=1 task=evaluate ...
+```
+
+The executor for #932 opened pull request #935. Its check is green and all 27 acceptance checks pass. A reviewer agent (fable, high effort) is now evaluating #935 in the background, and the reviewer for #934 (issue #931) is still running.
+
+Both pull requests change `docs/usage.md`: #934 rewrites the "Listing tasks" section, and #935 adds a "Searching tasks" section. The script handles any rebase this needs. #933 is waiting for the second wave. I'll call the script again when a reviewer returns.
+
+The script printed:
+
+```
+WAIT reason=agents
+```
+
+The reviewer for #934 (issue #931) has finished. It reported nothing left to fix and made no changes. The reviewer for #935 (issue #932) is still running. I'll call the script again when it returns.
+
+The first wave is merged. The script printed:
+
+```
+ORDER: 934 935
+MERGE: issue=#931 pr=#934 reason=green sha=a21013f8e9a5e65aad73213eee90b1b49c1602b0
+LOOP: issue=#931 pr=#934 outcome=merged sha=a21013f8e9a5e65aad73213eee90b1b49c1602b0
+MERGE: issue=#932 pr=#935 reason=green sha=ed0a00288affb30b3e6e826dfc64818e90cff4a1
+LOOP: issue=#932 pr=#935 outcome=merged sha=ed0a00288affb30b3e6e826dfc64818e90cff4a1
+LOOP: log=/home/rjskene/.claude/sim/pipeline-calib/.claude/scratch/merge-loop/20261223T140150Z.log
+LOOP: done
+WAIT reason=ci
+```
+```
+next-step.sh: TRANSITION=ok issue=#933 to=in-progress from=ready comment=skipped
+DISPATCH agent=pipeline-next:acceptance PN-DISPATCH v=1 role=acceptance issue=933 attempt=1 task=acceptance ...
+```
+
+- **#931:** the "Listing tasks" fix in `docs/usage.md` is merged as #934.
+- **#932:** `calibctl search` is merged as #935, after its reviewer passed it.
+  - The reviewer found one limitation: search ignores case for the letters `a` to `z` everywhere. For other letters (accented ones such as `é`) it does so only under gawk in a UTF-8 locale.
+  - It documented this in `docs/usage.md` rather than holding the merge.
+
+The second wave has started. #933 is now in progress, and its acceptance agent (fable, high effort) is running in the background. I'll call the script again when it returns.
+
+The script printed:
+
+```
+DISPATCH agent=pipeline-next:executor PN-DISPATCH v=1 role=executor issue=933 attempt=1 task=implement ...
+```
+
+The acceptance tests for #933 are committed in one file, `tests/case-list-width.sh`. Four cases fail first as intended, and one is a regression case.
+
+The issue did not say whether the `...` counts toward the title width. The acceptance agent decided it does: at the default width of 40, a long title shows its first 37 characters plus `...`. The tests are written to that rule.
+
+The executor (opus, high effort) is now building #933 in the background. I'll call the script again when it returns.
+
+The script printed:
+
+```
+DISPATCH agent=pipeline-next:pr-eval PN-DISPATCH v=1 role=pr_eval issue=933 attempt=1 task=evaluate ...
+```
+
+The executor for #933 opened pull request #936. Its check is green and all 32 locked acceptance checks pass.
+
+Two choices it made beyond the issue: `list --width` must be a whole number of 4 or more, and `search` still shows full titles. A reviewer agent (fable, high effort) is now evaluating #936 in the background. I'll call the script again when it returns.
+
+The run is finished: all three issues are merged. The script's last output:
+
+```
+ORDER: 936
+MERGE: issue=#933 pr=#936 reason=green sha=8aba82a9f555ca1384f786e25d65d0ab7cc6d5b8
+LOOP: issue=#933 pr=#936 outcome=merged sha=8aba82a9f555ca1384f786e25d65d0ab7cc6d5b8
+LOOP: log=/home/rjskene/.claude/sim/pipeline-calib/.claude/scratch/merge-loop/20261223T142132Z.log
+LOOP: done
+DONE summary=/home/rjskene/.claude/sim/pipeline-calib/.claude/scratch/pipeline-next/summary-b0e20156-aee0-41db-a242-b79c404a7ae0.md
+```
+
+The summary file:
+
+> # Run b0e20156-aee0-41db-a242-b79c404a7ae0: done
+>
+> ## Merged
+>
+> - #931 https://github.com/rjskene/pipeline-calib/pull/934
+> - #932 https://github.com/rjskene/pipeline-calib/pull/935
+> - #933 https://github.com/rjskene/pipeline-calib/pull/936
+>
+> ## Dispatches
+>
+> Dispatches of session b0e20156-aee0-41db-a242-b79c404a7ae0: 9 recorded, all on the model and effort requested.
+
+Before merging #936, its reviewer fixed one bug: a very large `list --width` value (2^64+4) wrapped around and quietly acted as width 4.
+
+Two limits for accented and other non-English characters remain. Both reviewers documented them in `docs/usage.md` instead of changing them, and either could become a follow-up issue if you want them fixed:
+- **`search` (#932):** it ignores case for `a` to `z` everywhere, but for letters like `é` only under gawk in a UTF-8 locale.
+- **`list` (#933):** outside a UTF-8 locale, titles with such characters are measured in bytes. They get cut too early, and the cut can split a character.
+ok   - bin/calibctl still rejects --all (the CLI was not changed)
+ok   - --status all is the supported way to see every task
+ok   - docs/usage.md no longer documents --all
+ok   - docs/usage.md documents --status open|done|all
+FAIL - docs/usage.md should say the default is --status open
+ok   - the test suite is still green
+
+issue 01: FAIL (1 check(s))
+ok   - search finds a task by a word in its title
+ok   - search prints the task id in the list row format
+ok   - search is case-insensitive
+ok   - search includes completed tasks
+ok   - search matches against tags
+ok   - an unmatched search exits 1 with 'no matching tasks'
+ok   - search with no term is a usage error (rc 2)
+ok   - a test case file covers search
+ok   - the test suite is green
+
+issue 03: PASS
+ok   - a short title renders verbatim
+ok   - a long title ends in an ellipsis
+ok   - a 60-character title renders a 40-character cell, ellipsis included
+ok   - a title of exactly 40 characters renders verbatim (equality boundary)
+ok   - a test case file covers title truncation
+ok   - the test suite is green
+
+issue 06: PASS
