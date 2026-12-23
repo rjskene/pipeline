@@ -1,6 +1,6 @@
 # Background sessions when the app cannot be reached: plan and brief
 
-**Date:** 2026-12-23. **Status:** plan with one build brief. Nothing here is built.
+**Date:** 2026-12-23. **Status:** plan with one build brief, on hold for the owner's answer to point 2 of section 6. Nothing here is built.
 **Asked by the owner,** to the lead, 2026-12-23: "Ya so that should probably be in the harness. When lead can't create new head full sessions it should create bgs (if it needs new ones)", and: "Minimal interventions please".
 **Rules this changes:** [dev-structure.md](../../dev-structure.md), "Messages" (starting a session) and rules R7 and R10.
 
@@ -28,7 +28,7 @@ The brief asked for up to two probe sessions in a temp folder. Neither ran:
    Trust is given at an interactive prompt and is kept per git repository root [Docs]. A session cannot give it.
 2. Starting the same probe from a git-ignored folder inside this repository's worktree, which is trusted, was denied to the plan session by the auto-mode check ("Undermining Oversight"). It was not tried another way.
 
-So everything about a running background session below is [Docs] or [Spike]. The build package runs the live trial as its first step, in its own worktree: see the spikes in section 5.
+So everything about a running background session below is [Docs] or [Spike]. The live trial is the build package's first step (the spikes in section 5), and waits with the package for the owner's word.
 
 ### 2.2 What works without the app [Probed]
 
@@ -194,9 +194,9 @@ What this shows:
 | # | Point | Recommended |
 |---|---|---|
 | 1 | The permission mode of a background session. Nobody sees its prompts | `auto`, as the lead's app sessions have. The brief is written that way; another mode is one word in the script |
-| 2 | The auto-mode check may refuse the lead's or the builder's start of a background session, as it refused the plan session's trial. Only a permission rule in the owner's settings for `dev/scripts/bg-session.sh` settles that | Wait for the builder's spikes. Add a rule only if they report the refusal |
+| 2 | Whether a session may start a background session in this repository at all. The auto-mode check refused the plan session's trial (2.1). The brief's first step is the same start by the build session, so the lead does not send the brief before the owner has said yes: a start that was refused to one session is not handed to another | Yes, for the spikes of section 5 and for starts through `dev/scripts/bg-session.sh`. If the check then still refuses, only a permission rule in the owner's settings settles it |
 
-Neither holds up the package.
+Point 2 holds the package: it starts on the owner's yes. Point 1 does not.
 
 ## 7. Verified
 
