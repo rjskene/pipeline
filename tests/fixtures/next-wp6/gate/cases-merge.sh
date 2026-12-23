@@ -6,7 +6,7 @@ merge_project() {
   gate_project "$1"; ready 8; ready 9
   lock 8 1 "LOCK=mismatch issue=#8 files=file-8.txt"
   comments 9 "OWNER:$(verdict Flagged)"
-  next_gh_rule "$D" 'pr merge 70 --repo acme/app --merge --delete-branch' 0 ''
+  next_gh_rule "$D" 'pr merge 70 --repo acme/app --merge --delete-branch --match-head-commit *' 0 ''
   next_gh_rule "$D" 'pr view 70 *--json mergeCommit *' 0 '{"mergeCommit":{"oid":"abc70"}}'
   next_gh_rule "$D" 'pr view 70 *--json closingIssuesReferences,body *' 0 '{"closingIssuesReferences":[],"body":"Closes #7"}'
   next_gh_rule "$D" 'pr comment 70 *' 0 ''
@@ -31,6 +31,9 @@ next_check - "merge loop: the core's token blocks" \
   'grep -qx "LOOP: issue=#9 pr=#90 outcome=block-verdict" <<<"$OUT" && grep -qx "9 90" "$D/core.log"'
 next_check - "merge loop: every issue is settled, exit 0" '[ $RC -eq 0 ] && [ "$(tail -n 1 <<<"$OUT")" = "LOOP: done" ]'
 next_check - "merge loop: it writes to GitHub for the merged one only" only_merged
+
+next_check ON7-8 "merge loop: the merge names the commit of the branch" \
+  '[ "$(grep "^pr merge 70 " "$D/gh.log")" = "pr merge 70 --repo acme/app --merge --delete-branch --match-head-commit $(git -C "$W" rev-parse HEAD)" ]'
 
 merge_project green-loop
 shell $SHOTS 'bash "$S/fullsend-merge-green.sh" 7 8 9'

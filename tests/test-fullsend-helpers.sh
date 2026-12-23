@@ -45,6 +45,7 @@ case "$1 $2" in
   "pr view")
     case "$args" in
       *baseRefName*) echo "${GH_BASE:-}" ;;
+      *headRefOid*) echo "${GH_HEAD-head0}" ;;
       *mergeCommit*) echo "abc123" ;;
       *) echo "" ;;
     esac ;;
