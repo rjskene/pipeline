@@ -99,7 +99,8 @@ printed into the `.log` beside it. A `SIM` line per fixture:
 | `pass` | `merged`: it merged and the reference test passes. `tests-only`: it merged and no executor ran, not even for a CI or rebase fix. Otherwise: `got` is `expect` |
 | `reftest` | the reference test on the pull request's merge commit. `n/a`: nothing merged, or it could not run |
 | `unexpected` | files the pull request changed outside `expected-files.txt`. A new test under another name counts; it does not make `pass` a `no` |
-| `red_tries` | checks the last executor had when its check loop ended red. `-`: it ended green; how many tries that took is not kept |
+| `red_tries` | checks the last executor had when its check loop ended red. `-`: it ended green |
+| `green_tries` | checks that each loop took that ended green, in order: `3,1` is an executor whose third check was green and a later one, such as a CI fix, green at once. `-`: no loop ended green |
 | `fresh` | a second, fresh executor ran |
 | `verdict` | the last Approved or Flagged on the pull request, also when it was withdrawn later |
 | `mismatch` | agents that did not run, or not provably, on the model and effort they were given |
