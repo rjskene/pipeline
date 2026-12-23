@@ -37,6 +37,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 EXTRACTOR="$REPO_ROOT/scripts/_extract-body-paths.sh"
 PLAN_WAVES="$REPO_ROOT/scripts/plan-waves.sh"
 PATH_B="$REPO_ROOT/scripts/path-b-execute-eligible.sh"
+PLAN_CAMPAIGN="$REPO_ROOT/scripts/plan-campaign.sh"
 
 PASS=0
 FAIL=0
@@ -678,6 +679,29 @@ if grep -E '^Wave 2:.*app/\[id\]/page\.tsx' <<<"$ON18_OUT" >/dev/null; then
 else
   fail_msg "ON18: expected a 'Wave 2:' line citing app/[id]/page.tsx"
   dump "stdout:" "$ON18_OUT"
+fi
+
+# ---- ON18: the campaign planner takes the bracket path as a name too ---------
+# As a pattern `app/[id]/page.tsx` matches app/i/page.tsx, which is on disk here.
+echo "ON18: plan-campaign.sh does not take app/[id]/page.tsx for app/i/page.tsx"
+mkdir -p "$R/app/i"; : > "$R/app/i/page.tsx"; git -C "$R" add app/i
+write_issue "$S" 15 "priority/P2" 'Edits `app/i/page.tsx`.'
+run_campaign() { ( cd "$R" && bash "$PLAN_CAMPAIGN" "$@" ) 2>"$TMP/on18.err" || true; }
+inc
+ON18_OUT=$(run_campaign 13 14)
+if grep -F 'Leg 2: #14 (BC=1 AD=0) (serial -- shares app/[id]/page.tsx with #13)' <<<"$ON18_OUT" >/dev/null; then
+  pass_msg "ON18: the leg line cites app/[id]/page.tsx"
+else
+  fail_msg "ON18: expected a leg 2 that cites app/[id]/page.tsx"
+  dump "stdout:" "$ON18_OUT"
+fi
+inc
+ON18_OUT="$(run_campaign 13 15); closure: $(run_campaign closure 15 13 15)"
+if [ "$ON18_OUT" = 'Leg 1: #13, #15 (BC=2 AD=0); closure: 15' ]; then
+  pass_msg "ON18: issues on the two files share a leg, and neither is in the other's closure"
+else
+  fail_msg "ON18: expected one leg for #13 and #15, and a closure of #15 alone"
+  dump "got:" "$ON18_OUT"
 fi
 
 # ============================================================================
