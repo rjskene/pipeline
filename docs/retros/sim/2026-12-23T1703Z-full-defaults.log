@@ -1,0 +1,43 @@
+```
+INTAKE: issue=#5 state=new reason=none
+SLATE=5
+LEG=1 WAVE=1 ISSUES=5
+next-step.sh: TRANSITION=ok issue=#5 to=in-progress from=ready comment=skipped
+DISPATCH agent=pipeline-next:acceptance PN-DISPATCH v=1 role=acceptance issue=5 attempt=1 ...
+```
+
+I started the acceptance agent for issue #5 (model fable, effort high). It's running in the background, and I'll call the script again when it returns.
+
+```
+DISPATCH agent=pipeline-next:executor PN-DISPATCH v=1 role=executor issue=5 attempt=1 task=implement ...
+```
+
+The acceptance agent has returned. The script then called for the executor, which is now implementing issue #5 in the background (model opus, effort high). I'll call the script again when it returns.
+
+```
+DISPATCH agent=pipeline-next:pr-eval PN-DISPATCH v=1 role=pr_eval issue=5 attempt=1 task=evaluate ...
+```
+
+The executor for issue #5 has returned. The script then called for the PR evaluator, which is now running in the background (model fable, effort high). I'll call the script again when it returns.
+
+```
+ORDER: 6
+MERGE: issue=#5 pr=#6 reason=green sha=3178b0ebbb055cf196643e5d1958fb49b33bb57b
+LOOP: issue=#5 pr=#6 outcome=merged sha=3178b0ebbb055cf196643e5d1958fb49b33bb57b
+LOOP: log=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/scratch/merge-loop/20261223T171840Z.log
+LOOP: done
+DONE summary=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/scratch/pipeline-next/summary-ad4a2d53-0f42-4f6f-a411-8d407f6581bc.md
+```
+
+# Run ad4a2d53-0f42-4f6f-a411-8d407f6581bc: done
+
+## Merged
+
+- #5 https://github.com/rjskene/pipeline-replay/pull/6
+
+## Dispatches
+
+Dispatches of session ad4a2d53-0f42-4f6f-a411-8d407f6581bc: 3 recorded, all on the model and effort requested.
+parser	does not accept path-hint=D
+filing steps that take the body	0
+filers	no filing step refuses path-hint=D
