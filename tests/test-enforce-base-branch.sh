@@ -453,12 +453,19 @@ for form in "bash -c 'echo $B@$B'" "eval 'echo $B@$B'" "bash -euo pipefail -c 'e
     $'bash <<\'EOF\'\necho "$(@)"\nEOF' $'bash -s -- a <<\'E-F\'\necho `@`\nE-F' $'echo "$(bash <<\'EOF\'\n@\nEOF\n)"' \
     $'bash <<EOF\necho "\\$(@)"\nEOF' $'cat <<EOF\nit\'s "$(@)"\nEOF' $'cat <<-EOF\n\t`@`\n\tEOF' \
     $'echo "$(cat <<EOF\n\'$(@)\'\nEOF\n)"' $'bash -c \'cat <<EOF\n$(@)\nEOF\'' $'cat <<END-BODY\na\nEND-BODY\n@' \
+    $'git commit -m "$(cat <<\'M-1\'\nx\nM-1)" && @' $'git commit -m "$(cat <<EOF\nx\nEOF )" && @' $'echo "`cat <<\'A-B\'\nx\nA-B`"\n@' \
+    $'echo "$(cat <<A.B\n$(@)\nA.B)"' $'cat <<\'M-1\'\nM-1)\nit\'s\nM-1\n@' $'cat <(cat <<\'M-1\'\nx\nM-1); @' \
+    $'echo "$(cat <<\'A\'\nx\nA)$(cat <<\'B\'\ny\nB)" && @' $'echo "$(true "# $(cat <<\'A\'\nit\'s\nA)")" | @' \
     'echo "$(case x in x) @;; esac)"' 'echo "$(true; case "$1" in a) true;; b|c) @;; esac)"' '\@' 'echo "$(\@)"'; do
   expect deny "ZG $(printf %q "$form")" "$PROJ" "${form/@/$C}"
   expect allow "ZG $(printf %q "$form"), an accepted base" "$PROJ" "${form/@/$OK}"
 done
 # The same shapes where the shell runs nothing.
 for form in $'gh pr create --base staging --title T --body "$(cat <<\'END-BODY\'\nRefuses `@` and "$(@)".\nEND-BODY\n)"' \
+    $'git commit -m "$(cat <<\'COMMIT-MSG\'\ndocs: say what\n@\nneeds\nCOMMIT-MSG)"' $'gh pr create --base staging --body "$(cat <<\'PR.BODY\'\n@\nPR.BODY)"' \
+    $'echo "`cat <<\'A-B\'\n@\nA-B`"' $'git commit -m "$(cat <<\'EOF\'\n@\nEOF)"' $'git commit -m "$(\n  cat <<-\'E-F\'\n\t@\n\tE-F )"' \
+    $'cat <<\'E-F\'\nE-F)\n@\nE-F' $'(cat <<\'E-F\'\nE-F)\n@\nE-F\n)' $'cat <(cat <<\'E-F\'\n@\nE-F)' $'echo "`cat <<\'A-B\'\nA-B)\n@\nA-B`"' \
+    $'echo "$(cat <<\'A\'\n@\nA)$(cat <<\'B-C\'\n@\nB-C)"' $'echo "$( (cat <<\'A-B\'\n@\nA-B) )"' \
     $'cat <<"END.BODY" > f\n`@`\nEND.BODY' "bash -c 'grep \"\\$B@\\$B\" f'" "bash f.sh -c 'refuse $B@$B'" "bash -c 'echo '\\''refuse $B@$B'\\'''" "bash -c 'true' 'refuse $B@$B'" \
     "eval 'grep \"\\$B@\\$B\" f'" $'bash <<\'EOF\'\ngrep \'`@` $(@)\' f\nEOF' $'echo "$(python3 - <<\'PY\'\n@\nPY\n)"' $'echo `cat <<\'EOF\'\n@\nEOF`' $'bash f.sh <<\'EOF\'\nRefuse `@`.\nEOF' \
     $'bash -c "cat > f" <<\'EOF\'\nRefuse `@`.\nEOF' $'cat <<EOF\nRefuse \\`@\\` and \\$(@), "@".\nEOF' \

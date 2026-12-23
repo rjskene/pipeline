@@ -30,7 +30,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "hooks"))
 
-from command_mask import mask_command, segments, substitutions, head_index  # noqa: E402
+from command_mask import (  # noqa: E402
+    mask_command, mask_heredoc_bodies, segments, substitutions, head_index)
 
 
 class TestMaskCommand(unittest.TestCase):
@@ -54,6 +55,25 @@ class TestMaskCommand(unittest.TestCase):
         self.assertEqual(lines[0], "cat > t.sh <<'   '")
         self.assertEqual(lines[1], " " * len(src_lines[1]))
         self.assertEqual(lines[2], "EOF")
+
+    # (b2) within a substitution its `)` or backtick may follow the delimiter,
+    #      as bash reads it; elsewhere such a line is part of the body.
+    def test_b2_terminator_that_ends_the_substitution(self):
+        for src, want in [
+            ("a \"$(cat <<'M-1'\nx y\nM-1)\" && b", "a \"$(cat <<'M-1'\n   \nM-1)\" && b"),
+            ('a "$(cat <<M-1\nx\nM-1 )"\nb', 'a "$(cat <<M-1\n \nM-1 )"\nb'),
+            ('a "`cat <<M.1\nM.1)\nM.1`" b', 'a "`cat <<M.1\n    \nM.1`" b'),
+            ("a <(cat <<M\nx\nM) b", "a <(cat <<M\n \nM) b"),
+            ("cat <<M\nM)\nit's\nM\nb", "cat <<M\n  \n    \nM\nb"),
+            ("(cat <<M\nM)\nx\nM\n) b", "(cat <<M\n  \n \nM\n) b"),
+            ('a "$(cat <<A <<B\nx\nA\ny\nB)$(cat <<C\nz\nC)" b',
+             'a "$(cat <<A <<B\n \nA\n \nB)$(cat <<C\n \nC)" b'),
+        ]:
+            self.assertEqual(mask_heredoc_bodies(src), want, src)
+        # What dev/hooks/session-guard.py reads: one segment, no merge in it.
+        words = [w for _, w in segments("gh pr comment 5 --body \"$(cat <<'N-1'\ngh pr merge 5\nN-1)\"")]
+        self.assertEqual([w[:3] for w in words], [["gh", "pr", "comment"]])
+        self.assertNotIn("merge", words[0][-1])
 
     # (c) a shell-headed segment keeps its quoted operands visible — they are
     #     executed, so a downstream regex must still see them.

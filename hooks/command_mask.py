@@ -108,8 +108,65 @@ def _segment_head_word(prefix: str) -> str:
     return _basename(words[idx]) if idx != -1 else ""
 
 
-def _closes(line: str, delimiter: str, dash: bool) -> bool:
-    return (line.lstrip("\t") if dash else line) == delimiter
+def _heredoc_end(delimiter: str, dash: bool, inside: str):
+    """What bash takes for the last line of a heredoc, from the start of that
+    line on. Within `$(...)`, inside is "$(", any line will do that begins with
+    the delimiter and has a `)` later on; within backticks, inside is "`", the
+    last one may follow at once. The rest of the line is shell text again."""
+    more = {"$(": r"|[^\n]*\)", "`": "|`"}.get(inside, "")
+    return re.compile(rf"^{dash and chr(9) + '*' or ''}{re.escape(delimiter)}(?=$" + more + ")", re.M)
+
+
+class _Nesting:
+    """The quotes and substitutions that are open after the text fed so far."""
+
+    def __init__(self):
+        self.open: list = []
+        self.last = ""
+        self.escaped = False
+
+    def feed(self, text: str) -> None:
+        for ch in text:
+            top = self.open[-1] if self.open else ""
+            last, self.last = self.last, ch
+            if self.escaped:
+                self.escaped, self.last = False, "x"
+            elif top == "#":
+                if ch == "\n":
+                    self.open.pop()
+            elif top == "'":
+                if ch == "'":
+                    self.open.pop()
+            elif ch == "\\":
+                self.escaped = True
+            elif top == "$'":
+                if ch == "'":
+                    self.open.pop()
+            elif ch == "`":
+                if "`" in self.open:
+                    while self.open.pop() != "`":
+                        pass
+                else:
+                    self.open.append(ch)
+            elif ch == '"':
+                self.open.pop() if top == '"' else self.open.append(ch)
+            elif ch == "(" and (last == "$" or top != '"' and last in ("<", ">")):
+                self.open.append("$(")
+            elif top == '"':
+                pass
+            elif ch == "'":
+                self.open.append("$'" if last == "$" else ch)
+            elif ch == "(":
+                self.open.append(ch)
+            elif ch == ")" and top in ("(", "$("):
+                self.open.pop()
+            elif ch == "#" and (not last or last in " \t\n;&|()`"):
+                self.open.append(ch)
+
+    def inside(self) -> str:
+        """The innermost substitution, "" when a quote is open within it."""
+        top = next((x for x in reversed(self.open) if x != "("), "")
+        return top if top in ("$(", "`") else ""
 
 
 def mask_heredoc_bodies(command: str, keep_interpreted: bool = True) -> str:
@@ -123,29 +180,36 @@ def mask_heredoc_bodies(command: str, keep_interpreted: bool = True) -> str:
         return command
     out_lines = []
     queue: list = []
+    nesting = _Nesting()
     lines = command.split("\n")
-    # A `)` or a backtick after the delimiter ends the substitution it stands in.
-    ends = [re.split("[)`]", line)[0] for line in lines]
     for number, line in enumerate(lines, 1):
+        start = 0  # of the shell text in the line
         if queue:
-            if _closes(line, *queue[0]):
-                out_lines.append(line)
-                queue.pop(0)
-            else:
+            end = queue[0].match(line)
+            if not end:
                 out_lines.append(MASK_CHAR * len(line))
-            continue
+                continue
+            queue.pop(0)
+            start = end.end()
+            if start < len(line):  # it ends the substitution, and all heredocs in it
+                queue = []
         out_lines.append(line)
-        probe = _probe_mask_quotes(line)
+        text = line[start:]
+        probe = _probe_mask_quotes(text)
         if probe is None:
-            probe = line
+            probe = text
+        fed = 0
         for m in _HEREDOC_OP_RE.finditer(probe):
-            dash = m.group(1) == "-"
-            delimiter = line[m.start(3):m.end(3)]
-            if keep_interpreted and INTERP_RE.match(_segment_head_word(line[:m.start()])):
+            delimiter = text[m.start(3):m.end(3)]
+            if keep_interpreted and INTERP_RE.match(_segment_head_word(text[:m.start()])):
                 queue = []
                 break
-            if any(_closes(end, delimiter, dash) for end in ends[number:]):
-                queue.append((delimiter, dash))
+            nesting.feed(text[fed:m.start()])
+            fed = m.start()
+            end = _heredoc_end(delimiter, m.group(1) == "-", nesting.inside())
+            if any(end.match(later) for later in lines[number:]):
+                queue.append(end)
+        nesting.feed(text[fed:] + "\n")
     return "\n".join(out_lines)
 
 
@@ -364,7 +428,7 @@ def _substitutions(text: str, body: bool = False):
             deeper, inner = _substitutions(inner)
             found += [inner, *deeper]
             i = end
-        elif text.startswith("$(", i):
+        elif text.startswith("$(", i) or not quote and text.startswith(("<(", ">("), i):
             i += 1
             stack.append([i + 1, "", 0])
         elif ch == '"' and quote != "<<":
@@ -372,12 +436,12 @@ def _substitutions(text: str, body: bool = False):
         elif quote:
             pass
         elif heredoc := _HEREDOC_OP_RE.match(text, i):
-            pending.append(heredoc)
+            pending.append((heredoc, "$(" if len(stack) > 1 else ""))
             i = heredoc.end() - 1
         elif ch == "\n" and pending:
-            for heredoc in pending:
+            for heredoc, inside in pending:
                 dash, quoted, delimiter = heredoc.groups()
-                close = re.compile(rf"^{dash and chr(9) + '*'}{re.escape(delimiter)}(?=\)|$)", re.M).search(text, i + 1)
+                close = _heredoc_end(delimiter, dash == "-", inside).search(text, i + 1)
                 if not close:
                     continue
                 doc = text[i + 1:close.start()]

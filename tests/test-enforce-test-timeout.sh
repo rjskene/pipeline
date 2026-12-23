@@ -115,6 +115,14 @@ for phrase in 'whole call was rejected' 'nothing in it ran'; do
   fi
 done
 
+echo "A heredoc whose end has the ) of its substitution on the same line"
+for end in MSG-1 MSG.1 EOF; do
+  expect_rc 2 "deny a test run after a heredoc that ends in $end)" \
+    "$(payload "git commit -m \"\$(cat <<'$end'"$'\nx\n'"$end)\" && bash tests/test-foo.sh")"
+  expect_rc 0 "allow the same text within it" \
+    "$(payload "git commit -m \"\$(cat <<'$end'"$'\nbash tests/test-foo.sh\n'"$end)\"")"
+done
+
 echo "Task 1: allow matrix (timeout: 600000)"
 for c in "${DENY_CMDS[@]}"; do
   expect_rc 0 "allow timeout=600000: $c" "$(payload "$c" 600000)"
