@@ -11,8 +11,9 @@
 # Writes nothing in the project and only reads from GitHub.
 # Exit: 0 no check failed, 1 a check failed, 2 usage error.
 set -uo pipefail
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-CHECKS=(config browser plugins ci verify_skill review_md claude_version git_version gh_version env_overrides)
+CHECKS=(config hook_config browser plugins ci verify_skill review_md claude_version git_version gh_version env_overrides)
 # The oldest Claude Code version the plugin is written for.
 MIN_CLAUDE="2.1.292"
 # The oldest git that has `merge-tree --write-tree`, with which next-lock.sh looks at a
@@ -22,6 +23,18 @@ MIN_GIT="2.38"
 # --match-head-commit` (2.13), `gh pr checks --json` (2.50), and the fields
 # closingIssuesReferences (2.72) and closedByPullRequestsReferences (2.73).
 MIN_GH="2.73"
+# The settings that the hooks read from pipeline.config with a reader of their own,
+# hooks/_pipeline_config.py: every call to it in hooks/*.py. After each stands what the
+# doctor reports when bash reads it otherwise, and the hook's default for an empty value.
+HOOK_SETTINGS=(
+  "PIPELINE_BASE_BRANCH fail main"
+  "PIPELINE_RELEASE_BRANCH fail main"
+  "PIPELINE_NEXT_BRANCH fail next"
+  "PIPELINE_LOGS_ENABLED warn"
+  "PIPELINE_TEST_CMD warn"
+  "PIPELINE_NEXT_CHECK_RETRY_MAX warn"
+  "PIPELINE_PERMISSION_BRIDGE_TIMEOUT warn"
+)
 
 usage() {
   echo "Usage: next-doctor.sh [--only <check>] [--help]"
@@ -65,6 +78,20 @@ if [ -f "$cfg" ] && [ "$(set +u -a
     echo end)" != end ]; then
   cfg_ends=1
 fi
+# What bash reads for each of HOOK_SETTINGS from the file alone, so without the caller's
+# values, and then "end". Taken before the file is loaded below: loading it a second time
+# may give something else. Whatever else the file prints comes after "end" or not at all.
+bash_reads=()
+caller_next="${PIPELINE_NEXT_BRANCH:-}"
+if [ -f "$cfg" ] && [ -z "$cfg_ends" ] && [ "${only:-hook_config}" = hook_config ]; then
+  mapfile -d '' -t bash_reads < <(
+    unset "${HOOK_SETTINGS[@]%% *}"
+    set +u -a
+    # shellcheck disable=SC1090
+    . "$cfg" >/dev/null 2>&1 </dev/null || true
+    for name in "${HOOK_SETTINGS[@]%% *}"; do printf '%s\0' "${!name-}"; done
+    printf 'end\0') 2>/dev/null
+fi
 if [ -f "$cfg" ] && [ -z "$cfg_ends" ]; then
   # A PIPELINE_* variable that is already exported, even as empty, wins over the
   # file. `declare -px NAME` prints a re-runnable export of the caller's value.
@@ -107,6 +134,57 @@ check_config() {
     report config fail "not set in $cfg: ${missing[*]}"
   else
     report config ok "$cfg (repository $PIPELINE_REPO, base branch $PIPELINE_BASE_BRANCH)"
+  fi
+}
+
+# shown <value>: sets REPLY to the value as a report shows it, on one line and not too long.
+shown() {
+  REPLY="${1//$'\r'/\\r}"; REPLY="${REPLY//$'\n'/\\n}"
+  [ "${#REPLY}" -le 80 ] || REPLY="${REPLY:0:80}..."
+  REPLY="${REPLY:-nothing}"
+}
+check_hook_config() {
+  local hooks="$SELF_DIR/../hooks" count="${#HOOK_SETTINGS[@]}" i key level default by_hooks by_bash
+  local status=ok differ="" hook_reads=()
+  if [ ! -f "$cfg" ] || [ -n "$cfg_ends" ] || ! bash -n "$cfg" 2>/dev/null; then
+    report hook_config ok "not compared: bash cannot load pipeline.config, see the check config"
+    return
+  fi
+  if [ "${bash_reads[count]-}" != end ]; then
+    report hook_config warn "not compared: $cfg ends the shell that reads it when a setting is not set beforehand"
+    return
+  fi
+  if ! type -P python3 >/dev/null; then
+    report hook_config warn "not compared, and no hook works: python3 is not on the PATH"
+    return
+  fi
+  # -I and -B: nothing from the caller's Python settings, and no compiled file written.
+  mapfile -d '' -t hook_reads < <(python3 -IB -c '
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from _pipeline_config import read
+values = [read(key, "", sys.argv[2]) for key in sys.argv[3:]] + ["end"]
+sys.stdout.buffer.write(b"".join(os.fsencode(value) + b"\0" for value in values))
+' "$hooks" "$root" "${HOOK_SETTINGS[@]%% *}" 2>/dev/null </dev/null)
+  if [ "${hook_reads[count]-}" != end ]; then
+    report hook_config warn "not compared: python3 could not read $cfg with $hooks/_pipeline_config.py"
+    return
+  fi
+  for i in "${!HOOK_SETTINGS[@]}"; do
+    IFS=" " read -r key level default <<<"${HOOK_SETTINGS[i]}"
+    by_hooks="${hook_reads[i]:-$default}" by_bash="${bash_reads[i]:-$default}"
+    [ "$by_hooks" != "$by_bash" ] || continue
+    # A next branch that the hooks do not find in the file they take from the caller, as
+    # the scripts do: it works for as long as the caller sets it.
+    [ "$key" != PIPELINE_NEXT_BRANCH ] || [ -z "$caller_next" ] || [ -n "${hook_reads[i]}" ] || level=warn
+    [ "$status" = fail ] || status="$level"
+    shown "$by_hooks"; differ+="${differ:+, }$key (hooks: $REPLY"
+    shown "$by_bash"; differ+=", scripts: $REPLY)"
+  done
+  if [ "$status" = ok ]; then
+    report hook_config ok "the hooks and the scripts read the same from $cfg"
+  else
+    report hook_config "$status" "the hooks read $cfg otherwise than the scripts: $differ; write KEY=\"value\" on one line of its own, once, without export and without a variable in the value"
   fi
 }
 

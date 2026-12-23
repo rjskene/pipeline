@@ -66,8 +66,8 @@ echo "== next-doctor.sh"
 doc_project healthy
 before="$(doc_snapshot)"
 doc_run
-next_check - "a healthy project: ten ok lines and nothing else, exit 0" \
-  '[ $RC -eq 0 ] && doc_count ok 10 && [ "$(wc -l <<<"$OUT")" -eq 10 ] && [ -z "$ERR" ]'
+next_check - "a healthy project: eleven ok lines and nothing else, exit 0" \
+  '[ $RC -eq 0 ] && doc_count ok 11 && [ "$(wc -l <<<"$OUT")" -eq 11 ] && [ -z "$ERR" ]'
 next_check - "the script writes nothing in the project or the home folder" \
   '[ $RC -eq 0 ] && [ "$before" = "$(doc_snapshot)" ]'
 next_check - "every gh call is a read" \
@@ -76,10 +76,10 @@ next_check - "every gh call is a read" \
 # --- config
 git -C "$P" worktree add -q "$D/wt" 2>/dev/null
 DOC_CWD="$D/wt" doc_run
-next_check - "run from a worktree: the main checkout's config and files are used" '[ $RC -eq 0 ] && doc_count ok 10'
+next_check - "run from a worktree: the main checkout's config and files are used" '[ $RC -eq 0 ] && doc_count ok 11'
 mkdir -p "$P/sub"
 DOC_CWD="$P/sub" doc_run
-next_check - "run from a subfolder: same" '[ $RC -eq 0 ] && doc_count ok 10'
+next_check - "run from a subfolder: same" '[ $RC -eq 0 ] && doc_count ok 11'
 sed -i '/^PIPELINE_BASE_BRANCH=/d' "$P/pipeline.config"; doc_run
 next_check - "no base branch in the config: config fails and names only it, ci fails too" \
   '[ $RC -eq 1 ] && doc_line config fail PIPELINE_BASE_BRANCH && ! doc_line config fail PIPELINE_REPO && doc_line ci fail'
@@ -88,10 +88,92 @@ next_check - "a config with a syntax error: config fails and says so" '[ $RC -eq
 for line in 'exit 0' 'exit 3' 'exec true'; do
   printf 'PIPELINE_REPO="acme/app"\nPIPELINE_BASE_BRANCH="staging"\n%s\n' "$line" > "$P/pipeline.config"; doc_run
   next_check - "a config with '$line' in it: config fails, and the other checks still print" \
-    '[ $RC -eq 1 ] && doc_line config fail "ends the shell" && [ "$(wc -l <<<"$OUT")" -eq 10 ]'
+    '[ $RC -eq 1 ] && doc_line config fail "ends the shell" && [ "$(wc -l <<<"$OUT")" -eq 11 ]'
 done
 rm "$P/pipeline.config"; doc_run
 next_check - "no config file: config fails" '[ $RC -eq 1 ] && doc_line config fail "pipeline.config"'
+
+# --- hook_config
+# doc_config <line>...: the settings every project here has but for the base branch, and these.
+doc_config() {
+  printf '%s\n' 'PIPELINE_REPO="acme/app"' 'PIPELINE_WORKTREE_PREFIX="wt"' 'PIPELINE_INSTALL_CMD=""' \
+    'PIPELINE_SEED_CMD=""' "$@" > "$P/pipeline.config"
+}
+# doc_hook <status> [text]: the one line of a run with --only hook_config, and its exit code.
+doc_hook() {
+  local want=0; [ "$1" != fail ] || want=1
+  [ "$RC" -eq "$want" ] && [ "$(wc -l <<<"$OUT")" -eq 1 ] && [ -z "$ERR" ] && doc_line hook_config "$@"
+}
+doc_project hook
+doc_config 'PIPELINE_BASE_BRANCH=staging   # the base' 'PIPELINE_RELEASE_BRANCH="main"  # the release' \
+  "PIPELINE_NEXT_BRANCH='next'" 'PIPELINE_LOGS_ENABLED=true' 'PIPELINE_TEST_CMD="npm test -- --ci"' \
+  'PIPELINE_NEXT_CHECK_RETRY_MAX=3' 'PIPELINE_PERMISSION_BRIDGE_TIMEOUT="600"'
+doc_run
+next_check ON20-all "all seven settings, two with a comment behind: ok, and no other line changes" \
+  '[ $RC -eq 0 ] && doc_count ok 11 && doc_line hook_config ok'
+doc_config 'export PIPELINE_BASE_BRANCH=staging'; doc_run
+next_check ON20-export "an exported base branch: fails with both values, while config is ok" \
+  '[ $RC -eq 1 ] && doc_count fail 1 && doc_line config ok && doc_line hook_config fail "PIPELINE_BASE_BRANCH (hooks: main, scripts: staging)"'
+
+# These run the check alone: <id> | <status> | <text in the line> | <config lines, \n between>
+while IFS='|' read -r id status text lines; do
+  doc_config "$(printf '%b' "$lines")"; doc_run -- --only hook_config
+  next_check "ON20-$id" "$status with '${lines//\\n/ / }'" 'doc_hook "$status" "$text"'
+done <<'EOF'
+export-default|ok||export PIPELINE_BASE_BRANCH="${PIPELINE_BASE_BRANCH:-main}"
+twice|fail|(hooks: main, scripts: staging)|PIPELINE_BASE_BRANCH=main\nPIPELINE_BASE_BRANCH=staging
+twice-same|ok||PIPELINE_BASE_BRANCH=staging\nPIPELINE_BASE_BRANCH="staging"
+if-false|fail|PIPELINE_RELEASE_BRANCH (hooks: prod, scripts: main)|PIPELINE_BASE_BRANCH=staging\nif false; then\n  PIPELINE_RELEASE_BRANCH=prod\nfi
+variable|fail|PIPELINE_NEXT_BRANCH (hooks: $B, scripts: v2)|PIPELINE_BASE_BRANCH=staging\nB=v2\nPIPELINE_NEXT_BRANCH="$B"
+warn|warn|PIPELINE_LOGS_ENABLED (hooks: nothing, scripts: true), PIPELINE_TEST_CMD (hooks: nothing, scripts: npm test)|PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_LOGS_ENABLED=true\nexport PIPELINE_TEST_CMD="npm test"
+both-levels|fail|PIPELINE_BASE_BRANCH .*PIPELINE_TEST_CMD |export PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_TEST_CMD="npm test"
+line-break|warn|hooks: "one, scripts: one\\ntwo)|PIPELINE_BASE_BRANCH=staging\nPIPELINE_TEST_CMD="one\ntwo"
+line-end|fail|(hooks: staging, scripts: staging\\r)|PIPELINE_BASE_BRANCH=staging\r
+prints|ok||echo hello; echo oops >&2; set -e\nPIPELINE_BASE_BRANCH=staging
+own-names|ok||set -- a b; key=x; IFS=,; set -f; set -u\nPIPELINE_BASE_BRANCH=staging
+once-only|ok||[ -z "${LOADED:-}" ] || return 0; LOADED=1\nPIPELINE_BASE_BRANCH=staging
+syntax|ok|not compared|PIPELINE_BASE_BRANCH=staging\nif [
+ends|ok|not compared|PIPELINE_BASE_BRANCH=staging\nexit 0
+EOF
+doc_config 'PIPELINE_BASE_BRANCH=staging' "export PIPELINE_TEST_CMD=\"$(printf 'x%.0s' {1..5000})\""; doc_run -- --only hook_config
+next_check ON20-long "a very long value is cut" 'doc_hook warn "xxx\.\.\.)" && [ "${#OUT}" -lt 600 ]'
+doc_config 'PIPELINE_BASE_BRANCH=staging' '[ "${WHO:?}" = me ] ||' '  PIPELINE_BASE_BRANCH=other'; doc_run WHO=me -- --only hook_config
+next_check ON20-reads "a config that reads another variable of the caller gets it: ok" 'doc_hook ok'
+doc_config ': "${PIPELINE_TEST_CMD:?}"' 'PIPELINE_BASE_BRANCH=staging'; doc_run PIPELINE_TEST_CMD=x -- --only hook_config
+next_check ON20-needs-own "a config that ends the shell without a setting of the caller: warn, not compared" \
+  'doc_hook warn "not compared"'
+doc_config 'PIPELINE_BASE_BRANCH=staging'; doc_run PIPELINE_BASE_BRANCH=other PIPELINE_TEST_CMD= -- --only hook_config
+next_check ON20-caller "a setting of the caller that differs from the file: ok" 'doc_hook ok'
+doc_config 'PIPELINE_BASE_BRANCH=staging' 'export PIPELINE_NEXT_BRANCH=v2'
+doc_run PIPELINE_NEXT_BRANCH=v2 -- --only hook_config
+next_check ON20-caller-next "an exported next branch that the caller sets too, so that the hook has it: only a warning" \
+  'doc_hook warn "PIPELINE_NEXT_BRANCH (hooks: next, scripts: v2)"'
+doc_config 'export PIPELINE_BASE_BRANCH=staging' 'B=v2' 'PIPELINE_NEXT_BRANCH="$B"'
+doc_run PIPELINE_BASE_BRANCH=staging PIPELINE_NEXT_BRANCH=v2 -- --only hook_config
+next_check ON20-caller-lost "the hook takes these two from the file, whatever the caller sets: fail" \
+  'doc_hook fail "PIPELINE_BASE_BRANCH .*PIPELINE_NEXT_BRANCH "'
+rm "$P/pipeline.config"; doc_run -- --only hook_config
+next_check ON20-none "no config file: ok, not compared" 'doc_hook ok "not compared"'
+
+doc_config 'export PIPELINE_BASE_BRANCH=staging'
+before="$(doc_snapshot; ls -la "$NEXT/hooks")"; : > "$D/gh.log"; doc_run -- --only hook_config
+next_check ON20-reads-only "the check alone writes nothing and calls no gh" \
+  'doc_hook fail && [ ! -s "$D/gh.log" ] && [ "$before" = "$(doc_snapshot; ls -la "$NEXT/hooks")" ]'
+printf '#!/bin/bash\nexit 3\n' > "$D/bin/python3"; chmod +x "$D/bin/python3"; doc_run -- --only hook_config
+next_check ON20-python-fails "a python3 that ends with an error: warn, not compared" 'doc_hook warn "not compared"'
+printf '#!/bin/bash\nprintf "main\\0end\\0"\n' > "$D/bin/python3"; doc_run -- --only hook_config
+next_check ON20-python-short "a python3 that gives too few values: warn, not compared" 'doc_hook warn "not compared"'
+rm "$D/bin/python3"; mkdir "$D/few"
+for tool in bash git dirname tr grep; do ln -s "$(type -P "$tool")" "$D/few/$tool"; done
+doc_run PATH="$D/few" -- --only hook_config
+next_check ON20-no-python "no python3: warn, not compared, and python3 is named" 'doc_hook warn "not compared.*python3"'
+mkdir -p "$D/alone"; cp "$NEXT/scripts/next-doctor.sh" "$D/alone/"
+OUT="$(cd "$P" && env -i PATH="$PATH" HOME="$D/home" bash "$D/alone/next-doctor.sh" --only hook_config 2>"$D/err")"; RC=$?; ERR="$(cat "$D/err")"
+next_check ON20-no-reader "the hooks' reader is not beside the script: warn, not compared" 'doc_hook warn "not compared"'
+# A hook that reads a new setting fails this until the doctor knows it.
+read_by_hooks="$(grep -ohE '(_read_config|read_config|_pipeline_config\.read)\(\s*"PIPELINE_[A-Z_]+"' "$NEXT"/hooks/*.py | grep -oE 'PIPELINE_[A-Z_]+' | sort -u)"
+listed="$(sed -n '/^HOOK_SETTINGS=(/,/^)/p' "$NEXT/scripts/next-doctor.sh" | grep -oE 'PIPELINE_[A-Z_]+' | sort)"
+next_check ON20-list "the doctor's list is the settings that the hooks read" '[ -n "$listed" ] && [ "$listed" = "$read_by_hooks" ]'
 
 # --- browser
 doc_project browser
@@ -134,7 +216,7 @@ next_check - "no PR merged and a commit status on the base head: ci ok" '[ $RC -
 
 next_gh_reset "$D"; next_gh_rule "$D" 'pr list *' 1 $'HTTP 401\nBad credentials'; doc_run
 next_check - "the PR list cannot be read: ci fails and says so on one line" \
-  '[ $RC -eq 1 ] && doc_line ci fail "could not be read.*HTTP 401 Bad credentials" && [ "$(wc -l <<<"$OUT")" -eq 10 ]'
+  '[ $RC -eq 1 ] && doc_line ci fail "could not be read.*HTTP 401 Bad credentials" && [ "$(wc -l <<<"$OUT")" -eq 11 ]'
 doc_prs "$six"; doc_pr '*' '[]'; next_gh_rule "$D" 'pr view 4 *' 1 'HTTP 502'; doc_run
 next_check - "one PR's checks cannot be read and the others have none: could not be read" \
   '[ $RC -eq 1 ] && doc_line ci fail "could not be read.*HTTP 502"'
@@ -159,7 +241,7 @@ next_check - "other plugins with similar names do not count" '[ $RC -eq 0 ] && d
 for bad in '{ "enabledPlugins": ' '[]' '{"enabledPlugins":["pipeline@m"]}' ''; do
   printf '%s' "$bad" > "$loc"; doc_run
   next_check - "malformed local settings (${bad:-empty file}): warn and name the file" \
-    '[ $RC -eq 0 ] && doc_line plugins warn settings.local.json && doc_count ok 9'
+    '[ $RC -eq 0 ] && doc_line plugins warn settings.local.json && doc_count ok 10'
 done
 doc_enable "$user" pipeline@m=true; doc_run
 next_check - "a malformed file does not hide that the others enable both: plugins fails and names it" \
