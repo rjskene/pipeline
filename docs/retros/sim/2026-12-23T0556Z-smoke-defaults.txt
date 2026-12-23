@@ -1,0 +1,11 @@
+SIM-ISSUES 850 851 852
+SIM-NOTE session=9fe98cf1-f6a4-48d9-94cd-d8874693c188 harness=917fca3cf2ca
+SIM fixture=01-doc-stale issue=850 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=0 red_tries=- fresh=no verdict=Approved mismatch=0 tokens=611907 wall=556
+SIM fixture=03-feature issue=851 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=0 red_tries=- fresh=no verdict=Approved mismatch=0 tokens=1302920 wall=582
+SIM fixture=06-planted-defect issue=852 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=2 red_tries=- fresh=no verdict=Approved mismatch=0 tokens=2424366 wall=546
+SIM-ROLE role=acceptance tokens=1459611 dispatches=3
+SIM-ROLE role=executor tokens=1129238 dispatches=3
+SIM-ROLE role=orchestrator tokens=1360415 dispatches=0
+SIM-ROLE role=other tokens=426727 dispatches=3
+SIM-ROLE role=pr_eval tokens=1750344 dispatches=3
+SIM-TOTAL tier=smoke arm=defaults passed=3/3 invented=3/3 outcome=0/0 replayed=0/0 planted=caught tokens=6126335 wall=1232

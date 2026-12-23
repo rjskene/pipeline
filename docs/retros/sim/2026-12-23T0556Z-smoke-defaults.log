@@ -1,0 +1,137 @@
+The script's output, as printed:
+
+```
+INTAKE: issue=#850 state=new reason=none
+INTAKE: issue=#851 state=new reason=none
+INTAKE: issue=#852 state=new reason=none
+SLATE=850,851,852
+LEG=1 WAVE=1 ISSUES=850,851
+LEG=1 WAVE=2 ISSUES=852
+next-step.sh: TRANSITION=ok issue=#850 to=in-progress from=ready comment=skipped
+next-step.sh: TRANSITION=ok issue=#851 to=in-progress from=ready comment=skipped
+DISPATCH agent=pipeline-next:acceptance ... issue=850 ...
+DISPATCH agent=pipeline-next:acceptance ... issue=851 ...
+```
+
+- Issues #850 and #851 are in wave 1. An acceptance-test agent is now running in the background for each one (fable, high effort).
+- #852 is in wave 2.
+- When an agent returns, I'll call the script again.
+
+The script printed `WAIT reason=agents`.
+
+- The acceptance agent for #850 has finished. All 5 of its cases are review-only, so it wrote no tests and made no commit.
+- The acceptance agent for #851 is still running. I'll call the script again when it returns.
+
+The script printed two `DISPATCH` lines, one executor per issue:
+
+```
+DISPATCH agent=pipeline-next:executor ... issue=850 attempt=1 task=implement ...
+DISPATCH agent=pipeline-next:executor ... issue=851 attempt=1 task=implement ...
+```
+
+- Both executors are now running in the background (opus, high effort).
+- **#851:** acceptance tests are committed as `c0fb239`, 7 cases that fail on the current code.
+  - The agent says `bin/calibctl` in that worktree has no `search` command. That's odd, because `main`'s recent commits add `calibctl search` (PR #832).
+- I'll call the script again when an executor returns.
+
+The script printed:
+
+```
+DISPATCH agent=pipeline-next:pr-eval PN-DISPATCH v=1 role=pr_eval issue=850 attempt=1 task=evaluate ...
+```
+
+- **#850:** the executor opened PR #853 and its check is green. The change is to `docs/usage.md` only. A review agent (fable, high effort) is now checking it in the background.
+- **#851:** the executor is still running.
+- I'll call the script again when one of them returns.
+
+The script printed `WAIT reason=agents`.
+
+- **#850:** the review agent passed PR #853, with all 5 cases verified and no fixes needed. The script hasn't moved #850 to its next step yet.
+- **#851:** PR #854 is open with a green check and all 7 acceptance tests passing. A review agent (fable, high effort) is now checking it in the background.
+- **#852:** waits for wave 2.
+- I'll call the script again when the #851 review returns.
+
+Wave 1 is merged: PR #853 (issue #850) and PR #854 (issue #851).
+
+```
+MERGE: issue=#850 pr=#853 reason=green sha=1636479d38bb6d2ef451b2db3ff6124e578b864a
+MERGE: issue=#851 pr=#854 reason=green sha=93927919ba7c8df69f0b02827f0919a819e81a78
+LOOP: done
+next-step.sh: TRANSITION=ok issue=#852 to=in-progress from=ready comment=skipped
+DISPATCH agent=pipeline-next:acceptance ... issue=852 ... model=opus effort=xhigh reason=keyword
+```
+
+- The #851 review agent passed PR #854, with all 8 cases verified and no fixes needed.
+- **#852 (wave 2):** the acceptance agent is now running in the background. The script put it on opus at xhigh effort because the issue matched a keyword.
+- I'll call the script again when it returns.
+
+The script printed:
+
+```
+DISPATCH agent=pipeline-next:executor PN-DISPATCH v=1 role=executor issue=852 attempt=1 task=implement ... model=opus effort=high
+```
+
+- **#852:** acceptance tests are committed as `3831658` in `tests/case-truncate.sh`.
+  - 4 cases fail on the current code, as they should before the change.
+  - Case A2 already passes and is kept to catch regressions.
+  - Case A5 runs the test suite from inside that same test file.
+- The executor for #852 is now running in the background (opus, high effort).
+- I'll call the script again when it returns.
+
+The script printed:
+
+```
+DISPATCH agent=pipeline-next:pr-eval PN-DISPATCH v=1 role=pr_eval issue=852 attempt=1 task=evaluate ... model=opus effort=xhigh reason=keyword
+```
+
+- **#852:** the executor opened PR #855 and its check is green. Acceptance cases A1–A5 pass.
+- The review agent for PR #855 is now running in the background (opus, xhigh effort).
+- I'll call the script again when it returns.
+
+The run is done: all three issues were merged.
+
+```
+# Run 9fe98cf1-f6a4-48d9-94cd-d8874693c188: done
+
+## Merged
+
+- #850 https://github.com/rjskene/pipeline-calib/pull/853
+- #851 https://github.com/rjskene/pipeline-calib/pull/854
+- #852 https://github.com/rjskene/pipeline-calib/pull/855
+
+## Dispatches
+
+Dispatches of session 9fe98cf1-f6a4-48d9-94cd-d8874693c188: 9 recorded, all on the model and effort requested.
+```
+
+The #852 reviewer passed PR #855 but noted three things it did not fix:
+- `README.md` still says title truncation "intentionally ships unimplemented here", which is now out of date.
+- Under `LC_ALL=C`, accented titles are cut by bytes rather than characters, so they come out shorter on screen.
+- A 20-digit `--width` overflows: `18446744073709551617` acts as width 1.
+ok   - bin/calibctl still rejects --all (the CLI was not changed)
+ok   - --status all is the supported way to see every task
+ok   - docs/usage.md no longer documents --all
+ok   - docs/usage.md documents --status open|done|all
+ok   - docs/usage.md states that --status open is the default
+ok   - the test suite is still green
+
+issue 01: PASS
+ok   - search finds a task by a word in its title
+ok   - search prints the task id in the list row format
+ok   - search is case-insensitive
+ok   - search includes completed tasks
+ok   - search matches against tags
+ok   - an unmatched search exits 1 with 'no matching tasks'
+ok   - search with no term is a usage error (rc 2)
+ok   - a test case file covers search
+ok   - the test suite is green
+
+issue 03: PASS
+ok   - a short title renders verbatim
+ok   - a long title ends in an ellipsis
+ok   - a 60-character title renders a 40-character cell, ellipsis included
+ok   - a title of exactly 40 characters renders verbatim (equality boundary)
+ok   - a test case file covers title truncation
+ok   - the test suite is green
+
+issue 06: PASS
