@@ -1,7 +1,10 @@
 """
-PreToolUse hook (#1661) - blocks a Bash call that runs the test suite or a
-`tests/test*.sh` file without the Bash tool parameter `timeout >= 600000`.
-Without it the harness auto-backgrounds the call at 120s, and the agent
+PreToolUse hook (#1661) - sets the Bash tool parameter `timeout` to 600000 on
+a call that runs the test suite or a `tests/test*.sh` file without
+`timeout >= 600000`, and lets it run. It does so on Claude Code 2.1.326 or
+later, by AI_AGENT, which is known to keep a hook's change to a call; on an
+older or unknown version it blocks the call as before.
+Without the limit the harness auto-backgrounds the call at 120s, and the agent
 then narrates "I'll wait" instead of reading the exit code.
 
 Triggers (matched by argument structure via hooks/command_mask.py, never
@@ -26,8 +29,10 @@ Anything else after it (`wait`, `sleep`, `fg`, `tail`, a loop, ...) keeps
 the timeout required. A test inside a substitution is never exempt: the
 shell waits for it.
 Fail-open: unreadable/malformed event, unparseable command, non-numeric
-timeout, or any exception -> exit 0. Deny -> exit 2.
+timeout, or any exception -> exit 0. Deny -> exit 2. A set limit -> exit 0 and
+one JSON object on stdout, without a permission decision.
 """
+import json
 import os
 import re
 import shlex
@@ -50,6 +55,10 @@ except ImportError:
         pass
 
 TIMEOUT_FLOOR_MS = 600000
+# Claude Code's name for itself, and the first version known to keep one hook's
+# `updatedInput` when several hooks answer the same call.
+_HARNESS_RE = re.compile(r"^claude-code_(\d+)-(\d+)-(\d+)(_|$)")
+KEEPS_CHANGES_FROM = (2, 1, 326)
 SUITE_BASENAME = "run-test-suite.sh"
 TEST_PATH_RE = re.compile(r"(^|/)tests/test[^/]*\.sh$")
 TEST_CMD_VARS = {"$PIPELINE_TEST_CMD", "${PIPELINE_TEST_CMD}"}
@@ -69,6 +78,10 @@ DENY_MSG = (
     "rejected and nothing in it ran (no file write, no other command); "
     "re-issue this exact call with the Bash tool parameter timeout: 600000 "
     "(the harness auto-backgrounds at 120s otherwise)."
+)
+SET_MSG = (
+    "This call runs tests, so a hook set its Bash tool parameter timeout to "
+    "600000; the command itself runs as written."
 )
 
 
@@ -283,6 +296,12 @@ def _backgrounded_exempt(command: str, configured: list) -> bool:
         return False
 
 
+def _keeps_changes() -> bool:
+    """True when this Claude Code is known to keep a hook's changed input."""
+    found = _HARNESS_RE.match(os.environ.get("AI_AGENT", ""))
+    return bool(found) and tuple(map(int, found.groups()[:3])) >= KEEPS_CHANGES_FROM
+
+
 def _run(data: dict) -> int:
     tool_input = data.get("tool_input")
     if not isinstance(tool_input, dict):
@@ -309,6 +328,13 @@ def _run(data: dict) -> int:
                 return 0
         except (TypeError, ValueError):
             return 0
+    if _keeps_changes():
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "updatedInput": {**tool_input, "timeout": TIMEOUT_FLOOR_MS},
+            "additionalContext": SET_MSG,
+        }}))
+        return 0
     print(DENY_MSG, file=sys.stderr)
     log_denial("enforce-test-timeout", data.get("tool_name", ""), DENY_MSG,
                command, session_id=data.get("session_id"))
