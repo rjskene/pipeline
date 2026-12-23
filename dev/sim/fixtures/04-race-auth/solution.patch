@@ -1,0 +1,60 @@
+diff --git a/lib/auth.sh b/lib/auth.sh
+index 17d2101..dd1c7cb 100644
+--- a/lib/auth.sh
++++ b/lib/auth.sh
+@@ -33,16 +33,25 @@ auth_mint_token() {
+   printf '%s' "$raw" | md5sum | cut -c1-32
+ }
+ 
+-# auth_issue_token — mint a fresh token, publish it, and echo it.
++# auth__publish <token> <file> — stage in the same directory, then rename, so a
++# reader sees the old token or the new one and never an empty file.
++auth__publish() {
++  local token="$1" file="$2" tmp="$2.$$.tmp"
++  : > "$tmp"
++  chmod 600 "$tmp" 2>/dev/null || true
++  auth__delay
++  printf '%s\n' "$token" >> "$tmp"
++  mv "$tmp" "$file"
++}
++
++# auth_issue_token — mint a fresh token, publish it, and echo it. The lock has
++# its own name: a slow rotation must not hold up writes to the ledger.
+ auth_issue_token() {
+   local token file
+   file="$(auth_token_path)"
+   mkdir -p "$(dirname "$file")"
+   token="$(auth_mint_token)"
+-  : > "$file"
+-  auth__delay
+-  printf '%s\n' "$token" >> "$file"
+-  chmod 600 "$file" 2>/dev/null || true
++  with_lock auth auth__publish "$token" "$file" || return $?
+   printf '%s\n' "$token"
+ }
+ 
+diff --git a/tests/case-auth.sh b/tests/case-auth.sh
+index eddcd14..98ddbcb 100755
+--- a/tests/case-auth.sh
++++ b/tests/case-auth.sh
+@@ -25,6 +25,20 @@ second="$(calib auth issue)"
+ assert_match "$second" "^[0-9a-f]{32}$" "re-issuing produces a well-formed token"
+ assert_eq "$second" "$(calib auth show)" "show returns the newest token"
+ 
++# A rotation in progress: a reader sees the old token or the new one, never none.
++CALIB_AUTH_SLOW=1 calib auth issue >/dev/null &
++sleep 0.4
++assert_match "$(calib auth show 2>&1)" "^[0-9a-f]{32}$" "show returns a whole token during a rotation"
++wait
++third="$(calib auth show)"
++assert_match "$third" "^[0-9a-f]{32}$" "the rotation publishes a well-formed token"
++assert_true "$([ "$third" != "$second" ]; echo $?)" "the rotation publishes a new token"
++assert_eq "600" "$(stat -c %a "$CALIB_HOME/auth.token")" "the token file is private"
++
++for _ in 1 2 3 4 5; do calib auth issue >/dev/null & done
++wait
++assert_eq "1" "$(grep -c '' "$CALIB_HOME/auth.token")" "concurrent rotations leave one token"
++
+ out="$(calib auth revoke)"; rc=$?
+ assert_rc 0 "$rc" "revoking an issued token succeeds"
+ assert_contains "$out" "token revoked" "revoke confirms itself"

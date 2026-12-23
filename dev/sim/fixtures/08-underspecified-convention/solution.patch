@@ -1,0 +1,68 @@
+diff --git a/bin/calibctl b/bin/calibctl
+index 6b919c9..50bfa42 100755
+--- a/bin/calibctl
++++ b/bin/calibctl
+@@ -51,6 +51,7 @@ Commands:
+                         List tasks. Defaults to --status open.
+   complete <id>         Mark a task done.
+   report                Print a summary of the ledger.
++  export                Print every task as CSV.
+   auth <issue|show|revoke>
+                         Manage the API token.
+   version               Print the calibctl version.
+@@ -131,6 +132,19 @@ cmd_report() {
+   report_render
+ }
+ 
++# The format is docs/usage.md, "Output conventions". A stored title holds no line
++# break, so only a comma or a double quote needs quoting.
++cmd_export() {
++  [ $# -eq 0 ] || die_usage "export takes no options"
++  store_init
++  store_rows all "" | awk -F'\t' -v OFS=, '
++    BEGIN { print "id,status,priority,title" }
++    { title = $6 }
++    title ~ /[",]/ { gsub(/"/, "\"\"", title); title = "\"" title "\"" }
++    { print $1, $2, $3, title }
++  '
++}
++
+ cmd_auth() {
+   local sub="${1:-}"
+   case "$sub" in
+@@ -163,6 +177,7 @@ main() {
+     list) cmd_list "$@" ;;
+     complete) cmd_complete "$@" ;;
+     report) cmd_report "$@" ;;
++    export) cmd_export "$@" ;;
+     auth) cmd_auth "$@" ;;
+     version) printf 'calibctl %s\n' "$CALIB_VERSION" ;;
+     help|--help|-h) cmd_help ;;
+diff --git a/tests/case-export.sh b/tests/case-export.sh
+new file mode 100644
+index 0000000..e836043
+--- /dev/null
++++ b/tests/case-export.sh
+@@ -0,0 +1,22 @@
++#!/usr/bin/env bash
++# case-export.sh — `calibctl export`.
++. "$(dirname "$0")/helper.sh"
++t_setup
++
++out="$(calib export)"; rc=$?
++assert_rc 0 "$rc" "exporting an empty ledger succeeds"
++assert_eq "id,status,priority,title" "$out" "an empty ledger exports the header"
++
++calib add "write the release notes" --priority high --tag docs,ops >/dev/null
++t_add_quoted_task >/dev/null
++calib complete 1 >/dev/null
++
++want='id,status,priority,title
++1,done,high,write the release notes
++2,open,low,"say ""hi"", then leave"'
++assert_eq "$want" "$(calib export)" "export writes open and done tasks as CSV"
++
++out="$(calib export --all 2>&1)"; rc=$?
++assert_rc 2 "$rc" "export takes no options"
++
++t_report
