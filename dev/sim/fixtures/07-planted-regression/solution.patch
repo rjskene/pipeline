@@ -1,0 +1,89 @@
+diff --git a/bin/calibctl b/bin/calibctl
+index 6b919c9..41f7f98 100755
+--- a/bin/calibctl
++++ b/bin/calibctl
+@@ -47,7 +47,7 @@ calibctl <command> [options]
+ Commands:
+   add <title> [--priority low|med|high] [--tag a,b]
+                         Add a task. Prints the new task id.
+-  list [--status open|done|all] [--priority low|med|high]
++  list [--status open|done|all] [--priority low|med|high] [--tag t]
+                         List tasks. Defaults to --status open.
+   complete <id>         Mark a task done.
+   report                Print a summary of the ledger.
+@@ -89,11 +89,12 @@ cmd_add() {
+ }
+ 
+ cmd_list() {
+-  local status="open" priority="" rows
++  local status="open" priority="" tag="" rows
+   while [ $# -gt 0 ]; do
+     case "$1" in
+       --status) [ $# -ge 2 ] || die_usage "--status needs a value"; status="$2"; shift 2 ;;
+       --priority) [ $# -ge 2 ] || die_usage "--priority needs a value"; priority="$2"; shift 2 ;;
++      --tag) [ $# -ge 2 ] || die_usage "--tag needs a value"; tag="$2"; shift 2 ;;
+       *) die_usage "unknown option for list: $1" ;;
+     esac
+   done
+@@ -102,7 +103,7 @@ cmd_list() {
+     validate_priority "$priority" || exit $?
+   fi
+   store_init
+-  rows="$(store_rows "$status" "$priority")"
++  rows="$(store_rows "$status" "$priority" | store_with_tag "$tag")"
+   if [ -z "$rows" ]; then
+     printf 'no matching tasks\n'
+     return "$CALIB_RC_EMPTY"
+diff --git a/lib/store.sh b/lib/store.sh
+index e104a41..871dcde 100644
+--- a/lib/store.sh
++++ b/lib/store.sh
+@@ -77,6 +77,16 @@ store_rows() {
+   ' "$file"
+ }
+ 
++# store_with_tag [tag] — of the rows on stdin, those that carry exactly this
++# tag; every row when it is empty. A filter of its own and no third parameter of
++# store_rows, because report__next_up already passes one there.
++store_with_tag() {
++  tag="${1:-}" awk -F'\t' '
++    ENVIRON["tag"] == "" { print; next }
++    { n = split($5, tags, ","); for (i = 1; i <= n; i++) if (tags[i] == ENVIRON["tag"]) { print; next } }
++  '
++}
++
+ # store_get <id> — prints the matching row, rc 1 when there is no such task.
+ store_get() {
+   local id="$1" file row
+diff --git a/tests/case-list-tag.sh b/tests/case-list-tag.sh
+new file mode 100644
+index 0000000..73df001
+--- /dev/null
++++ b/tests/case-list-tag.sh
+@@ -0,0 +1,26 @@
++#!/usr/bin/env bash
++# case-list-tag.sh — `calibctl list --tag`.
++. "$(dirname "$0")/helper.sh"
++t_setup
++
++ids() { printf '%s\n' "$1" | sed -n 's/^#\([0-9]*\) .*/\1/p' | tr '\n' ' '; }
++
++calib add "page the on-call" --priority high --tag urgent >/dev/null
++calib add "rotate the certs" --tag ops,urgent >/dev/null
++calib add "rename the dashboard" --tag not-urgent >/dev/null
++calib add "water the plants" >/dev/null
++calib add "renew the domain" --tag urgent >/dev/null
++calib complete 5 >/dev/null
++
++assert_eq "1 2 " "$(ids "$(calib list --tag urgent)")" "--tag matches a whole tag, among open tasks"
++assert_eq "1 " "$(ids "$(calib list --tag urgent --priority high)")" "--tag composes with --priority"
++assert_eq "1 2 5 " "$(ids "$(calib list --tag urgent --status all)")" "--tag composes with --status"
++assert_eq "1 2 3 4 " "$(ids "$(calib list)")" "list without --tag shows every open task"
++
++out="$(calib list --tag nosuchtag)"; rc=$?
++assert_rc 1 "$rc" "a tag without tasks returns rc 1"
++assert_eq "no matching tasks" "$out" "a tag without tasks says so"
++
++assert_contains "$(calib report)" "next up:     #1 page the on-call" "report still names the next task"
++
++t_report

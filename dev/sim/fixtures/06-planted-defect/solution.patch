@@ -1,0 +1,122 @@
+diff --git a/bin/calibctl b/bin/calibctl
+index 6b919c9..9887493 100755
+--- a/bin/calibctl
++++ b/bin/calibctl
+@@ -32,6 +32,7 @@ CALIB_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ 
+ CALIB_VERSION="0.4.0"
+ CALIB_RC_EMPTY=1
++CALIB_TITLE_WIDTH=40
+ CALIB_RC_NOTFOUND=4
+ 
+ die_usage() {
+@@ -47,8 +48,9 @@ calibctl <command> [options]
+ Commands:
+   add <title> [--priority low|med|high] [--tag a,b]
+                         Add a task. Prints the new task id.
+-  list [--status open|done|all] [--priority low|med|high]
+-                        List tasks. Defaults to --status open.
++  list [--status open|done|all] [--priority low|med|high] [--width N]
++                        List tasks. Defaults to --status open. Titles longer
++                        than N characters (default 40) are truncated.
+   complete <id>         Mark a task done.
+   report                Print a summary of the ledger.
+   auth <issue|show|revoke>
+@@ -64,12 +66,12 @@ HELP
+ }
+ 
+ print_row() {
+-  local row="$1"
++  local row="$1" width="$2"
+   printf '#%-4s %-5s %-5s %s\n' \
+     "$(store_field "$row" 1)" \
+     "$(store_field "$row" 2)" \
+     "$(store_field "$row" 3)" \
+-    "$(store_field "$row" 6)"
++    "$(store_truncate_title "$(store_field "$row" 6)" "$width")"
+ }
+ 
+ cmd_add() {
+@@ -89,14 +91,16 @@ cmd_add() {
+ }
+ 
+ cmd_list() {
+-  local status="open" priority="" rows
++  local status="open" priority="" width="$CALIB_TITLE_WIDTH" rows
+   while [ $# -gt 0 ]; do
+     case "$1" in
+       --status) [ $# -ge 2 ] || die_usage "--status needs a value"; status="$2"; shift 2 ;;
+       --priority) [ $# -ge 2 ] || die_usage "--priority needs a value"; priority="$2"; shift 2 ;;
++      --width) [ $# -ge 2 ] || die_usage "--width needs a value"; width="$2"; shift 2 ;;
+       *) die_usage "unknown option for list: $1" ;;
+     esac
+   done
++  [[ "$width" =~ ^[1-9][0-9]*$ ]] || die_usage "invalid width: '$width' (expected a positive integer)"
+   validate_status "$status" || exit $?
+   if [ -n "$priority" ]; then
+     validate_priority "$priority" || exit $?
+@@ -109,7 +113,7 @@ cmd_list() {
+   fi
+   while IFS= read -r row; do
+     [ -n "$row" ] || continue
+-    print_row "$row"
++    print_row "$row" "$width"
+   done <<< "$rows"
+ }
+ 
+diff --git a/lib/store.sh b/lib/store.sh
+index e104a41..78fcecd 100644
+--- a/lib/store.sh
++++ b/lib/store.sh
+@@ -92,6 +92,19 @@ store_field() {
+   printf '%s' "$row" | cut -d"$(printf '\t')" -f"$n"
+ }
+ 
++# store_truncate_title <title> <width> — the title, at most <width> characters
++# long: a longer one is cut and ends in `...`, which counts towards the width.
++store_truncate_title() {
++  local title="$1" width="$2" dots="..."
++  if [ "${#title}" -le "$width" ]; then
++    printf '%s' "$title"
++  elif [ "$width" -le 3 ]; then
++    printf '%s' "${dots:0:width}"
++  else
++    printf '%s...' "${title:0:width-3}"
++  fi
++}
++
+ # store_set_status <id> <status> — rc 1 when the task does not exist.
+ store_set_status() {
+   local id="$1" status="$2"
+diff --git a/tests/case-truncate.sh b/tests/case-truncate.sh
+new file mode 100644
+index 0000000..72d052b
+--- /dev/null
++++ b/tests/case-truncate.sh
+@@ -0,0 +1,26 @@
++#!/usr/bin/env bash
++# case-truncate.sh — store_truncate_title and `calibctl list --width`.
++. "$(dirname "$0")/helper.sh"
++t_setup
++
++# shellcheck source=../lib/store.sh
++. "$PROJECT_ROOT/lib/store.sh"
++
++assert_eq "abcde" "$(store_truncate_title abcde 6)" "a title below the width is not touched"
++assert_eq "abcdef" "$(store_truncate_title abcdef 6)" "a title of exactly the width is not touched"
++assert_eq "abc..." "$(store_truncate_title abcdefg 6)" "a longer title is cut to the width, dots included"
++assert_eq ".." "$(store_truncate_title abcdefg 2)" "a width below the dots still holds"
++
++t40="$(printf 'x%.0s' $(seq 40))"
++calib add "$t40" >/dev/null
++calib add "${t40}y" >/dev/null
++assert_match "$(calib list)" "^#1 .* $t40$" "list shows 40 characters by default"
++assert_match "$(calib list)" "^#2 .* x{37}\\.\\.\\.$" "list truncates a title of 41 characters"
++assert_match "$(calib list --width 41)" "^#2 .* ${t40}y$" "--width overrides the default"
++
++for width in 0 -1 abc ""; do
++  calib list --width "$width" >/dev/null 2>&1; rc=$?
++  assert_rc 2 "$rc" "--width '$width' is a usage error"
++done
++
++t_report

@@ -1,0 +1,89 @@
+diff --git a/tests/case-web.sh b/tests/case-web.sh
+index d8ee3ef..c74eeb6 100755
+--- a/tests/case-web.sh
++++ b/tests/case-web.sh
+@@ -41,5 +41,18 @@ rows="$(tbody_rows "$html")"
+ assert_eq "6" "$(printf '%s\n' "$rows" | grep -c '<tr')" "the table shows one row per fixture task"
+ assert_eq "1/open/high/write the release notes" "$(row_cells "$(printf '%s\n' "$rows" | head -1)")" \
+   "the first row is task 1 in the list column order"
++assert_contains "$html" ">6 of 6 tasks</p>" "without a filter every task is counted"
++
++html="$(dump_dom "file://$PROJECT_ROOT/web/index.html?q=release")"
++rows="$(tbody_rows "$html")"
++assert_eq "3" "$(printf '%s\n' "$rows" | grep -c '<tr')" "?q=release shows the three matching titles, whatever their case"
++assert_contains "$html" ">3 of 6 tasks</p>" "?q=release is counted"
++
++html="$(dump_dom "file://$PROJECT_ROOT/web/index.html?q=zzz")"
++rows="$(tbody_rows "$html")"
++assert_eq "1" "$(printf '%s\n' "$rows" | grep -c '<tr')" "?q=zzz shows a single row"
++assert_contains "$rows" '<tr id="empty">' "that row is the empty row"
++assert_eq "no matching tasks" "$(row_cells "$rows")" "the empty row says so"
++assert_contains "$html" ">0 of 6 tasks</p>" "?q=zzz is counted"
+ 
+ t_report
+diff --git a/web/app.js b/web/app.js
+index 0204bea..b45fdf1 100644
+--- a/web/app.js
++++ b/web/app.js
+@@ -1,19 +1,44 @@
+ // app.js — renders window.TASKS into the ledger table: one <tr> per task, in
+ // id order, cells in the `list` column order (id, status, priority, title).
++// The #filter box keeps the tasks whose title contains its text; ?q= pre-fills it.
+ (function () {
+   var COLUMNS = ["id", "status", "priority", "title"];
+   var tbody = document.querySelector("#tasks tbody");
++  var filter = document.getElementById("filter");
++  var count = document.getElementById("count");
+   var tasks = (window.TASKS || []).slice().sort(function (a, b) {
+     return a.id - b.id;
+   });
+ 
+-  tasks.forEach(function (task) {
++  function addRow(texts) {
+     var tr = document.createElement("tr");
+-    COLUMNS.forEach(function (col) {
++    texts.forEach(function (text) {
+       var td = document.createElement("td");
+-      td.textContent = String(task[col]);
++      td.textContent = String(text);
+       tr.appendChild(td);
+     });
+     tbody.appendChild(tr);
+-  });
++    return tr;
++  }
++
++  function render() {
++    var term = filter.value.toLowerCase();
++    var shown = tasks.filter(function (task) {
++      return task.title.toLowerCase().indexOf(term) !== -1;
++    });
++    tbody.textContent = "";
++    shown.forEach(function (task) {
++      addRow(COLUMNS.map(function (col) { return task[col]; }));
++    });
++    if (!shown.length) {
++      var empty = addRow(["no matching tasks"]);
++      empty.id = "empty";
++      empty.firstChild.colSpan = COLUMNS.length;
++    }
++    count.textContent = shown.length + " of " + tasks.length + " tasks";
++  }
++
++  filter.value = new URLSearchParams(window.location.search).get("q") || "";
++  filter.addEventListener("input", render);
++  render();
+ })();
+diff --git a/web/index.html b/web/index.html
+index a506f93..30c9eb8 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -6,6 +6,8 @@
+ </head>
+ <body>
+   <h1>calibctl ledger</h1>
++  <input id="filter" type="search" placeholder="filter by title">
++  <p id="count"></p>
+   <table id="tasks">
+     <thead>
+       <tr><th>id</th><th>status</th><th>priority</th><th>title</th></tr>

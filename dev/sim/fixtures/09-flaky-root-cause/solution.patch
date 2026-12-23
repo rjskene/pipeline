@@ -1,0 +1,53 @@
+diff --git a/lib/store.sh b/lib/store.sh
+index e104a41..eb5c917 100644
+--- a/lib/store.sh
++++ b/lib/store.sh
+@@ -51,15 +51,20 @@ store_next_id() {
+ # store_add <title> [priority] [tags] -> prints the new id
+ store_add() {
+   local title="$1" priority="${2:-med}" tags="${3:-}"
+-  local id created file
+   store_init
+-  file="$(store_path)"
+   title="$(store__clean "$title")"
+   tags="$(store__clean "$tags")"
+-  id="$(with_lock store store_next_id)"
++  with_lock store store__append "$title" "$priority" "$tags"
++}
++
++# Call it under the store lock: the id is taken only once its row is written.
++store__append() {
++  local title="$1" priority="$2" tags="$3"
++  local id created
++  id="$(store_next_id)"
+   created="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+   printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
+-    "$id" "$CALIB_STATUS_OPEN" "$priority" "$created" "$tags" "$title" >> "$file"
++    "$id" "$CALIB_STATUS_OPEN" "$priority" "$created" "$tags" "$title" >> "$(store_path)"
+   printf '%s\n' "$id"
+ }
+ 
+diff --git a/tests/case-ids.sh b/tests/case-ids.sh
+new file mode 100644
+index 0000000..9e9fcd5
+--- /dev/null
++++ b/tests/case-ids.sh
+@@ -0,0 +1,18 @@
++#!/usr/bin/env bash
++# case-ids.sh — concurrent `calibctl add` calls get distinct ids.
++. "$(dirname "$0")/helper.sh"
++t_setup
++
++ADDS=20
++export CALIB_LOCK_TIMEOUT=60   # they queue for one lock; a slow machine needs time
++
++for i in $(seq "$ADDS"); do
++  calib add "task $i" > "$CALIB_HOME/id.$i" &
++done
++wait
++
++assert_eq "$ADDS" "$(cat "$CALIB_HOME"/id.* | sort -u | grep -c '')" "every add prints an id of its own"
++assert_eq "$ADDS" "$(grep -c '' "$CALIB_HOME/tasks.tsv")" "every add writes one row"
++assert_eq "$ADDS" "$(cut -f1 "$CALIB_HOME/tasks.tsv" | sort -u | grep -c '')" "the ids in the ledger are distinct"
++
++t_report

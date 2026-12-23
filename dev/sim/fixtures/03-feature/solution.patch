@@ -1,0 +1,96 @@
+diff --git a/bin/calibctl b/bin/calibctl
+index 6b919c9..88744de 100755
+--- a/bin/calibctl
++++ b/bin/calibctl
+@@ -49,6 +49,7 @@ Commands:
+                         Add a task. Prints the new task id.
+   list [--status open|done|all] [--priority low|med|high]
+                         List tasks. Defaults to --status open.
++  search <term>         List every task whose title or tags contain the term.
+   complete <id>         Mark a task done.
+   report                Print a summary of the ledger.
+   auth <issue|show|revoke>
+@@ -113,6 +114,21 @@ cmd_list() {
+   done <<< "$rows"
+ }
+ 
++cmd_search() {
++  local rows
++  [ -n "${1:-}" ] || die_usage "search needs a term"
++  [ $# -eq 1 ] || die_usage "search takes a single term"
++  store_init
++  rows="$(store_search "$1")"
++  if [ -z "$rows" ]; then
++    printf 'no matching tasks\n'
++    return "$CALIB_RC_EMPTY"
++  fi
++  while IFS= read -r row; do
++    print_row "$row"
++  done <<< "$rows"
++}
++
+ cmd_complete() {
+   local id="${1:-}"
+   [ -n "$id" ] || die_usage "complete needs a task id"
+@@ -161,6 +177,7 @@ main() {
+   case "$cmd" in
+     add) cmd_add "$@" ;;
+     list) cmd_list "$@" ;;
++    search) cmd_search "$@" ;;
+     complete) cmd_complete "$@" ;;
+     report) cmd_report "$@" ;;
+     auth) cmd_auth "$@" ;;
+diff --git a/lib/store.sh b/lib/store.sh
+index e104a41..3e2d1f5 100644
+--- a/lib/store.sh
++++ b/lib/store.sh
+@@ -77,6 +77,18 @@ store_rows() {
+   ' "$file"
+ }
+ 
++# store_search <term> — rows of any status whose title or tags contain the term,
++# whatever its case. The term is plain text, not a pattern.
++store_search() {
++  local file
++  file="$(store_path)"
++  [ -f "$file" ] || return 0
++  term="$1" awk -F'\t' '
++    BEGIN { term = tolower(ENVIRON["term"]) }
++    index(tolower($6), term) || index(tolower($5), term)
++  ' "$file"
++}
++
+ # store_get <id> — prints the matching row, rc 1 when there is no such task.
+ store_get() {
+   local id="$1" file row
+diff --git a/tests/case-search.sh b/tests/case-search.sh
+new file mode 100644
+index 0000000..fc4ba91
+--- /dev/null
++++ b/tests/case-search.sh
+@@ -0,0 +1,25 @@
++#!/usr/bin/env bash
++# case-search.sh — `calibctl search`.
++. "$(dirname "$0")/helper.sh"
++t_setup
++
++calib add "Write the release notes" --priority high --tag docs >/dev/null
++calib add "Fix the flaky lock" --tag ops,ci >/dev/null
++calib add "Prune stale branches" --priority low >/dev/null
++calib complete 2 >/dev/null
++
++out="$(calib search release)"; rc=$?
++assert_rc 0 "$rc" "search succeeds when a title matches"
++assert_eq "$(calib list --priority high)" "$out" "search prints the same row as list"
++
++assert_contains "$(calib search LOCK)" "Fix the flaky lock" "search ignores case and includes completed tasks"
++assert_contains "$(calib search ops)" "Fix the flaky lock" "search matches a tag"
++
++out="$(calib search 'l.ck')"; rc=$?
++assert_rc 1 "$rc" "the term is plain text, not a pattern"
++assert_eq "no matching tasks" "$out" "an unmatched search says so"
++
++out="$(calib search 2>&1)"; rc=$?
++assert_rc 2 "$rc" "search without a term is a usage error"
++
++t_report
