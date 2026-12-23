@@ -25,16 +25,17 @@ MIN_GIT="2.38"
 MIN_GH="2.73"
 # The settings that the hooks read from pipeline.config with a reader of their own,
 # hooks/_pipeline_config.py: every call to it in hooks/*.py. After each stands what the
-# doctor reports when bash reads it otherwise, and the hook's default for an empty value.
+# doctor reports when bash reads it otherwise, and the hook's default if the file lacks it.
 HOOK_SETTINGS=(
   "PIPELINE_BASE_BRANCH fail main"
   "PIPELINE_RELEASE_BRANCH fail main"
   "PIPELINE_NEXT_BRANCH fail next"
-  "PIPELINE_LOGS_ENABLED warn"
+  "PIPELINE_LOGS_ENABLED warn false"
   "PIPELINE_TEST_CMD warn"
-  "PIPELINE_NEXT_CHECK_RETRY_MAX warn"
-  "PIPELINE_PERMISSION_BRIDGE_TIMEOUT warn"
+  "PIPELINE_NEXT_CHECK_RETRY_MAX warn 3"
+  "PIPELINE_PERMISSION_BRIDGE_TIMEOUT warn 840"
 )
+UNSET=$'\001'   # stands for a setting that the file lacks, which an empty one does not
 
 usage() {
   echo "Usage: next-doctor.sh [--only <check>] [--help]"
@@ -89,7 +90,7 @@ if [ -f "$cfg" ] && [ -z "$cfg_ends" ] && [ "${only:-hook_config}" = hook_config
     set +u -a
     # shellcheck disable=SC1090
     . "$cfg" >/dev/null 2>&1 </dev/null || true
-    for name in "${HOOK_SETTINGS[@]%% *}"; do printf '%s\0' "${!name-}"; done
+    for name in "${HOOK_SETTINGS[@]%% *}"; do printf '%s\0' "${!name-$UNSET}"; done
     printf 'end\0') 2>/dev/null
 fi
 if [ -f "$cfg" ] && [ -z "$cfg_ends" ]; then
@@ -163,20 +164,27 @@ check_hook_config() {
 import os, sys
 sys.path.insert(0, sys.argv[1])
 from _pipeline_config import read
-values = [read(key, "", sys.argv[2]) for key in sys.argv[3:]] + ["end"]
+values = [read(key, sys.argv[3], sys.argv[2]) for key in sys.argv[4:]] + ["end"]
 sys.stdout.buffer.write(b"".join(os.fsencode(value) + b"\0" for value in values))
-' "$hooks" "$root" "${HOOK_SETTINGS[@]%% *}" 2>/dev/null </dev/null)
+' "$hooks" "$root" "$UNSET" "${HOOK_SETTINGS[@]%% *}" 2>/dev/null </dev/null)
   if [ "${hook_reads[count]-}" != end ]; then
     report hook_config warn "not compared: python3 could not read $cfg with $hooks/_pipeline_config.py"
     return
   fi
   for i in "${!HOOK_SETTINGS[@]}"; do
     IFS=" " read -r key level default <<<"${HOOK_SETTINGS[i]}"
-    by_hooks="${hook_reads[i]:-$default}" by_bash="${bash_reads[i]:-$default}"
+    by_hooks="${hook_reads[i]/#$UNSET/$default}" by_bash="${bash_reads[i]/#$UNSET/$default}"
+    case "$key" in
+      # The hooks take these two as they stand, also empty. For a script empty is the default.
+      PIPELINE_BASE_BRANCH|PIPELINE_RELEASE_BRANCH) [ -n "$by_bash$by_hooks" ] || continue; by_bash="${by_bash:-$default}" ;;
+      # Everything but true is off.
+      PIPELINE_LOGS_ENABLED) [ "$by_hooks" = true ] || [ "$by_bash" = true ] || continue ;;&
+      *) by_hooks="${by_hooks:-$default}" by_bash="${by_bash:-$default}" ;;
+    esac
     [ "$by_hooks" != "$by_bash" ] || continue
     # A next branch that the hooks do not find in the file they take from the caller, as
     # the scripts do: it works for as long as the caller sets it.
-    [ "$key" != PIPELINE_NEXT_BRANCH ] || [ -z "$caller_next" ] || [ -n "${hook_reads[i]}" ] || level=warn
+    [ "$key" != PIPELINE_NEXT_BRANCH ] || [ -z "$caller_next" ] || [ -n "${hook_reads[i]/#$UNSET/}" ] || level=warn
     [ "$status" = fail ] || status="$level"
     shown "$by_hooks"; differ+="${differ:+, }$key (hooks: $REPLY"
     shown "$by_bash"; differ+=", scripts: $REPLY)"

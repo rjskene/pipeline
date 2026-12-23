@@ -123,9 +123,18 @@ done <<'EOF'
 export-default|ok||export PIPELINE_BASE_BRANCH="${PIPELINE_BASE_BRANCH:-main}"
 twice|fail|(hooks: main, scripts: staging)|PIPELINE_BASE_BRANCH=main\nPIPELINE_BASE_BRANCH=staging
 twice-same|ok||PIPELINE_BASE_BRANCH=staging\nPIPELINE_BASE_BRANCH="staging"
+empty-base|fail|PIPELINE_BASE_BRANCH (hooks: nothing, scripts: main)|PIPELINE_BASE_BRANCH=""\nPIPELINE_BASE_BRANCH="main"
+empty-release|fail|PIPELINE_RELEASE_BRANCH (hooks: nothing, scripts: main)|PIPELINE_BASE_BRANCH=staging\nPIPELINE_RELEASE_BRANCH=""\nPIPELINE_RELEASE_BRANCH="main"
+empty-skipped|fail|PIPELINE_RELEASE_BRANCH (hooks: nothing, scripts: main)|PIPELINE_BASE_BRANCH=staging\nif false; then\n  PIPELINE_RELEASE_BRANCH=""\nfi
+empty-next|ok||PIPELINE_BASE_BRANCH=staging\nPIPELINE_NEXT_BRANCH=""\nPIPELINE_NEXT_BRANCH=next
+empty-both|ok||PIPELINE_BASE_BRANCH=staging\nPIPELINE_RELEASE_BRANCH=""\nPIPELINE_NEXT_BRANCH=""\nPIPELINE_LOGS_ENABLED=""
+empty-export|ok||PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_RELEASE_BRANCH=""
+defaults|ok||PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_NEXT_CHECK_RETRY_MAX=3\nexport PIPELINE_PERMISSION_BRIDGE_TIMEOUT=840\nexport PIPELINE_LOGS_ENABLED=false
+logs-off|ok||PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_LOGS_ENABLED=no
+numbers|warn|PIPELINE_NEXT_CHECK_RETRY_MAX (hooks: 3, scripts: 5), PIPELINE_PERMISSION_BRIDGE_TIMEOUT (hooks: 840, scripts: 60)|PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_NEXT_CHECK_RETRY_MAX=5\nexport PIPELINE_PERMISSION_BRIDGE_TIMEOUT=60
 if-false|fail|PIPELINE_RELEASE_BRANCH (hooks: prod, scripts: main)|PIPELINE_BASE_BRANCH=staging\nif false; then\n  PIPELINE_RELEASE_BRANCH=prod\nfi
 variable|fail|PIPELINE_NEXT_BRANCH (hooks: $B, scripts: v2)|PIPELINE_BASE_BRANCH=staging\nB=v2\nPIPELINE_NEXT_BRANCH="$B"
-warn|warn|PIPELINE_LOGS_ENABLED (hooks: nothing, scripts: true), PIPELINE_TEST_CMD (hooks: nothing, scripts: npm test)|PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_LOGS_ENABLED=true\nexport PIPELINE_TEST_CMD="npm test"
+warn|warn|PIPELINE_LOGS_ENABLED (hooks: false, scripts: true), PIPELINE_TEST_CMD (hooks: nothing, scripts: npm test)|PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_LOGS_ENABLED=true\nexport PIPELINE_TEST_CMD="npm test"
 both-levels|fail|PIPELINE_BASE_BRANCH .*PIPELINE_TEST_CMD |export PIPELINE_BASE_BRANCH=staging\nexport PIPELINE_TEST_CMD="npm test"
 line-break|warn|hooks: "one, scripts: one\\ntwo)|PIPELINE_BASE_BRANCH=staging\nPIPELINE_TEST_CMD="one\ntwo"
 line-end|fail|(hooks: staging, scripts: staging\\r)|PIPELINE_BASE_BRANCH=staging\r
@@ -171,9 +180,19 @@ mkdir -p "$D/alone"; cp "$NEXT/scripts/next-doctor.sh" "$D/alone/"
 OUT="$(cd "$P" && env -i PATH="$PATH" HOME="$D/home" bash "$D/alone/next-doctor.sh" --only hook_config 2>"$D/err")"; RC=$?; ERR="$(cat "$D/err")"
 next_check ON20-no-reader "the hooks' reader is not beside the script: warn, not compared" 'doc_hook warn "not compared"'
 # A hook that reads a new setting fails this until the doctor knows it.
-read_by_hooks="$(grep -ohE '(_read_config|read_config|_pipeline_config\.read)\(\s*"PIPELINE_[A-Z_]+"' "$NEXT"/hooks/*.py | grep -oE 'PIPELINE_[A-Z_]+' | sort -u)"
+# doc_read_by <hooks folder>: the settings its hooks read; the reader's headless() reads one more.
+doc_read_by() {
+  { grep -ohE '(_read_config|read_config|_pipeline_config\.read)\(\s*"PIPELINE_[A-Z_]+"' "$1"/*.py | grep -oE 'PIPELINE_[A-Z_]+'
+    ! grep -lE '\bheadless\(' "$1"/*.py | grep -v '/_pipeline_config\.py$' >/dev/null || echo PIPELINE_HEADLESS; } | sort -u
+}
 listed="$(sed -n '/^HOOK_SETTINGS=(/,/^)/p' "$NEXT/scripts/next-doctor.sh" | grep -oE 'PIPELINE_[A-Z_]+' | sort)"
-next_check ON20-list "the doctor's list is the settings that the hooks read" '[ -n "$listed" ] && [ "$listed" = "$read_by_hooks" ]'
+next_check ON20-list "the doctor's list is the settings that the hooks read" '[ -n "$listed" ] && [ "$listed" = "$(doc_read_by "$NEXT/hooks")" ]'
+cp -r "$NEXT/hooks" "$D/hooks"; printf 'from _pipeline_config import headless\nif headless():\n    pass\n' >> "$D/hooks/next-no-ask.py"
+next_check ON20-list-headless "a hook that asks headless() reads PIPELINE_HEADLESS, and the list lacks it" \
+  '[ "$(comm -13 <(echo "$listed") <(doc_read_by "$D/hooks"))" = PIPELINE_HEADLESS ]'
+printf 'read_config("PIPELINE_INSTALL_CMD", "")\n' >> "$D/hooks/next-no-ask.py"
+next_check ON20-list-new "a hook that reads a new setting: the list lacks it" \
+  'grep -x PIPELINE_INSTALL_CMD <(doc_read_by "$D/hooks") >/dev/null && [ "$listed" != "$(doc_read_by "$D/hooks")" ]'
 
 # --- browser
 doc_project browser
