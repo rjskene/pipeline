@@ -2,7 +2,8 @@
 # fullsend-block-merge.sh — auto-merge-gate step 4: route every block-* GATE /
 # MERGE line. Posts ONE `Auto-merge skipped:` comment on the PR (a
 # block-base-mismatch comment adds the retarget suggestion, onto the next branch
-# for an issue with a next label), then applies the
+# for an issue with a next label, and a block-labels-unread comment names the
+# failed read), then applies the
 # `manual-merge` label to the issue to record the opt-out. A no-verdict line
 # (no `## Evaluation` verdict found) is not a blocking finding: its comment names
 # the required heading and NO label is applied, so a re-run after the verdict is
@@ -40,17 +41,30 @@ for ARG in "$@"; do
   REASON="${ARG#*:}"
   [ "$REASON" != "$ARG" ] || REASON="unknown"
   fullsend_resolve_pr "$ISSUE"
+  HAD="" HAD_RC=0
   if [ "$REASON" != "no-verdict" ]; then
-    # Read before labelling: a label already there is not the loop's.
-    HAD=$(gh issue view "$ISSUE" --repo "$PIPELINE_REPO" --json labels --jq '.labels[].name' 2>/dev/null) || HAD=manual-merge
+    # Read before labelling: a label already there is not the loop's. Unreadable counts as there.
+    HAD=$(gh issue view "$ISSUE" --repo "$PIPELINE_REPO" --json labels --jq '.labels[].name' 2>/dev/null) || HAD_RC=1
   fi
   if [ -z "$PR_NUM" ]; then
     COMMENT=skipped
+  elif [ "$REASON" = "block-labels-unread" ]; then
+    if gh pr comment "$PR_NUM" --repo "$PIPELINE_REPO" \
+      --body "Auto-merge skipped: block-labels-unread — the labels of issue #$ISSUE could not be read from GitHub in three tries. They say whether you hold this merge (\`manual-merge\`) and which branch the PR belongs on, so nothing was merged. This says nothing against the PR or its base.
+
+Check that \`gh issue view $ISSUE --repo $PIPELINE_REPO --json labels\` answers. The pipeline now adds \`manual-merge\` to the issue: unless you want to hold the merge yourself, remove that label and re-run the merge loop, or run \`gh pr merge\` manually." >/dev/null; then
+      COMMENT=posted
+    else
+      COMMENT=failed
+    fi
   elif [ "$REASON" = "block-base-mismatch" ]; then
     TARGET="$PIPELINE_BASE_BRANCH"
     WHY="PR baseRefName diverges from \$PIPELINE_BASE_BRANCH ($TARGET)"
-    # Same labels as auto-merge-gate.sh. Labels unreadable: the configured base.
-    if grep -qxF -e "${PIPELINE_NEXT_LABEL:-next}" -e next-major-release <<<"$HAD"; then
+    # Same labels as auto-merge-gate.sh.
+    if [ "$HAD_RC" -ne 0 ]; then
+      TARGET="<branch>"
+      WHY="the PR's base was not accepted, and the labels of issue #$ISSUE could not be read for this comment. <branch> is \`${PIPELINE_NEXT_BRANCH:-next}\` if the issue is labelled \`${PIPELINE_NEXT_LABEL:-next}\` or \`next-major-release\`, else \`$PIPELINE_BASE_BRANCH\`"
+    elif grep -qxF -e "${PIPELINE_NEXT_LABEL:-next}" -e next-major-release <<<"$HAD"; then
       TARGET="${PIPELINE_NEXT_BRANCH:-next}"
       WHY="the PR's base was not accepted; issue #$ISSUE is labelled for \$PIPELINE_NEXT_BRANCH ($TARGET)"
     fi
@@ -82,7 +96,7 @@ Run \`\$CLAUDE_PLUGIN_ROOT/scripts/retarget-pr.sh $PR_NUM $TARGET\` to retarget 
   else
     if gh issue edit "$ISSUE" --repo "$PIPELINE_REPO" --add-label "manual-merge" >/dev/null 2>&1; then
       LABEL=applied
-      if [ "$REASON" = "block-verdict" ] && ! grep -qx manual-merge <<<"$HAD"; then
+      if [ "$REASON" = "block-verdict" ] && [ "$HAD_RC" -eq 0 ] && ! grep -qx manual-merge <<<"$HAD"; then
         gh issue comment "$ISSUE" --repo "$PIPELINE_REPO" \
           --body "<!-- pipeline:manual-merge-by-loop -->
 \`manual-merge\` applied by the merge loop: PR #${PR_NUM:-none} is block-verdict. The loop removes it once a newer evaluation is Approved; to hold the merge yourself, remove and re-add the label." >/dev/null \

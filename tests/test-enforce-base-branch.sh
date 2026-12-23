@@ -383,6 +383,31 @@ expect deny "ZB21 a second --base=" "$PROJ" "gh pr create --base staging --base=
 expect deny "ZB22 legacy scan, a second --base" "$PROJ" "gh pr edit 1 --base staging --base main # don${Q}t"
 expect allow "ZB23 the same accepted branch twice" "$PROJ" "gh pr create --base staging -B staging --base next --title T"
 
+echo "Case ZC: flags before the subcommand, as gh takes them"
+i=0
+for form in 'gh pr -R o/r' 'gh pr --repo o/r' 'gh pr --repo=o/r' 'gh pr -R=o/r' 'gh pr -Ro/r' 'gh -R o/r pr' 'gh --repo=o/r pr' 'gh pr "-R" "o/r"'; do
+  i=$((i + 1))
+  # The second round has an unpaired quote in a comment: the legacy scan.
+  for end in '' " # don${Q}t"; do
+    n="ZC$i${end:+ legacy scan,} $form"
+    expect deny "$n edit --base main" "$PROJ" "$form edit 1 --base main$end"
+    expect deny "$n edit -B main" "$PROJ" "$form edit 1 -B main$end"
+    expect allow "$n edit --base staging" "$PROJ" "$form edit 1 --base staging$end"
+    expect allow "$n edit -B next" "$PROJ" "$form edit 1 -B next$end"
+    expect allow "$n edit without a base" "$PROJ" "$form edit 1 --title T$end"
+    expect deny "$n create --base main" "$PROJ" "$form create --base main --title T$end"
+    expect deny "$n create without a base" "$PROJ" "$form create --title T$end"
+    expect allow "$n create --base staging" "$PROJ" "$form create --base staging --title T$end"
+    expect allow "$n create --base next" "$PROJ" "$form create --base next --title T$end"
+  done
+done
+expect deny "ZC20 the base before edit" "$PROJ" 'gh pr -B main edit 1'
+expect deny "ZC21 legacy scan, the base before edit" "$PROJ" "gh pr -B main edit 1 # don${Q}t"
+expect allow "ZC22 release lane" "$PROJ" 'gh pr -R o/r create --base main --head staging --title T'
+expect allow "ZC23 another subcommand" "$PROJ" 'gh pr -R o/r view edit -B main'
+expect allow "ZC24 a repo called edit" "$PROJ" 'gh pr -R edit list --base main'
+expect allow "ZC25 legacy scan, another subcommand" "$PROJ" "gh pr -R o/r list --base main # don${Q}t"
+
 echo "Case AA: PIPELINE_NEXT_BRANCH names another branch"
 P=$(next_proj aa 'PIPELINE_NEXT_BRANCH="v5"  # note')
 expect allow "AA1 --base v5" "$P" 'gh pr create --base v5 --title T'

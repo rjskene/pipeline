@@ -56,8 +56,10 @@ case "$1 $2" in
       *) echo "" ;;
     esac ;;
   "issue view")
-    # GH_LABELS: the issue's labels, space-separated; "unreadable" fails the read
+    # GH_LABELS: the issue's labels, space-separated; "unreadable" fails the read,
+    # and GH_LABELS_ONCE=1 the first one
     [ "${GH_LABELS:-}" = unreadable ] && exit 1
+    [ "${GH_LABELS_ONCE:-}" != 1 ] || [ "$(grep -c '^gh issue view' "$GH_LOG")" -gt 1 ] || exit 1
     case "$args" in
       *" [.labels[].name] "*) jq -nc '$ARGS.positional' --args -- ${GH_LABELS:-} ;;
       *".labels[].name "*) printf '%s\n' ${GH_LABELS:-} ;;
@@ -174,7 +176,9 @@ M=block-base-mismatch
 expect green "(e) base next, label next" GH_BASE_REF=next GH_LABELS="pr-open next"
 expect green "(f) base next, legacy label" GH_BASE_REF=next GH_LABELS="next-major-release"
 expect $M "(g) base next, no next label" GH_BASE_REF=next GH_LABELS="pr-open"
-expect $M "(h) base next, labels unreadable" GH_BASE_REF=next GH_LABELS=unreadable
+expect block-labels-unread "(h) base next, labels unreadable" GH_BASE_REF=next GH_LABELS=unreadable
+expect block-labels-unread "(h2) base staging, labels unreadable" GH_LABELS=unreadable
+expect block-label "(h3) manual-merge, and the first read fails" GH_LABELS=manual-merge GH_LABELS_ONCE=1
 expect $M "(i) another base, label next" GH_BASE_REF=main GH_LABELS=next
 expect $M "(j) empty base, label next" GH_BASE_REF= GH_LABELS=next
 expect green "(k) named next branch and label" PIPELINE_NEXT_BRANCH=v5 PIPELINE_NEXT_LABEL=five GH_BASE_REF=v5 GH_LABELS=five

@@ -4,11 +4,11 @@
 # Source this file; it exposes:
 #   auto_merge_should_fire <issue> <pr>
 #       - prints exactly one reason token, returns 0 only when token == green.
-#       - Tokens: green, block-flag, block-label, block-cage-tests-diff,
-#         block-verdict, no-verdict, block-capability-refused,
+#       - Tokens: green, block-flag, block-labels-unread, block-label,
+#         block-cage-tests-diff, block-verdict, no-verdict, block-capability-refused,
 #         block-base-mismatch, block-ci, block-mergeable, block-mergestate.
-#       - Order: env (MANUAL_MERGE=1) > label (manual-merge on issue) >
-#         cage-tests-diff > verdict (block-verdict | no-verdict) >
+#       - Order: env (MANUAL_MERGE=1) > labels-unread > label (manual-merge
+#         on issue) > cage-tests-diff > verdict (block-verdict | no-verdict) >
 #         block-capability-refused > base-mismatch > CI rollup > mergeable >
 #         mergeStateStatus.
 #       - The verdict source is the LAST PR comment with a line starting
@@ -54,8 +54,10 @@
 #       - block-base-mismatch fires when the PR's baseRefName is not the
 #         branch pr_base_for_issue prints — eval-time defense-in-depth for the
 #         enforce-base-branch hook (see #295, dev/audits/295-root-cause.md).
-#         Labels that cannot be read block every issue, labelled or not: the
-#         gate cannot tell which branch the PR belongs on.
+#       - block-labels-unread fires when the issue's labels cannot be read in
+#         three tries, PIPELINE_MERGEABILITY_POLL_SECS (default 5) apart. It
+#         blocks every issue: neither the operator's manual-merge label nor a
+#         routing to the next branch can be ruled out.
 #       - An UNKNOWN mergeable (GitHub computes it lazily) is settled before
 #         block-mergeable (#1545): re-read `--json mergeable,mergeStateStatus`
 #         (never the rollup) every PIPELINE_MERGEABILITY_POLL_SECS (default 5)
@@ -85,22 +87,34 @@ _AMG_EVAL_JQ='[.comments[] | select(.body | test("(^|\\n)## (PR )?Evaluation\\b"
 # Verdict line, shared with fullsend-clear-block-label.sh.
 _AMG_VERDICT_RE='\*\*Verdict:\*\* (Approved|Flagged[^[:space:]|]*|Revise|Reject)([[:space:]]|$)'
 
-pr_base_for_issue() {
+# _amg_labels <issue>: the names of its labels as a JSON array; three tries, then 1.
+_amg_labels() {
   local labels try
   for try in 1 2 3; do
     [ "$try" = 1 ] || sleep "${PIPELINE_MERGEABILITY_POLL_SECS:-5}"
     labels=$(gh issue view "$1" --repo "$PIPELINE_REPO" --json labels \
       --jq '[.labels[].name]' 2>/dev/null) || continue
     jq -e 'type == "array"' <<<"$labels" >/dev/null 2>&1 || continue
-    if jq -e --arg l "${PIPELINE_NEXT_LABEL:-next}" \
-         'index($l) != null or index("next-major-release") != null' <<<"$labels" >/dev/null; then
-      echo "${PIPELINE_NEXT_BRANCH:-next}"
-    else
-      echo "$PIPELINE_BASE_BRANCH"
-    fi
+    printf '%s\n' "$labels"
     return 0
   done
   return 1
+}
+
+# _amg_base_for_labels <JSON array>: the branch these labels route to.
+_amg_base_for_labels() {
+  if jq -e --arg l "${PIPELINE_NEXT_LABEL:-next}" \
+       'index($l) != null or index("next-major-release") != null' <<<"$1" >/dev/null; then
+    echo "${PIPELINE_NEXT_BRANCH:-next}"
+  else
+    echo "$PIPELINE_BASE_BRANCH"
+  fi
+}
+
+pr_base_for_issue() {
+  local labels
+  labels=$(_amg_labels "$1") || return 1
+  _amg_base_for_labels "$labels"
 }
 
 auto_merge_should_fire() {
@@ -116,8 +130,14 @@ auto_merge_should_fire() {
     return 1
   fi
 
-  if gh issue view "$issue" --repo "$PIPELINE_REPO" --json labels \
-       --jq '.labels[].name' 2>/dev/null | grep -qx manual-merge; then
+  # One read for the opt-out here and the routing below.
+  local labels
+  if ! labels=$(_amg_labels "$issue"); then
+    echo "[auto-merge-gate] ERROR: the labels of issue $issue could not be read in three tries, so its manual-merge label and the base of PR $pr are unproven" >&2
+    echo block-labels-unread
+    return 1
+  fi
+  if jq -e 'index("manual-merge") != null' <<<"$labels" >/dev/null; then
     echo block-label
     return 1
   fi
@@ -234,13 +254,7 @@ auto_merge_should_fire() {
   fi
   # The branch is the one the issue's labels route to (#1128, #1148): a next-routed
   # PR blocks on $PIPELINE_BASE_BRANCH as any other PR does on $PIPELINE_NEXT_BRANCH.
-  local expected
-  if ! expected=$(pr_base_for_issue "$issue"); then
-    echo "[auto-merge-gate] ERROR: the labels of issue $issue could not be read in three tries, so the base of PR $pr is unproven" >&2
-    echo block-base-mismatch
-    return 1
-  fi
-  if [ "$base" != "$expected" ]; then
+  if [ "$base" != "$(_amg_base_for_labels "$labels")" ]; then
     echo block-base-mismatch
     return 1
   fi

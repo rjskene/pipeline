@@ -14,8 +14,8 @@ Usage: fullsend-gate.sh <N>...
 For each issue whose evaluator returned: derive worktree -> branch -> PR
 (fail-closed), run auto_merge_should_fire, and print ONE line:
   GATE: issue=#<N> pr=#<P> reason=<token>
-Tokens: green, block-flag, block-label, block-cage-tests-diff, block-verdict,
-no-verdict, block-capability-refused, block-base-mismatch, block-ci,
+Tokens: green, block-flag, block-labels-unread, block-label,
+block-cage-tests-diff, block-verdict, no-verdict, block-capability-refused, block-base-mismatch, block-ci,
 block-mergeable, block-mergestate. An empty PR derivation yields a block-* token, never a skip.
 --resolve-sources states: resolved (knob exported), no-log-dir /
 unresolvable-root (stderr NOTE, capability arm dormant, fail-open).

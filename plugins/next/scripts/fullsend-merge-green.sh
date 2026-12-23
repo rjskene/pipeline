@@ -32,8 +32,9 @@ Merges each greenlit issue's PR and prints ONE line per issue:
   MERGE: issue=#<N> pr=#<P> reason=<green|block-base-mismatch|block-no-pr|block-merge-failed|<any fullsend-gate.sh block-* token or no-verdict>> [sha=<sha>] [detail="<first stderr line, <=120 chars>"]
 Every block-* / no-verdict line still needs fullsend-block-merge.sh. Exit 1 only on a
 genuine `gh issue close` failure (fail-loud).
-A PR may target PIPELINE_BASE_BRANCH, or PIPELINE_NEXT_BRANCH when its issue carries
-PIPELINE_NEXT_LABEL or `next-major-release`; any other base is block-base-mismatch.
+A PR must target PIPELINE_BASE_BRANCH, or PIPELINE_NEXT_BRANCH and nothing else when its
+issue carries PIPELINE_NEXT_LABEL or `next-major-release`; any other base is
+block-base-mismatch. Labels that cannot be read are block-labels-unread.
 Env: PIPELINE_REPO, PIPELINE_BASE_BRANCH, PIPELINE_NEXT_BRANCH (default next),
 PIPELINE_NEXT_LABEL (default next), PIPELINE_PROJECT_ROOT, PIPELINE_WORKTREE_PREFIX,
 PIPELINE_SCREENSHOT_REWRITE_ENABLED (default true),

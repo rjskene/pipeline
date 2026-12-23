@@ -53,7 +53,10 @@ case "$ALL_ARGS" in
     echo x >> "$GH_LABEL_READS"
     # The first $GH_LABELS_FAIL reads fail, as gh does when the network is down.
     [ "$(wc -l < "$GH_LABEL_READS")" -gt "${GH_LABELS_FAIL:-0}" ] || exit 1
-    printf '%s\n' "${GH_ISSUE_LABELS-[]}"
+    case "$ALL_ARGS" in
+      *"[.labels[].name]"*) printf '%s\n' "${GH_ISSUE_LABELS-[]}" ;;
+      *) jq -r '.[]' <<<"${GH_ISSUE_LABELS-[]}" ;;
+    esac
     ;;
   *"pr view"*"--json baseRefName"*)
     printf '%s\n' "${GH_BASE_REF:-next}"
@@ -175,11 +178,16 @@ expect_gate "no label + PR base=staging" green '[]' staging
 expect_gate "another label + PR base=staging" green '["nextish","bug"]' staging
 
 # --- Case 7: labels that cannot be read ---
-GH_LABELS_FAIL=99 expect_gate "labels unreadable + PR base=staging" block-base-mismatch '[]' staging
-GH_LABELS_FAIL=99 expect_gate "labels unreadable + PR base=next" block-base-mismatch '["next"]' next
-expect_gate "an empty answer is no list of labels" block-base-mismatch '' staging
-# The manual-merge check is the first read; two of the base check's three fail.
-GH_LABELS_FAIL=3 expect_gate "labels readable at the third try" green '[]' staging
+GH_LABELS_FAIL=99 expect_gate "labels unreadable + PR base=staging" block-labels-unread '[]' staging
+GH_LABELS_FAIL=99 expect_gate "labels unreadable + PR base=next" block-labels-unread '["next"]' next
+expect_gate "an empty answer is no list of labels" block-labels-unread '' staging
+GH_LABELS_FAIL=2 expect_gate "labels readable at the third try" green '[]' staging
+
+# --- Case 8: the manual-merge label, also behind a failed read ---
+expect_gate "manual-merge" block-label '["bug","manual-merge"]' staging
+expect_gate "a label that only looks like it" green '["no-manual-merge"]' staging
+GH_LABELS_FAIL=1 expect_gate "manual-merge, first read fails" block-label '["manual-merge"]' staging
+GH_LABELS_FAIL=99 expect_gate "manual-merge, no read works" block-labels-unread '["manual-merge"]' staging
 
 if [ "$FAILED" -eq 0 ]; then
   echo "RESULT: all assertions passed"

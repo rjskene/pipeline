@@ -126,20 +126,31 @@ def _basename(word: str) -> str:
     return word.strip("\"'").rsplit("/", 1)[-1]
 
 
+def _next_subcommand(words, i):
+    """Return the index of the first word from ``i`` on that is neither a
+    flag nor a flag's value, as gh finds its subcommand: `--flag` and `-f`
+    take the next word, `--flag=x`, `-f=x` and `-fx` do not."""
+    while i < len(words) and words[i].startswith("-"):
+        w = words[i]
+        joined = "=" in w or (len(w) > 2 and not w.startswith("--"))
+        i += 1 if joined or w in ("-h", "--help") else 2
+    return i
+
+
 def _pr_command_kind(words):
     """Return "create" | "edit" | None for a dequoted-words segment whose
     head word (after NAME= assignments / reserved words / wrapper words,
     per command_mask.head_index()) is `gh`, followed by `pr`, followed by
-    `create` or `edit`."""
+    `create` or `edit`. Flags may stand before either, as in
+    `gh pr -R <repo> edit`."""
     i = head_index(words)
     if i == -1 or _basename(words[i]) != "gh":
         return None
-    if words[i + 1:i + 2] != ["pr"]:
+    i = _next_subcommand(words, i + 1)
+    if words[i:i + 1] != ["pr"]:
         return None
-    if i + 2 >= len(words):
-        return None
-    sub = words[i + 2]
-    return sub if sub in ("create", "edit") else None
+    i = _next_subcommand(words, i + 1)
+    return words[i] if words[i:i + 1] in (["create"], ["edit"]) else None
 
 
 def _extract_base(words):
@@ -212,14 +223,19 @@ def _decide(kind, actual_base, actual_head=None):
     return 0, None
 
 
+# `gh pr create|edit` in unparsed text, with flags and their values before `pr` or after it.
+_FLAGS = r"(?:\s+['\"]?-\S*(?:\s+(?!['\"]?-)\S+)?)*"
+_PR_COMMAND = re.compile(rf"\bgh{_FLAGS}\s+pr{_FLAGS}\s+(create|edit)\b")
+
+
 def _legacy_scan(command: str, tool_name: str = "Bash", session_id=None) -> int:
     """Pre-#1327 whole-text scan — used ONLY when segments() cannot parse
     the command (unterminated quote). Fail closed: never fewer blocks than
     before #1327."""
-    is_create = bool(re.search(r"\bgh\s+pr\s+create\b", command))
-    is_edit = bool(re.search(r"\bgh\s+pr\s+edit\b", command))
-    if not (is_create or is_edit):
+    found = list(_PR_COMMAND.finditer(command))
+    if not found:
         return 0
+    is_create = any(m.group(1) == "create" for m in found)
 
     match = re.search(r"--base[=\s]+(\S+)", command)
     actual_base = match.group(1) if match else None
@@ -231,7 +247,7 @@ def _legacy_scan(command: str, tool_name: str = "Bash", session_id=None) -> int:
     if rc == 0:
         # Every -B and --base from the first such command to the end of the text: without a
         # parse nothing tells where the command ends, so a `grep -B 3` after it denies too.
-        rest = re.split(r"\bgh\s+pr\s+(?:create|edit)\b", command, maxsplit=1)[1]
+        rest = command[found[0].start():]
         for value in re.findall(r"[\s'\"](?:-[defw]*B|--base\b)['\"=\s]*(\S+)", rest):
             rc, message = _decide("edit", value)
             if rc != 0:
