@@ -159,5 +159,12 @@ else
   echo "OFF: SP1-10"
 fi
 
+# A security keyword moves an issue to a stronger model, so a word used in passing changes what
+# the fixture measures. These two are about races.
+matched="$(. "$ROOT/plugins/next/scripts/_high-uncertainty-match.sh"
+  cd "$SIM/fixtures" && for f in */; do ! cat "$f"title.txt "$f"body.md | grep -iE "$HIGH_UNCERTAINTY_RE" >/dev/null || printf '%s ' "${f%/}"; done)"
+[ "$matched" = "04-race-auth 09-flaky-root-cause " ]
+verdict 11 "only the issues about a race have a security keyword" $? "$matched"
+
 echo "SIM-FIXTURES pass=$pass fail=$fail skip=$skip"
 [ "$fail" -eq 0 ]
