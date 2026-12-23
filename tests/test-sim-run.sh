@@ -264,7 +264,7 @@ same 7 "fresh is an executor_retry record" "$(of 02-planted fresh) $(of 01-docs 
 same 7 "verdict is the last Approved or Flagged of ours" "$(of 01-docs verdict) $(of 02-planted verdict) $(of 11-blocked verdict)" "Flagged Approved -"
 same 7 "mismatch counts what is not true" "$(of 02-planted mismatch) $(of 11-blocked mismatch) $(of 01-docs mismatch)" "1 1 0"
 m=models=claude-opus-5-6
-same 8 "tokens and models by role" "$(sed -n 's/^SIM-ROLE role=//p' "$R" | paste -sd,)" \
+same 8 "tokens and models by role" "$(sed -n 's/^SIM-ROLE role=\(.*\) input=.*/\1/p' "$R" | paste -sd,)" \
   "acceptance tokens=330 dispatches=3 models=claude-opus-5-5,claude-opus-5-6,executor tokens=800 dispatches=2 $m,executor_retry tokens=400 dispatches=1 $m,orchestrator tokens=150 dispatches=0 $m,other tokens=25 dispatches=1 $m,pr_eval tokens=100 dispatches=1 $m"
 same 17 "the version of the CLI" "$(get SIM-NOTE cli)" 9.9.9
 same 8 "they add up to the total" "$(get SIM-TOTAL tokens)" "$(($(sed -n 's/^SIM-ROLE .*tokens=\([0-9]*\).*/\1/p' "$R" | paste -sd+)))"
@@ -278,6 +278,55 @@ verdict 4 "the result is in its file, and the session's output beside it" $? "$R
 verdict 15 "a harness elsewhere is copied beside the clone, and the copy is loaded" $? "$(head -n 3 "$TMP/diff") $(<"$TMP/claude.log")"
 [ "$(grep -cE '^(SIM_|PIPELINE_|CLAUDE_CODE_LEAKS)' "$TMP/claude.env")" = 0 ] && grep -qx CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 "$TMP/claude.env"
 verdict 15 "the session gets none of this shell's settings" $? "$(grep -E '^(SIM|PIPELINE)_' "$TMP/claude.env")"
+
+# --- Where the tokens went, and what the agents were refused or read ---------------------------------
+roles() { sed -n "s/^SIM-ROLE role=\([^ ]*\) .*\b$1=\([^ ]*\).*/\1:\2/p" "${2:-$R}" | paste -sd' '; }        # <field> [<file>]
+total() { echo "$(($(sed -n "s/^SIM-ROLE .*\b$1=\([0-9]*\).*/\1/p" "$R" | paste -sd+)))"; }                         # <field>
+adds_up() { awk '/^SIM-ROLE / { for (i = 2; i <= NF; i++) { split($i, f, "="); v[f[1]] = f[2] }
+  if (v["input"] + v["cache_write"] + v["cache_read"] + v["output"] != v["tokens"]) print v["role"] }' "$1"; }
+same 18 "the four kinds of a role add up to its tokens" "$(grep -c '^SIM-ROLE ' "$R") $(adds_up "$R")" "6 "
+# One answer of the model is written on several lines.
+same 18 "input by role" "$(roles input)" "acceptance:270 executor:760 executor_retry:380 orchestrator:15 other:5 pr_eval:80"
+same 18 "cache_write by role" "$(roles cache_write)" "acceptance:30 executor:20 executor_retry:10 orchestrator:25 other:10 pr_eval:10"
+same 18 "cache_read by role" "$(roles cache_read)" "acceptance:15 executor:10 executor_retry:5 orchestrator:60 other:5 pr_eval:5"
+same 18 "output by role" "$(roles output)" "acceptance:15 executor:10 executor_retry:5 orchestrator:50 other:5 pr_eval:5"
+same 18 "answers by role" "$(roles answers)" "acceptance:3 executor:2 executor_retry:1 orchestrator:2 other:1 pr_eval:1"
+out=""; for name in tokens input cache_write cache_read output answers blocked old_reads; do
+  case "$name" in old_reads) n="$(grep -c '^SIM-NOTE old-read ' "$R")" ;; *) n="$(total "$name")" ;; esac
+  [ "$(get SIM-TOTAL "$name")" = "$n" ] || out+=" $name"
+done
+same 18 "the roles add up to the total" "$out" ""
+# 1510 + 1.25 x 105 + 0.1 x 100 + 5 x 90 = 2101.25; an issue: 540 + 37.5 + 1.5 + 75 = 654
+same 19 "weighted has the default factors" "$(get SIM-TOTAL weighted) $(of 01-docs weighted) $(roles weighted)" \
+  "2101 654 acceptance:384 executor:836 executor_retry:418 orchestrator:302 other:43 pr_eval:118"
+same 20 "a blocked call counts for its role, a quoted one does not" "$(roles blocked)" "acceptance:1 executor:2 executor_retry:0 orchestrator:0 other:0 pr_eval:0"
+same 20 "and for its issue" "$(of 02-planted blocked) $(of 11-blocked blocked) $(of 01-docs blocked) $(get SIM-TOTAL blocked)" "2 1 0 3"
+same 20 "each hook has a line" "$(grep '^SIM-NOTE blocked ' "$R" | paste -sd,)" "SIM-NOTE blocked hook=base-branch.sh count=1,SIM-NOTE blocked hook=enforce-test-timeout.py count=2"
+same 21 "each form of an old read counts, and none of the run's own" "$(of 01-docs old_reads) $(of 12-tests old_reads) $(get SIM-TOTAL old_reads)" "12 0 12"
+same 21 "each has a line with its number" "$(sed -n 's/^SIM-NOTE old-read role=pr_eval issue=\([^ ]*\) call=[^ ]*$/\1/p' "$R" | paste -sd' ')" "100 99 98 97 - - - - 96 - - 95"
+same 21 "the line shows the call without the folder it runs in" "$(grep 'issue=99 ' "$R")" "SIM-NOTE old-read role=pr_eval issue=99 call=gh_pr_diff_99_|_head_-n_5"
+same 21 "an old read does not change pass" "$(of 01-docs pass)" yes
+
+mkdir -p "$TMP/none"
+for name in gh git claude; do printf '#!/bin/bash\necho "%s $*" >> "%s"; exit 1\n' "$name" "$TMP/called" > "$TMP/none/$name"; chmod +x "$TMP/none/$name"; done
+state() { (cd "$TMP" && find home harness results -type f -exec cksum {} + | sort | cksum); }
+exec 8>>"$CLONE.lock"; flock -n 8; held=$?
+mv "$CLONE" "$CLONE.away"; before="$(state)"
+PATH="$TMP/none:$PATH" sim --usage "$R"
+[ "$held $rc" = "0 0" ] && [ "$(grep '^SIM-ROLE ' "$TMP/out")" = "$(grep '^SIM-ROLE ' "$R")" ]; verdict 22 "--usage prints the SIM-ROLE lines of the run" $? "$(why)"
+[ ! -e "$TMP/called" ] && [ "$(state)" = "$before" ]; verdict 22 "without a call, a clone, the lock or a file" $? "$(cat "$TMP/called" 2>/dev/null)"
+same 22 "its notes are those of the run" "$(grep '^SIM-NOTE ' "$TMP/out")" "$(grep '^SIM-NOTE \(blocked\|old-read\) ' "$R")"
+same 22 "its total has the run's fields" "$(grep '^SIM-USAGE ' "$TMP/out")" "SIM-USAGE session=$(get SIM-NOTE session) $(sed -n 's/^SIM-TOTAL .* \(input=.*\)/\1/p' "$R")"
+SIM_WEIGHTS=1,1,1,1 sim --usage "$R"
+same 19 "with factors of one it is the tokens" "$(roles weighted "$TMP/out")" "$(roles tokens "$TMP/out")"
+SIM_WEIGHTS=1,2,3 sim --usage "$R"
+same 19 "three factors are a usage error" "$rc" 2
+echo "SIM-NOTE session=11111111-2222 harness=x" > "$TMP/gone"
+sim --usage "$TMP/gone" "$R"
+same 22 "a session without transcripts is named, and the next file read" "$rc $(head -n 1 "$TMP/out") $(grep -c '^SIM-USAGE ' "$TMP/out")" "0 SIM-NOTE usage=unread session=11111111-2222 1"
+sim --usage
+same 22 "no file is a usage error" "$rc" 2
+mv "$CLONE.away" "$CLONE"; exec 8>&-
 
 # --- Runs in which things go wrong -------------------------------------------------------------------
 run reason 'bad="01-docs 02-planted" extra=01-docs edit=".issues[\"110\"].reason=\"depends-on-#101\" | .issues[\"111\"].reason=\"check-red\" | .issues[\"113\"].reason=\"parked\""
@@ -349,9 +398,13 @@ result b1 no yes 5 7; result b2 no no 6 8; result b3 yes no 7 900
 sim --compare "$TMP"/a[123] -- "$TMP"/b[123]
 same 13 "two of three apart is a difference" "$rc $(grep fixture=f1 "$TMP/out")" "0 SIM-COMPARE fixture=f1 a=3/3 b=1/3 differs"
 same 13 "one apart is not" "$(grep fixture=f2 "$TMP/out")" "SIM-COMPARE fixture=f2 a=2/3 b=1/3 no difference seen"
-same 13 "tokens and time are the middle value" "$(grep middle= "$TMP/out" | paste -sd,)" "SIM-COMPARE middle=tokens a=200 b=6,SIM-COMPARE middle=wall a=20 b=8"
+same 13 "tokens and time are the middle value" "$(grep middle= "$TMP/out" | paste -sd,)" "SIM-COMPARE middle=tokens a=200 b=6,SIM-COMPARE middle=weighted a=n/a b=n/a,SIM-COMPARE middle=wall a=20 b=8"
 sim --compare "$TMP"/a[123] -- "$TMP"/b[12]
-same 13 "fewer than three files are labelled on every line" "$(grep -v 'side=a' "$TMP/out" | grep -vc 'single run$') $(grep -c 'single run$' "$TMP/out")" "0 5"
+same 13 "fewer than three files are labelled on every line" "$(grep -v 'side=a' "$TMP/out" | grep -vc 'single run$') $(grep -c 'single run$' "$TMP/out")" "0 6"
+for n in 1 2 3; do sed "s/^SIM-TOTAL.*/& weighted=${n}0 blocked=0/" "$TMP/b$n" > "$TMP/w$n"; done
+sim --compare "$TMP"/a1 "$TMP"/w[12] -- "$TMP"/w[123]
+same 23 "one file from before the weighing leaves its side without a middle value" "$rc $(grep middle=weighted "$TMP/out")" "0 SIM-COMPARE middle=weighted a=n/a b=20"
+same 23 "tokens and time still have theirs" "$(grep -E 'middle=(tokens|wall)' "$TMP/out" | paste -sd,)" "SIM-COMPARE middle=tokens a=6 b=6,SIM-COMPARE middle=wall a=8 b=8"
 sim --compare "$TMP/a1"
 same 13 "one side alone is a usage error" "$rc" 2
 
