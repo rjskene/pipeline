@@ -15,7 +15,7 @@
 | # | Package | Brief | Role | Starts | May run beside |
 |---|---|---|---|---|---|
 | 1 | A result says where its tokens went | 4.1 | `build` | merged, #1843 | 2, 4 |
-| 2 | A smaller start context for every stage agent | 4.2 | `build` | now | 1, 3, 4 |
+| 2 | A smaller start context for the acceptance agent and the executor | 4.2 | `build` | now | 1, 3, 4 |
 | 3 | A run that does not depend on the owner's machine | 4.3 | `build` | when 1 is merged: now | 2, 4 |
 | 4 | Four gaps a stage agent can slip through | 4.4 | `build` | when #1840 is merged: now | 1, 2, 3 |
 | 5 | One `smoke` run on the new harness | 4.5 | `lab` | when 1, 2 and 3 are merged and the lead has said that the lab reported the baseline | no other run of either suite |
@@ -30,7 +30,7 @@ The start conditions as commands, each from the repository's folder:
 Why this order:
 
 - **1 first:** the baseline's results arrive within hours. With 1 merged they can be read by kind of token and by role from the transcripts already on the machine, without a second run.
-- **2 beside it:** it is the one change here that should lower the cost of every run, and it shares no file with 1.
+- **2 beside it:** it is the one change here that lowers the cost of every run, and it shares no file with 1.
 - **3 after 1:** both change the driver's files. 3 changes what a run measures, so it lands before the next run, not during the baseline.
 - **4 when #1840 is in:** both change `tests/test-next-agent-guard.sh`.
 - **5 last:** it is the first proof that the agents still do their work with tool lists, and the first figure for what 2 saves.
@@ -79,33 +79,36 @@ Built and merged as #1843; its four departures are in that pull request. The bri
       - `bash scripts/check-cross-cutting-guards.sh 2>&1 | grep -c '^check-cross-cutting-guards: ok$'` prints `1`
       - `gh pr view <PR> --json body --jq .body | grep -c '^## Departures from this plan$'` prints `1`
 
-### 4.2 `build`: a smaller start context for every stage agent
+### 4.2 `build`: a smaller start context for the acceptance agent and the executor
 
-Good for: every answer of every stage agent reads fewer tokens; in the probe for this plan an agent with a short tool list started at 30% of what one without a list starts at.
+Good for: every answer of the acceptance agent and of the executor reads about 14,000 and 12,000 fewer tokens; in the smoke run those two roles gave 63 of the 118 answers of agents.
+
+Rewritten on 2026-12-23 after the review of this document and the builder's spike. The spike is done; its results are in the brief, and nothing in it is to be run again.
 
     ROLE: build
-    GOAL: every stage agent of pipeline-next starts with the tools it uses and no others, so that each of its answers reads a smaller context.
+    GOAL: the acceptance agent and the executor of pipeline-next start with the tools they use and no others, so that each of their answers reads a smaller context.
     CONTEXT: Rules: docs/superpowers/plans/2026-12-23-overnight-packages.md, section 3. Branch `claude/next-lean-agents` from `origin/staging`. At most 2 slices at once.
-      - Why. In the smoke run (session 9fe98cf1-f6a4-48d9-94cd-d8874693c188) the first answer of every agent read 19,400 to 20,400 tokens before the agent had done anything, and each later answer reads them again: 118 answers of agents in that run. A probe for this plan, on Claude Code 2.1.353 with haiku: the same one-line stub agent from a `--plugin-dir` plugin started at 17,772 tokens without a `tools:` line and at 5,286 with `tools: Bash, Read, Edit, Write, Grep, Glob`. The second could not hand its answer back (the session said it "ended without delivering a report"): its list lacked the tool `SubagentHandback`, which each of the nine stage agents of the smoke run called. That this is the cause is what (a) below settles.
-      - The four definitions under plugins/next/agents/ have no `tools:` line today. agents/stage-reader.md of the live plugin shows the form.
-      - 1. Spike first, in a scratch folder outside this repository and outside `~/.claude/sim/`, with haiku at low effort: a copy of the four definitions in a plugin of another name, loaded with `--plugin-dir`, each agent dispatched with a prompt that makes it answer one word. At most 12 headless calls in all. It answers: (a) which entry of a `tools:` line lets an agent hand its answer back; (b) per definition, what the agent starts at without a list and with the list of item 2; (c) which entry keeps a project's MCP tools usable for an agent (`mcp__*`, a server's own pattern such as `mcp__playwright__*`, or `ToolSearch`), and what each adds at the start; (d) that an agent with a list can still call the Skill tool and dispatch an agent. The results go into the pull request under `## Spikes`, one row each. If the session's auto-mode check refuses a headless call, stop and report `blocked` with its words; do not try another way.
-      - 2. The lists [Here], to be corrected by the spike and by what each definition's own text asks for. acceptance: Bash, Read, Edit, Write, Grep, Glob. executor: those and Agent (its step 2 dispatches searches). pr-eval: those, Skill and Agent (its bug pass calls the `code-review` skill, which starts agents; it launches the app through the project's `verify` skill) and the MCP entry of (c), because a project's browser check may run through an MCP server. repro: Bash, Read, Grep, Glob, Skill and the MCP entry; it changes no file. All four: the entry of (a).
-      - 3. If (c) finds no entry that keeps a project's MCP tools usable, pr-eval and repro stay without a list, and the pull request says so. A list that cuts off a project's browser check is worse than a large context.
-      - 4. tests/test-next-agent-tools.sh, new, cases `ON2-1` onward: acceptance and executor have a `tools:` line; every definition with a list holds Bash and the entry of (a); every tool that a definition's text names (the Skill tool, dispatching an agent, editing or writing a file) is in its list; no list holds a bare `*`; every definition's frontmatter still has `name` and `description`.
-      - 5. The timeout sentence. Five of the smoke run's six blocked calls came from acceptance and pr-eval. Their text never says that a test run needs the Bash `timeout` at 600000; executor.md says it in step 4. Add the sentence to acceptance.md and pr-eval.md where each first runs a test, and to repro.md if it runs one.
-      - 6. plugins/next/docs/reference.md: one table with the tools of each agent. And where it says that a model may be a full model id: the run passes only the family's alias to an agent, because the Agent tool takes no full id [Docs], so the version is the one that the installed Claude Code gives the alias (Opus 5.5 on 2.1.353, Opus 5.6 from 2.1.354 [Docs]); `ANTHROPIC_DEFAULT_OPUS_MODEL` in the session's environment pins it [Docs]. The same in one comment line above the role settings of plugins/next/pipeline.config.example. Change no setting's name or value.
-      - The word cap of tests/test-next-words.sh holds (6,000; 4,878 today).
-      - Not here: a run. Whether the agents still do their work with the lists shows in the smoke run of package 5; say so under "Not verified".
-    OWNS: plugins/next/agents/*.md; plugins/next/docs/reference.md; plugins/next/pipeline.config.example; tests/test-next-agent-tools.sh; tests/fixtures/next-agent-tools/**; tests/test-next-docs.sh
-    OFF-LIMITS: everything else; gate files; plugins/next/scripts/, plugins/next/hooks/ and the other files under plugins/next/docs/ (package 4 owns what it names there); agents/ at the root (the live plugin); dev/sim/; ~/.claude/sim/; any run against rjskene/pipeline-calib
-    DONE: `gh pr view <PR> --json state,baseRefName,title --jq '"\(.state) \(.baseRefName) \(.title)"'` prints `OPEN staging feat(next): stage agents carry a tool list`
+      - Why. In the smoke run (session 9fe98cf1-f6a4-48d9-94cd-d8874693c188) the first answer of every agent read 19,400 to 20,400 tokens before the agent had done anything, and each later answer reads them again.
+      - The spike, as the builder reported it (3 headless calls, haiku, Claude Code 2.1.353); it goes into the pull request under `## Spikes` as it is. (a) An agent hands its answer back whether or not its list names `SubagentHandback`; naming it costs nothing. (b) Tokens at the start without and with a list: acceptance 20,589 and 6,447; executor 20,988 and 8,597; pr-eval 18,453 and 15,474; repro 16,826 and 13,265, the last two with the Skill tool and no MCP entry. What stays for those two is the listing of the Skill tool. (c) `mcp__*` and `ToolSearch` in a list reach no MCP tool; only a server's own name does (`mcp__<server>__*`). (d) An agent with a list can call the Skill tool and dispatch an agent. This build offers no Grep and no Glob, listed or not; naming them does no harm.
+      - 1. The lists [Here]. acceptance: `tools: Bash, Read, Edit, Write, Grep, Glob`. executor: `tools: Bash, Read, Edit, Write, Grep, Glob, Agent`; its step 2 dispatches searches. Neither names the Skill tool: neither text calls a skill, and its listing is most of what a list saves. That departs from the design (6.1: "Agents omit `tools` and so inherit Skill"); the design says so since this plan.
+      - 2. pr-eval and repro stay without a `tools:` line. A project's browser check may run through the project's own MCP server, a list can name a server only by its name, and pipeline-next does not know that name. A cut-off browser check is worse than a large context.
+      - 3. The tests that pin this today, and what each becomes. tests/fixtures/next-wp4/cases-agent.sh, lines 12 and 13 (run by tests/test-next-lock.sh): "at most 500 words" becomes at most 530, and "has no tools line, so it keeps the Skill tool" becomes: its `tools:` line holds Bash, Read, Edit and Write and does not hold Skill. tests/fixtures/next-wp5/cases-executor.sh, lines 8 and 9 (run by tests/test-next-check.sh): "at most 600 words and has no tools line" becomes at most 620 words, and a `tools:` line that holds Bash, Read, Edit, Write and Agent and not Skill. The pr-eval and repro assertions stay as they are (tests/fixtures/next-wp6/cases-context.sh:187-188, 900 words and no tools line; tests/fixtures/next-wp3/cases-repro.sh:105-106), and so do those files.
+      - 4. The words. Today: acceptance 496 of 500, executor 599 of 600, pr-eval 884 of 900, counted over the whole file, frontmatter included. The 50 words that item 3 adds to the two caps come out of the reserve of 600 in section 2.5 of docs/superpowers/plans/2026-12-21-pipeline-next-build.md, which a brief may release; this brief does. The total cap of tests/test-next-words.sh (6,000; 4,878 today) holds unchanged.
+      - 5. The timeout sentence. Five of the smoke run's six blocked calls came from acceptance and pr-eval. Their text never says that a test run needs the Bash `timeout` at 600000; executor.md says it in step 4. Add one sentence to acceptance.md and one to pr-eval.md, where each first runs a test. pr-eval has 16 words left under its cap: the sentence fits, or words go elsewhere in that file; its cap does not move.
+      - 6. plugins/next/docs/reference.md: which agents carry a tool list and which tools, and why pr-eval and repro carry none. And where it says that a model may be a full model id: the run passes only the family's alias to an agent, because the Agent tool takes no full id [Docs], so the version is the one that the installed Claude Code gives the alias (Opus 5.5 on 2.1.353, Opus 5.6 from 2.1.354 [Docs]); `ANTHROPIC_DEFAULT_OPUS_MODEL` in the session's environment pins it [Docs]. The same in one comment line above the role settings of plugins/next/pipeline.config.example. Change no setting's name or value, and no line that starts with `# PIPELINE_NEXT_`: tests/fixtures/next-wp2/cases-resolve.sh reads those.
+      - 7. tests/test-next-agent-tools.sh, new, cases `ON2-1` onward: acceptance and executor have a `tools:` line; neither holds Skill or a bare `*`; the executor's holds Agent, because its text dispatches one; pr-eval and repro have none; all four still have `name` and `description`; acceptance.md, executor.md and pr-eval.md each name the 600000 timeout.
+      - Not here: a run. Whether the two agents still do their work without the Skill tool and without MCP tools shows in the smoke run of package 5; say so under "Not verified".
+    OWNS: plugins/next/agents/acceptance.md; plugins/next/agents/executor.md; plugins/next/agents/pr-eval.md; plugins/next/docs/reference.md; plugins/next/pipeline.config.example; tests/test-next-agent-tools.sh; tests/fixtures/next-agent-tools/**; tests/test-next-docs.sh; tests/fixtures/next-wp4/cases-agent.sh; tests/fixtures/next-wp5/cases-executor.sh
+    OFF-LIMITS: everything else; gate files; plugins/next/agents/repro.md; plugins/next/scripts/, plugins/next/hooks/ and the other files under plugins/next/docs/ (package 4 owns what it names there); every other file under tests/fixtures/next-wp*/; tests/test-next-words.sh; agents/ at the root (the live plugin); dev/sim/; ~/.claude/sim/; any run against rjskene/pipeline-calib
+    DONE: `gh pr view <PR> --json state,baseRefName,title --jq '"\(.state) \(.baseRefName) \(.title)"'` prints `OPEN staging feat(next): the acceptance agent and the executor carry a tool list`
       - `gh pr checks <PR> --json bucket --jq '[.[] | select(.bucket != "pass" and .bucket != "skipping")] | length'` prints `0`
       - `bash tests/test-next-agent-tools.sh | grep -c '^  PASS: ON2-'` prints at least `5`, and the script exits 0
-      - `grep -c '^tools: ' plugins/next/agents/acceptance.md plugins/next/agents/executor.md | paste -sd' '` prints `plugins/next/agents/acceptance.md:1 plugins/next/agents/executor.md:1`
+      - `grep -c '^tools: ' plugins/next/agents/*.md | paste -sd' '` prints `plugins/next/agents/acceptance.md:1 plugins/next/agents/executor.md:1 plugins/next/agents/pr-eval.md:0 plugins/next/agents/repro.md:0`
       - `grep -l 600000 plugins/next/agents/acceptance.md plugins/next/agents/executor.md plugins/next/agents/pr-eval.md | wc -l` prints `3`
-      - `bash tests/test-next-words.sh`, `bash tests/test-next-docs.sh` and `bash tests/test-next-config-names.sh` exit 0, one at a time
+      - `wc -w < plugins/next/agents/acceptance.md` prints at most `530`, `wc -w < plugins/next/agents/executor.md` at most `620`, `wc -w < plugins/next/agents/pr-eval.md` at most `900`
+      - `bash tests/test-next-lock.sh`, `bash tests/test-next-check.sh`, `bash tests/test-next-eval.sh`, `bash tests/test-next-authoring.sh`, `bash tests/test-next-guards.sh`, `bash tests/test-next-words.sh`, `bash tests/test-next-docs.sh` and `bash tests/test-next-config-names.sh` exit 0, each in a call of its own
       - `bash scripts/build-next-plugin.sh --check` exits 0
-      - `gh pr view <PR> --json body --jq .body | grep -c '^## Spikes$'` prints `1`; its table gives, for acceptance and for executor, the tokens at the start without and with the list, and the second figure is at most 60% of the first. A higher figure is reported as it is, with `RESULT: partial`
+      - `gh pr view <PR> --json body --jq .body | grep -c '^## Spikes$'` prints `1`, with the four results above
       - `bash scripts/check-cross-cutting-guards.sh 2>&1 | grep -c '^check-cross-cutting-guards: ok$'` prints `1`
       - `gh pr view <PR> --json body --jq .body | grep -c '^## Departures from this plan$'` prints `1`
 
@@ -192,7 +195,8 @@ Good for: the first proof that the agents still do their work with tool lists, a
 | Measurement comes first: packages 1 and 3 before more product work | the baseline's figures arrive within hours and should be readable; a later run should not repeat the first one's faults | section 2 |
 | `weighted` = input + 1.25 x cache writes + 0.1 x cache reads + 5 x output, and it is not money | the usual price ratios between the four kinds [Assumed]; prices differ by model, so it compares runs on the same models only | 4.1 |
 | Reads of old sandbox work are counted, not prevented, and do not change `pass` | a pull request cannot be deleted from GitHub; a fresh sandbox repository for each baseline would need the owner | 4.1 |
-| The stage agents get tool lists; pr-eval and repro keep a project's MCP tools even where that costs context | the probe: 17,772 tokens without a list, 5,286 with one; a cut-off browser check would be worse than a large context | 4.2 |
+| The acceptance agent and the executor get a tool list without the Skill tool; pr-eval and repro get none | the builder's spike: 20,589 against 6,447 tokens at the start, and 20,988 against 8,597; neither text calls a skill; a list cannot name a project's MCP server, and a cut-off browser check would be worse than a large context | 4.2 |
+| 50 words of the pipeline-next word reserve go to the caps of those two agents | the `tools:` line and the timeout sentence do not fit in 4 and 1 spare words | 4.2 |
 | The test-timeout hook keeps blocking tonight; the two agents that never heard the rule get the sentence | the better fix, a hook that sets the timeout itself, is a change in the live plugin's hook; section 6 | 4.2 |
 | pipeline-next keeps the aliases, so its models follow Claude Code; the documents say so | the Agent tool takes no full id [Docs]; a pin is the user's environment variable | 4.2 |
 | The suite keeps the user's own CLAUDE.md out of its runs; pipeline-next itself does not | in a suite it is noise from one machine; for a user it is their own instruction | 4.3 |
@@ -209,6 +213,7 @@ pipeline-next, from the build plan, the design and the merged pull requests' own
 - **WP8 and WP9:** both are merged (#1811, #1820), and the follow-up issue #1810 is closed by #1823. The inventory found no `DONE` line unmet; it did not run their tests again.
 - **Six faults in files copied from the live plugin** (#1808, "Left out"): next in line after these five. They change the live plugin's merge and trust scripts.
 - **The test-timeout hook could set the timeout instead of blocking:** a PreToolUse hook may return a changed input, and the permission rules then judge the changed call [Docs]. It is the live plugin's hook, copied into pipeline-next: it goes with the six faults above. Package 1 counts the blocked calls until then.
+- **A tool list for pr-eval and repro:** it would save about 3,000 tokens an answer and would need a setting in which a project names its MCP servers. A new setting; not tonight.
 - **A lock manifest over about 500 files** parks the issue: rare, and a new manifest format.
 - **A new file in a locked folder is not noticed:** the design's own choice [Decided]; changing it is the owner's.
 - **The capability-refusal arm** (incident row 11) is copied but no script of pipeline-next sets it: it needs a decision on what an agent's refusal should do there, and no run has shown one.
@@ -270,9 +275,10 @@ Two questions. Each can be answered with yes or no.
 On `staging` at `ecdd7c46`, 2026-12-23, and the two merges after it where named:
 
 - **The smoke run's figures in 4.1 and 4.2.** Counted from the transcripts of session 9fe98cf1-f6a4-48d9-94cd-d8874693c188 with a script of my own: the sums by role equal the `SIM-ROLE` lines of the result file; six tool results start with `PreToolUse:Bash hook error:` and name `enforce-test-timeout.py`.
-- **The probe of 4.2.** One headless session on haiku in a scratch folder, Claude Code 2.1.353, two stub agents from a `--plugin-dir` plugin: 17,772 tokens at the start without a `tools:` line, 5,286 with six tools, and the second did not hand back.
+- **A probe for 4.2.** One headless session on haiku in a scratch folder, Claude Code 2.1.353, two stub agents from a `--plugin-dir` plugin: 17,772 tokens at the start without a `tools:` line, 5,286 with six tools. The second did not hand its answer back; the first version of 4.2 took a missing `SubagentHandback` for the cause, and the builder's spike showed that it is not. The cause is not known.
+- **The tests that pin what a brief changes,** read for 4.2, 4.3 and 4.4 after the review: the two fixture files of 4.2, item 3, with their per-file word caps; `tests/fixtures/next-wp2/cases-resolve.sh` for the example's setting lines; `tests/test-next-guards.sh` for the executor's search sentence, which stays. For 4.3 only `tests/test-sim-run.sh` reads the driver, its library, the arms and the template. For 4.4: `tests/test-next-agent-guard.sh`, the step parts under `tests/fixtures/next-wp7/` with their own `gh` stub, and `tests/fixtures/next-wp3/cases-body.sh`, all in its `OWNS`; `next-verify-executor.sh`, whose cases are not, stays untouched; `tests/test-next-guards.sh` and `tests/fixtures/next-wp6/gate/cases-merge.sh` put a stub in place of `next-step.sh`.
 - **A role is readable without the dispatch records:** the first message of every agent of the smoke run starts with `PN-DISPATCH v=1 role=<role> issue=<n>`; the three agents without it are the ones the result counts as `other`.
-- **The agent definitions** of pipeline-next have no `tools:` line; `executor.md` names the 600000 timeout, `acceptance.md` and `pr-eval.md` do not.
+- **The agent definitions** of pipeline-next have no `tools:` line, and four tests and the design's 6.1 say so on purpose; `executor.md` names the 600000 timeout, `acceptance.md` and `pr-eval.md` do not.
 - **Every brief** passes the guard's start check as a dry run at its role's row and is refused without `DONE:`; the four `build` briefs are refused without `OWNS:`.
 - **Files:** no path is in the `OWNS` of two packages that section 2 lets run side by side.
 - **#1840** changed `tests/test-next-agent-guard.sh` and no file of packages 1 to 3; it merged at 09:04 UTC (`4aafc2ae`). **#1843**, package 1, merged after it (`efffed4c`): its test has the cases SP4-1 to SP4-23, and its lines carry `weighted=`, `blocked=` and `old_reads=`.
@@ -282,10 +288,10 @@ On `staging` at `ecdd7c46`, 2026-12-23, and the two merges after it where named:
 ## 9. Not verified
 
 - Nothing in the briefs was built or run.
-- Everything tagged [Docs]: what an alias resolves to by version, that the Agent tool takes no full model id, the three `ANTHROPIC_DEFAULT_*_MODEL` names, `claudeMdExcludes` for the user's file, that a hook may change a call's input, why a release pull request's checks wait. The spikes of 4.2 and 4.3 try the first four.
-- That an agent with a `tools:` line can hand back, call a skill, dispatch an agent and reach a project's MCP tools: spike 1 of 4.2.
+- Everything tagged [Docs]: what an alias resolves to by version, that the Agent tool takes no full model id, the three `ANTHROPIC_DEFAULT_*_MODEL` names, `claudeMdExcludes` for the user's file, that a hook may change a call's input, why a release pull request's checks wait. The spike of 4.3 tries the third and the fourth.
+- The builder's spike for 4.2 is taken from the lead's message, not read in a pull request.
+- That the acceptance agent and the executor never need a skill of the project's or one of its MCP tools. The sandbox project is one case; a real project may differ.
 - That the stage agents still do their work with tool lists: the smoke run of 4.5.
-- The share of the start context that a tool list removes for the real definitions; the probe used a one-line stub.
 - The price ratios behind `weighted`.
 - The inventory of open points in pipeline-next was made by a subagent from the two documents, the tree and the merged pull requests' bodies. It ran no test, read no review thread, and checked 7 of the 211 incident rows against the tree.
 - The lab's findings are taken from the lead's summary and from the transcripts; the lab's own report was not read.

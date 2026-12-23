@@ -215,6 +215,7 @@ Nothing does any more. What was read on 2026-12-23, on `staging` at `cef02fc7`:
 
 ## Not verified
 
+- That a body in pipeline-next's format is still accepted by the current plugin. G3 needs it; nobody has tried it. (pipeline-next's own validator accepts every fixture's body, `tests/test-sim-fixtures.sh`; that says nothing about the current plugin.)
 - What this repository's own tracked settings and hooks do in a replay session: the base commit carries `.claude/settings.json`.
 - H3 for the issues that changed tests and other files and were not looked at: neither run nor read. SP3 harvests them.
 - That a push of a base commit to the replay repository's `staging` gets a check there. It follows from the CI file; no such repository exists.
@@ -224,7 +225,6 @@ Nothing does any more. What was read on 2026-12-23, on `staging` at `cef02fc7`:
 
 Settled since, on 2026-12-23:
 
-- **A body in pipeline-next's format is accepted by the plugin:** `tests/test-sim-fixtures.sh` runs every fixture's body through `next-validate-issue-body.sh` (`SIM_BODY_CHECK`, on by default since #1835).
 - **A headless session can drive `/pipeline-next:run` to its end:** the first `smoke` run, three issues merged (#1839).
 - **Usage by role can be read from the transcripts:** the same run; its figures were counted a second time with a separate script and agree.
 - **The tries of a check loop that ended green:** pipeline-next writes them to `green-loops.jsonl` (#1842), and the result's `green_tries` reads them.
