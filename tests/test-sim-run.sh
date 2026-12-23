@@ -24,7 +24,7 @@ same() { [ "$3" = "$4" ]; verdict "$1" "$2" $? "got: $3; wanted: $4"; }
 # --- GitHub, the harness and the stubs -----------------------------------------------------
 export HOME="$TMP/home" GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL="$TMP/gitconfig" SIM_RETRY_WAIT=0
 mkdir -p "$HOME/.claude" "$TMP/github/acme"
-git config --global user.name sim; git config --global user.email sim@example.invalid
+export GIT_AUTHOR_NAME=sim GIT_AUTHOR_EMAIL=sim@example.invalid GIT_COMMITTER_NAME=sim GIT_COMMITTER_EMAIL=sim@example.invalid
 git config --global init.defaultBranch main; git config --global advice.detachedHead false
 git config --global "url.$TMP/github/.insteadOf" https://github.com/
 for name in sandbox replay harness; do git init -q --bare "$TMP/github/acme/$name.git"; done
