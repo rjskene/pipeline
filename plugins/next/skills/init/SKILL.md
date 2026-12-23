@@ -23,7 +23,7 @@ Work in the project's main checkout, with the owner present.
    | Acceptance command | `--acceptance-cmd` |
    | Guard files to lock, separated by spaces: the check script, test runner configuration | `--lock-paths` |
 
-   The acceptance command defaults to the test command followed by the file list. `{files}` marks another place for the list. Have the owner confirm that the command runs only the files given, not the whole suite.
+   The acceptance command defaults to the test command. It runs once for each file, with the file after it; `{files}` marks another place, and a check then puts all files there in one run. Have the owner confirm that the command runs only the files given, not the whole suite.
 
    If there is a browser surface but no suite, pass `--browser-surface true` alone. Doctor then fails until there is one: suggest an ordinary issue that adds it, after which the owner runs init again with the command.
 
