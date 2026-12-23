@@ -97,7 +97,7 @@ for text in "${env[EXPECT]}" "$(cat "$dir/body.md")"; do
     text="{{issue:${text#*"{{issue:"}"
     [[ "$text" =~ ^$name_re ]] || invalid issue-name "malformed: ${text:0:40}"
     name="${BASH_REMATCH[0]#"{{issue:"}" name="${name%"}}"}"
-    [ -d "$dir/../$name" ] || invalid issue-name "there is no fixture $name beside this one"
+    [ -f "$dir/../$name/fixture.env" ] || invalid issue-name "there is no fixture $name beside this one"
     text="${text#"{{issue:"}"
   done
 done

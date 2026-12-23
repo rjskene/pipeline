@@ -104,6 +104,8 @@ push() {
     url="https://github.com/$TO.git"
   fi
   url="$(git ls-remote --get-url -- "$url")" || refused error
+  # git reads a path from the checkout's top, the check below from the current folder.
+  [[ "$url" == /* || "${url%%/*}" == *:* ]] || url="$PWD/$url"
   same_repository "$url"
   case $? in 0) refused same-repository ;; 2) refused error ;; esac
   [[ "$base" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$base^{commit}" 2>/dev/null || refused no-base

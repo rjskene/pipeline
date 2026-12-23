@@ -180,6 +180,14 @@ g push -q --force "$T/replay.git" "$M_SLOW:refs/heads/staging"
 [ "$(staging_of "$T/replay.git")" = "$M_SLOW" ] && push "$D1" "$T/replay.git"
 check 13 "also when it held another commit" '[ "$RC" = 0 ] && [ "$(staging_of "$T/replay.git")" = "$BASE" ]'
 
+# A relative target is one folder for the check and for the push: the current folder's.
+mkdir -p "$P/sub"
+git init -q --bare "$P/sub/near.git"; git init -q --bare "$P/near.git"
+OUT="$(cd "$P/sub" && bash "$HARVEST" --push "$D1" --to near.git 2>"$T/err")"
+check 13 "a relative target is read from the current folder" \
+  '[ "$OUT" = "PUSH=ok base=$BASE to=near.git" ] && [ "$(staging_of "$P/sub/near.git")" = "$BASE" ] && [ -z "$(git -C "$P/near.git" for-each-ref)" ]'
+rm -rf "$P/sub" "$P/near.git"
+
 # refused <reason> <folder> <target>
 refused() { push "$2" "$3"; [ "$OUT" = "PUSH=refused reason=$1" ] && [ "$RC" = 1 ] || { echo "  $3: $OUT"; false; }; }
 origin_before="$(git -C "$T/origin.git" for-each-ref)"
