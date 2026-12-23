@@ -19,10 +19,11 @@ named_by() {
 }
 
 select_fixtures() {
-  local dir name tier other waits=() rest placed
+  local dir name tier other waits=() rest placed scope="--tier $TIER${ONLY_KIND:+ --kind $ONLY_KIND}"
   for dir in "$SIM"/fixtures/*/ "$SIM"/replay/*/; do
     dir="${dir%/}" name="${dir##*/}"
     [ -d "$dir" ] || continue
+    [ "${#ONLY[@]}" -eq 0 ] || [[ " ${ONLY[*]} " == *" $name "* ]] || continue
     tier="$(value "$dir" TIER)"
     case "$TIER:$tier:$(value "$dir" KIND)" in
       *::*|*:) ;; # an unsound one: the check below names it
@@ -35,11 +36,14 @@ select_fixtures() {
     EXPECT[$name]="$(value "$dir" EXPECT)" PLANTED[$name]="$(value "$dir" PLANTED)"
     if [ "${KIND[$name]}" = replayed ]; then REPLAYED+=("$name"); else waits+=("$name"); fi
   done
+  for name in "${ONLY[@]}"; do
+    [ -n "${DIR[$name]:-}" ] || { note_replay; die "no fixture $name in $scope"; }
+  done
   while [ "${#waits[@]}" -gt 0 ]; do
     rest=() placed=0
     for name in "${waits[@]}"; do
       for other in $(named_by "$name"); do
-        [ -n "${DIR[$other]:-}" ] || die "$name names $other, which --tier $TIER${ONLY_KIND:+ --kind $ONLY_KIND} leaves out"
+        [ -n "${DIR[$other]:-}" ] || die "$name names $other, which $scope${ONLY[*]:+ with --fixture} leaves out"
         [[ " ${SHARED[*]} " == *" $other "* ]] || { rest+=("$name"); continue 2; }
       done
       SHARED+=("$name") placed=1
@@ -52,7 +56,7 @@ select_fixtures() {
   done
   if [ $((${#SHARED[@]} + ${#REPLAYED[@]})) -eq 0 ]; then
     note_replay
-    die "no fixture in --tier $TIER${ONLY_KIND:+ --kind $ONLY_KIND}"
+    die "no fixture in $scope"
   fi
 }
 

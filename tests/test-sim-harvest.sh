@@ -180,6 +180,35 @@ g push -q --force "$T/replay.git" "$M_SLOW:refs/heads/staging"
 [ "$(staging_of "$T/replay.git")" = "$M_SLOW" ] && push "$D1" "$T/replay.git"
 check 13 "also when it held another commit" '[ "$RC" = 0 ] && [ "$(staging_of "$T/replay.git")" = "$BASE" ]'
 
+# The same fixture with a patch for its base, made as a person makes one: with git diff.
+git clone -q "$T/origin.git" "$T/patching"; git -C "$T/patching" checkout -q "$BASE"
+echo patched >> "$T/patching/docs/plain.md"; echo 'echo patched' >> "$T/patching/scripts/greet.sh"
+cp -R "$D1" "$T/patched"; git -C "$T/patching" diff > "$T/patched/base.patch"
+all_of_checkout() { checkout_state; find "$P" -type f -exec cksum {} + | sort; }
+before="$(all_of_checkout)"
+push "$T/patched" "$T/replay.git"
+PATCHED="$(staging_of "$T/replay.git")"
+r() { git -C "$T/replay.git" "$@"; }
+check 15 "ON12 a push with a patch names the base and the patched commit" \
+  '[ "$OUT" = "PUSH=ok base=$BASE to=$T/replay.git patched=$PATCHED" ] && [ "$RC" = 0 ] || { echo "$OUT"; cat "$T/err"; false; }'
+check 15 "ON12 it is one commit on top of the base, with the files of the patch" \
+  '[ "$(r rev-parse staging^@)" = "$BASE" ] && [ "$(r diff --name-only staging^ staging | paste -sd" ")" = "docs/plain.md scripts/greet.sh" ] && [ "$(r show staging:docs/plain.md)" = "$(cat "$T/patching/docs/plain.md")" ]'
+check 15 "ON12 its author, dates and message say nothing of a suite" \
+  '[ "$(r log -1 --format="%an %ae %cn %ce %aI %cI %B" staging)" = "ci ci@example.invalid ci ci@example.invalid $(g log -1 --format="%cI %cI" "$BASE") chore: fixes that later commits made" ]'
+check 15 "ON12 the checkout has no new object and no change" '[ "$before" = "$(all_of_checkout)" ]'
+r update-ref refs/heads/staging "$BASE"
+OUT="$(cd "$P" && GIT_AUTHOR_NAME=else GIT_COMMITTER_DATE="2020-01-01T00:00:00Z" bash "$HARVEST" --push "$T/patched" --to "$T/replay.git" 2>"$T/err")"
+check 15 "ON12 a second push gives the same commit, whoever makes it" '[[ "$OUT" == *" patched=$PATCHED" ]] && [ "$(staging_of "$T/replay.git")" = "$PATCHED" ]'
+push "$D1" "$T/replay.git"
+check 15 "ON12 a folder without a patch prints the line without one" \
+  '[ "$OUT" = "PUSH=ok base=$BASE to=$T/replay.git" ] && [ "$RC" = 0 ] && [ "$(staging_of "$T/replay.git")" = "$BASE" ]'
+sed -i 's/^ /&not /' "$T/patched/base.patch"
+r update-ref refs/heads/staging "$PATCHED"
+push "$T/patched" "$T/replay.git"
+check 15 "ON12 a patch that does not apply is refused, and the target keeps its commit" \
+  '[ "$OUT" = "PUSH=refused reason=bad-patch" ] && [ "$RC" = 1 ] && [ "$(staging_of "$T/replay.git")" = "$PATCHED" ] || { echo "$OUT"; cat "$T/err"; false; }'
+r update-ref refs/heads/staging "$BASE"
+
 # A relative target is one folder for the check and for the push: the current folder's.
 mkdir -p "$P/sub"
 git init -q --bare "$P/sub/near.git"; git init -q --bare "$P/near.git"

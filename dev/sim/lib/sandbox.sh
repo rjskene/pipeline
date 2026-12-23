@@ -135,13 +135,38 @@ reset_sandbox() {
   fill_clone
   write_settings "$SIM/template/pipeline.config"
 }
-reset_replay() { # <fixture>
+# base_ci <fixture>: waits until every workflow run of the clone's commit has ended, and is 0 when
+# they are green. Anything else ends this fixture's run: a session on a red base measures the base.
+base_ci() {
+  local head runs state began seen="" now
+  head="$(in_clone rev-parse HEAD)" began="$(date +%s)"
+  while :; do
+    # A read that fails counts as no run.
+    runs="$(gh api "repos/$REPO/actions/runs?head_sha=$head&per_page=100" </dev/null 2>/dev/null)" || runs=""
+    state="$(jq -r '[.workflow_runs[] | if .status != "completed" then "pending"
+        elif .conclusion | IN("success", "skipped", "neutral") then "green" else "red" end]
+      | if length == 0 then "none" elif index("pending") then "pending" elif index("red") then "red" else "green" end' \
+      <<<"$runs" 2>/dev/null)" || state=none
+    now=$(($(date +%s) - began))
+    case "${state:=none}" in
+      none) ;;
+      *) seen="${seen:-$now}" ;;&
+      green) emit "SIM-NOTE base_ci=green fixture=$1 commit=${head:0:12} seen_after=$seen green_after=$now"; return 0 ;;
+      red) abort_run base-ci-red "$1"; return 1 ;;
+    esac
+    [ "$now" -lt "$SIM_BASE_CI_WAIT" ] || { abort_run "base-ci-$state" "$1"; return 1; }
+    sleep "${SIM_RETRY_WAIT:-10}"
+  done
+}
+# reset_replay <fixture>: 1 when its base is not green, and then the run has its SIM-ABORT.
+reset_replay() {
   local out try
   sweep
   # harvest.sh takes its repository from the current folder.
   out="$(cd "$TOP" && bash "$SIM/harvest.sh" --push "${DIR[$1]}" --to "$REPO")" || die "the base of $1 was not pushed: $out"
   fill_clone
   write_settings "$SIM/lib/replay.config"
+  base_ci "$1" || return 1
   # In a new repository only the pushed base can show that there is CI, and pipeline-next starts
   # no run without. The check appears a little after the push. A run without it says so itself.
   for try in {1..12}; do
@@ -205,7 +230,7 @@ bootstrap_replay() {
   for dir in "$SIM"/replay/*/; do [ ! -d "$dir" ] || { dir="${dir%/}"; first="${dir##*/}"; DIR[$first]="$dir"; break; }; done
   if [ -z "$first" ]; then emit "SIM-NOTE bootstrap=no-fixture repository=$SIM_REPLAY_REPO"; return; fi
   use_repo "$SIM_REPLAY_REPO" "$SIM_DIR-replay" staging
-  reset_replay "$first"
+  reset_replay "$first" || return 1
   setup_plugin next-init.sh
   setup_plugin next-doctor.sh
   emit "SIM-NOTE bootstrap=done repository=$REPO base=$(in_clone rev-parse HEAD)"
