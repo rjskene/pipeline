@@ -112,7 +112,8 @@ def _heredoc_end(delimiter: str, dash: bool, inside: str):
     """What bash takes for the last line of a heredoc, from the start of that
     line on. Within `$(...)`, inside is "$(", any line will do that begins with
     the delimiter and has a `)` later on; within backticks, inside is "`", the
-    last one may follow at once. The rest of the line is shell text again."""
+    last one may follow at once. What follows that `)` or backtick is shell
+    text again; a command right after the delimiter is not seen (`EOF gh ...)`)."""
     more = {"$(": r"|[^\n]*\)", "`": "|`"}.get(inside, "")
     return re.compile(rf"^{dash and chr(9) + '*' or ''}{re.escape(delimiter)}(?=$" + more + ")", re.M)
 
@@ -465,7 +466,7 @@ def _substitutions(text: str, body: bool = False):
             top[2] += 1
         elif ch == ")" and top[2]:
             top[2] -= 1
-        elif ch == ")" and len(stack) > 1 and not _in_case(text[top[0]:i], text[i:]):
+        elif ch == ")" and len(stack) > 1 and not _in_case(blanked[top[0]:i], text[i:]):
             found.append(blanked[top[0]:i])
             stack.pop()
         i += 1

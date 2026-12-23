@@ -158,6 +158,7 @@ class TestSubstitutions(unittest.TestCase):
             ("bash <<'E-F'\necho `a`\nE-F", ["echo `a`\n", "a"]),
             ("cat <<EOF\n\"$(a)\" '`b`' \\$(c)\nEOF", ["a", "b"]),
             ('echo "$(case x in x) a;; esac)" b', ["case x in x) a;; esac"]),
+            ('echo "$(cat <<E\ncase x in x) a\nE\n)" b; echo esac', ["cat <<E\n              \nE\n"]),
         ]:
             self.assertEqual(substitutions(src), want, src)
 
