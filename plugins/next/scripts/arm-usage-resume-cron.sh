@@ -92,7 +92,7 @@ prompt: |
   This cron is the ONLY resume mechanism — turn-independent, fires on wall-clock.
 
   Each firing is a deliberately tiny turn:
-  1. Run: bash "\${CLAUDE_PLUGIN_ROOT}/scripts/usage-gate.sh"
+  1. Run: ( source ./pipeline.config >/dev/null; bash "\${CLAUDE_PLUGIN_ROOT}/scripts/usage-gate.sh" )
   2. Relay the emitted gate line, then branch on its decision= token:
      - decision=proceed -> CronList -> match marker "${CRON_MARKER}" ->
        CronDelete self, THEN fire the resume command:
