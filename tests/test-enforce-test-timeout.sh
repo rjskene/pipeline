@@ -281,6 +281,32 @@ fi
 for agent in claude-code_x '' other_2-1-400_x claude-code_2-1-3260x; do
   expect_rc 2 "ON6-5 AI_AGENT='$agent' rejects" "$FULL" "AI_AGENT=$agent"
 done
+# expect_reject <label> <raw> [ENV=VAL...]: rejected on a new version, as on an old one.
+expect_reject() {
+  local rc
+  inc
+  rc=$(run_hook "$2" AI_AGENT="$NEW" "${@:3}")
+  if [ "$rc" = 2 ] && [ ! -s "$WORKDIR/out" ] && grep -qF 'BLOCKED: test run without Bash timeout >= 600000' "$WORKDIR/err"; then
+    pass_msg "$1"
+  else fail_msg "$1: rc=$rc out=$(cat "$WORKDIR/out") err=$(cat "$WORKDIR/err")"; fi
+}
+# with <JSON of one more field>: a test run whose input holds it
+with() { printf '{"tool_name":"Bash","tool_input":{"command":"%s",%s}}' "$RUN" "$1"; }
+echo "The call that goes back is the one that came in, or it is rejected"
+WIDE='{"tool_name":"Bash","tool_input":{"command":"git commit -m \"fix: limit — done ✓ 😀\" && bash tests/test-a.sh","description":"café"}}'
+expect_set "ON6-11 characters outside ASCII, read as UTF-8, come back equal" "$WIDE" "$NEW"
+expect_set "ON6-11 the same characters as JSON escapes" "$(jq -ac . <<<"$WIDE")" "$NEW"
+for encoding in cp1252 latin-1 ascii:surrogateescape; do
+  expect_reject "ON6-12 the same, read as $encoding, is rejected" "$(tr -d '✓😀' <<<"$WIDE")" PYTHONIOENCODING=$encoding
+done
+expect_reject "ON6-12 a call in ASCII, read as cp1252, is rejected too" "$FULL" PYTHONIOENCODING=cp1252
+expect_reject "ON6-13 half a surrogate pair" "$(with '"description":"\ud83d"')"
+expect_reject "ON6-13 half a surrogate pair in the name of a field" "$(with '"\udc00":1')"
+expect_reject "ON6-13 a byte that is no UTF-8" "$(with $'"description":"\xff"')"
+expect_reject "ON6-14 a whole number that a double cannot hold" "$(with '"other":{"list":[9007199254740993]}')"
+expect_reject "ON6-14 a number that is too large" "$(with '"other":1e999')"
+expect_reject "ON6-14 a value that is no number" "$(with '"other":NaN')"
+expect_set "ON6-15 nested values come back equal" "$(with '"other":{"list":[1,-2.5,1e10,true,null,""]}')" "$NEW"
 echo "What passes today passes unchanged"
 expect_silent "ON6-6 a call with the limit" "$(payload "$RUN" 600000)"
 expect_silent "ON6-7 a call in the background" "$(payload "$RUN" - true)"

@@ -3,7 +3,8 @@ PreToolUse hook (#1661) - sets the Bash tool parameter `timeout` to 600000 on
 a call that runs the test suite or a `tests/test*.sh` file without
 `timeout >= 600000`, and lets it run. It does so on Claude Code 2.1.326 or
 later, by AI_AGENT, which is known to keep a hook's change to a call; on an
-older or unknown version it blocks the call as before.
+older or unknown version it blocks the call as before. It also blocks where
+the call it hands back could differ in more than the limit: `_changed_call`.
 Without the limit the harness auto-backgrounds the call at 120s, and the agent
 then narrates "I'll wait" instead of reading the exit code.
 
@@ -32,6 +33,7 @@ Fail-open: unreadable/malformed event, unparseable command, non-numeric
 timeout, or any exception -> exit 0. Deny -> exit 2. A set limit -> exit 0 and
 one JSON object on stdout, without a permission decision.
 """
+import codecs
 import json
 import os
 import re
@@ -302,6 +304,37 @@ def _keeps_changes() -> bool:
     return bool(found) and tuple(map(int, found.groups()[:3])) >= KEEPS_CHANGES_FROM
 
 
+def _comes_back_equal(value) -> bool:
+    """True when `value` is sure to be the same after json.dumps and the reader
+    at the other end: no half of a surrogate pair, no number that a double
+    cannot hold, no infinity or NaN."""
+    if isinstance(value, str):
+        return not any("\ud800" <= c <= "\udfff" for c in value)
+    if isinstance(value, (int, float)):
+        return -2**53 <= value <= 2**53
+    if isinstance(value, dict):
+        return all(_comes_back_equal(v) for pair in value.items() for v in pair)
+    if isinstance(value, list):
+        return all(map(_comes_back_equal, value))
+    return value is None
+
+
+def _changed_call(tool_input: dict) -> str:
+    """The answer that sets the limit, or "" where any other part of the call
+    could change on the way: Claude Code writes UTF-8, and Python reads stdin
+    in the locale's encoding, so a command read otherwise is not the one sent."""
+    try:
+        if codecs.lookup(sys.stdin.encoding).name != "utf-8" or not _comes_back_equal(tool_input):
+            return ""
+        return json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "updatedInput": {**tool_input, "timeout": TIMEOUT_FLOOR_MS},
+            "additionalContext": SET_MSG,
+        }})
+    except Exception:  # noqa: BLE001 - in doubt the call is rejected, not passed
+        return ""
+
+
 def _run(data: dict) -> int:
     tool_input = data.get("tool_input")
     if not isinstance(tool_input, dict):
@@ -328,12 +361,9 @@ def _run(data: dict) -> int:
                 return 0
         except (TypeError, ValueError):
             return 0
-    if _keeps_changes():
-        print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "updatedInput": {**tool_input, "timeout": TIMEOUT_FLOOR_MS},
-            "additionalContext": SET_MSG,
-        }}))
+    changed = _changed_call(tool_input) if _keeps_changes() else ""
+    if changed:
+        print(changed)
         return 0
     print(DENY_MSG, file=sys.stderr)
     log_denial("enforce-test-timeout", data.get("tool_name", ""), DENY_MSG,
