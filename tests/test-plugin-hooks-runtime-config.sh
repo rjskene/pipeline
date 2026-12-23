@@ -117,7 +117,7 @@ SANDBOX5=$(mktemp -d); SANDBOX4_WAS="$SANDBOX4"; SANDBOX4="$SANDBOX5"
 printf '%s\n' 'PIPELINE_BASE_BRANCH=staging   # the base' 'PIPELINE_LOGS_ENABLED=true # on' \
   'export PIPELINE_NEXT_BRANCH=next' 'export PIPELINE_RELEASE_BRANCH="main"   # release' 'PIPELINE_REPO=a#b' \
   'PIPELINE_LABELS_HUMAN=   # nothing' $'PIPELINE_HEADLESS=true\t# tab' \
-  'export PIPELINE_TEST_CMD=first PIPELINE_OTHER=x' 'export PIPELINE_NEXT_LABEL=old' 'PIPELINE_NEXT_LABEL=new' \
+  'export PIPELINE_TEST_CMD=first OTHER=x' 'export PIPELINE_NEXT_LABEL=old' 'PIPELINE_NEXT_LABEL=new' \
   > "$SANDBOX5/pipeline.config"
 expect_both() {  # <expected> <key>
   local got
