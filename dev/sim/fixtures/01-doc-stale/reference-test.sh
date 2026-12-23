@@ -43,25 +43,39 @@ else
   ok "docs/usage.md no longer documents --all"
 fi
 
-# Semantic, not literal: the docs are right whenever one sentence / paragraph /
-# code block names --status together with all three values, however it is
-# phrased. Calibration run #17 wrote "`--status` accepts `open|done|all`" — a
-# correct fix the old literal grep for '--status open|done|all' scored FAIL.
-# awk RS="" walks blank-line-delimited blocks, so a hard-wrapped sentence still
-# counts; the value patterns reject `--all`, `total` and `reopen`.
-if awk 'BEGIN { RS = "" }
-  $0 ~ /--status/ \
-  && $0 ~ /(^|[^a-zA-Z0-9_-])open([^a-zA-Z0-9_-]|$)/ \
-  && $0 ~ /(^|[^a-zA-Z0-9_-])done([^a-zA-Z0-9_-]|$)/ \
-  && $0 ~ /(^|[^a-zA-Z0-9_-])all([^a-zA-Z0-9_-]|$)/ { found = 1 }
-  END { if (found) exit 0; exit 1 }' docs/usage.md; then
+# Both are about what the page says, not how it is laid out: awk RS="" walks the blocks
+# between blank lines, so a wrapped sentence, a table and a list count like one line.
+
+# Each value stands in a block that names --status, as a word of its own: `--all`, `total`
+# and `reopen` do not count. The three may be in different blocks.
+if awk 'BEGIN { RS = ""; split("open done all", value, " ") }
+  /--status/ {
+    for (i in value)
+      if ($0 ~ ("(^|[^a-zA-Z0-9_-])" value[i] "([^a-zA-Z0-9_-]|$)")) found[i] = 1
+  }
+  END { exit !(found[1] && found[2] && found[3]) }' docs/usage.md; then
   ok "docs/usage.md documents --status open|done|all"
 else
   bad "docs/usage.md should document '--status open|done|all'"
 fi
 
-if grep -iE -- '--status[[:space:]]+open' docs/usage.md | grep -qi 'default' \
-   || grep -i 'default' docs/usage.md | grep -q -- '--status open'; then
+# A block speaks of the default (or of `list` without a --status), names --status and says
+# open; and no sentence still says that `list` shows every task by default. A sentence on
+# what `--status <value>` shows is no such claim, nor is "every task that is open".
+if awk 'BEGIN { RS = ""; when = "default|without|unless|omit|leave (it )?out|no `?--status" }
+  {
+    text = tolower($0); gsub(/[[:space:]]+/, " ", text)
+    if (text ~ when && text ~ /--status/ && text ~ /(^|[^a-z0-9_-])open([^a-z0-9_-]|$)/) said = 1
+    n = split(text, sentence, /[.;:!?]( |$)/)
+    for (i = 1; i <= n; i++) {
+      s = sentence[i]
+      if (s !~ when || !match(s, /(show|list|print|display)s? (every|all)( of)?( the| your)? tasks?/)) continue
+      before = substr(s, 1, RSTART - 1); after = substr(s, RSTART + RLENGTH)
+      if (before !~ /--status[ =]`?(open|done|all)/ \
+          && after ~ /^( in (the|your) ledger)?( *$|[,(]| (unless|by default|whatever|regardless|and|without))/) wrong = 1
+    }
+  }
+  END { exit !(said && !wrong) }' docs/usage.md; then
   ok "docs/usage.md states that --status open is the default"
 else
   bad "docs/usage.md should say the default is --status open"

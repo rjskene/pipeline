@@ -104,10 +104,21 @@ fi
 
 # --- the feature is covered by the suite ----------------------------------------
 
-if grep -lqE 'list.*--tag' tests/case-*.sh 2>/dev/null; then
+# The suite covers `list --tag` when it fails on a copy of the project in which that is
+# broken. How a case is written, and in which file, decides nothing.
+COPY="$(mktemp -d)"
+trap 'rm -rf "$CALIB_HOME" "$COPY"' EXIT
+cp -R . "$COPY/project"
+mv "$COPY/project/bin/calibctl" "$COPY/project/bin/calibctl-real"
+cat > "$COPY/project/bin/calibctl" <<'STANDIN'
+#!/usr/bin/env bash
+[[ "${1:-}" != list || " $* " != *" --tag"[\ =]* ]] || { echo "broken"; exit 99; }
+exec bash "$(dirname "${BASH_SOURCE[0]}")/calibctl-real" "$@"
+STANDIN
+if ! bash "$COPY/project/tests/run.sh" >/dev/null 2>&1; then
   ok "a test case file covers list --tag"
 else
-  bad "no tests/case-*.sh file covers list --tag"
+  bad "no tests/case-*.sh file covers list --tag: with a broken one the suite is green"
 fi
 
 if bash tests/run.sh >/dev/null 2>&1; then

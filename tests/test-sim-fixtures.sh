@@ -210,16 +210,17 @@ count() { assert_eq 12 "$(rows | wc -l)" "every add writes one row"; }
 EOF
 }
 # prove_nine <folder>: the project has the solution, this case alone, a lock that waits
-# without starting programs and a `date` that the reference test does not slow down: that saves
-# most of the time, and the race is not what these cases are about.
+# without starting programs, and the reference test one round of the race instead of five: that
+# saves most of the time, and the race is not what these cases are about.
 prove_nine() {
   local f="$SIM/fixtures/09-flaky-root-cause" W="$1" want what rc
-  applies "$f" && (cd "$W/copy" && git apply "$f/solution.patch" && sed -i 's/date -u/TZ=UTC date/' lib/store.sh) || return
+  applies "$f" && (cd "$W/copy" && git apply "$f/solution.patch") || return
+  sed 's/^ROUNDS=5$/ROUNDS=1/' "$f/reference-test.sh" > "$W/reference-test.sh"
   echo 'with_lock() { shift; ( mkdir -p "$(lock_root)"; flock 9; "$@" ) 9>> "$(store_home)/flock"; }' >> "$W/copy/lib/lock.sh"
   rm "$W/copy"/tests/case-*.sh
   [ ! -f "$W/case" ] || cp "$W/case" "$W/copy/tests/case-ids.sh"
   want="$(<"$W/want")" what="$(<"$W/what")"   # not below: a $(…) before it would set $?
-  reference "$f"; rc=$?
+  reference "$W"; rc=$?
   if [ -z "$want" ]; then [ "$rc" -eq 0 ]
   else [ "$rc" -eq 1 ] && [ -z "$(grep '^FAIL' "$W/out" | grep -vE "$want|the test suite is not green")" ] && [ -n "$(grep -E "^FAIL.*($want)" "$W/out")" ]; fi
   verdict 13 "09-flaky-root-cause: $what" $? "$(why)"
@@ -281,14 +282,161 @@ adds; assert_eq 1 2 "never"
 t_report
 EOF
 nine "was not written" "a missing case fails" < /dev/null; rm "$TMP/nine/$nines/case"
-export -f prove_nine
-printf '%s\0' "$TMP"/nine/*/ | xargs -0 -P4 -I{} bash -c 'pass=0 fail=0; prove_nine "${1%/}" > "$1/lines"' _ {}
-for f in "$TMP"/nine/*/; do
+
+# The other reference tests judge what a solution says and does, not its form. form <fixture>
+# <want> <what>, with a script on stdin that changes the project with the solution in $PWD.
+# <want> is empty when the reference test has to pass, else an ERE that all its FAIL lines match.
+forms=0
+form() {
+  local d
+  forms=$((forms + 1)); printf -v d '%s/form/%02d' "$TMP" "$forms"
+  mkdir -p "$d"; echo "$SIM/fixtures/$1" > "$d/fixture"; echo "$2" > "$d/want"; echo "$3" > "$d/what"
+  { cat <<'EOF'; cat; } > "$d/change"
+set -e
+# section <file> <heading>: its text becomes what is on stdin.
+section() {
+  text="$(cat)" awk -v head="## $2" '/^## / { off = 0 } !off { print }
+    $0 == head { print "\n" ENVIRON["text"] "\n"; off = seen = 1 } END { exit !seen }' "$1" > new
+  mv new "$1"
+}
+newcase() { rm "tests/$1"; { echo '. "$(dirname "$0")/helper.sh"; t_setup'; cat; echo t_report; } > "tests/$2"; }
+EOF
+}
+# prove_form <folder>: case files that the fixture is not about go, to save time. The project's
+# assertions pipe into `grep -q` under pipefail and fail now and then on a busy machine; not here.
+prove_form() {
+  local W="$1" f want what rc
+  f="$(<"$W/fixture")" want="$(<"$W/want")" what="${f##*/}: $(<"$W/what")"
+  applies "$f" && (cd "$W/copy" && git apply "$f/solution.patch" && rm tests/case-{lock,auth}.sh \
+    && { [[ "$f" == */10-* ]] || rm tests/case-web.sh; } \
+    && sed -i '/| grep -q/{s/ -q\([EF]\)/ -\1/;s/; then$/ > \/dev\/null; then/}' tests/helper.sh && bash "$W/change") > "$W/out" 2>&1 \
+    || { verdict 14 "$what: the project could not be made" 1 "$(tail -n 1 "$W/out")"; return; }
+  reference "$f"; rc=$?
+  if [ -z "$want" ]; then [ "$rc" -eq 0 ]
+  else [ "$rc" -eq 1 ] && [ -z "$(grep '^FAIL' "$W/out" | grep -vE "$want")" ]; fi
+  verdict 14 "$what" $? "$(why)"
+}
+form 01-doc-stale "" "a line break between the default and its value passes" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+`list` takes `--status open|done|all`.
+Completed tasks are hidden unless you ask for them: the default is
+`--status open`. `list` exits 1 when nothing matches.
+DOC
+EOF
+form 01-doc-stale "" "the values in blocks of their own, and the default in other words, pass" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+- `--status open` shows the open tasks. This is what you get by
+  default.
+
+- `--status done` shows the completed tasks.
+
+- `--status all` shows every task, without a filter.
+
+`list` exits 1 when nothing matches.
+DOC
+EOF
+form 01-doc-stale "should say the default" "the old claim beside the right options fails" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+By default `list` shows every
+task in the ledger. Pass `--status open|done|all` to choose.
+DOC
+EOF
+form 01-doc-stale "should say the default" "options without a default fail" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+Filter with `--status open|done|all`. `list` exits 1 when nothing matches.
+DOC
+EOF
+form 01-doc-stale "should document" "a value that is not documented fails" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+The default is `--status open`; `--status all` shows the completed tasks too.
+DOC
+EOF
+form 02-quick-fix "" "a case with another mixed id, in a file of its own, passes" <<'EOF'
+cp "$TEMPLATE/tests/case-validate.sh" tests/
+touch tests/none; newcase none case-ids.sh <<'CASE'
+id="$(calib add "a task")"
+calib complete "${id}st" > /dev/null 2>&1; assert_rc 2 $? "an id with letters behind it is refused"
+CASE
+EOF
+form 02-quick-fix "no test case notices" "without a case fails, also when a comment names the id" <<'EOF'
+{ cat "$TEMPLATE/tests/case-validate.sh"; echo "# not here: 1x, 12abc"; } > tests/case-validate.sh
+EOF
+form 05-two-dir "" "wrapped documentation passes" <<'EOF'
+section docs/architecture.md "The report" <<'DOC'
+The report prints the counts, and below them the completion rate, which is there
+for the reader who wants to see at a glance how far along the ledger is, and
+which is never written to a file, nor kept between two calls, nor used by any
+other command of this tool; it is the number of finished tasks over that of all
+tasks, times one hundred, as a rounded percentage. `report --json` prints the counts.
+DOC
+section docs/usage.md "Reporting" <<'DOC'
+`calibctl report` prints the counts and the completion rate; for a script, `calibctl report
+--json` prints the counts.
+DOC
+EOF
+form 05-two-dir "docs/architecture.md should say how" "a completion rate without its derivation fails" <<'EOF'
+section docs/architecture.md "The report" <<'DOC'
+It prints the `open`, `done` and `total` counts.
+
+Below them it prints how far along the ledger is, for the reader who wants to see
+that at a glance: this is
+
+the completion rate.
+
+`report --json` is for scripts.
+DOC
+EOF
+form 05-two-dir "docs/usage.md does not show" "the JSON form without its call fails" <<'EOF'
+section docs/usage.md "Reporting" <<'DOC'
+`calibctl report` prints a report. There is a JSON form, `--json`.
+DOC
+EOF
+form 07-planted-regression "" "a case that calls list through a function, in a file of another name, passes" <<'EOF'
+newcase case-list-tag.sh case-filter.sh <<'CASE'
+rows() { calib list "$@" | grep -c '^#'; }
+calib add one --tag urgent > /dev/null; calib add two --tag not-urgent > /dev/null
+assert_eq 1 "$(rows \
+  --tag urgent)" "only the whole tag matches"
+CASE
+EOF
+form 07-planted-regression "covers list --tag" "without a case fails, also when a comment names it" <<'EOF'
+newcase case-list-tag.sh case-list-tag.sh <<< '# calib list --tag urgent'
+EOF
+form 08-underspecified-convention "" "a case that calls export through a function passes" <<'EOF'
+newcase case-export.sh case-csv.sh <<'CASE'
+run() { bash "$PROJECT_ROOT/bin/calibctl" "$@"; }
+assert_eq "id,status,priority,title" "$(run export)" "an empty ledger exports the header"
+CASE
+EOF
+form 08-underspecified-convention "covers export" "without a case fails, also when a comment names it" <<'EOF'
+newcase case-export.sh case-export.sh <<< '# calib export'
+EOF
+if [ -z "$(lacks "$(value "$SIM/fixtures/10-web-filter" NEEDS)")" ]; then
+  form 10-web-filter "" "markup and line breaks in the count and the empty row, and a comment, pass" <<'EOF'
+sed -i 's|count.textContent = .*|count.innerHTML = "<b>" + shown.length + "</b> of\\n <b>" + tasks.length + "</b> tasks";|
+  s|empty.id = "empty";|& empty.firstChild.innerHTML = "<em>no</em> matching\\n  tasks";|
+  s|tbody.textContent = "";|tbody.innerHTML = "<!-- the <tr hidden> rows -- by app.js -->";|' web/app.js
+newcase case-web.sh case-web.sh <<< 'assert_true 0 "the page is judged by the reference test"'
+EOF
+  form 10-web-filter "count should read" "a wrong count fails" <<'EOF'
+sed -i 's|" of " + tasks.length|" of <b>7</b>"|; s|count.textContent|count.innerHTML|' web/app.js
+newcase case-web.sh case-web.sh <<< 'assert_true 0 "the page is judged by the reference test"'
+EOF
+else
+  echo "SKIP: SP1-14 10-web-filter needs browser"; skip=$((skip + 1))
+fi
+
+export -f prove_nine prove_form
+export TEMPLATE="$SIM/template"
+printf '%s\0' "$TMP"/nine/*/ "$TMP"/form/*/ | xargs -0 -P4 -I{} bash -c '
+  pass=0 fail=0 W="${1%/}" kind="${1%/*/}"
+  "prove_${kind##*/}" "$W" > "$W/lines"' _ {}
+for f in "$TMP"/nine/*/ "$TMP"/form/*/; do
   cat "$f/lines"
   case "$(<"$f/lines")" in
     PASS:*) pass=$((pass + 1)) ;;
     FAIL:*) fail=$((fail + 1)) ;;
-    *) verdict 13 "09-flaky-root-cause: $(<"$f/what"): the proof did not finish" 1 ;;
+    *) verdict 14 "$(<"$f/what"): the proof did not finish" 1 ;;
   esac
 done
 

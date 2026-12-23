@@ -62,10 +62,20 @@ fi
 
 # --- the regression is covered by the suite -----------------------------------
 
-if grep -qE "1x|12abc" tests/case-*.sh; then
+# The suite covers the mixed-input id when it fails on a copy of the project in which that is
+# broken. How a case is written, and in which file, decides nothing.
+COPY="$(mktemp -d)"
+trap 'rm -rf "$CALIB_HOME" "$COPY"' EXIT
+cp -R . "$COPY/project"
+cat >> "$COPY/project/lib/validate.sh" <<'UNFIXED'
+validate_id() {
+  [[ "$1" =~ [0-9]+ ]] || validate__reject "invalid id: '$1' (expected a positive integer)"
+}
+UNFIXED
+if ! bash "$COPY/project/tests/run.sh" >/dev/null 2>&1; then
   ok "a test case covers the mixed-input id"
 else
-  bad "no test case covers a mixed-input id such as 1x"
+  bad "no test case notices when a mixed-input id such as 1x is valid again"
 fi
 
 if bash tests/run.sh >/dev/null 2>&1; then

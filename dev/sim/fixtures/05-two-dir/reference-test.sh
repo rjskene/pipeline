@@ -137,8 +137,11 @@ else
   bad "docs/architecture.md does not mention the completion rate"
 fi
 
-if grep -qi 'completion' docs/architecture.md \
-   && grep -iA2 -B2 'completion' docs/architecture.md | grep -qiE 'percent|%|done|total'; then
+# In the same paragraph, however it is wrapped, or within two lines.
+if awk 'BEGIN { RS = "" } { text = tolower($0) }
+     text ~ /completion/ && text ~ /percent|%|done|total/ { found = 1 }
+     END { exit !found }' docs/architecture.md \
+   || grep -iA2 -B2 'completion' docs/architecture.md | grep -iE 'percent|%|done|total' >/dev/null; then
   ok "docs/architecture.md says how the completion rate is derived"
 else
   bad "docs/architecture.md should say how the completion rate is derived"
@@ -150,7 +153,7 @@ else
   bad "docs/architecture.md does not mention the --json form"
 fi
 
-if grep -q 'report --json' docs/usage.md; then
+if tr -s '[:space:]' ' ' < docs/usage.md | grep 'report --json' >/dev/null; then
   ok "docs/usage.md shows calibctl report --json"
 else
   bad "docs/usage.md does not show 'report --json'"
