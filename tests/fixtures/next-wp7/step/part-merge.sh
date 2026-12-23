@@ -38,6 +38,17 @@ next_check WP7-1s "CI pending or deferred: the loop is called again and nothing 
 next_check WP7-1s "... CI that never ends is parked after four hours" '[ "$EARLY" = "merge pr-open" ] && parked 3 gate-ci-pending'
 next_check - "the merge loop's own limit leaves room for the gate's waits before the session's timeout" '[ "$(sort -nu "$G/walls" | paste -sd,)" = 1,400 ]'
 next_check WP7-1t "any other answer of the gate parks with its token" 'parked 2 gate-verdict-untrusted'
+# The loop merges nothing when a whole wait for CI is longer than its own limit.
+bad=""
+for row in '900 540 400/300' '300 200 200/150' '20 540 400/20'; do
+  read -r wait wall want <<<"$row"
+  fresh; issue 1; config "PIPELINE_MERGE_LOOP_CI_WAIT_SECS=$wait" "PIPELINE_MERGE_LOOP_WALL_SECS=$wall"
+  CALLS=8 drive
+  # Calls outside the loop carry the values as configured.
+  got="$(grep -vxF "$wall/$wait" "$G/waits" | sort -u | xargs)"
+  merged 1 && [ "$got" = "$want" ] || bad+=" [$row: $LAST $got]"
+done
+next_check - "a wait for CI that does not fit into the merge loop's limit is cut, and the pull request is merged" '[ -z "$bad" ] || { echo "   $bad"; false; }'
 
 # The gate also says block-ci when GitHub does not let it read the pull request.
 fresh; issue 1; issue 2; UNTIL='role=pr_eval' drive; play; DUE=""

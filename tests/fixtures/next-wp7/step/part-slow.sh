@@ -12,7 +12,7 @@ GO="$D/go"
 
 # The harness moves a long call to the background: it works on, and the session has no line yet.
 fresh; rm -f "$GO"; config "PIPELINE_INSTALL_CMD='$(until_there "$GO")'"; issue 1
-call --start 1; appears "$STATE/setup-1.pid"
+call --start 1 --end; appears "$STATE/setup-1.pid"
 step; SECOND="$LAST"; guard "$SHELL_OUT"; WITH=$GRC; guard; WITHOUT=$GRC
 next_check - "a call while an earlier one is at work: wait for that one, not for agents" '[ "$SECOND" = "WAIT reason=call" ] && [ -z "$LINES" ]'
 next_check - "... the session may stop while it runs in the background, and not when nothing would wake it" '[ $WITH = 0 ] && [ $WITHOUT = 2 ]'
@@ -38,7 +38,7 @@ next_check - "an install without an end is cut off, and after three tries the is
 half() {
   fresh; rm -f "$GO"; on_staging 'echo "a.slow filter=slow" > .gitattributes; echo x > a.slow; echo z > zz.txt'
   git -C "$P" config filter.slow.smudge "$(until_there "$GO"); cat"; issue 1
-  call --start 1; appears "$P/.git/worktrees/wt-1-fix-export-export-1/index.lock"; kill -9 -- "-$PID"
+  call --start 1 --end; appears "$P/.git/worktrees/wt-1-fix-export-export-1/index.lock"; kill -9 -- "-$PID"
   HALF="$(cat "$P"/.git/worktrees/*/locked)"
 }
 whole() { [ "$HALF" = initializing ] && [ -n "$LINES" ] && [ -z "$(git -C "$(wt 1)" status --porcelain 2>&1)" ] && [ -e "$(wt 1)/zz.txt" ]; }
