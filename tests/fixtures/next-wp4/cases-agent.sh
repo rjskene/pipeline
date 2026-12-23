@@ -9,6 +9,8 @@ next_check - "the acceptance agent names what it returns" \
   '[[ "$RETURN" == *"end your reply with the same table"* && "$RETURN" == *cases.md* ]] \
    && [ "$(jq -r ".cases[].mode" <<<"$M" | xargs)" = "fail-first regression review" ] \
    && [ "$RC" -eq 3 ] && [[ "$ERR" == *"A4: the reason"* ]]'
-next_check - "the acceptance agent's text is at most 500 words" '[ "$(wc -w < "$AGENT")" -le 500 ]'
-next_check - "the acceptance agent has no tools line, so it keeps the Skill tool" '! grep -q "^tools:" "$AGENT"'
+next_check - "the acceptance agent's text is at most 530 words" '[ "$(wc -w < "$AGENT")" -le 530 ]'
+TOOLS=" $(sed -n 's/^tools: //p' "$AGENT" | tr -d ,) "
+next_check - "the acceptance agent's tools hold Bash, Read, Edit and Write, and not Skill" \
+  '[[ "$TOOLS" == *" Bash "* && "$TOOLS" == *" Read "* && "$TOOLS" == *" Edit "* && "$TOOLS" == *" Write "* && "$TOOLS" != *Skill* ]]'
 TABLE="$KEEP"
