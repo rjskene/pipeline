@@ -5,6 +5,11 @@ graded lines, and beside it the `.log` with what the session and the reference t
 driver writes them and nobody edits them. How to read them, and how to compare two arms, is in
 [dev/sim/README.md](../../../dev/sim/README.md#reading-a-result).
 
-`2026-12-24-core-baselines-regraded-2da1d1d1.txt` is the one file made by hand: the six `core` runs of
-2026-12-23 and 2026-12-24, with every merged commit graded again by the reference tests of 2da1d1d1.
-To compare passes across those two days, use its grades and not the ones in the pairs.
+Two files are made by hand:
+
+- `2026-12-24-core-baselines-regraded-2da1d1d1.txt`: the six `core` runs of 2026-12-23 and 2026-12-24, with
+  every merged commit graded again by the reference tests of 2da1d1d1. To compare passes across those
+  two days, use its grades and not the ones in the pairs. Its head says how to repeat the grading.
+- `2026-12-24-notes.md`: what the result files do not carry on the second `core` baseline and on the third
+  run of replayed issue 1703: the middle values and what they do not show, the allowance and load of
+  each run, and single events. Read it before you compare the two baselines.
