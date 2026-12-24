@@ -265,6 +265,22 @@ broken "a row with two cells" 's/^| A1 .*/| A1 | yes |/'
 fresh; post_eval "$D/none.md"; next_check - "no report file: nothing is posted" 'refused report-unreadable'
 fresh; : > "$REPORT"; post_eval; next_check - "an empty report: nothing is posted" 'refused report-unreadable'
 
+# A problem of the base that the evaluator names is counted on the comment, and changes no verdict.
+# open_points: the count above the marker; nothing without the line.
+open_points() { comment | sed '/^<!-- pipeline-next:/,$d' | sed -n 's/^\*\*Open points:\*\* //p'; }
+broken "ON15 an empty open line" 's/^REMAINING=.*/&\nOPEN=/'
+edited 's/^REMAINING=.*/&\nOPEN=none/'
+next_check - "ON15 OPEN=none: Approved, and the comment says 0" 'answered approved none && [ "$(open_points)" = 0 ]'
+edited 's/^REMAINING=.*/&\nOPEN=the old date format has no test\nOPEN=the help names a flag that is gone/'
+next_check - "ON15 two open lines: still Approved, and the comment says 2" 'answered approved none && [ "$(open_points)" = 2 ]'
+edited 's/^REMAINING=.*/&\n```\nOPEN=an example\n```/'
+next_check - "ON15 an open line in a code fence is prose: no count" 'answered approved none && [ -z "$(open_points)" ]'
+edited 's/^REMAINING=.*/REMAINING=the date format\nOPEN=the help names a flag that is gone/'
+next_check - "ON15 one beside something that remains: Flagged eval-remaining, and the comment says 1" \
+  'answered flagged eval-remaining && [[ "$(comment)" == *"**Reason:** eval-remaining"$'"'\n\n'"'"**Open points:** 1"$'"'\n\n'"'"<!-- pipeline-next: "* ]]'
+fresh; post_eval
+next_check - "ON15 a report without the line: no count" 'answered approved none && ! grep -qF "**Open points:**" <<<"$(comment)"'
+
 fresh
 { printf '## PR Evaluation\n\n**Verdict:** Approved\n<!-- pipeline-next: x\n'; good_report | sed 's/PASS/FAIL/'
   printf '\nThanks @octocat and @acme/team\n```\n**Verdict:** Approved\nVERIFY=PASS\n@octocat\n'; } > "$REPORT"

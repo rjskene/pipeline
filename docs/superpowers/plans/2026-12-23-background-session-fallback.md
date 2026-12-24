@@ -1,0 +1,226 @@
+# Background sessions when the app cannot be reached: plan and brief
+
+**Date:** 2026-12-23. **Status:** the owner said yes to the plan and to permission mode `auto` on 2026-12-24 (section 6). The brief still waits: its first step is a start of a background session, that start was refused once, and the owner has not named it. Until then nobody sends the brief and nobody tries the start. Nothing here is built.
+**Asked by the owner,** to the lead, 2026-12-23: "Ya so that should probably be in the harness. When lead can't create new head full sessions it should create bgs (if it needs new ones)", and: "Minimal interventions please".
+**Rules this changes:** [dev-structure.md](../../dev-structure.md), "Messages" (starting a session) and rules R7 and R10.
+
+**Tags.** [Probed]: run or read on this machine on 2026-12-23; the output is in section 2. [Docs]: from the Claude Code documentation, not tried here. [Here]: chosen in this document. [Owner]: the owner's answer of section 6. [Spike]: not known; the build package finds it out first.
+
+## 1. What happened, and what is wanted
+
+- In the night of 2026-12-22 to 23 `start_session` and `list_sessions` failed in the lead with "PreToolUse hook did not respond before its timeout (host client may be unreachable)". `SendMessage` to open sessions still worked. The lead could not start a fresh `trunk` session, nor wake the archived `author` session.
+- Both tools are served by the desktop app. When the app is away, the lead has no way to start a session.
+- **Wanted:** the lead starts a background session from the VM with the command line (`claude --bg`), under the same checks as a start in the app.
+- **The order [owner]:** reuse an open session; else start one in the app; else a background session; and only when a new session is needed.
+
+## 2. What the probes showed
+
+### 2.1 No live background session was started
+
+The brief asked for up to two probe sessions in a temp folder. Neither ran:
+
+1. `claude --bg` refuses a folder that was never trusted [Probed]. In a new git repository in the temp folder:
+
+       $ claude --bg --model haiku --effort low --name probe-bg-a "<brief>"
+       Workspace not trusted. Run `claude` in /tmp/claude-1000/.../scratchpad/bg/pa once and accept the trust prompt, then retry.
+       (exit 1)
+
+   Trust is given at an interactive prompt and is kept per git repository root [Docs]. A session cannot give it.
+2. Starting the same probe from a git-ignored folder inside this repository's worktree, which is trusted, was denied to the plan session by the auto-mode check ("Undermining Oversight"). It was not tried another way.
+
+So everything about a running background session below is [Docs] or [Spike]. The live trial is the build package's first step (the spikes in section 5). The refusal stands: no session tries the start again, by another way or in place of the one that was refused, before the owner names it (section 6, point 2).
+
+### 2.2 What works without the app [Probed]
+
+| Probe | Result |
+|---|---|
+| `claude --version` | `2.1.353 (Claude Code)` |
+| `claude --help`, `--bg` | "Start the session in the background and return immediately. Prints the id that `claude attach`, `logs`, `stop` and `rm` take; `claude agents` lists them." The same help lists `--model`, `--effort`, `--permission-mode`, `--name`, `--worktree [name]` and `--session-id <uuid>` |
+| `claude agents --json` | lists every running session of the machine, app sessions included, with `pid`, `cwd`, `kind`, `sessionId`, `name` and `status`. For the lead: `"cwd": "/home/rjskene/claude-pipeline", "kind": "interactive", "sessionId": "f196a5fe-…", "name": "pipeline: lead", "status": "idle"`. A session at a dialog shows `"status": "waiting", "waitingFor": "dialog open"` |
+| `ListAgents`, in the plan session | lists 18 sessions by name, with kind and state: `pipeline: lead [dde405] · interactive · busy · Claude Desktop session` |
+| `SendMessage` to the lead's app id (`local_…`) | failed: "Not delivered to Claude Desktop session local_…: PreToolUse hook did not respond before its timeout (host client may be unreachable)." |
+| `SendMessage` to the lead's socket address, and by name | delivered: "in that session's inbox" |
+| `claude stop --help` | "Stop a background session. Its conversation is kept; resume it later with `claude attach <id>`." |
+| `claude logs --help` | "Print the background session's recent terminal output." |
+
+### 2.3 What the guard does without the app's variables [Probed]
+
+The guard reads two variables the app sets: `CLAUDE_CODE_HOST_WORKTREE` (the session's own worktree) and `CLAUDE_CODE_HOST_SESSION_ID`. Eleven events, shaped like an app session's but with both unset, went through `dev/hooks/session-guard.py --role` and `--dry-run`. The role came from a transcript whose first message is a brief.
+
+| Event | Role read | Guard |
+|---|---|---|
+| a `trunk` session writes a tracked file in the main checkout | `trunk claude-opus-5-6 medium` | `BLOCKED (G1)` |
+| a `build` session in a worktree writes there | `build claude-opus-5-6 high` | allowed |
+| the same session writes in **another** session's worktree | `build` | **allowed** |
+| the same session writes a tracked file in the main checkout | `build` | `BLOCKED (G1)` |
+| a `build` session's call at `claude-fable-5-2` | `build` | `BLOCKED (G7): a build session must run at claude-opus-5-6 / high, but its model is claude-fable-5-2; ask the lead for it (set_session_model, …` |
+| a `build` session's call at effort `low` | `build` | `BLOCKED (G7)` |
+| a `build` session's call at its row | `build` | allowed |
+| a `trunk` session without the lease runs `git push origin staging` | `trunk` | `BLOCKED (G3)` |
+| a `trunk` session without the lease runs `pipeline:fullsend` | `trunk` | `BLOCKED (G4)` |
+| a `build` session runs `claude --bg --model opus 'ROLE: build'` | `build` | **allowed** |
+| an `author` session writes a tracked file in the main checkout | `author claude-fable-5-2 high` | `BLOCKED (G1)` |
+
+What this shows:
+
+- Role, row, G1, G3, G4 and G7 need no app variable. They need the event's `session_id`, `transcript_path`, `model` and `effort`, and the prompt as the transcript's first message. Whether a background session's events carry those is [Spike]; the documentation lists them as common fields [Docs].
+- **G2 is off.** Without `CLAUDE_CODE_HOST_WORKTREE` a worktree session may write in any linked worktree.
+- **G6 does not see a start through Bash,** by any session.
+- G7's advice names `set_session_model` and `set_session_effort`. Those are app tools and reach no background session.
+- The lease and the lead pin are keyed by `CLAUDE_CODE_SESSION_ID`, which `dev/scripts/trunk-lease.sh` reads in the Bash tool's environment. Whether a background session has it is [Spike].
+
+### 2.4 From the documentation [Docs]
+
+| Point | What the documentation says |
+|---|---|
+| What a start prints | a line with the short id and the name, such as `backgrounded · 7c5dcf5d · flaky-test-fix` |
+| `--worktree <name>` | the worktree is `.claude/worktrees/<name>/` at the repository root, on a new branch `worktree-<name>` |
+| A permission prompt with nobody attached | the session waits: `claude agents --json` shows `status: waiting` and `waitingFor: permission prompt`. It is not denied. `--permission-prompts none` works with `--print` only, and `--bg` cannot be combined with `--print` |
+| `dontAsk` mode | "auto-denies every tool call that would otherwise prompt you" |
+| Environment | the session runs with the `PATH` of the shell that started it; it is not said to inherit the rest |
+| Messaging | background sessions are in the list `ListAgents` reads, and `SendMessage` reaches them; `notify_when_idle` gives one notice when the target goes idle or exits |
+| Reading it | `claude logs <id>`; `claude agents --json --all` with `state` (`working`, `blocked`, `done`, `failed`, `stopped`) for a background session |
+| In the app | not said. `claude --desktop --resume <session-id>` opens a session in the app |
+| A restart of the machine | stops running background sessions; `claude respawn <id>` restarts one from its saved conversation |
+
+## 3. What a background session cannot do that an app session can
+
+| An app session | A background session |
+|---|---|
+| The lead sets its model and effort after the start and reads them back | Model and effort are fixed by the start command. If G7 finds them wrong, the lead stops the session and starts it again |
+| Its report is relayed to the lead by the app | It sends its report itself, by `SendMessage` to the lead's name; the lead can also read it with the script |
+| A permission prompt waits in the app, where the owner answers | A prompt waits unseen. Only someone at a terminal on the VM answers it (`claude attach <id>`) |
+| The owner sees it in the sidebar, can open it, steer it and stop it | [Spike] whether the app lists it. Without that: `claude attach <id>` in a terminal, or `claude --desktop --resume <session-id>` once the app is back [Docs] |
+| The lead finds it with `get_session` and `list_sessions`, and by its `local_…` id | Those are app tools. It is found by name (`ListAgents`) and with `claude agents --json` |
+| Its worktree is on a branch the app names | `--worktree <name>` gives the branch `worktree-<name>` [Docs]; a package still makes its own `claude/<package>` branch as today |
+| It outlives a restart of the VM as a session the app can reopen | It stops with the VM or the background service; `claude respawn <id>` restarts it [Docs] |
+| It can start sessions itself when it is the lead | `start_session` is an app tool: a background session starts nothing. The lead stays an app session |
+
+## 4. The design
+
+**One script, `dev/scripts/bg-session.sh`,** is the only way a background session starts. The lead runs it; the guard refuses a `claude --bg` typed by hand.
+
+| Command | What it does |
+|---|---|
+| `start --role <role> --name "<role>: <task>" --brief <file> --reason "<the error start_session gave>"` | checks, writes a start record, starts the session, prints `BG=started id=<short id> session=<session id> role=<role> model=<m> effort=<e> place=<folder>` |
+| `list` | one line per start record, with what `claude agents --json --all` says of it: `BG: id= session= role= name= state= status= waiting_for=` |
+| `report <id>` | the session's last message, from its transcript; `claude logs <id>` when the transcript cannot be read |
+| `stop <id>` | `claude stop <id>`, only for an id that has a start record |
+
+**The checks of `start`, in this order.** Each refusal is one line, `BG=refused reason=<token>`, and starts nothing.
+
+1. `caller`: the caller is the lead. `CLAUDE_CODE_SESSION_ID` is the session in `lead.json`.
+2. `reason`: `--reason` is given. It goes into the record, so that every background start shows why the app was not used. The script cannot see whether the app is reachable; that the lead tried `start_session` first is text in `docs/dev-structure.md`.
+3. `brief`: the brief passes the check G6 makes on `start_session`: a `ROLE:` line with a session role, `GOAL:` and `DONE:`, and `OWNS:` for `build` and `plan`. The script asks the guard (`session-guard.py --check-brief`), so there is one implementation.
+4. `role`: `--role` is the brief's role.
+5. `lease`: for `trunk`, the lease is free.
+6. `name`: no running session has that name (`claude agents --json`).
+
+**What it starts.** Model and effort come from `dev/roles.json`, or from the brief's `MODEL:` and `EFFORT:` lines, as G6 has it today.
+
+    claude --bg --name "<name>" --model <model> --effort <effort> --permission-mode auto \
+           --session-id <new uuid> [--worktree <slug of the name>] "<brief><footer>"
+
+- `build`, `plan` and `lab` get `--worktree`; `trunk` and `author` run in the main checkout. The script runs the command from the main checkout.
+- The lead's own `CLAUDE_CODE_HOST_*`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_CHILD_*` and `CLAUDE_CODE_MESSAGING_*` variables are taken out of the command's environment, so that the new session cannot pass for the lead.
+- **The footer** is a fixed text from `dev/briefs/bg-footer.md`, added below the brief: this is a background session; nobody answers a prompt, so a refused or waiting permission is parked with one line; the report goes to the lead by `SendMessage` to `<the lead's name>` as the last act. The lead still copies the brief unchanged.
+- **The start record** is `.claude/scratch/dev/bg/<session id>.json`: session id, short id, role, name, model, effort, place, reason, time. It is written before the session starts, which is why the script chooses the session id.
+
+**What the guard does with it.**
+
+| Rule | Change |
+|---|---|
+| G6 | a Bash command that runs `claude` with `--bg` or `--background` is denied for every session, with the script's name. Not caught: the same inside a script |
+| G6 | a session that has a role, no app id (`CLAUDE_CODE_HOST_SESSION_ID`) and no start record is denied every call but a message, as G7 does for a wrong model: it was started around the script. Only if spike B2 shows that a background session has no app id |
+| G2 | for a session with a start record, the record's place stands in for `CLAUDE_CODE_HOST_WORKTREE` |
+| G7 | unchanged check. For a session with a start record its text says: tell the lead, who stops this session and starts it again |
+| G1, G3, G4, G5, G8, G9 | unchanged |
+
+**Permission mode [Owner]: `auto`,** the mode the lead's app sessions run in. The classifier allows or denies, so few calls prompt. One that does prompt waits: `bg-session.sh list` shows `waiting_for=permission prompt`, and the lead tells the owner the id. `dontAsk` would never wait, but it denies every call that no allow rule covers, and the allow rules are the owner's settings, which this package does not touch. Never `bypassPermissions`.
+
+**Waking an archived session is not in this package.** A fresh background session with the brief does the same work: the state is in the plan, the pull requests and the issues, not in a session. `claude --bg --resume <session id>` exists [Probed, help text] but may start a copy of a session the app still holds.
+
+## 5. The brief
+
+    ROLE: build
+    GOAL: when the desktop app cannot be reached, the lead starts a background session with one script, under the checks a start in the app gets, and can list, read and stop it.
+    CONTEXT: Plan: docs/superpowers/plans/2026-12-23-background-session-fallback.md; section 4 is the design, section 2 what is known and how. Branch `claude/bg-session`. Gate files this package changes: dev/hooks/session-guard.py, tests/test-dev-session-guard.sh, tests/test-dev-structure-doc.sh, and the new tests/test-dev-bg-session.sh.
+      - **The owner's word.** Section 6, point 2, of the plan holds the owner's yes to the first start of a background session, with its date. If it does not, start nothing and report `blocked`.
+      - **Spikes first, in one slice, before any code.** No background session has been started on this machine: the plan session's trial was blocked (section 2.1). Run them in your own worktree with direct `claude --bg` calls, at `--model haiku --effort low`, with a prompt that has no `ROLE:` line, and with a logging hook passed by `--settings` (never by a file under `.claude/`). At most two sessions; stop each by its own id; remove their worktrees. If your permission check refuses the start, do not work around it: report `blocked` with the refusal.
+        - B1: `--bg` takes `--session-id`, `--effort`, `--permission-mode`, `--name` and `--worktree` together, and what it prints
+        - B2: a PreToolUse event of the session carries `session_id`, `transcript_path`, `model` and `effort`; the transcript's first user message is the prompt; which `CLAUDE_CODE_*` variables its hooks and its Bash tool have, `CLAUDE_CODE_SESSION_ID` and `CLAUDE_CODE_HOST_SESSION_ID` among them, when the starting shell had them and when it did not
+        - B3: where `--worktree <name>` puts the worktree and on which branch
+        - B4: the session is in `ListAgents` under its name; a `SendMessage` reaches it; it can send one to a session by name; `notify_when_idle` gives its notice
+        - B5: at a call that prompts under `auto`, what `claude agents --json` shows, and that the session is not denied
+        - B6: `claude stop <id>`, `claude logs <id>` and `claude agents --json --all` after the end: the fields and the `state`
+        - B7: whether the desktop app lists the session, if the app can be reached; else say it was not checked
+        Put the results in the pull request under `## Spikes`, one row each, with the output.
+      - **If a spike fails,** build what holds and say so under `## Departures from the plan`: no `--session-id` with `--bg` (B1): write the record right after the start, keyed by the `sessionId` that `claude agents --json` gives for the printed id. No `model` or `effort` in the events (B2): G7 already takes an unread value as no mismatch; the report says that the row is then set but not checked. No `CLAUDE_CODE_SESSION_ID` in the Bash tool (B2): a background `trunk` session cannot take the lease; refuse `--role trunk` with `reason=no-session-id`, and say so. A background session that has an app id (B2): leave out the second G6 rule of section 4.
+      - `dev/scripts/bg-session.sh`: the four commands and the six checks of section 4, with those tokens. Exit 0 started or done, 1 refused, 2 usage. It calls `claude` through one function, which the tests replace by a stub on the path.
+      - `dev/hooks/session-guard.py`: `--check-brief` (the brief on standard input; prints `BRIEF=ok role=<r> model=<m> effort=<e> worktree=<yes|no>`, or `BRIEF=refused` with the reason G6 gives; `check_start` uses the same function), and the rule changes of section 4's table.
+      - `docs/dev-structure.md`: under "Starting a session", the order (an open session, the app, a background session) and the script's four commands; the table of section 3 in short; rows R7 and R10 of the rules table; `bg-session.sh` beside the two scripts that may write dev state.
+      - `tests/test-dev-bg-session.sh`, with a `claude` stub that records its arguments and environment. Cases:
+        1. a full build brief from the lead starts: the stub got `--bg`, the name, the row's model and effort, `--permission-mode auto`, a session id, `--worktree`, and the brief with the footer as its last argument
+        2. a `trunk` and an `author` brief start without `--worktree`
+        3. a brief's `MODEL:` and `EFFORT:` lines win over the row
+        4. the six refusals, each with its token, and the stub was not called
+        5. the stub's environment has none of the lead's `CLAUDE_CODE_HOST_*`, `CLAUDE_CODE_SESSION_ID` and `CLAUDE_CODE_MESSAGING_*` variables
+        6. the start record exists before the stub is called, and holds the fields of section 4
+        7. a failing stub: `BG=refused reason=start-failed`, and no record is left
+        8. `list` joins the records with the stub's `agents --json --all` output, a `waiting` session included
+        9. `report` prints the last assistant message of a fixture transcript
+        10. `stop` calls `claude stop` for a recorded id and refuses any other id
+      - `tests/test-dev-session-guard.sh`, new cases, by these names:
+        - "G6: claude --bg by hand" and "G6: claude --background by hand", denied for the lead and for a build session; "G6: bg-session.sh by the lead", allowed
+        - "G6: --check-brief: a full build brief", "G6: --check-brief: no OWNS", "G6: --check-brief: a MODEL line"
+        - "G2: a background session in its recorded worktree", allowed; "G2: a background session in another worktree", denied
+        - "G6: a role without an app id or a start record", denied; "G6: the same with a start record", allowed; "G6: its message to the lead", allowed (these three only if spike B2 allows the rule)
+        - "G7: a background session off its row names the restart", with the text checked
+      - Slices: the spikes; then the script with its test; then the guard with its cases and the document. One at a time: the last two share `--check-brief`.
+    OWNS: dev/scripts/bg-session.sh; dev/briefs/bg-footer.md; dev/hooks/session-guard.py; docs/dev-structure.md; tests/test-dev-bg-session.sh; tests/test-dev-session-guard.sh; tests/test-dev-structure-doc.sh; tests/fixtures/dev-bg-session/**
+    OFF-LIMITS: everything else; every other gate file; .claude/settings.json; user settings and permission settings; dev/roles.json; --dangerously-skip-permissions and bypassPermissions; the main checkout
+    DONE: `gh pr view <PR> --json state,baseRefName,title --jq '"\(.state) \(.baseRefName) \(.title)"'` prints `OPEN staging feat(dev): background sessions when the app cannot be reached`
+      - `gh pr checks <PR> --json bucket --jq '[.[] | select(.bucket != "pass" and .bucket != "skipping")] | length'` prints `0`
+      - `bash tests/test-dev-bg-session.sh | grep -o '^ *PASS: BG-[0-9]*' | sort -u | wc -l` prints `10`, and the script exits 0
+      - `bash tests/test-dev-session-guard.sh | grep -c -E 'PASS: G6: (claude --bg by hand|claude --background by hand|bg-session.sh by the lead|--check-brief: a full build brief|--check-brief: no OWNS|--check-brief: a MODEL line)'` prints at least `6`
+      - `bash tests/test-dev-session-guard.sh | grep -c -E 'PASS: (G2: a background session in (its recorded|another) worktree|G7: a background session off its row names the restart)'` prints `3`
+      - `bash tests/test-dev-session-guard.sh | tail -n 1` shows `0 failed` and at least `214 passed`
+      - `bash tests/test-dev-structure-doc.sh` exits 0, and `grep -c 'bg-session.sh' docs/dev-structure.md` prints at least `3`
+      - `bash scripts/run-test-suite.sh` exits 0 (in chunks if need be)
+      - `bash scripts/check-cross-cutting-guards.sh 2>&1 | grep -c '^check-cross-cutting-guards: ok$'` prints `1`
+      - `gh pr view <PR> --json body --jq .body | grep -c -E '^## (Spikes|Departures from the plan)$'` prints `2`, and `## Spikes` has a row for each of B1 to B7
+
+## 6. The owner's answer, and what stays open
+
+**The answer.** On 2026-12-24, about 00:05 UTC, the owner wrote to the lead: "Go with recommendations". It answered a list of the lead's that said, among other things, that this plan is recommended. The lead takes it as below and passed it on; this document has it from the lead.
+
+| # | Point | Recommended | Where it stands |
+|---|---|---|---|
+| 1 | The plan as a whole, and the permission mode of a background session. Nobody sees its prompts | the plan as written; `auto`, as the lead's app sessions have. Another mode is one word in the script | **Yes, 2026-12-24** |
+| 2 | Whether a session may start a background session in this repository at all. The auto-mode check refused the plan session's trial (2.1) | Yes, for the spikes of section 5 and for starts through `dev/scripts/bg-session.sh`. If the check then still refuses, only a permission rule in the owner's settings settles it | **Open.** The lead's list did not name the refused trial, so the answer does not cover it. The lead asks the owner |
+
+**What holds until point 2 is answered:**
+
+- Nobody starts a background session: not the plan session, not the build session as a spike, not the lead by hand, and not through another command that does the same. A start that was refused to one session is not handed to another.
+- The lead does not send the brief of section 5. Its spikes come before any code, because B1 and B2 decide how the record is keyed, whether `trunk` may run this way and whether one of the guard's rules exists at all.
+- If `start_session` fails meanwhile, the lead does what it does today: it uses the sessions that are open, and tells the owner.
+
+**What the owner's yes to point 2 would have to name:** a start of `claude --bg` in this repository, at most two for the spikes, and later the starts through the script. The lead writes it into the table above with its date, by a pull request, before it sends the brief.
+
+**Order.** The package shares `docs/dev-structure.md` and `tests/test-dev-structure-doc.sh` with the package for the review rule (the owner's yes to question 7.2 of the [first overnight round](2026-12-23-overnight-packages.md)). They do not run side by side; the review rule goes first, because nothing holds it.
+
+## 7. Verified
+
+- Everything marked [Probed] in section 2, on 2026-12-23, `claude` 2.1.353.
+- The brief of section 5 passes the guard's start check at the build row as a dry run, and is refused without `OWNS:`.
+- `tests/test-dev-session-guard.sh` prints `RESULT: 205 passed, 0 failed` on `staging` at `cef02fc7`, and again at `3c736bb4` on 2026-12-24; the brief's `214` is that plus the nine new cases that do not depend on spike B2.
+- The plan against `staging` at `3c736bb4`, on 2026-12-24: no commit since this branch left `staging` touches `dev/hooks/`, `dev/scripts/`, `dev/briefs/`, `dev/roles.json`, `docs/dev-structure.md`, the `tests/test-dev-*` files or `.claude/`, so sections 2.3, 4 and 5 stand as they were read. The machine still runs `claude` 2.1.353. No file of `OWNS` is in an open pull request (#1845, #1852, #1860, #1866).
+- No file named in the brief's `OWNS` is owned by SP1 or SP2 of the simulation suite, or lies under the folders the builder's leftover packages own (`scripts/`, `skills/`, `hooks/`).
+
+## 8. Not verified
+
+- Anything a running background session does: spikes B1 to B7. No such session was started (2.1).
+- Everything marked [Docs]. The documentation's version table ends at 2.1.337; this machine runs 2.1.353.
+- That a background session started from a session of the desktop app is allowed by that session's permission check. The one trial was refused, and a yes of the owner's to point 2 does not change what the check does.
+- The probes of section 2 were not run again on 2026-12-24; what was read again is the repository.
+- Whether `claude agents --json` and `ListAgents` stay usable in every state in which the app is away. They did on 2026-12-23.

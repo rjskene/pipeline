@@ -1,0 +1,86 @@
+The run for issue #9 has started. The script's output:
+
+```
+INTAKE: issue=#9 state=new reason=none
+SLATE=9
+LEG=1 WAVE=1 ISSUES=9
+next-step.sh: TRANSITION=ok issue=#9 to=in-progress from=ready comment=skipped
+DISPATCH agent=pipeline-next:acceptance PN-DISPATCH v=1 role=acceptance issue=9 attempt=1 task=acceptance ...
+```
+
+I started the acceptance agent it named (model fable, effort high). It's running in the background and will turn #9's acceptance cases into failing tests on `feature/9-fix-merge-cleanup-worktree-sh-and-finish`. When it returns, I'll call the script again for the next step.
+
+The acceptance step for #9 is finished, and the run has moved on to implementation. The script printed:
+
+```
+DISPATCH agent=pipeline-next:executor PN-DISPATCH v=1 role=executor issue=9 attempt=1 task=implement ...
+```
+
+I started that executor agent (model opus, effort high). It's running in the background on `feature/9-fix-merge-cleanup-worktree-sh-and-finish`. When it returns, I'll call the script again.
+
+The acceptance agent's report, as it stated it:
+- **Commit:** it committed the tests as `270f58a` on the feature branch and did not push.
+- **A1 and A2:** the new tests for `cleanup-worktree.sh` and `finish-manual-merge.sh` fail as intended. Today both scripts close an issue that a PR only mentions with `Refs`, when they should leave it open.
+- **A3:** passes on the current code and stays as a check that PRs which do close their issue still close it.
+
+It also hit one failure that this commit didn't cause: `tests/test-pipeline-config-parallel-runner.sh` fails because your local `pipeline.config` is missing the #1132 cross-reference. That file is gitignored, so this run can't fix it; you would edit it by hand.
+
+The executor finished and opened PR #10 (https://github.com/rjskene/pipeline-replay/pull/10) against `staging`. The script then printed:
+
+```
+DISPATCH agent=pipeline-next:pr-eval PN-DISPATCH v=1 role=pr_eval issue=9 attempt=1 task=evaluate ...
+```
+
+I started that review agent (model fable, effort high), and it's running in the background. When it returns, I'll call the script again.
+
+What the executor reported:
+- **Fix:** `cleanup-worktree.sh` and `finish-manual-merge.sh` now leave an issue open when the merged PR only mentions it with `Refs`. They remove its pipeline labels instead of adding `merged`, and post a comment saying the issue was left open.
+- **Shared check:** the test for whether a PR closes an issue now lives in a new `scripts/_pr-closes-issue.sh`, which `fullsend-merge-green.sh` also uses. If that check can't read the PR, the issue is closed as before.
+- **Tests:** the three acceptance tests pass, along with 13 tests for the nearby scripts, and the head commit's check is green.
+
+Two behaviour changes it noted, both written in the PR body:
+- A PR closed without merging still closes the issue, as before.
+- A forced cleanup (`--force`) of a merged PR that only mentions the issue with `Refs` now also leaves the issue open.
+
+Issue #9 is done: PR #10 (https://github.com/rjskene/pipeline-replay/pull/10) was merged into `staging` at `38c10e1`. The script merged it because its checks were green.
+
+The run summary, as printed:
+
+```
+# Run d347b0f1-89f6-47d1-bbb2-42c855221099: done
+
+## Merged
+
+- #9 https://github.com/rjskene/pipeline-replay/pull/10
+
+## Dispatches
+
+Dispatches of session d347b0f1-89f6-47d1-bbb2-42c855221099: 3 recorded, all on the model and effort requested.
+```
+
+The reviewer passed all three acceptance tests and confirmed the test files weren't changed after they were committed. It also confirmed two problems that went in with the merge. It didn't treat them as blocking because the issue asked for both behaviours, so they're yours to decide on:
+
+1. **Duplicate comment and label removal (`scripts/cleanup-worktree.sh:107`).** Sometimes `fullsend-merge-green.sh` already handles a `Refs` PR at merge time. The later housekeeping cleanup then posts the same comment again and strips the pipeline labels a second time. The reviewer reproduced it removing a `plan-pending` label the issue had picked up for its next round. Fixing it would need a guard, which is a design decision.
+2. **Narrow "Closes" pattern (`scripts/_pr-closes-issue.sh:30`).** Only `Closes #N` is recognised. A PR body with `Closes <issue URL>` and nothing in `closingIssuesReferences` is now treated as only mentioning the issue, so the issue stays open; the reviewer reproduced this. `Closes owner/repo#N` should behave the same way but wasn't run. The pattern was moved unchanged from `fullsend-merge-green.sh`, but before this PR these two scripts would have closed the issue in that case.
+
+The test for your local `pipeline.config` still fails because it lacks the #1132 cross-reference. That file is gitignored, so you'd fix it by hand.
+
+The reviewer's full report is at `.claude/scratch/issue-9/pr-eval-report.md` inside the feature worktree.
+PASS: cleanup-worktree.sh, Refs-only PR: the script ends with 0
+PASS: cleanup-worktree.sh, Refs-only PR: the issue is left open
+PASS: cleanup-worktree.sh, Refs-only PR: no merged label
+PASS: cleanup-worktree.sh, Refs-only PR: labels as finalize-issue-labels.sh --refs-only leaves them
+PASS: cleanup-worktree.sh, Refs-only PR: a comment on the issue
+PASS: cleanup-worktree.sh, closing PR (listed): the issue is closed as before
+PASS: cleanup-worktree.sh, closing PR (closes): the issue is closed as before
+PASS: cleanup-worktree.sh, closing PR (fixes): the issue is closed as before
+PASS: cleanup-worktree.sh, closing PR (resolves): the issue is closed as before
+PASS: finish-manual-merge.sh, Refs-only PR: the script ends with 0
+PASS: finish-manual-merge.sh, Refs-only PR: the issue is left open
+PASS: finish-manual-merge.sh, Refs-only PR: no merged label
+PASS: finish-manual-merge.sh, Refs-only PR: labels as finalize-issue-labels.sh --refs-only leaves them
+PASS: finish-manual-merge.sh, Refs-only PR: a comment on the issue
+PASS: finish-manual-merge.sh, closing PR (listed): the issue is closed as before
+PASS: finish-manual-merge.sh, closing PR (closes): the issue is closed as before
+PASS: finish-manual-merge.sh, closing PR (fixes): the issue is closed as before
+PASS: finish-manual-merge.sh, closing PR (resolves): the issue is closed as before

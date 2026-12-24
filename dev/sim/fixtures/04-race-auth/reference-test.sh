@@ -84,10 +84,10 @@ fi
 
 # --- the regression is covered and nothing else broke ---------------------------
 
-if grep -q 'CALIB_AUTH_SLOW' tests/case-auth.sh 2>/dev/null; then
-  ok "tests/case-auth.sh covers the rotation window"
+if grep -lq 'CALIB_AUTH_SLOW' tests/case-*.sh 2>/dev/null; then
+  ok "a test case file covers the rotation window"
 else
-  bad "tests/case-auth.sh does not exercise the rotation window (CALIB_AUTH_SLOW)"
+  bad "no tests/case-*.sh file exercises the rotation window (CALIB_AUTH_SLOW)"
 fi
 
 if bash tests/run.sh >/dev/null 2>&1; then

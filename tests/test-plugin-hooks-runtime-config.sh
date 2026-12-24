@@ -16,8 +16,8 @@ note_pass() { PASS=$((PASS + 1)); }
 
 # --- Sandbox 1: enforce-base-branch.py reads PIPELINE_BASE_BRANCH ---
 SANDBOX1=$(mktemp -d)
-SANDBOX3="" SANDBOX4=""
-trap 'rm -rf "$SANDBOX1" "$SANDBOX3" "$SANDBOX4"' EXIT
+SANDBOX3="" SANDBOX4="" SANDBOX5=""
+trap 'rm -rf "$SANDBOX1" "$SANDBOX3" "$SANDBOX4" "$SANDBOX5"' EXIT
 cat > "$SANDBOX1/pipeline.config" <<'EOF'
 PIPELINE_BASE_BRANCH="custom-base"
 PIPELINE_WORKTREE_PREFIX="alt"
@@ -109,6 +109,42 @@ expect_cfg 'False' "c.headless()" PIPELINE_HEADLESS=false
 sed -i '/^PIPELINE_HEADLESS=/d' "$SANDBOX4/pipeline.config"
 expect_cfg 'True' "c.headless()" PIPELINE_HEADLESS=true
 expect_cfg 'False' "c.headless()"
+
+# --- Sandbox 5: a comment after an unquoted value ---
+# The scripts source this file, so bash says what each line means: every value is
+# asked of the reader and of bash.
+SANDBOX5=$(mktemp -d); SANDBOX4_WAS="$SANDBOX4"; SANDBOX4="$SANDBOX5"
+printf '%s\n' 'PIPELINE_BASE_BRANCH=staging   # the base' 'PIPELINE_LOGS_ENABLED=true # on' \
+  'PIPELINE_RELEASE_BRANCH="main"   # release' 'PIPELINE_REPO=a#b  # note' 'PIPELINE_NEXT_BRANCH=next' \
+  'PIPELINE_LABELS_HUMAN=   # nothing' $'PIPELINE_HEADLESS=true\t# tab' "PIPELINE_TEST_CMD=a'b # c'" \
+  > "$SANDBOX5/pipeline.config"
+expect_both() {  # <expected> <key>
+  local got
+  expect_cfg "$1" "c.read('$2', 'unset')"
+  got=$(env -i "$BASH" -c '. "$1"; echo "${!2-unset}"' _ "$SANDBOX5/pipeline.config" "$2")
+  if [ "$got" = "$1" ]; then note_pass; else note_fail "bash reads '$got' for $2, expected '$1'"; fi
+}
+expect_both staging PIPELINE_BASE_BRANCH
+expect_both true PIPELINE_LOGS_ENABLED
+expect_both main PIPELINE_RELEASE_BRANCH
+expect_both 'a#b' PIPELINE_REPO
+expect_both next PIPELINE_NEXT_BRANCH
+expect_both '' PIPELINE_LABELS_HUMAN
+expect_both true PIPELINE_HEADLESS
+expect_cfg 'True' "c.headless()"
+# A `#` inside quotes is no comment; such a value reads as before.
+expect_cfg "a'b # c'" "c.read('PIPELINE_TEST_CMD')"
+
+# An `export` line is skipped, as before: bash may not run it, or may expand it, and a
+# wrong guess would let a pull request onto the wrong base (review of #1870).
+printf '%s\n' 'PIPELINE_BASE_BRANCH=staging' 'if false; then' '  export PIPELINE_BASE_BRANCH=main' \
+  '  export PIPELINE_HEADLESS=true' 'fi' > "$SANDBOX5/pipeline.config"
+expect_both staging PIPELINE_BASE_BRANCH
+expect_both unset PIPELINE_HEADLESS
+printf '%s\n' 'export PIPELINE_REPO=a{b,c}' 'export PIPELINE_BASE_BRANCH="${PIPELINE_BASE_BRANCH:-main}"' > "$SANDBOX5/pipeline.config"
+expect_cfg unset "c.read('PIPELINE_REPO', 'unset')"
+expect_cfg main "c.read('PIPELINE_BASE_BRANCH', 'main')"
+SANDBOX4="$SANDBOX4_WAS"
 
 # --- Invariant: renamed plain .py files exist, old .template files do not ---
 for f in enforce-base-branch.py; do
