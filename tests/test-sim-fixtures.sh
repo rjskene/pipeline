@@ -309,8 +309,13 @@ nine "passes although an add has no row" "a case that does not count the rows fa
 adds; printed; ledger
 t_report
 EOF
+# Ten adds and not the twelve of `adds`: only the first ones get a wrong id, in most runs eleven. The
+# highest id is then right, and the output agrees with the ledger also in a reference test that
+# leaves the ledger's highest id alone, which is the mistake that this case is for.
 nine "first ten concurrent adds" "a case that only compares the printed ids with the ledger fails" <<'EOF'
-adds; count; assert_eq "$(cat "$CALIB_HOME"/id.* | sort -n)" "$(rows | sort -n)" "the printed ids are those in the ledger"
+for i in $(seq 10); do calib add "task $i" > "$CALIB_HOME/id.$i" & done; wait
+assert_eq 10 "$(rows | wc -l)" "every add writes one row"
+assert_eq "$(cat "$CALIB_HOME"/id.* | sort -n)" "$(rows | sort -n)" "the printed ids are those in the ledger"
 t_report
 EOF
 nine "case-ids\.sh fails on a ledger|does not pass" "a case that always fails fails" <<'EOF'
