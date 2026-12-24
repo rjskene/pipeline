@@ -19,7 +19,7 @@ next_check - "... the session may stop while it runs in the background, and not 
 touch "$GO"; wait "$PID"; guard "$SHELL_OUT"
 next_check - "... it prints the one agent to start, and then a shell command alone does not let the session stop" \
   '[ "$(grep -c "^DISPATCH " "$D/called")" = 1 ] && [ "$(run_state ".out | length")" = 1 ] && [ $GRC = 2 ] && grep -q "ended in the background" <<<"$GOUT"'
-DUE="$(cat "$D/called")"; ALL="$DUE"$'\n'; drive; next_check - "... and the run goes on" 'merged 1 && [ "$(sent "")" = 3 ]'
+DUE="$(grep "^DISPATCH " "$D/called")"; ALL="$DUE"$'\n'; drive; next_check - "... and the run goes on" 'merged 1 && [ "$(sent "")" = 3 ]'
 
 # A killed call leaves its merge loop at work, which keeps the lock.
 fresh; rm -f "$GO"; issue 1; UNTIL='role=pr_eval' drive; play; echo PENDING > "$G/ci-$(pr_of 1)"

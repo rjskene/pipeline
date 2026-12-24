@@ -8,7 +8,7 @@
 #                                            can commit is sent to the branch
 #
 # Prints one line:
-#   EVAL=<approved|flagged|superseded|none|error> issue=#N pr=<#P|none> reason=<token|none>
+#   EVAL=<approved|flagged|superseded|none|error> issue=#N pr=<#P|none>[ open=<n>] reason=<token|none>
 #   none   --supersede found no evaluation, so there was nothing to withdraw
 #   error  nothing was posted; stderr says why
 # Exit: 0 for all but error; 1 error; 2 usage error (no line).
@@ -24,7 +24,8 @@
 #                               line for each thing
 #   OPEN=none                   or a confirmed problem on the base that the change neither
 #                               made nor was asked to repair; a line for each. It may be
-#                               missing. The comment counts them; they change no verdict.
+#                               missing. The comment counts them, and so does open=<n>
+#                               when there are any; they change no verdict.
 #   | Case | Test or evidence | Verified |
 #   |---|---|---|
 #   | A1 | tests/test_cart.py::test_total_has_tax | yes |
@@ -75,9 +76,10 @@ MAX_REPORT=50000
 
 [ $# -eq 2 ] && [[ "$1" =~ ^[1-9][0-9]*$ ]] && [ -n "$2" ] \
   || { echo "Usage: next-post-eval.sh <issue> <report file> | <issue> --supersede" >&2; exit 2; }
-issue="$1"; report="$2"; PR_NUM=""
+issue="$1"; report="$2"; PR_NUM="" open=""
 result() { # <verdict> <reason>
-  echo "EVAL=$1 issue=#$issue pr=${PR_NUM:+#}${PR_NUM:-none} reason=$2"
+  local points=""; [ "${open:-0}" -eq 0 ] || points=" open=$open"
+  echo "EVAL=$1 issue=#$issue pr=${PR_NUM:+#}${PR_NUM:-none}$points reason=$2"
   [ "$1" != error ] || exit 1
   exit 0
 }

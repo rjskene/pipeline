@@ -123,7 +123,7 @@ Call this script and not `_usage-gate-core.sh` beside it. That one does not load
 
 A run ends by printing `.claude/scratch/pipeline-next/summary-<session>.md`:
 
-- what merged
+- what merged. `(open points: 2)` behind a pull request says that its evaluation names two problems that are on the base branch and that the change was not asked to repair. Read them in the evaluation comment, and open an issue for each that you want repaired
 - what was parked, with the reason and a link
 - what was held, refused or skipped, with the reason. A skipped issue waited for a parked one, or names a file that the parked one names. It is still `ready`
 - what is still open
