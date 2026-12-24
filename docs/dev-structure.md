@@ -262,14 +262,14 @@ reads everything.
 **Follow-ups.** With `--merge`, `merge-pr.sh` copies the follow-ups of the
 approving review word for word into one issue, `Follow-ups of #<PR>: <title>`,
 with the label `excluded`, which keeps the pipeline off it. Its line ends with
-`followups=N`, the number of points, and, only when there are points,
+`followups=N`, the number of points, and, only when it opened an issue,
 `issue=<URL>`. A review without the section prints neither. `issue=failed` means
 that the pull request is merged and the issue is not open: the lead runs the
 command the script printed; the text is in
 `.claude/scratch/dev/followups-<PR>.md`. `followups=unread` means that a heading
 of the review names follow-ups in another form than `### Follow-ups`: the pull
-request merges all the same and no issue is opened. The lead sends the link of
-that review to the `plan` session, which takes the points from there.
+request merges all the same, and the issue holds a link to that review in place
+of the points.
 `dev-status.sh` prints one `FOLLOWUP:` line for each such issue that is open.
 
 - The author does not push for a follow-up: a new head needs a new review.
