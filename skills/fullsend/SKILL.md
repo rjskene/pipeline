@@ -251,7 +251,7 @@ A wave-N PR that fails to merge does **not** halt every later wave:
 ### Self-mutation callout
 
 An issue editing the fullsend machinery is a self-mutation: it takes effect **only after merge** (and the operator's pull). Work happens in an isolated **worktree**.
-8. **Park, then report.** Headless: first label every slate issue this run gave up on before `in-progress`, or the Stop guard reads it as unfinished: `bash "${CLAUDE_PLUGIN_ROOT}/scripts/transition-issue.sh" --batch <N>... --to "${PIPELINE_LABELS_HUMAN:-human}" --comment "<reason>"`. Report — a summary table of every issue's final stage and flags, with a **Classification mismatch** column (current-label path vs recommended, when they diverged):
+8. **Park, then report.** Headless: first label every slate issue this run gave up on before `in-progress`, or the Stop guard reads it as unfinished: `H="${PIPELINE_LABELS_HUMAN:-human}"; bash "${CLAUDE_PLUGIN_ROOT}/scripts/transition-issue.sh" --batch <N>... --to "${H%%|*}" --comment "<reason>"`. Report — a summary table of every issue's final stage and flags, with a **Classification mismatch** column (current-label path vs recommended, when they diverged):
    ```
    FULL SEND COMPLETE
    ================================================================
