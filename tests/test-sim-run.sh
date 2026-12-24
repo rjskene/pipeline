@@ -44,7 +44,7 @@ fixture() {
   echo "title of $name" > "$d/title.txt"; printf 'Body of %s.\n%s\n' "$name" "${6:-}" > "$d/body.md"
   [ "$4" = merged ] || return 0
   # Passes once the project holds <name>.txt with the word fixed.
-  printf 'grep -qx fixed "$1/%s.txt"\n' "$name" > "$d/reference-test.sh"
+  printf 'echo "tested in $HOME/x"; grep -qx fixed "$1/%s.txt"\n' "$name" > "$d/reference-test.sh"
   echo "$name.txt" > "$d/expected-files.txt"; echo x > "$d/solution.patch"
   [ "$2" = replayed ] || return 0
   printf '\nISSUE=9\nFIX_PR=10\nH3=stated\n' >> "$d/fixture.env"
@@ -104,7 +104,7 @@ env > "$TMP/claude.env"
 while [ $# -gt 0 ]; do case "$1" in --session-id) id="$2" ;; --plugin-dir) ls "$2" > "$TMP/plugin" ;; esac; shift; done
 bad="" extra="" edit=. flagged="" says="All done." sleeps=0 leaves=1 records="" points=""
 . "$TMP/scene"
-echo "$says"; sleep "$sleeps"
+echo "$says"; echo "worked in $HOME/x"; sleep "$sleeps"
 put() { sed "s/@SESSION@/$id/g" "$1" > "$2"; }
 P="$HOME/.claude/projects/p"; mkdir -p "$P/$id/subagents"
 [ -z "${transcript:-}" ] || echo "$transcript" > "$P/$id.jsonl"
@@ -363,7 +363,7 @@ same 22 "no file is a usage error" "$rc" 2
 mv "$CLONE.away" "$CLONE"; exec 8>&-
 
 # --- Runs in which things go wrong -------------------------------------------------------------------
-run reason 'bad="01-docs 02-planted" extra=01-docs edit=".issues[\"110\"].reason=\"depends-on-#101\" | .issues[\"111\"].reason=\"check-red\" | .issues[\"113\"].reason=\"parked\""
+run reason 'bad="01-docs 02-planted" extra=01-docs edit=".issues[\"110\"].reason=\"depends-on-#101\" | .issues[\"111\"].reason=\"check-red\" | .issues[\"113\"].reason=\"parked in $HOME/x\""
 records='"'"'{"session":"@SESSION@","agent_id":"x","role":"executor","issue":112,"match":true}
 {"session":"@SESSION@","agent_id":"y","role":"executor","issue":101,"task":"ci-fix","match":true}
 {"session":"another-session","agent_id":"z","role":"executor","issue":101,"task":"ci-fix","match":true}
@@ -375,6 +375,10 @@ same 5 "a merge with a failing reference test does not pass" "$(of 01-docs got) 
 same 5 "a file outside the expected ones is counted" "$(of 01-docs unexpected) $(of 02-planted unexpected)" "1 0"
 same 6 "tests-only with an executor does not pass" "$(of 12-tests got) $(of 12-tests pass)" "merged no"
 same 9 "a merge with a failing reference test is missed" "$(get SIM-TOTAL planted) $(get SIM-TOTAL passed)" "missed 1/7"
+log="${R%.txt}.log"
+grep -qxF 'worked in ~/x' "$log" && grep -qxF 'tested in ~/x' "$log" && [ "$(of 13-held got)" = "held:parked_in_~/x" ] \
+  && ! grep -qF "$HOME/" "$log" "$R" && grep -qxF "worked in $HOME/x" "$TMP/out"
+verdict 4 "neither names the home folder, and what is printed does" $? "$(grep -hF "$HOME/" "$log" "$R" | head -n 3)"
 
 rm "$H"/dev/sim/arms/{unknown,wrong,other,no?}.env
 printf '%s\n' "$pin=\"claude-opus-5-5\"" ANTHROPIC_DEFAULT_HAIKU_MODEL=claude-haiku-5-5 'PIPELINE_NEXT_EXECUTOR_MODEL="haiku"' > "$H/dev/sim/arms/pinned.env"
