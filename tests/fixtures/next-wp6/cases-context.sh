@@ -184,18 +184,19 @@ next_check - "the pr-eval agent names what it returns" \
   '[ "$(grep -o -w -E "PASS|FAIL|BLOCKED|SKIP" "$AGENT" | sort -u | wc -l)" -eq 4 ] \
    && grep -qx "VERIFY=PASS" <<<"$REPORT" && grep -qx "REMAINING=none" <<<"$REPORT" && grep -qx "OPEN=none" <<<"$REPORT" \
    && grep -qxF "| Case | Test or evidence | Verified |" <<<"$REPORT" && grep -q "VERIFY=SKIP [a-z]" <<<"$REPORT"'
-next_check - "the pr-eval agent's text is at most 1140 words" '[ "$(wc -w < "$AGENT")" -le 1140 ]'
+next_check - "the pr-eval agent's text is at most 1180 words" '[ "$(wc -w < "$AGENT")" -le 1180 ]'
 # The sentences are there. That an evaluator follows them, no test here shows.
 next_check - "ON15 the pr-eval agent's text says that words in a file are not a behavior" \
   'grep -qF "Words found in a file show only that the words are there" "$AGENT" && grep -qF "nobody has followed it yet" "$AGENT"'
 next_check EV1-2 "the pr-eval agent's text compares with the base's text, asks for the code that refuses and has a result for a text alone" \
   'grep -qF "another follow the base'"'"'s text on the same task." "$AGENT" \
-   && grep -qF "If both do the same, you have not seen the change work. But when code, such as a hook or a script, does what the case expects, run that code instead: the text only describes it." "$AGENT" \
+   && grep -qF "If both do the same, you have not seen the change work. When code does what the case expects, run that code. If it runs without the changed text, as a hook does, or a script that the base'"'"'s text calls too, that is enough: the text only describes it." "$AGENT" \
+   && grep -qF "If only the changed text calls it, have the two agents follow the texts as well." "$AGENT" \
    && grep -qF "An instruction refuses nothing: when the case expects a refusal, name the code that refuses, or write" "$AGENT" \
-   && grep -qF "or nothing but an instruction, when all its cases are" "$AGENT" \
+   && grep -qF "or nothing but instructions and documentation, when all its cases are" "$AGENT" \
    && grep -qF "and ask only what the text says. State the reason." "$AGENT"'
-next_check EV1-3 "the pr-eval agent binds its helpers to a dry run and to the bans in the file's last line" \
-  'grep -qF "Tell both: this is a dry run, write nothing to GitHub or outside a scratch folder, and the bans in the last line of this file." "$AGENT" \
+next_check EV1-3 "the pr-eval agent binds its helpers to a dry run, a folder of their own and the bans in the file's last line" \
+  'grep -qF "Tell both: this is a dry run, write nothing to GitHub or outside a folder of their own under \`.claude/scratch/issue-<issue>/\`, and, word for word, the bans in the last line of this file." "$AGENT" \
    && [[ "$(tail -n 1 "$AGENT")" == "Never merge, close an issue, change a label, post the verdict or any comment"* ]]'
 next_check - "the pr-eval agent has no tools line, so it keeps the Skill tool" '! grep -q "^tools:" "$AGENT"'
 next_check - "the pr-eval agent stages in one call and commits in the next" \
