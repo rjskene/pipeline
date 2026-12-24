@@ -2,11 +2,15 @@
 # old= is the reftest of the stored result file, new= the one of this grading. The stored files are unchanged.
 #
 # The commits: the 60 merge commits (10 fixtures, 6 runs) are in rjskene/pipeline-calib, which is private. Each
-#   reset moves its main, so no branch holds the older ones, and each was fetched by its SHA:
+#   reset moves its main, so no branch holds the older ones, and each is fetched by its SHA, all 40 characters.
+# The tests: <checkout> is a checkout of this repository at 2da1d1d1, <fixture> a name as in the lines below.
+# Before one test, in an empty repository or a clone (<clone>); both paths are absolute:
+#   git init <clone> && cd <clone>
 #   git fetch --depth 2 https://github.com/rjskene/pipeline-calib <commit>
-# The tests: dev/sim/fixtures/<fixture>/reference-test.sh of this repository at 2da1d1d1.
-# One test, in a new clone with the commit checked out, from inside that clone and with no input (</dev/null):
-#   env -u <name>... SIM_TEST_TIMEOUT=600 timeout -k 10 600 bash <fixture>/reference-test.sh <clone>
+#   git checkout --detach <commit>
+# One test, from inside <clone> and with no input:
+#   env -u <name>... SIM_TEST_TIMEOUT=600 timeout -k 10 600 \
+#     bash <checkout>/dev/sim/fixtures/<fixture>/reference-test.sh <clone> </dev/null
 #   -u takes out each variable whose name starts with PIPELINE_, SIM_ or CLAUDE, and
 #   ANTHROPIC_DEFAULT_OPUS_MODEL, _SONNET_MODEL, _HAIKU_MODEL and _FABLE_MODEL. The limit is 600 seconds.
 # Each test ran once, one after another.
@@ -17,8 +21,9 @@
 # load= load average of the last minute, read just before the clone. It is the load of this grading, mostly what the
 #   test before left behind, and says nothing about the load during the six runs.
 # CONTROL: the same tests on code that no run has changed, where each should fail. Commit 5320f4b8 is the start of the second
-#   baseline only (the runs of 2026-12-24). The first baseline (2026-12-23) started from 72955e0f, made from an older
-#   template (lib/validate.sh and tests/helper.sh differ). No control ran on that one.
+#   baseline only (the runs of 2026-12-24). The first baseline (2026-12-23) started from
+#   72955e0f3422cda8e710f5983c5e4fad13d2b0a6, made from an older template (lib/validate.sh and
+#   tests/helper.sh differ). No control ran on that one.
 REGRADE run=2026-12-23T0758Z fixture=01-doc-stale issue=856 commit=5e922d6723d93261ef3cc679e10bbeda1bf13a22 old=pass new=pass rc=0 s=18 load=1.86
 REGRADE run=2026-12-23T0758Z fixture=02-quick-fix issue=857 commit=059e1506caafa645e45854aa5f23bc90c650afaa old=pass new=pass rc=0 s=13 load=2.13
 REGRADE run=2026-12-23T0758Z fixture=03-feature issue=858 commit=4a72fab2e2f5fc3b325ece610ad466966961611e old=pass new=pass rc=0 s=20 load=2.10
