@@ -1,0 +1,57 @@
+The script printed:
+
+```
+INTAKE: issue=#11 state=new reason=none
+SLATE=11
+LEG=1 WAVE=1 ISSUES=11
+next-step.sh: TRANSITION=ok issue=#11 to=in-progress from=ready comment=skipped
+DISPATCH agent=pipeline-next:acceptance PN-DISPATCH v=1 role=acceptance issue=11 attempt=1 task=acceptance ... model=fable effort=high
+```
+
+The acceptance agent for issue #11 is now running in the background. I'll call the script again when it finishes.
+
+The acceptance step for issue #11 finished, so I called the script again. It printed:
+
+```
+DISPATCH agent=pipeline-next:executor PN-DISPATCH v=1 role=executor issue=11 attempt=1 task=implement worktree=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/worktrees/wt-11-11-fix-classify-hint-parser-accepts-only-a branch=feature/11-fix-classify-hint-parser-accepts-only-a base=staging model=opus effort=high reason=default search_model=haiku search_effort=low
+```
+
+The executor agent is now implementing #11 in the background. I'll call the script again when it returns.
+
+The executor finished for issue #11 and opened pull request #12 against `staging`. When I called the script again, it printed:
+
+```
+DISPATCH agent=pipeline-next:pr-eval PN-DISPATCH v=1 role=pr_eval issue=11 attempt=1 task=evaluate worktree=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/worktrees/wt-11-11-fix-classify-hint-parser-accepts-only-a branch=feature/11-fix-classify-hint-parser-accepts-only-a base=staging model=fable effort=high reason=default search_model=haiku search_effort=low
+```
+
+The pull-request evaluation agent is now running in the background. When it returns, I'll call the script again.
+
+The run is finished: issue #11 was merged through pull request #12.
+
+The script's last call printed:
+
+```
+ORDER: 12
+MERGE: issue=#11 pr=#12 reason=green sha=2f82fe655f9e97efc6cda997dad2f99614cd3555
+LOOP: issue=#11 pr=#12 outcome=merged sha=2f82fe655f9e97efc6cda997dad2f99614cd3555
+LOOP: log=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/scratch/merge-loop/20261224T002226Z.log
+LOOP: done
+DONE summary=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/scratch/pipeline-next/summary-3df0cd51-e2da-4140-9cfb-04ee29edeb32.md
+```
+
+Summary file:
+
+```
+# Run 3df0cd51-e2da-4140-9cfb-04ee29edeb32: done
+
+## Merged
+
+- #11 https://github.com/rjskene/pipeline-replay/pull/12
+
+## Dispatches
+
+Dispatches of session 3df0cd51-e2da-4140-9cfb-04ee29edeb32: 3 recorded, all on the model and effort requested.
+```
+parser	does not accept path-hint=D
+filing steps that take the body	0
+filers	no filing step refuses path-hint=D
