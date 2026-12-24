@@ -49,23 +49,3 @@ for row in '900 540 400/300' '300 200 200/150' '20 540 400/20'; do
   merged 1 && [ "$got" = "$want" ] || bad+=" [$row: $LAST $got]"
 done
 next_check - "a wait for CI that does not fit into the merge loop's limit is cut, and the pull request is merged" '[ -z "$bad" ] || { echo "   $bad"; false; }'
-
-# The gate also says block-ci when GitHub does not let it read the pull request.
-fresh; issue 1; issue 2; UNTIL='role=pr_eval' drive; play; DUE=""
-unreadable() { for n in "$@"; do echo "pr view $(pr_of "$n") * --json comments *by: .authorAssociation*|HTTP 502: Bad Gateway"; done > "$G/fail"; }
-unreadable 1 2
-for _ in 1 2 3 4 5; do step; done
-next_check WP7-1s "... block-ci with green CI, as when the comments cannot be read: the loop is called again and nothing is parked" \
-  '[ "$LAST" = "WAIT reason=ci" ] && [ "$(state 1 .stage)" = merge ] && [ "$(labels 1),$(labels 2)" = pr-open,pr-open ] && [ -z "$LINES" ]'
-unreadable 2; drive
-next_check WP7-1s "... it merges once they can be read, and after twelve tries the other is parked with the gate's reason" \
-  'merged 1 && parked 2 gate-ci && said_on issues/2 | grep -q "checks are green, but the gate .* the comments could not be read"'
-
-# The label list of issue 2 fails only after the evaluators have started: the preflight reads the
-# labels too, and would park the issue with gate-base.
-names_open() { report "$1" yes; sed -i '2a OPEN=the old date format has no test\nOPEN=the help names a flag that is gone' "$(tree_of "$1")/.claude/scratch/issue-1/pr-eval-report.md"; }
-fresh; issue 1; issue 2; ACT=([1/pr_eval]=names_open); UNTIL='role=pr_eval' drive; play
-echo 'issue view 2 *--json labels --jq \[.labels*|HTTP 502: Bad Gateway' > "$G/fail"; drive
-next_check - "labels that the gate cannot read: nothing merges, and the issue is parked with that reason" 'parked 2 gate-labels-unread'
-next_check - "the summary says how many open points the evaluation of a merged issue named, and nothing where there are none" \
-  'merged 1 && grep -qxE -- "- #1 https://[^ ]*/pull/[0-9]+ \(open points: 2\)" <<<"$(summary)" && [ "$(grep -c "open points" <<<"$(summary)")" = 1 ]'

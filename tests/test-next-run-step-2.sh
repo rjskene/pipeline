@@ -1,3 +1,3 @@
 #!/bin/bash
-# test-next-run-step-2 — a quarter of the step part of test-next-run.sh, for the time limit of the suite
-STEP_SLICE=2/4 exec bash "$(dirname "$0")/test-next-run.sh" step
+# test-next-run-step-2 — a fifth of the step part of test-next-run.sh, for the time limit of the suite
+STEP_SLICE=2/5 exec bash "$(dirname "$0")/test-next-run.sh" step

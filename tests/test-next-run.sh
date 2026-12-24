@@ -3,7 +3,7 @@
 #
 # Usage: test-next-run.sh [<part>...]   a part is intake, waves, step or status; default all.
 # The step part takes minutes and the suite stops a file after 300 seconds. So in the suite this
-# file leaves it out, and test-next-run-step-<k>.sh runs a quarter of it each (STEP_SLICE=k/4).
+# file leaves it out, and test-next-run-step-<k>.sh runs a fifth of it each (STEP_SLICE=k/5).
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NEXT="$REPO_ROOT/plugins/next"

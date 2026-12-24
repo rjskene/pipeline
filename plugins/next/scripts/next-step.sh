@@ -656,19 +656,24 @@ stage_preflight() {
 
 # --- Evaluate -----------------------------------------------------------------------------------------
 # approved <PR>: whether its last verdict approves the worktree's commit. The gate reads it again.
+# OPEN is the number of open points in it, nothing where there are none. The evaluator's own report
+# stands below the marker and may hold the same words.
 approved() {
   local verdict
   verdict="$(gh pr view "$1" --repo "$repo" --json comments 2>/dev/null </dev/null \
     | jq -r ".comments |= map(select(.authorAssociation | IN(\"OWNER\", \"MEMBER\", \"COLLABORATOR\"))) | $_AMG_EVAL_JQ // empty")"
+  OPEN="$(sed -n '/^<!-- pipeline-next: /q; s/^\*\*Open points:\*\* \([1-9][0-9]*\).*/\1/p' <<<"$verdict")"
   [[ "$verdict" == *"<!-- pipeline-next: "*" head=$(git -C "$WT" rev-parse HEAD) verdict=Approved "* ]]
 }
+# keep_open <issue> <n or "">: the number of open points of its last evaluation, for the summary.
+keep_open() { i_put "$1" 'if $o == "" then del(.open_points) else .open_points=$o end' --arg o "$2"; }
 stage_evaluate() {
   local n="$1" line token report
   load "$n"
   slow || return
   if [ -z "$ROLE" ]; then
     find_pr "$n" || { transient "$n" gate-no-pr "$(last_error)"; return; }
-    if approved "$PR"; then to_stage "$n" merge; else send_eval "$n" 1 default; fi
+    if approved "$PR"; then keep_open "$n" "$OPEN"; to_stage "$n" merge; else send_eval "$n" 1 default; fi
     return
   fi
   report="$WT/.claude/scratch/issue-$n/pr-eval-report.md"
@@ -676,8 +681,7 @@ stage_evaluate() {
   line="$(PIPELINE_NEXT_CHECK_TIMEOUT_SECS="$(limit "${PIPELINE_NEXT_CHECK_TIMEOUT_SECS:-600}")" sib next-post-eval.sh "$n" "$report" 2>"$tmp/err")"
   token="${line#* reason=}"
   case "$line" in
-    EVAL=approved\ *|EVAL=flagged\ *)
-      i_put "$n" 'if $o == "" then del(.open_points) else .open_points=$o end' --arg o "$(sed -n 's/.* open=\([0-9]*\) reason=.*/\1/p' <<<"$line")" ;;
+    EVAL=approved\ *|EVAL=flagged\ *) keep_open "$n" "$(sed -n 's/.* open=\([0-9]*\) reason=.*/\1/p' <<<"$line")" ;;
   esac
   case "${line%% *} $token" in
     "EVAL=approved "*) to_stage "$n" merge ;;
