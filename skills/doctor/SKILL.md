@@ -40,7 +40,7 @@ State table — each row names a check, the trigger that fires it, the worst-cas
 
 | Check | Trigger / what it audits | Severity | Remediation |
 |-------|-------------------------|----------|-------------|
-| `gh_installed` | `gh` on PATH AND major ≥ 2 (needed for `--json baseRefName`) | FAIL | Upgrade `gh` |
+| `gh_installed` | `gh` on PATH AND major ≥ 2 (needed for `--json baseRefName`); below 2.73.0 merges, CI state or PR lookups can be lost | FAIL (WARN from 2.0 to below 2.73.0) | Upgrade `gh` |
 | `gh_auth` | `gh auth status` succeeds | FAIL | `gh auth login` |
 | `gh_repo_reachable` | `gh repo view $PIPELINE_REPO` succeeds | FAIL | Check perms / `PIPELINE_REPO` |
 | `pipeline_config` | `pipeline.config` exists at project root + `PIPELINE_REPO` set | FAIL | `/pipeline:init` (or copy `pipeline.config.example` and edit) |

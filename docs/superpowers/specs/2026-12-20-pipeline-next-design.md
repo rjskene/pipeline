@@ -159,7 +159,7 @@ Issue #1722 makes the current plugin's headless mode the default and closes its 
 - Name `pipeline-next`, folder `plugins/next`, commands `/pipeline-next:<skill>`, marketplace entry `plugins[2]`.
 - **Setting names** [Decided: the prefix stays, since nothing collides]. Every new setting starts with `PIPELINE_NEXT_` (4.1).
 - **Collision check** [Checked]. Only `PIPELINE_NEXT_BRANCH` and `PIPELINE_NEXT_LABEL` exist under the prefix; no new name equals either and nothing treats the prefix as a group. One hazard: the current plugin's `doctor --fix config` comments out a live `PIPELINE_*` line in a project's `pipeline.config` when the name is neither in the root example nor spelled under the plugin root's `scripts`, `hooks`, `skills`, `agents` or `plugins`; the plugin's example file spells every new name there (WP1).
-- Agents omit `tools` and so inherit Skill. Plugin agents ignore `hooks`, `mcpServers` and `permissionMode` in frontmatter [Docs], so every hook goes in `plugins/next/hooks/hooks.json`.
+- Agents omit `tools` and so inherit Skill. **To change, 2026-12-23:** package 2 of the [packages after the suite](../plans/2026-12-23-overnight-packages.md) gives the acceptance agent and the executor a `tools:` list without Skill, because neither text calls a skill and an agent with a list starts at a third of the context; pr-eval and repro stay as this line says. Until that package merges, this line holds for all four. Plugin agents ignore `hooks`, `mcpServers` and `permissionMode` in frontmatter [Docs], so every hook goes in `plugins/next/hooks/hooks.json`.
 - `${CLAUDE_PLUGIN_ROOT}` is absent from the Bash tool environment [Docs]: skill and agent text writes the placeholder, and scripts find siblings from their own location.
 
 ### 6.2 Setup: init and doctor
@@ -276,6 +276,8 @@ Initial settings [Decided]:
 | `SEARCH` | read-only searches inside a stage | Haiku 5.5 | low |
 
 Keyword fallback, for roles whose default model is Fable: Opus 5.5 at xhigh. Reasons [Decided]: Opus 5.5 defaults to medium, so effort is always passed; Fable can decline security-flavoured work, so the existing matcher `_high-uncertainty-match.sh` sends those issues to Opus.
+
+**As built, corrected 2026-12-23.** A role's setting is an alias (`haiku`, `sonnet`, `opus`, `fable`) or a full model id, and the run passes only the alias to an agent: the Agent tool takes no full id [Docs]. So "Opus 5.5" above means the alias `opus`, and its version is the one the installed Claude Code gives it: Opus 5.5 on 2.1.353, on which the first smoke run of the simulation suite ran, and Opus 5.6 from 2.1.354 [Docs]. `ANTHROPIC_DEFAULT_OPUS_MODEL` in the session's environment pins a version [Docs]. The [packages after the suite](../plans/2026-12-23-overnight-packages.md) put this into the plugin's documents (4.2) and give the suite pinned arms (4.3).
 
 [Proposed] mechanics
 

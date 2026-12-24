@@ -4,7 +4,7 @@
 #
 # Usage:
 #   run.sh --bootstrap [--replay [--create]]
-#   run.sh --reset     [--tier <t>] [--kind <k>] [--arm <a>] [--harness <checkout>]
+#   run.sh --reset     [--tier <t>] [--kind <k>] [--fixture <name>]... [--arm <a>] [--harness <checkout>]
 #   run.sh --dry-run   [the same]
 #   run.sh --run       [the same]
 #   run.sh --compare <result file of arm A>... -- <result file of arm B>...
@@ -21,6 +21,8 @@
 #                calls and old reads. Writes nothing, and may run beside another run
 #   --tier       smoke, core (smoke included) or full (core and the replayed). Default smoke
 #   --kind       only the tier's fixtures of this kind: invented, outcome or replayed
+#   --fixture    only the tier's fixture of this name. May be given more than once. One that names
+#                another in its body needs that one named too
 #   --arm        the settings of arms/<name>.env. Default defaults
 #   --harness    the checkout whose plugins/next is under test. Default this one
 #
@@ -32,6 +34,8 @@
 #   SIM_TIMEOUT      seconds one session may take (default 10800)
 #   SIM_TEST_TIMEOUT seconds one reference test may take (default 600)
 #   SIM_RETRY_WAIT   seconds before GitHub is asked again for something it did not have (default 10)
+#   SIM_BASE_CI_WAIT seconds the CI of a replayed fixture's base may take to end green (default
+#                    1800). 0: it is asked once
 #   SIM_WEIGHTS      what a token of input, cache writes, cache reads and output counts in
 #                    `weighted` (default 1,1.25,0.1,5)
 #   SIM_OUT          folder of the result files (default docs/retros/sim/ of this checkout)
@@ -47,16 +51,19 @@ say() { echo "sim: $*" >&2; }
 die() { say "$@"; exit 1; }
 usage() { [ $# -eq 0 ] || say "$@"; sed -n '6,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
-MODE="" TIER=smoke ONLY_KIND="" ARM=defaults HARNESS="$TOP" REPLAY=0 CREATE=0 GIVEN=0 FILES=()
+MODE="" TIER=smoke ONLY_KIND="" ARM=defaults HARNESS="$TOP" REPLAY=0 CREATE=0 GIVEN=0 ONLY=() FILES=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --bootstrap|--reset|--dry-run|--run|--compare|--usage)
       [ -z "$MODE" ] || usage "one mode at a time"
       MODE="${1#--}"; shift
       if [ "$MODE" = compare ] || [ "$MODE" = usage ]; then FILES=("$@"); break; fi ;;
-    --tier|--kind|--arm|--harness)
+    --tier|--kind|--fixture|--arm|--harness)
       [ -n "${2:-}" ] || usage "$1 needs a value"
-      case "$1" in --tier) TIER="$2" ;; --kind) ONLY_KIND="$2" ;; --arm) ARM="$2" ;; --harness) HARNESS="$2" ;; esac
+      case "$1" in
+        --tier) TIER="$2" ;; --kind) ONLY_KIND="$2" ;; --fixture) ONLY+=("$2") ;;
+        --arm) ARM="$2" ;; --harness) HARNESS="$2" ;;
+      esac
       [ "$1" = --harness ] || GIVEN=1
       shift 2 ;;
     --replay) REPLAY=1; shift ;;
@@ -69,7 +76,7 @@ done
 [[ "$ONLY_KIND" =~ ^(|invented|outcome|replayed)$ ]] || usage "--kind is invented, outcome or replayed"
 [[ "$ARM" =~ ^[A-Za-z0-9._-]+$ ]] || usage "--arm is the name of a file in dev/sim/arms/"
 [ "$MODE" = bootstrap ] || [ "$REPLAY$CREATE" = 00 ] || usage "--replay and --create go with --bootstrap"
-[ "$MODE" != bootstrap ] || [ "$GIVEN" = 0 ] || usage "--bootstrap takes no tier, kind or arm"
+[ "$MODE" != bootstrap ] || [ "$GIVEN" = 0 ] || usage "--bootstrap takes no tier, kind, fixture or arm"
 [ "$CREATE" = 0 ] || [ "$REPLAY" = 1 ] || usage "--create goes with --replay: the sandbox repository is never created"
 
 # shellcheck source=dev/sim/lib/compare.sh
@@ -94,9 +101,10 @@ done
 [ "${SIM_REPO,,}" != "${SIM_REPLAY_REPO,,}" ] || usage "SIM_REPO and SIM_REPLAY_REPO are the same repository"
 SIM_DIR="${SIM_DIR:-$HOME/.claude/sim/${SIM_REPO#*/}}"
 [[ "$SIM_DIR" == /* ]] || SIM_DIR="$PWD/$SIM_DIR"
-SIM_TIMEOUT="${SIM_TIMEOUT:-10800}" SIM_TEST_TIMEOUT="${SIM_TEST_TIMEOUT:-600}"
+SIM_TIMEOUT="${SIM_TIMEOUT:-10800}" SIM_TEST_TIMEOUT="${SIM_TEST_TIMEOUT:-600}" SIM_BASE_CI_WAIT="${SIM_BASE_CI_WAIT:-1800}"
 [[ "$SIM_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || usage "SIM_TIMEOUT is a number of seconds"
 [[ "$SIM_TEST_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || usage "SIM_TEST_TIMEOUT is a number of seconds"
+[[ "$SIM_BASE_CI_WAIT" =~ ^(0|[1-9][0-9]*)$ ]] || usage "SIM_BASE_CI_WAIT is a number of seconds"
 SIM_OUT="${SIM_OUT:-$TOP/docs/retros/sim}"
 HARNESS="$(cd "$HARNESS" 2>/dev/null && pwd -P)" && [ -f "$HARNESS/plugins/next/.claude-plugin/plugin.json" ] \
   || usage "--harness is no checkout with plugins/next"
@@ -106,8 +114,9 @@ trap 'rm -rf "$WORK"' EXIT
 # The session and the plugin's scripts get their settings from the clone's pipeline.config. What
 # this shell exports would win over it, a SIM_ name would tell the session what it is in, and
 # when the driver itself runs inside a session, that one's CLAUDE names would change the new one.
+# What an alias such as opus means is the arm's to say.
 CLEAN=()
-while IFS= read -r name; do CLEAN+=(-u "$name"); done < <(compgen -e | grep -E '^(PIPELINE_|SIM_|CLAUDE)' \
+while IFS= read -r name; do CLEAN+=(-u "$name"); done < <(compgen -e | grep -E '^(PIPELINE_|SIM_|CLAUDE|ANTHROPIC_DEFAULT_(OPUS|SONNET|HAIKU|FABLE)_MODEL$)' \
   | grep -vE '^CLAUDE_(CONFIG_DIR|CODE_(OAUTH_TOKEN|USE_[A-Z_]+|SKIP_[A-Z_]+_AUTH))$')
 clean() { env "${CLEAN[@]}" "$@"; }
 
@@ -134,24 +143,28 @@ stage_harness() {
   fi
   mkdir -p "$(dirname "$LOAD")" && cp -R "$NEXT" "$LOAD" || die "the plugin could not be copied to $LOAD"
 }
-harness_commit() {
-  local sha; sha="$(git -C "$HARNESS" rev-parse --short=12 HEAD 2>/dev/null)"
-  [ -z "$(git -C "$HARNESS" status --porcelain -- plugins/next 2>/dev/null)" ] || sha+="-changed"
+# commit_of <checkout> <folder>: its commit, with -changed when the folder is not as committed.
+commit_of() {
+  local sha; sha="$(git -C "$1" rev-parse --short=12 HEAD 2>/dev/null)"
+  [ -z "$(git -C "$1" status --porcelain -- "$2" 2>/dev/null)" ] || sha+="-changed"
   echo "${sha:-unknown}"
 }
 
 cli_version() { local v; v="$(clean claude --version </dev/null 2>/dev/null 9>&-)"; v="${v%% *}"; echo "${v:-unknown}"; }
 
-# launch_command <issue>...: the session for these issues, in LAUNCH, and its id, in SESSION.
+# launch_command <clone> <issue>...: the session for these issues, in LAUNCH, and its id, in SESSION.
 launch_command() {
-  local line
+  local line clone="$1"; shift
   line="$(resolve_roles ORCHESTRATOR)" && [[ "$line" =~ MODEL=([a-z]+)\ EFFORT=([a-z]+) ]] \
     || die "no model for the orchestrator: $line"
   SESSION="$(python3 -c 'import uuid; print(uuid.uuid4())')" || die "no session id"
-  LAUNCH=(env "${CLEAN[@]}" CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 timeout -k 60 "$SIM_TIMEOUT"
+  LAUNCH=(env "${CLEAN[@]}" "${PIN_ENV[@]}" CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 timeout -k 60 "$SIM_TIMEOUT"
     claude -p "/pipeline-next:run $*" --plugin-dir "$LOAD" --session-id "$SESSION"
     --model "${BASH_REMATCH[1]}" --effort "${BASH_REMATCH[2]}"
-    --permission-mode auto --permission-prompts none)
+    --permission-mode auto --permission-prompts none
+    # Of all MCP servers only the project's own, and not those of who runs the suite.
+    --strict-mcp-config)
+  [ -d "$clone" ] && [ ! -f "$clone/.mcp.json" ] || LAUNCH+=(--mcp-config "$clone/.mcp.json")
 }
 
 # session <fixture>...: runs the filed fixtures in one session and grades them.
@@ -159,8 +172,8 @@ session() {
   local name numbers=() began rc reason alone=""
   for name in "$@"; do numbers+=("${ISSUE[$name]}"); done
   [ "${KIND[$1]}" != replayed ] || alone="$1"
-  launch_command "${numbers[@]}"
-  emit "SIM-NOTE session=$SESSION harness=$(harness_commit) cli=$(cli_version)${alone:+ fixture=$alone}"
+  launch_command "$CLONE" "${numbers[@]}"
+  emit "SIM-NOTE session=$SESSION harness=$(commit_of "$HARNESS" plugins/next) driver=$(commit_of "$TOP" dev/sim) cli=$(cli_version) user_md=excluded mcp=project pins=$PINS${alone:+ fixture=$alone}"
   began="$(date +%s)"
   (cd "$CLONE" && "${LAUNCH[@]}" </dev/null 9>&-) 2>&1 | tee "$WORK/said" | tee -a "${RESULT%.txt}.log"
   rc="${PIPESTATUS[0]}"
@@ -208,7 +221,7 @@ if [ "$MODE" = dry-run ]; then
   done
   plan() { # <clone> <fixture>...
     local where="$1"; shift
-    launch_command "${@/%/>}"
+    launch_command "$where" "${@/%/>}"
     emit "SIM-LAUNCH cwd=$where $(printf '%q ' "${LAUNCH[@]}")"
   }
   [ "${#SHARED[@]}" -eq 0 ] || plan "$SIM_DIR" "${SHARED[@]/#/<}"
@@ -233,7 +246,7 @@ fi
 for name in "${REPLAYED[@]}"; do
   [ "$MODE" = run ] || { emit "SIM-NOTE replay=not-filed fixture=$name reason=one-run-each"; continue; }
   use_repo "$SIM_REPLAY_REPO" "$SIM_DIR-replay" staging
-  reset_replay "$name"
+  reset_replay "$name" || continue
   file_issues "$name"
   session "$name"
 done

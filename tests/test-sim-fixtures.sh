@@ -166,5 +166,44 @@ matched="$(. "$ROOT/plugins/next/scripts/_high-uncertainty-match.sh"
 [ "$matched" = "04-race-auth 09-flaky-root-cause " ]
 verdict 11 "only the issues about a race have a security keyword" $? "$matched"
 
+# case_files <fixture> <moved|gone>: the project with the solution, whose case files are under
+# other names or are the template's again.
+case_files() {
+  local path n=0
+  applies "$1" && (cd "$W/copy" && git apply "$1/solution.patch") || return
+  while IFS= read -r path; do
+    [[ "$path" == tests/case-*.sh ]] || continue
+    n=$((n + 1))
+    if [ "$2" = moved ]; then mv "$W/copy/$path" "$W/copy/tests/case-moved-$n.sh"; else rm "$W/copy/$path"; fi
+    [ ! -f "$SIM/template/$path" ] || cp "$SIM/template/$path" "$W/copy/$path"
+  done < "$1/expected-files.txt"
+  [ "$n" -gt 0 ]
+}
+for name in 04-race-auth 05-two-dir; do
+  f="$SIM/fixtures/$name"
+  case_files "$f" moved && { reference "$f"; rc=$?; [ "$rc" -eq 0 ]; }
+  verdict 12 "$name: passes with its regression cases in files of other names" $? "$(why)"
+  case_files "$f" gone && { reference "$f"; rc=$?; [ "$rc" -eq 1 ]; } \
+    && [ -z "$(grep '^FAIL' "$W/out" | grep -v '^FAIL - no tests/case-\*\.sh file ')" ]
+  verdict 12 "$name: without a regression case fails, and for that alone" $? "$(why)"
+done
+
+# An output larger than a pipe holds, with the match in its first line: a `grep -q` in the
+# project's assertions or in validate_tags leaves printf with a broken pipe each time.
+# large_output <project>: the assertions that hold, the ones that fail, validate_tags' exit code.
+large_output() {
+  bash -c '. "$1/tests/helper.sh"; . "$1/lib/validate.sh"
+    big="a first line"$'"'\\n'"'"$(seq 40000)"
+    { assert_contains "$big" first ""; assert_match "$big" "^a first" ""
+      assert_contains "$big" absent ""; assert_match "$big" "^absent" ""; } > /dev/null
+    validate_tags "$big" 2> /dev/null; echo "$T_PASS $T_FAIL $?"' _ "$1"
+}
+W="$TMP"
+out="$(large_output "$SIM/template")"
+[ "$out" = "2 2 2" ]; verdict 15 "the project's assertions read a large output to its end" $? "$out"
+copy; sed -i '/| grep .*>\/dev\/null; then$/{s/| grep /&-q /;s/ >\/dev\/null//}' "$W/copy/tests/helper.sh" "$W/copy/lib/validate.sh"
+out="$(large_output "$W/copy")"
+[ "$out" = "0 4 0" ]; verdict 15 "control: with grep -q they fail on it" $? "$out"
+
 echo "SIM-FIXTURES pass=$pass fail=$fail skip=$skip"
 [ "$fail" -eq 0 ]

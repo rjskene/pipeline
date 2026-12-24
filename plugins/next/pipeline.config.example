@@ -38,8 +38,10 @@
 # An optional fast local check, run after the acceptance tests are green. Never put the
 # whole test suite here: CI runs that.
 # PIPELINE_NEXT_CHECK_CMD=""
-# The command that runs only the issue's locked acceptance files. {files} marks where the
-# list of files goes. Empty means PIPELINE_TEST_CMD followed by the list.
+# The command that runs only the issue's locked acceptance files: once for each file, with
+# the file after it. {files} marks another place for the file, and a check then runs the
+# command once with all files there. Before the change is built, the run still tries each
+# file alone. Empty means PIPELINE_TEST_CMD, run in the same way.
 # PIPELINE_NEXT_ACCEPTANCE_CMD=""
 # How many check cycles one executor gets.
 # PIPELINE_NEXT_CHECK_RETRY_MAX="3"
@@ -56,6 +58,8 @@
 # --- Model and effort of each role ---------------------------------------------------
 # A model is a full id or an alias (haiku, sonnet, opus, fable). An effort is low,
 # medium, high or xhigh.
+# An agent gets a full id's family only, in the version that your Claude Code gives the
+# alias. ANTHROPIC_DEFAULT_OPUS_MODEL in the session's environment pins that version.
 
 # Writes and consolidates issues, with the owner present.
 # PIPELINE_NEXT_AUTHOR_MODEL="claude-fable-5-2"

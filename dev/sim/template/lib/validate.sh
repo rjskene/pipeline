@@ -56,7 +56,7 @@ validate_id() {
 
 validate_tags() {
   local tags="$1"
-  if printf '%s' "$tags" | grep -q '[[:space:]]'; then
+  if printf '%s' "$tags" | grep '[[:space:]]' >/dev/null; then
     validate__reject "invalid tags: '$tags' (use a comma-separated list, no spaces)"
     return $?
   fi

@@ -262,7 +262,7 @@ reference_test() {
 }
 
 grade() { # <fixture>...
-  local name n state reason link got pass test commit unexpected tries green fresh verdict mismatch from to wall status lowest spent
+  local name n state reason link got pass test commit unexpected tries green fixes fresh verdict open mismatch from to wall status lowest spent
   # A line that was cut off belongs to no agent.
   jq -Rc --arg s "$SESSION" 'fromjson? | objects | select(.session == $s)' "$STATE/dispatches.jsonl" 2>/dev/null > "$WORK/records"
   status="$(jq -r '.status // "unknown"' "$STATE/run-$SESSION.json" 2>/dev/null)"
@@ -294,16 +294,20 @@ grade() { # <fixture>...
     tries="$(jq -r 'select(.check == "red") | .tries // empty' "$STATE/check-$n.json" 2>/dev/null)"
     green="$(jq -Rr --arg n "$n" --arg s "$SESSION" 'fromjson? | objects | select(.session == $s and "\(.issue)" == $n) | .tries' \
       "$STATE/green-loops.jsonl" 2>/dev/null | paste -sd,)"
-    { read -r fresh; read -r mismatch; } < <(jq -sr --arg n "$n" 'map(select("\(.issue)" == $n))
-      | if any(.[]; .role == "executor_retry") then "yes" else "no" end, (map(select(.match != true)) | length)' "$WORK/records")
-    verdict="$(jq -r '[.comments[]? | select(.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")) | .body // ""
-      | select(startswith("## PR Evaluation")) | capture("\\*\\*Verdict:\\*\\* (?<v>Approved|Flagged)").v] | last // "-"' "$WORK/pr")"
+    { read -r fresh; read -r mismatch; read -r fixes; } < <(jq -sr --arg n "$n" 'map(select("\(.issue)" == $n))
+      | if any(.[]; .role == "executor_retry") then "yes" else "no" end, (map(select(.match != true)) | length), (map(select(.task == "ci-fix")) | length)' "$WORK/records")
+    # The report under the marker is prose, so only what stands above it counts.
+    { read -r verdict; read -r open; } < <(jq -r '[.comments[]? | select(.authorAssociation | IN("OWNER", "MEMBER", "COLLABORATOR")) | .body // ""
+      | select(startswith("## PR Evaluation")) | capture("\\*\\*Verdict:\\*\\* (?<v>Approved|Flagged)")
+        + {open: (split("<!-- pipeline-next:") | if length > 1 then .[0] else "" end
+          | [split("\n")[] | capture("^\\*\\*Open points:\\*\\* (?<n>[0-9]+)\\s*$").n] | first // "-")}]
+      | last // {v: "-", open: "-"} | .v, .open' "$WORK/pr")
     from="${FIRST[$n]:-0}" to="${LAST[$n]:-0}"
     wall="$(jq -r '.mergedAt // empty | fromdateiso8601' "$WORK/pr")"
     [ "${wall:-0}" -le "$to" ] || to="$wall"
     wall=0; [ "$from" = 0 ] || wall=$((to - from))
     spent="$SESSION/$n"
-    emit "SIM fixture=$name issue=$n kind=${KIND[$name]} expect=${EXPECT[$name]} got=$got pass=$pass reftest=$test unexpected=$unexpected red_tries=${tries:--} green_tries=${green:--} fresh=${fresh:-no} verdict=$verdict mismatch=${mismatch:-0} tokens=$(tokens "$spent") wall=$wall weighted=$(weighted "$spent") blocked=$(sum "$spent" blocked) old_reads=$(sum "$spent" old_reads)"
+    emit "SIM fixture=$name issue=$n kind=${KIND[$name]} expect=${EXPECT[$name]} got=$got pass=$pass reftest=$test unexpected=$unexpected red_tries=${tries:--} green_tries=${green:--} ci_fixes=${fixes:-0} fresh=${fresh:-no} verdict=$verdict open=${open:--} mismatch=${mismatch:-0} tokens=$(tokens "$spent") wall=$wall weighted=$(weighted "$spent") blocked=$(sum "$spent" blocked) old_reads=$(sum "$spent" old_reads)"
     GRADED[${KIND[$name]}]=$((${GRADED[${KIND[$name]}]:-0} + 1))
     [ "$pass" = no ] || PASSED[${KIND[$name]}]=$((${PASSED[${KIND[$name]}]:-0} + 1))
     [ "${PLANTED[$name]}" = yes ] || continue

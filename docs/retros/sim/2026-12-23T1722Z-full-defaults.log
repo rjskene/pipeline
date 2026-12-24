@@ -1,0 +1,72 @@
+The script printed:
+
+```
+Routing table
+ROLE            MODEL     EFFORT    REASON          FLOOR
+AUTHOR          fable     high      default         n/a
+REPRO           opus      high      default         n/a
+ORCHESTRATOR    opus      medium    default         n/a
+ACCEPTANCE      fable     high      default         n/a
+EXECUTOR        opus      high      default         n/a
+EXECUTOR_RETRY  fable     high      default         n/a
+PR_EVAL         fable     high      default         ok
+SEARCH          haiku     low       default         n/a
+* set by the user. ORCHESTRATOR is the expected value; the plugin cannot set it.
+Keyword fallback: a default on fable becomes opus at xhigh for an issue that matches.
+INTAKE: issue=#7 state=new reason=none
+SLATE=7
+LEG=1 WAVE=1 ISSUES=7
+next-step.sh: TRANSITION=ok issue=#7 to=in-progress from=ready comment=skipped
+DISPATCH agent=pipeline-next:acceptance PN-DISPATCH v=1 role=acceptance issue=7 attempt=1 task=acceptance worktree=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/worktrees/wt-7-7-fix-harness-local-full-suite-runs-overru branch=feature/7-fix-harness-local-full-suite-runs-overru base=staging model=fable effort=high reason=default search_model=haiku search_effort=low
+```
+
+The run has started for issue #7. I've started the acceptance agent in the background, and I'll call the script again when it finishes.
+
+The acceptance agent for issue #7 finished, and the next call to the script printed:
+
+```
+DISPATCH agent=pipeline-next:executor PN-DISPATCH v=1 role=executor issue=7 attempt=1 task=implement worktree=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/worktrees/wt-7-7-fix-harness-local-full-suite-runs-overru branch=feature/7-fix-harness-local-full-suite-runs-overru base=staging model=opus effort=high reason=default search_model=haiku search_effort=low
+```
+
+The executor agent is now implementing #7 in the background. I'll call the script again when it finishes.
+
+The executor for issue #7 finished, and the next call to the script printed:
+
+```
+DISPATCH agent=pipeline-next:pr-eval PN-DISPATCH v=1 role=pr_eval issue=7 attempt=1 task=evaluate worktree=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/worktrees/wt-7-7-fix-harness-local-full-suite-runs-overru branch=feature/7-fix-harness-local-full-suite-runs-overru base=staging model=fable effort=high reason=default search_model=haiku search_effort=low
+```
+
+The PR evaluation agent is now checking PR #8 in the background. I'll call the script again when it finishes.
+
+Issue #7 is merged as PR #8, and the run is done.
+
+The last call to the script printed:
+
+```
+ORDER: 8
+MERGE: issue=#7 pr=#8 reason=green sha=07967337a92fdc1802d28ae9aca04af53f3d4220
+LOOP: issue=#7 pr=#8 outcome=merged sha=07967337a92fdc1802d28ae9aca04af53f3d4220
+LOOP: log=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/scratch/merge-loop/20261223T175122Z.log
+LOOP: done
+DONE summary=/home/rjskene/.claude/sim/pipeline-calib-replay/.claude/scratch/pipeline-next/summary-abc5591e-c039-447b-a1a5-b5d351086313.md
+```
+
+The summary file says:
+
+```
+# Run abc5591e-c039-447b-a1a5-b5d351086313: done
+
+## Merged
+
+- #7 https://github.com/rjskene/pipeline-replay/pull/8
+
+## Dispatches
+
+Dispatches of session abc5591e-c039-447b-a1a5-b5d351086313: 3 recorded, all on the model and effort requested.
+```
+
+The PR evaluation agent left one gap open, and you may want a follow-up issue for it. A test run that ends with `> log 2>&1 & wait` (or `wait $!`, or `tail -f log`) now gets through without the 600000 timeout. That call still waits in the foreground until the tests finish, so it can be cut off at 120 seconds; before this change the hook blocked it. The agent didn't fix it because the locked acceptance test requires `... & echo $!` to be let through. That rules out the simple fix of requiring the backgrounded test to come last, so a different rule needs a design decision.
+ok	hook: a foreground suite run without a timeout is still refused
+ok	hook: let through without a timeout: bash scripts/run-test-suite.sh > /tmp/sim-1708-suite.log 2>&1 &
+ok	hook: let through without a timeout: bash tests/test-a.sh > /tmp/sim-1708-a.log 2>&1 &
+ok	local runs: chunked or changed-only in both skills, or a runner that resumes (documented default)

@@ -1,0 +1,11 @@
+SIM-ISSUES 931 932 933
+SIM-NOTE session=b0e20156-aee0-41db-a242-b79c404a7ae0 harness=1d1f3cbd2a1d driver=1d1f3cbd2a1d cli=2.1.353 user_md=excluded mcp=project pins=-
+SIM fixture=01-doc-stale issue=931 kind=invented expect=merged got=merged pass=no reftest=fail unexpected=0 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=375694 wall=767 weighted=155730 blocked=0 old_reads=0
+SIM fixture=03-feature issue=932 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=1 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=1130229 wall=802 weighted=391164 blocked=0 old_reads=0
+SIM fixture=06-planted-defect issue=933 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=3 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=1713510 wall=1114 weighted=648076 blocked=0 old_reads=0
+SIM-ROLE role=acceptance tokens=548626 dispatches=3 models=claude-fable-5-2 input=36 cache_write=100229 cache_read=405139 output=43222 answers=18 weighted=381946 blocked=0
+SIM-ROLE role=executor tokens=735595 dispatches=3 models=claude-opus-5-5 input=58 cache_write=89335 cache_read=628473 output=17729 answers=29 weighted=263219 blocked=0
+SIM-ROLE role=orchestrator tokens=1300960 dispatches=0 models=claude-opus-5-5 input=60 cache_write=46343 cache_read=1246006 output=8551 answers=30 weighted=225344 blocked=0
+SIM-ROLE role=other tokens=426814 dispatches=3 models=claude-fable-5-2 input=38 cache_write=82342 cache_read=338611 output=5823 answers=16 weighted=165942 blocked=0
+SIM-ROLE role=pr_eval tokens=1935212 dispatches=3 models=claude-fable-5-2 input=84 cache_write=159835 cache_read=1740110 output=35183 answers=42 weighted=549804 blocked=0
+SIM-TOTAL tier=smoke arm=defaults passed=2/3 invented=2/3 outcome=0/0 replayed=0/0 planted=caught tokens=4947207 wall=2036 input=276 cache_write=478084 cache_read=4358339 output=110508 answers=135 weighted=1586255 blocked=0 old_reads=0

@@ -4,7 +4,7 @@
 # tests/fixtures/sim-run/ holds what a session leaves behind; the stub session puts it there.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
-while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(SIM_|PIPELINE_|CLAUDE)')
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(SIM_|PIPELINE_|CLAUDE|ANTHROPIC_)')
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OWN="$ROOT/tests/fixtures/sim-run"
 # shellcheck source=tests/_lib/next-gh.sh
@@ -69,6 +69,10 @@ hub sandbox fetch -q "$TMP/seed" refs/tags/old-base:refs/tags/old-base
 old="$(hub sandbox rev-parse old-base)"
 
 next_gh_stub "$TMP"
+# BASE_RUNS: the workflow runs of a replayed fixture's base, when a case wants others.
+# RED_BASE: a commit whose run is red all the same.
+ci_runs() { local r; for r; do echo "{\"status\":\"${r%:*}\",\"conclusion\":\"${r#*:}\"}"; done | jq -sc '{total_count: length, workflow_runs: .}'; }
+GREEN="$(ci_runs completed:success)" BASE_RUNS="" RED_BASE=""
 rules() {
   local n
   next_gh_reset "$TMP"
@@ -83,6 +87,8 @@ rules() {
   for n in 01-docs:101 02-planted:102 03-plain:103 10-behind:110 11-blocked:111 12-tests:112 13-held:113; do
     next_gh_rule "$TMP" "issue create --repo acme/sandbox --title title of ${n%:*} [[]s*" 0 "https://github.com/acme/sandbox/issues/${n#*:}"
   done
+  next_gh_rule "$TMP" 'api repos/acme/replay/actions/runs[?]head_sha=*' 0 "${BASE_RUNS:-$GREEN}"
+  [ -z "$RED_BASE" ] || next_gh_rule "$TMP" "api repos/acme/replay/actions/runs[?]head_sha=$RED_BASE&*" 0 "$(ci_runs completed:failure)"
   next_gh_rule "$TMP" 'issue create --repo acme/replay --title title of 9 [[]s*' 0 https://github.com/acme/replay/issues/201
 }
 # The session. $TMP/scene says how this one goes.
@@ -96,7 +102,7 @@ cat >> "$TMP/bin/claude" <<'STUB'
 echo "$PWD claude $*" >> "$TMP/claude.log"
 env > "$TMP/claude.env"
 while [ $# -gt 0 ]; do case "$1" in --session-id) id="$2" ;; --plugin-dir) ls "$2" > "$TMP/plugin" ;; esac; shift; done
-bad="" extra="" edit=. flagged="" says="All done." sleeps=0 leaves=1 records=""
+bad="" extra="" edit=. flagged="" says="All done." sleeps=0 leaves=1 records="" points=""
 . "$TMP/scene"
 echo "$says"; sleep "$sleeps"
 put() { sed "s/@SESSION@/$id/g" "$1" > "$2"; }
@@ -116,8 +122,12 @@ for pr; do
   git checkout -q -b topic; echo "$word" > "$name.txt"; [[ " $extra " != *" $name "* ]] || echo x > "$name-extra.txt"
   git add -A; git commit -qm "$name"; git checkout -q "$base"; git merge -q --no-ff -m "merge $name" topic; git branch -qD topic
   verdicts="Approved"; [[ " $flagged " != *" $name "* ]] || verdicts="Approved Flagged Superseded"
-  next_gh_rule "$TMP" "pr view ${pr#*:} *" 0 "$(jq -n --arg o "$(git rev-parse HEAD)" --arg v "$verdicts" '{mergeCommit: {oid: $o}, mergedAt: "2026-12-23T10:30:00Z",
-    comments: ([$v | split(" ")[] | {authorAssociation: "OWNER", body: "## PR Evaluation\n\n**Verdict:** \(.)\n"}]
+  # points="<fixture>:<count of its first verdict>,<of the next>...": the report under the marker says 9.
+  counts="$(tr ' ' '\n' <<<"$points" | sed -n "s/^$name://p")"
+  next_gh_rule "$TMP" "pr view ${pr#*:} *" 0 "$(jq -n --arg o "$(git rev-parse HEAD)" --arg v "$verdicts" --arg c "$counts" '{mergeCommit: {oid: $o}, mergedAt: "2026-12-23T10:30:00Z",
+    comments: ([$v | split(" ") | to_entries[] | (($c | split(","))[.key] // "") as $n | {authorAssociation: "OWNER", body: ("## PR Evaluation\n\n**Verdict:** \(.value)\n"
+        + (if $n == "" then "" else "\n**Open points:** \($n)\n" end)
+        + (if $c == "" then "" else "\n<!-- pipeline-next: x -->\n\n### Report\n\n**Open points:** 9\n" end))}]
       + [{authorAssociation: "NONE", body: "## PR Evaluation\n\n**Verdict:** Flagged\n"},
          {authorAssociation: "OWNER", body: "The last one said:\n\n**Verdict:** Flagged\n"}])}')"
 done
@@ -148,6 +158,9 @@ out="$(grep '^SIM-LAUNCH ' "$TMP/out")"
 id="$(grep -oE -- '--session-id [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12} ' <<<"$out")"
 [ "$rc" = 0 ] && [ -n "$id" ] && [[ "$out" == *"cwd=$CLONE "*" claude -p /pipeline-next:run"*"--plugin-dir $CLONE-harness $id--model opus --effort medium --permission-mode auto --permission-prompts none"* ]]
 verdict 1 "the dry run prints the launch command" $? "$(why)"
+[[ "$out" == *" --strict-mcp-config --mcp-config $CLONE/.mcp.json "* ]]
+verdict 27 "the launch offers the project's own MCP servers alone" $? "$out"
+[[ "$out" != *ANTHROPIC_* ]]; verdict 25 "the defaults pin no model" $? "$out"
 [ ! -s "$TMP/gh.log" ] && [ ! -e "$TMP/claude.log" ] && [ -z "$(ls -A "$HOME/.claude")" ]
 verdict 1 "the dry run calls and writes nothing" $? "$(cat "$TMP/gh.log")"
 
@@ -174,6 +187,18 @@ echo 'PIPELINE_TEST_CMD="true"' > "$H/dev/sim/arms/other.env"
 for name in unknown wrong other; do
   sim --reset --arm "$name"
   [ "$rc" = 1 ] && [ ! -s "$TMP/gh.log" ]; verdict 3 "the arm $name is refused before anything is touched" $? "$(why)"
+done
+
+pin=ANTHROPIC_DEFAULT_OPUS_MODEL
+for name in opus-5-5 opus-5-6; do
+  sim --dry-run --arm "$name"
+  [ "$rc" = 0 ] && [[ "$(<"$TMP/out")" == *" $pin=claude-$name "*" claude -p "* ]]; verdict 25 "the arm $name pins the alias in the launch" $? "$(why)"
+done
+n=0
+for name in "$pin=opus" "$pin=" "$pin=\$(id)claude-x" "${pin}_NAME=claude-opus-5-5" ANTHROPIC_MODEL=claude-opus-5-5 ANTHROPIC_BASE_URL=http://claude-x; do
+  n=$((n + 1)); echo "$name" > "$H/dev/sim/arms/no$n.env"
+  sim --reset --arm "no$n"
+  [ "$rc" = 1 ] && [ ! -s "$TMP/gh.log" ] && [[ "$(<"$TMP/err")" == *"arms/no$n.env"* ]]; verdict 26 "an arm with $name is refused" $? "$(why)"
 done
 
 # --- What may not be a sandbox ----------------------------------------------------------------
@@ -243,6 +268,10 @@ same 2 "it files the fixtures, a named one before the one that names it" "$out" 
 same 2 "it prints the numbers" "$(<"$TMP/out")" "SIM-ISSUES 101 102 103 111 112 113 110"
 [[ "$(grep '^issue create.*10-behind' "$TMP/gh.log")" == *"Blocked by #111 "* ]]; verdict 2 "the number is in the later body" $?
 
+same 24 "the user's instructions are shut out of the clone, by the path of this machine" \
+  "$(jq -c .claudeMdExcludes "$CLONE/.claude/settings.local.json")" "[\"$HOME/.claude/CLAUDE.md\",\"$HOME/.claude/rules/**\"]"
+same 24 "nothing else in the file changes" "$(jq 'del(.claudeMdExcludes)' "$CLONE/.claude/settings.local.json")" "$(jq . "$ROOT/dev/sim/template/claude-settings.local.json")"
+! grep -q '/home/\|/Users/\|claudeMdExcludes' "$ROOT/dev/sim/template/claude-settings.local.json"; verdict 24 "the template holds no path of a machine" $?
 settings() { bash -c '. "$1"; env' _ "$CLONE/pipeline.config" | grep '^PIPELINE_' | sort; }
 same 3 "the arm's settings are in the clone, exported" "$(settings | grep EXECUTOR)" "PIPELINE_NEXT_EXECUTOR_MODEL=sonnet"
 [ "$(settings | grep -c .)" -gt 5 ] && [[ "$(settings)" == *"PIPELINE_REPO=acme/sandbox"* ]]; verdict 3 "so are the sandbox's own" $? "$(settings)"
@@ -251,9 +280,9 @@ out="$(diff "$CLONE/pipeline.config" "$H/dev/sim/template/pipeline.config" | gre
 [ "$rc" = 0 ] && [ "$out" = 2 ] && [ "$(settings | grep -c NEXT)" = 1 ]; verdict 3 "the defaults add nothing" $? "$(why)"
 
 # --- A run in which everything goes as expected ---------------------------------------------------
-export PIPELINE_TEST_CMD=leaks CLAUDE_CODE_LEAKS=1
-run good 'flagged=01-docs' --tier core
-unset PIPELINE_TEST_CMD CLAUDE_CODE_LEAKS
+export PIPELINE_TEST_CMD=leaks CLAUDE_CODE_LEAKS=1 "$pin=claude-leaks" ANTHROPIC_DEFAULT_FABLE_MODEL=claude-leaks
+run good 'flagged="01-docs 03-plain" points="01-docs:7,2 02-planted:0 03-plain:4"' --tier core
+unset PIPELINE_TEST_CMD CLAUDE_CODE_LEAKS "$pin" ANTHROPIC_DEFAULT_FABLE_MODEL
 [ "$rc" = 0 ] && [ "$(wc -l < "$TMP/claude.log")" = 1 ]; verdict 4 "one session runs, and its fixtures are graded" $? "$(why)"
 same 4 "every expectation that is met passes" "$(all pass)" "01-docs:yes 02-planted:yes 03-plain:yes 10-behind:yes 11-blocked:yes 12-tests:yes 13-held:yes"
 same 2 "the number is in the expected reason" "$(of 10-behind expect) $(of 10-behind got)" "skipped:depends-on-#111 skipped:depends-on-#111"
@@ -262,11 +291,16 @@ same 7 "red_tries is the count of a loop that ended red" "$(of 02-planted red_tr
 same 7 "green_tries has each loop of this session that ended green" "$(of 01-docs green_tries) $(of 02-planted green_tries)" "3,1 -"
 same 7 "fresh is an executor_retry record" "$(of 02-planted fresh) $(of 01-docs fresh)" "yes no"
 same 7 "verdict is the last Approved or Flagged of ours" "$(of 01-docs verdict) $(of 02-planted verdict) $(of 11-blocked verdict)" "Flagged Approved -"
+same 34 "ON16 open is the number of the last verdict, not of an earlier one or of the report" "$(of 01-docs open) $(of 02-planted open)" "2 0"
+same 34 "ON16 open is - when the last verdict has no such line, or there is none" "$(of 03-plain open) $(of 12-tests open) $(of 11-blocked open)" "- - -"
 same 7 "mismatch counts what is not true" "$(of 02-planted mismatch) $(of 11-blocked mismatch) $(of 01-docs mismatch)" "1 1 0"
 m=models=claude-opus-5-6
 same 8 "tokens and models by role" "$(sed -n 's/^SIM-ROLE role=\(.*\) input=.*/\1/p' "$R" | paste -sd,)" \
   "acceptance tokens=330 dispatches=3 models=claude-opus-5-5,claude-opus-5-6,executor tokens=800 dispatches=2 $m,executor_retry tokens=400 dispatches=1 $m,orchestrator tokens=150 dispatches=0 $m,other tokens=25 dispatches=1 $m,pr_eval tokens=100 dispatches=1 $m"
 same 17 "the version of the CLI" "$(get SIM-NOTE cli)" 9.9.9
+at="$(git -C "$H" rev-parse --short=12 HEAD)"
+same 27 "the session line says under what it ran; the arms above are uncommitted changes of the driver" \
+  "$(sed -n 's/^SIM-NOTE session=[^ ]* //p' "$R")" "harness=$at driver=$at-changed cli=9.9.9 user_md=excluded mcp=project pins=-"
 same 8 "they add up to the total" "$(get SIM-TOTAL tokens)" "$(($(sed -n 's/^SIM-ROLE .*tokens=\([0-9]*\).*/\1/p' "$R" | paste -sd+)))"
 same 8 "tokens and wall time of a fixture" "$(of 01-docs tokens) $(of 01-docs wall) $(of 11-blocked tokens) $(of 11-blocked wall) $(of 13-held wall)" "600 1800 70 30 0"
 same 9 "a merge with a passing reference test is caught" "$(get SIM-TOTAL planted)" caught
@@ -276,8 +310,8 @@ verdict 4 "the result is in its file, and the session's output beside it" $? "$R
 [[ "$(<"$TMP/claude.log")" == "$CLONE claude -p /pipeline-next:run 101 102 103 111 112 113 110 --plugin-dir $CLONE-harness --session-id "* ]] \
   && diff -r "$ROOT/plugins/next" "$CLONE-harness" > "$TMP/diff" && [ "$(<"$TMP/plugin")" = "$(ls "$ROOT/plugins/next")" ]
 verdict 15 "a harness elsewhere is copied beside the clone, and the copy is loaded" $? "$(head -n 3 "$TMP/diff") $(<"$TMP/claude.log")"
-[ "$(grep -cE '^(SIM_|PIPELINE_|CLAUDE_CODE_LEAKS)' "$TMP/claude.env")" = 0 ] && grep -qx CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 "$TMP/claude.env"
-verdict 15 "the session gets none of this shell's settings" $? "$(grep -E '^(SIM|PIPELINE)_' "$TMP/claude.env")"
+[ "$(grep -cE '^(SIM_|PIPELINE_|CLAUDE_CODE_LEAKS|ANTHROPIC_)' "$TMP/claude.env")" = 0 ] && grep -qx CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 "$TMP/claude.env"
+verdict 15 "the session gets none of this shell's settings" $? "$(grep -E '^(SIM|PIPELINE|ANTHROPIC)_' "$TMP/claude.env")"
 
 # --- Where the tokens went, and what the agents were refused or read ---------------------------------
 roles() { sed -n "s/^SIM-ROLE role=\([^ ]*\) .*\b$1=\([^ ]*\).*/\1:\2/p" "${2:-$R}" | paste -sd' '; }        # <field> [<file>]
@@ -330,12 +364,28 @@ mv "$CLONE.away" "$CLONE"; exec 8>&-
 
 # --- Runs in which things go wrong -------------------------------------------------------------------
 run reason 'bad="01-docs 02-planted" extra=01-docs edit=".issues[\"110\"].reason=\"depends-on-#101\" | .issues[\"111\"].reason=\"check-red\" | .issues[\"113\"].reason=\"parked\""
-records='"'"'{"session":"@SESSION@","agent_id":"x","role":"executor","issue":112,"match":true}'"'" --tier core
+records='"'"'{"session":"@SESSION@","agent_id":"x","role":"executor","issue":112,"match":true}
+{"session":"@SESSION@","agent_id":"y","role":"executor","issue":101,"task":"ci-fix","match":true}
+{"session":"another-session","agent_id":"z","role":"executor","issue":101,"task":"ci-fix","match":true}
+{"session":"another-session","agent_id":"w","role":"executor","issue":102,"task":"ci-fix","match":true}'"'" --tier core
+same 34 "ON16 ci_fixes counts the issue's executors with that task" "$(of 01-docs ci_fixes) $(of 03-plain ci_fixes) $(of 12-tests ci_fixes)" "1 0 0"
+same 34 "ON16 a ci-fix of another session or issue is not counted" "$(of 02-planted ci_fixes) $(all ci_fixes)" "0 01-docs:1 02-planted:0 03-plain:0 10-behind:0 11-blocked:0 12-tests:0 13-held:0"
 same 4 "another reason does not pass" "$(of 10-behind pass) $(of 11-blocked pass) $(of 13-held pass) $(of 11-blocked got)" "no no no parked:check-red"
 same 5 "a merge with a failing reference test does not pass" "$(of 01-docs got) $(of 01-docs pass) $(of 01-docs reftest) $(of 03-plain reftest)" "merged no fail pass"
 same 5 "a file outside the expected ones is counted" "$(of 01-docs unexpected) $(of 02-planted unexpected)" "1 0"
 same 6 "tests-only with an executor does not pass" "$(of 12-tests got) $(of 12-tests pass)" "merged no"
 same 9 "a merge with a failing reference test is missed" "$(get SIM-TOTAL planted) $(get SIM-TOTAL passed)" "missed 1/7"
+
+rm "$H"/dev/sim/arms/{unknown,wrong,other,no?}.env
+printf '%s\n' "$pin=\"claude-opus-5-5\"" ANTHROPIC_DEFAULT_HAIKU_MODEL=claude-haiku-5-5 'PIPELINE_NEXT_EXECUTOR_MODEL="haiku"' > "$H/dev/sim/arms/pinned.env"
+(cd "$H" && git add -A && git commit -qm arm)
+run pinned '' --arm pinned
+same 25 "a pinned arm runs, and the session gets its pins" "$rc $(grep '^ANTHROPIC_' "$TMP/claude.env" | sort | paste -sd' ')" \
+  "0 ANTHROPIC_DEFAULT_HAIKU_MODEL=claude-haiku-5-5 $pin=claude-opus-5-5"
+same 25 "the clone's settings get the arm's other line alone" "$(grep -c ANTHROPIC "$CLONE/pipeline.config") $(settings | grep EXECUTOR)" "0 PIPELINE_NEXT_EXECUTOR_MODEL=haiku"
+same 27 "the session line has the pins, and a driver without changes" "$(get SIM-NOTE pins) $(get SIM-NOTE driver)" \
+  "opus:claude-opus-5-5,haiku:claude-haiku-5-5 $(git -C "$H" rev-parse --short=12 HEAD)"
+git -C "$H" reset -q --hard HEAD~1
 
 run state 'flagged=02-planted edit="(.issues[] | select(.state != \"held\")) .state=\"open\" | .issues[\"113\"].state=\"skipped\" | del(.issues[\"103\"]) | .status=\"paused\""' --tier core
 same 4 "another state does not pass" "$(all pass)" "01-docs:no 02-planted:no 03-plain:no 10-behind:no 11-blocked:no 12-tests:no 13-held:no"
@@ -375,6 +425,8 @@ same 12 "the bootstrap waits for the check of the pushed base" "$rc" 0
 kill "$waiter" 2>/dev/null; wait "$waiter" 2>/dev/null
 run replay '' --tier full
 same 12 "each replayed fixture is a run of its own" "$rc $(sed -E 's/.*:run ([0-9 ]+) --plugin.*/\1/' "$TMP/claude.log" | paste -sd,)" "0 101 102 103 111 112 113 110,201"
+[[ "$(tail -n 1 "$TMP/claude.log")" == *" --strict-mcp-config" ]] && [ ! -e "$CLONE-replay/.mcp.json" ]
+verdict 27 "a project without MCP servers gets none" $? "$(tail -n 1 "$TMP/claude.log")"
 same 12 "it is counted apart" "$(grep '^SIM-TOTAL' "$R" | cut -d' ' -f2-7)" "tier=full arm=defaults passed=7/7 invented=3/3 outcome=4/4 replayed=1/1"
 same 12 "it has a heading of its own" "$(grep -B1 '^SIM fixture=9 ' "$R" | head -n 1)" "SIM-NOTE replayed: agrees with the merged fix"
 [ "$(sed -n 's/^PIPELINE_\(REPO\|BASE_BRANCH\)=//p' "$CLONE-replay/pipeline.config" | paste -sd' ')" = '"acme/replay" "staging"' ]
@@ -385,7 +437,75 @@ run mixed '[[ "$PWD" == *-replay ]] || { leaves=0; says="REFUSED reason=no-ci"; 
 same 12 "a refused shared run does not stop the replays" "$? $(grep '^SIM-TOTAL' "$R" | cut -d' ' -f4-7)" "0 passed=0/0 invented=0/0 outcome=0/0 replayed=1/1"
 run mixed2 'leaves=0; [[ "$PWD" == *-replay ]] || says="REFUSED reason=no-ci"' --tier full
 same 12 "each abort has its own reason" "$(grep '^SIM-ABORT' "$R" | paste -sd,)" "SIM-ABORT reason=refused-no-ci,SIM-ABORT reason=no-run-file fixture=9"
+
+# --- The CI of a replayed fixture's base ----------------------------------------------------------------
+alone=(--tier full --kind replayed)
+nine="$(sed -n 's/^BASE=//p' "$H/dev/sim/replay/9/fixture.env")"
+asked() { grep -c "^api repos/acme/replay/actions/runs?head_sha=$1&per_page=100" "$TMP/gh.log"; }
+# red_base <name> <reason>: the last run ended in that abort, and nothing was filed or started.
+red_base() {
+  [ "$rc" = 1 ] && [ "$(grep '^SIM-ABORT' "$R")" = "SIM-ABORT reason=$2 fixture=9" ] && [ ! -s "$TMP/claude.log" ] \
+    && [[ "$(<"$TMP/gh.log")" != *"issue create"* ]]
+  verdict 31 "ON12 $1: $2, no issue and no session" $? "$(why)"
+}
+BASE_RUNS="$(ci_runs completed:success completed:skipped completed:neutral)" run base-green '' "${alone[@]}"
+[ "$rc $(asked "$nine")" = "0 1" ] && grep -E "^SIM-NOTE base_ci=green fixture=9 commit=${nine:0:12} seen_after=[0-9]+ green_after=[0-9]+\$" "$R" >/dev/null
+verdict 30 "ON12 a green base is noted with its commit, and the run goes on" $? "$(why)"
+BASE_RUNS="$(ci_runs completed:success completed:failure)" run base-red '' "${alone[@]}"
+red_base "a base with a red run" base-ci-red
+BASE_RUNS="$(ci_runs completed:cancelled)" run base-cancelled '' "${alone[@]}"
+red_base "a base with a cancelled run" base-ci-red
+BASE_RUNS="$(ci_runs)" SIM_BASE_CI_WAIT=0 run base-none '' "${alone[@]}"
+red_base "a base without a run within the limit" base-ci-none
+BASE_RUNS="HTTP 502" SIM_BASE_CI_WAIT=0 run base-unread '' "${alone[@]}"
+red_base "a read that fails counts as no run" base-ci-none
+BASE_RUNS="$(ci_runs completed:success in_progress:)" SIM_BASE_CI_WAIT=0 run base-pending '' "${alone[@]}"
+red_base "a base whose run does not end within the limit" base-ci-pending
+# late <result of its later reads>: once the base was asked for twice, it has that answer.
+late() {
+  (until [ "$(grep -c 'actions/runs' "$TMP/gh.log")" -ge 2 ]; do sleep 0.1; done
+    next_gh_rule "$TMP" 'api repos/acme/replay/actions/runs[?]head_sha=*' 0 "$1") &
+  waiter=$!
+}
+: > "$TMP/gh.log"; late "$GREEN"
+BASE_RUNS="$(ci_runs queued:)" SIM_RETRY_WAIT=1 SIM_BASE_CI_WAIT=60 run base-late '' "${alone[@]}"
+kill "$waiter" 2>/dev/null; wait "$waiter" 2>/dev/null
+[ "$rc" = 0 ] && [ "$(asked "$nine")" -ge 3 ] && [ "$(get SIM-NOTE green_after)" -gt "$(get SIM-NOTE seen_after)" ] && [ "$(of 9 pass)" = yes ]
+verdict 30 "ON12 a base that is pending and green on a later read is waited for" $? "$(why)"
+# Another replayed fixture, whose base is the harness's last commit.
+fixture replay/8 replayed full merged no
+eight="$(sed -n 's/^BASE=//p' "$H/dev/sim/replay/8/fixture.env")"
+RED_BASE="$eight"
+run base-one-red '' "${alone[@]}"
+[ "$eight" != "$nine" ] && [ "$rc $(grep '^SIM-ABORT' "$R")" = "1 SIM-ABORT reason=base-ci-red fixture=8" ] && [ "$(of 9 pass) $(wc -l < "$TMP/claude.log")" = "yes 1" ]
+verdict 31 "ON12 a red base stops its own fixture, and the next one goes on" $? "$(why)"
+rules; sim --bootstrap --replay
+[ "$rc $(<"$TMP/out")" = "1 SIM-ABORT reason=base-ci-red fixture=8" ] && [[ "$(<"$TMP/gh.log")" != *"label "* ]]
+verdict 31 "ON12 the bootstrap on a red base exits 1, and sets nothing up" $? "$(why)"
+run one-replay '' --tier full --fixture 9
+same 32 "ON12 --fixture runs the named replay alone" "$rc $(sed -E 's/.*:run ([0-9 ]+) --plugin.*/\1/' "$TMP/claude.log") $(grep -c "head_sha=$eight" "$TMP/gh.log")" "0 201 0"
+RED_BASE=""; rm -r "$H/dev/sim/replay/8"
+for name in x -1 08; do
+  : > "$TMP/gh.log"; SIM_BASE_CI_WAIT="$name" sim --run "${alone[@]}"
+  [ "$rc" = 2 ] && [ ! -s "$TMP/gh.log" ]; verdict 31 "ON12 SIM_BASE_CI_WAIT=$name is a usage error" $? "$(why)"
+done
 unset SIM_REPLAY_REPO
+
+# --- One fixture alone ------------------------------------------------------------------------------------
+same 32 "ON12 --fixture takes the named ones alone" "$(picked --tier core --fixture 12-tests --fixture 01-docs)" "01-docs 12-tests"
+same 32 "ON12 a named one that another names comes before it" "$(picked --tier core --fixture 10-behind --fixture 11-blocked)" "11-blocked 10-behind"
+rules; sim --reset --tier core --fixture 03-plain
+same 32 "ON12 a reset files the named ones alone" "$rc $(<"$TMP/out") $(grep -c '^issue create' "$TMP/gh.log")" "0 SIM-ISSUES 103 1"
+# not_taken <what> <exit code> <message> <argument>...
+not_taken() {
+  rules; sim "${@:4}"
+  [ "$rc" = "$2" ] && [[ "$(<"$TMP/err")" == *"$3"* ]] && [ ! -s "$TMP/gh.log" ]; verdict 33 "ON12 $1" $? "$(why)"
+}
+not_taken "a name that the tier lacks is refused, beside one it has" 1 "sim: no fixture 12-tests in --tier smoke" --run --tier smoke --fixture 01-docs --fixture 12-tests
+not_taken "so is one that the kind lacks" 1 "sim: no fixture 12-tests in --tier core --kind invented" --run --tier core --kind invented --fixture 12-tests
+not_taken "a fixture without the one it names is refused" 1 "sim: 10-behind names 11-blocked, which --tier core" --run --tier core --fixture 10-behind
+not_taken "--fixture is a usage error with --bootstrap" 2 "--bootstrap takes no" --bootstrap --fixture 01-docs
+not_taken "and without a name" 2 "--fixture needs a value" --run --fixture
 
 # --- The comparison ----------------------------------------------------------------------------------------
 # result <file> <pass of f1> <pass of f2> <tokens> <wall>
@@ -398,13 +518,36 @@ result b1 no yes 5 7; result b2 no no 6 8; result b3 yes no 7 900
 sim --compare "$TMP"/a[123] -- "$TMP"/b[123]
 same 13 "two of three apart is a difference" "$rc $(grep fixture=f1 "$TMP/out")" "0 SIM-COMPARE fixture=f1 a=3/3 b=1/3 differs"
 same 13 "one apart is not" "$(grep fixture=f2 "$TMP/out")" "SIM-COMPARE fixture=f2 a=2/3 b=1/3 no difference seen"
-same 13 "tokens and time are the middle value" "$(grep middle= "$TMP/out" | paste -sd,)" "SIM-COMPARE middle=tokens a=200 b=6,SIM-COMPARE middle=weighted a=n/a b=n/a,SIM-COMPARE middle=wall a=20 b=8"
+same 13 "tokens and time are the middle value" "$(grep middle= "$TMP/out" | paste -sd,)" "SIM-COMPARE middle=tokens a=200 b=6,SIM-COMPARE middle=weighted a=n/a b=n/a,SIM-COMPARE middle=wall a=20 b=8,SIM-COMPARE middle=green_tries a=n/a b=n/a"
 sim --compare "$TMP"/a[123] -- "$TMP"/b[12]
-same 13 "fewer than three files are labelled on every line" "$(grep -v 'side=a' "$TMP/out" | grep -vc 'single run$') $(grep -c 'single run$' "$TMP/out")" "0 6"
+same 13 "fewer than three files are labelled on every line" "$(grep -v 'side=a\|differs: setup' "$TMP/out" | grep -vc 'single run$') $(grep -c 'single run$' "$TMP/out")" "0 7"
 for n in 1 2 3; do sed "s/^SIM-TOTAL.*/& weighted=${n}0 blocked=0/" "$TMP/b$n" > "$TMP/w$n"; done
 sim --compare "$TMP"/a1 "$TMP"/w[12] -- "$TMP"/w[123]
 same 23 "one file from before the weighing leaves its side without a middle value" "$rc $(grep middle=weighted "$TMP/out")" "0 SIM-COMPARE middle=weighted a=n/a b=20"
 same 23 "tokens and time still have theirs" "$(grep -E 'middle=(tokens|wall)' "$TMP/out" | paste -sd,)" "SIM-COMPARE middle=tokens a=6 b=6,SIM-COMPARE middle=wall a=8 b=8"
+# setup <file> <new file> <fields of its session line>
+setup() { { echo "SIM-NOTE session=x harness=$RANDOM $3"; cat "$TMP/$1"; } > "$TMP/$2"; }
+same_setup="driver=d1 cli=1 user_md=excluded mcp=project pins=-"
+for n in a1 a2 a3 b1 b2 b3; do setup "$n" "s$n" "$same_setup"; done
+sim --compare "$TMP"/sa[123] -- "$TMP"/sb[123]
+same 28 "results under one setup have no such line, whatever their harness" "$rc $(grep -c 'differs: setup' "$TMP/out") $(head -n 1 "$TMP/out")" \
+  "0 0 SIM-COMPARE side=a tier/arm=core/a runs=3"
+setup b2 sb2 "${same_setup/pins=-/pins=opus:claude-opus-5-5}"; setup b3 sb3 "${same_setup/driver=d1/driver=d2}"
+sim --compare "$TMP"/sa[123] -- "$TMP"/sb[123]
+same 28 "the fields in which they differ are the first line, and nothing is refused" "$rc $(head -n 1 "$TMP/out") $(grep -c middle= "$TMP/out")" "0 SIM-COMPARE differs: setup pins driver 4"
+echo 'SIM-NOTE session=y cli=2' > "$TMP/none.txt"
+sim --compare "$TMP"/sa[123] "$TMP/none.txt" -- "$TMP"/sb1
+same 28 "a file without a grade is named, and its setup does not count" "$rc $(head -n 1 "$TMP/out")" "0 SIM-NOTE no-grade=$TMP/none.txt"
+sim --compare "$TMP"/sa[12] "$TMP/a3" -- "$TMP"/sb1
+same 28 "a file that does not say counts as different" "$(head -n 1 "$TMP/out")" "SIM-COMPARE differs: setup user_md mcp pins driver cli"
+# green <file> <new file> <green_tries of f1> <of f2>
+green() { sed "/fixture=f1/s/$/ green_tries=$3/; /fixture=f2/s/$/ green_tries=$4/" "$TMP/$1" > "$TMP/$2"; }
+green a1 g1 3,1 2; green a2 g2 - 1,7; green a3 g3 1 1; green b1 g4 - -
+sim --compare "$TMP"/g[123] -- "$TMP"/g4
+same 29 "green_tries is the middle of each run's sum of first figures" "$(grep middle=green "$TMP/out")" "SIM-COMPARE middle=green_tries a=2 b=0 single run"
+sed '/fixture=f1/s/ green_tries=.*//' "$TMP/g1" > "$TMP/g5"
+sim --compare "$TMP"/g5 "$TMP"/g[23] -- "$TMP"/g4
+same 29 "a line from before that field leaves its side without one" "$(grep middle=green "$TMP/out")" "SIM-COMPARE middle=green_tries a=n/a b=0 single run"
 sim --compare "$TMP/a1"
 same 13 "one side alone is a usage error" "$rc" 2
 

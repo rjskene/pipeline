@@ -48,6 +48,11 @@ case "$1 $2" in
   "pr view")
     case "$args" in
       *baseRefName*) echo "${GH_BASE_REF-$PIPELINE_BASE_BRANCH}" ;;
+      *headRefOid*)
+        # GH_HEADS: one answer per read, the last one for good; `-` is a read that fails
+        read -ra h <<<"${GH_HEADS:-head0}"; c=$(grep -c headRefOid "$GH_LOG")
+        h=${h[c-1]:-${h[-1]}}; [ "$h" != - ] || exit 1
+        echo "$h" ;;
       *mergeCommit*) echo "abc123" ;;
       # The next two are read by the real gate only.
       *"--json comments "*) printf '## Evaluation\n\n**Verdict:** Approved\n' ;;
@@ -192,6 +197,46 @@ for next in next staging; do
     && pass_msg "(m) one base read here, one in the gate, one routing-label read" \
     || fail_msg "(m) extra gh calls: $(cat "$GH_LOG")"
 done
+
+echo "-- behaviour: the merge names the head read before the gate's last check --"
+mkdir -p "$TMP/s7"
+cp -r "$ROOT/scripts/." "$TMP/s7/"
+cat > "$TMP/s7/auto-merge-gate.sh" <<'FAKE'
+# fake gate (test fixture): always green, and in the log as `gate`
+auto_merge_should_fire() { echo "gate $1 $2" >> "$GH_LOG"; echo green; }
+FAKE
+# order: the head reads, the gate and the merges, in the order of the log
+order() { sed -nE 's/^gh pr view 42 .*headRefOid.*/head/p; s/^gate 7 42$/gate/p; s/^gh pr merge 42 .* --match-head-commit ([^ ]*)$/merge:\1/p' "$GH_LOG" | xargs; }
+
+run_one "$TMP/s7" GH_HEADS="head1 head2"
+grep -qx 'gh pr merge 42 --repo o/r --merge --delete-branch --match-head-commit head1' "$GH_LOG" \
+  && pass_msg "ON7-1 the merge call ends in the head that was read" || fail_msg "ON7-1 merge call wrong: $(grep '^gh pr merge' "$GH_LOG")"
+[ "$(order)" = "head gate merge:head1" ] \
+  && pass_msg "ON7-2 the head is read before the gate, once" || fail_msg "ON7-2 order: $(order)"
+
+run_one "$TMP/s7" GH_HEADS=-
+[ "$RC" -eq 0 ] && [ "$OUT" = 'MERGE: issue=#7 pr=#42 reason=block-merge-failed detail="head commit not read"' ] \
+  && [ "$(order)" = "head head head" ] && [ "$MERGES" -eq 0 ] \
+  && pass_msg "ON7-3 a head that stays unread => block-merge-failed after three reads, no gate, no merge" || fail_msg "ON7-3 rc=$RC order=$(order) out=$OUT"
+
+run_one "$TMP/s7" GH_MERGE_FAILS=99 'GH_MERGE_ERR=GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)'
+grep -qx 'MERGE: issue=#7 pr=#42 reason=block-merge-failed detail="GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"' <<<"$OUT" \
+  && [ "$MERGES" -eq 1 ] && [ "$RETRIES" -eq 0 ] \
+  && pass_msg "ON7-4 refused for another head => block-merge-failed, not tried again" || fail_msg "ON7-4 merges=$MERGES retries=$RETRIES out=$OUT"
+
+run_one "$TMP/s7" GH_MERGE_FAILS=1 GH_HEADS="head1 head2"
+grep -qx 'MERGE: issue=#7 pr=#42 reason=green sha=abc123' <<<"$OUT" \
+  && [ "$(order)" = "head gate merge:head1 head gate merge:head2" ] \
+  && pass_msg "ON7-5 out of date => the head is read again before the second gate, and the second merge names it" || fail_msg "ON7-5 order=$(order) out=$OUT"
+
+run_one "$TMP/s7" GH_MERGE_FAILS=1 GH_HEADS="head1 -"
+[ "$(tail -n 1 <<<"$OUT")" = 'MERGE: issue=#7 pr=#42 reason=block-merge-failed detail="head commit not read"' ] \
+  && [ "$(order)" = "head gate merge:head1 head head head" ] \
+  && pass_msg "ON7-6 ... and unread the second time => no second merge" || fail_msg "ON7-6 order=$(order) out=$OUT"
+
+run_one "$TMP/s7" GH_HEADS="- - head3"
+grep -qx 'MERGE: issue=#7 pr=#42 reason=green sha=abc123' <<<"$OUT" && [ "$(order)" = "head head head gate merge:head3" ] \
+  && pass_msg "ON7-7 a head that answers on the third try merges" || fail_msg "ON7-7 order=$(order) out=$OUT"
 
 echo "-- static: re-gate sits before gh pr merge in the REAL script (code lines only) --"
 first_line() { grep -nE -- "$1" "$REAL" | grep -vE '^[0-9]+:[[:space:]]*#' | head -1 | cut -d: -f1; }

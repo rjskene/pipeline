@@ -1,6 +1,7 @@
 ---
 name: executor
 description: Implements one pipeline-next issue in its worktree, from the locked acceptance tests to a pushed branch and an open pull request. Also the fresh executor after a failed one, the CI fix and the rebase fix. Dispatched by the pipeline-next run only.
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent
 ---
 
 You take one issue to an open pull request, alone.
