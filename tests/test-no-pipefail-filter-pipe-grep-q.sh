@@ -12,7 +12,8 @@
 # Pattern table, empty-input caveat and allow-file rules: see
 # docs/operational-notes.md section 18.
 #
-# Scope: tests/test*.sh, tests/_lib/*.sh, scripts/*.sh, scripts/lib/*.sh. A file
+# Scope: tests/test*.sh, tests/_lib/*.sh, scripts/*.sh, scripts/lib/*.sh,
+# dev/sim/fixtures/*/reference-test.sh. A file
 # is in scope when a non-comment line sets pipefail; sourced libs
 # (tests/_lib/*, scripts/_*.sh, scripts/lib/*) are always in scope because they
 # run under the caller's pipefail. Elsewhere the pipeline status is grep -q's
@@ -67,7 +68,8 @@ scan_file() { _scan "$1" "${2:-$(basename "$1")}" 0 0; }
 run_guard() {
   local root="$1" allow="$2" f rel always out hits=""
   for f in "$root"/tests/test*.sh "$root"/tests/_lib/*.sh \
-           "$root"/scripts/*.sh "$root"/scripts/lib/*.sh; do
+           "$root"/scripts/*.sh "$root"/scripts/lib/*.sh \
+           "$root"/dev/sim/fixtures/*/reference-test.sh; do
     [ -f "$f" ] || continue
     rel="${f#"$root"/}"
     case "$rel" in
@@ -208,6 +210,16 @@ elif grep -qF 'STALE:' <<<"$out"; then
   pass_msg "B11: unmatched allow entry fails as STALE"
 else
   fail_msg "B11: unmatched allow entry failed without STALE (got: '$out')"
+fi
+
+# B13: a reference test of the simulation suite is scanned.
+R13="$TMP/root13"; mkdir -p "$R13/dev/sim/fixtures/99-made-up"
+printf '#!/usr/bin/env bash\nset -uo pipefail\nif printf x %s grep -q x; then :; fi\n' "$bar" > "$R13/dev/sim/fixtures/99-made-up/reference-test.sh"
+out="$(run_guard "$R13" /dev/null)"
+if grep -qF 'dev/sim/fixtures/99-made-up/reference-test.sh:3:' <<<"$out"; then
+  pass_msg "B13: a simulation fixture's reference test is scanned"
+else
+  fail_msg "B13: a simulation fixture's reference test not flagged (got: '$out')"
 fi
 
 echo "Tests: $((PASS+FAIL))  Pass: $PASS  Fail: $FAIL"

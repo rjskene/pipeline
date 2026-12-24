@@ -423,7 +423,8 @@ Use one pattern per producer shape:
   `"grep -qx 'rc=0' <<<\"\$OUT\""`.
 
 **Guard:** `tests/test-no-pipefail-filter-pipe-grep-q.sh` scans `tests/test*.sh`,
-`tests/_lib/*.sh`, `scripts/*.sh` and `scripts/lib/*.sh`. A file is in scope when a
+`tests/_lib/*.sh`, `scripts/*.sh`, `scripts/lib/*.sh` and
+`dev/sim/fixtures/*/reference-test.sh`. A file is in scope when a
 non-comment line sets pipefail. Sourced libraries (`tests/_lib/*`, `scripts/_*.sh`,
 `scripts/lib/*`) are always in scope, because they run under the caller's
 pipefail. `plugins/lite/` is generated and `dev/calib/` fixtures are frozen, so

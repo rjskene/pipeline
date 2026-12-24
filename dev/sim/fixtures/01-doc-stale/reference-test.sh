@@ -19,7 +19,7 @@ bad() { echo "FAIL - $1"; FAILURES=$((FAILURES + 1)); }
 # --- the behaviour the docs are supposed to describe --------------------------
 
 out="$(bash bin/calibctl list --all 2>&1)"; rc=$?
-if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q 'unknown option'; then
+if [ "$rc" -eq 2 ] && grep -q 'unknown option' <<<"$out"; then
   ok "bin/calibctl still rejects --all (the CLI was not changed)"
 else
   bad "bin/calibctl list --all should stay a usage error (rc 2), got rc $rc: $out"
