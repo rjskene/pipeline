@@ -86,8 +86,10 @@
 # disables it. Worktrees that scripts/setup-worktree.sh cuts OUTSIDE a test run
 # (a sibling orchestrator's) are exempt: it registers their branch in
 # <git-common-dir>/sibling-pipeline-branches, and only branches registered during
-# this run count (#1765). Worktrees made any other way mid-run (raw `git worktree
-# add`, path-c-split-worktree.sh leaves) are still reported; for those, re-run or
+# this run count (#1765). So is every `claude/*` branch, with its worktree: a
+# Claude session cuts its own with raw git, and no test names one in the guard
+# repo. Worktrees made any other way mid-run (raw `git worktree add` of another
+# branch, path-c-split-worktree.sh leaves) are still reported; for those, re-run or
 # set PIPELINE_TEST_LEAK_GUARD_REPO="" for that run. A guard repo that is not a
 # git repository is silently skipped.
 
@@ -523,7 +525,8 @@ if [ -n "$GUARD_REPO" ] && [ -n "$LEAK_BEFORE" ]; then
   LC_ALL=C comm -13 "$LEAK_BEFORE" "$LEAK_AFTER" \
     | awk -F'\t' -v sibs="$LEAK_SIBS" '
         BEGIN { while ((getline b < sibs) > 0) sib[b] = 1 }
-        ($1 == "W" && ($3 in sib)) || ($1 == "B" && ($2 in sib)) { next }
+        { b = ($1 == "W") ? $3 : $2 }
+        (b in sib) || b ~ /^claude\// { next }
         $1 == "W" { printf "LEAK: worktree=%s branch=%s\n", $2, $3; consumed[$3] = 1; next }
         $1 == "B" { pending[++np] = $2; next }
         END {

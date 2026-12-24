@@ -1,0 +1,136 @@
+diff --git a/scripts/plan-issue-classify.sh b/scripts/plan-issue-classify.sh
+index cc8339a9dd9c58d5ab66eb02d71fd114e82301b5..600c3497f39dd7f01c85d503e8ac0fb6d05c2eed 100755
+--- a/scripts/plan-issue-classify.sh
++++ b/scripts/plan-issue-classify.sh
+@@ -12,6 +12,8 @@ Usage: plan-issue-classify.sh <subcommand> [args]
+   freshness <N>                    CLASS_FRESH=true|false, CACHED_PATH=<A-D or empty>
+   marker                           MARKER_PATH=<A-D or empty> from $ISSUE_BODY
+   hint                             HINT_PATH=<A|B|C or empty> from $ISSUE_BODY
++  hint-lint <body-file>            filing-time check: HINT-LINT result=ok|refused letter=<L or ->;
++                                   exit 1 on a non-A|B|C path-hint letter (D => pipeline:path=D)
+   decide <N> [--table A|B|C|D]     freshness + marker + hint, then
+                                    PATH_LETTER=<A-D>, PATH_SOURCE=<marker|cached|label|table|hint|default>
+   label-apply <N> <A|B|C|D>        reconcile the docs-only/multi-task/quick-fix label
+@@ -28,7 +30,7 @@ USAGE
+ SUB="${1:-}"
+ case "$SUB" in
+   -h|--help) usage; exit 0 ;;
+-  freshness|marker|hint|decide|label-apply|verify-post) shift ;;
++  freshness|marker|hint|hint-lint|decide|label-apply|verify-post) shift ;;
+   *) usage >&2; exit 2 ;;
+ esac
+ 
+@@ -117,9 +119,28 @@ fi
+   [ "$SUB" = marker ] && echo "MARKER_PATH=$MARKER_PATH"
+ fi
+ 
++# Raw path-hint letter (uppercased, any A-Z) from stdin; shared by hint and hint-lint.
++_hint_raw() {
++  bash "${CLAUDE_PLUGIN_ROOT}/scripts/strip-code-spans.sh" | grep -oE '<!--[[:space:]]*pipeline:path-hint=[A-Za-z][[:space:]]*-->' | head -1 | grep -oE '=[A-Za-z]' | tr -d '=' | tr 'a-z' 'A-Z' || true
++}
++
++if [ "$SUB" = hint-lint ]; then
++  BODY_FILE="${1:-}"
++  { [ -n "$BODY_FILE" ] && [ -r "$BODY_FILE" ]; } || { usage >&2; exit 2; }
++  _letter=$(_hint_raw < "$BODY_FILE")
++  case "$_letter" in
++    ""|A|B|C) echo "HINT-LINT result=ok letter=${_letter:--}"; exit 0 ;;
++  esac
++  echo "HINT-LINT result=refused letter=$_letter"
++  echo "use <!-- pipeline:path=D --> for D; path-hint vocabulary is A|B|C" >&2
++  exit 1
++fi
++
+ if [ "$SUB" = hint ] || [ "$SUB" = decide ]; then
+   # Same one-command parse as the reference's PATH-HINT-PARSE fence (D/other => empty).
+-  HINT_PATH=$(printf '%s\n' "$ISSUE_BODY" | bash "${CLAUDE_PLUGIN_ROOT}/scripts/strip-code-spans.sh" | grep -oE '<!--[[:space:]]*pipeline:path-hint=[A-Za-z][[:space:]]*-->' | head -1 | grep -oE '=[A-Za-z]' | tr -d '=' | tr 'a-z' 'A-Z' | grep -x '[ABC]' || true)
++  _hint_letter=$(printf '%s\n' "$ISSUE_BODY" | _hint_raw)
++  HINT_PATH=$(printf '%s\n' "$_hint_letter" | grep -x '[ABC]' || true)
++  [ -n "$_hint_letter" ] && [ -z "$HINT_PATH" ] && echo "HINT_REJECTED=$_hint_letter" >&2
+   [ "$SUB" = hint ] && echo "HINT_PATH=$HINT_PATH"
+ fi
+ 
+diff --git a/skills/fullsend/references/campaign-mode.md b/skills/fullsend/references/campaign-mode.md
+index 821279090d2f599561429b99c1bcacf4b01fc027..0144a8b2d944eec56f4348fd86fdbda790606480 100644
+--- a/skills/fullsend/references/campaign-mode.md
++++ b/skills/fullsend/references/campaign-mode.md
+@@ -63,7 +63,7 @@ It honors `PIPELINE_CAMPAIGN_MAX_BC` (B/C-pool per-leg cap) and `PIPELINE_CAMPAI
+    ```bash
+    bash "${CLAUDE_PLUGIN_ROOT}/scripts/find-grouping-candidates.sh" --title "<candidate-title-1>" --title "<candidate-title-2>"
+    ```
+-4. **File each surviving issue.** Write the body to a temp file using the standard template, adding the advisory `<!-- pipeline:path-hint=A|B|C -->` marker when a clear signal exists:
++4. **File each surviving issue.** Write the body to a temp file using the standard template, adding the advisory `<!-- pipeline:path-hint=A|B|C -->` marker when a clear signal exists (D ⇒ `<!-- pipeline:path=D -->`, never the hint):
+    ```
+    ## Context
+    <1-3 sentences: which leg/stage surfaced this and the failure shape>
+@@ -79,6 +79,10 @@ It honors `PIPELINE_CAMPAIGN_MAX_BC` (B/C-pool per-leg cap) and `PIPELINE_CAMPAI
+    <!-- pipeline:path-hint=B -->
+    ```
+    ```bash
++   bash "${CLAUDE_PLUGIN_ROOT}/scripts/plan-issue-classify.sh" hint-lint "<body-file>"
++   ```
++   Non-zero ⇒ fix the marker; never file.
++   ```bash
+    gh issue create --repo "$PIPELINE_REPO" --title "<title>" --body-file "<body-file>"
+    ```
+    Re-check the open-issue + campaign-filed sets right before each create, then add the number to the campaign-filed set.
+diff --git a/tests/test-fullsend-campaign-mode.sh b/tests/test-fullsend-campaign-mode.sh
+index 76e3c1dc92c58df96b6fcefccb988d6c73b0f9c8..fc3f3afbab435616ee53577733d7b343c5e74af8 100644
+--- a/tests/test-fullsend-campaign-mode.sh
++++ b/tests/test-fullsend-campaign-mode.sh
+@@ -153,6 +153,11 @@ elif [ "$ord_fold" -gt "$ord_bug_heading" ]; then
+   echo "VIOLATION: fold wave must precede End-of-campaign bug filing"; fail=1
+ fi
+ 
++# (10) Bug filing lints the path-hint marker before filing: the hint
++#      vocabulary is A|B|C; D goes in the authoritative pipeline:path=D marker.
++assert_camp 'plan-issue-classify.sh" hint-lint'
++assert_camp 'pipeline:path=D'
++
+ if [ "$fail" -eq 0 ]; then
+   echo "PASS: fullsend --campaign mode phrases present"
+ else
+diff --git a/tests/test-plan-issue-helpers.sh b/tests/test-plan-issue-helpers.sh
+index 6c5b35b6d1f3582b6f1010bfe63d087a91fa070f..b7993448dc780599cff2b4c4da87a2bd4318305d 100644
+--- a/tests/test-plan-issue-helpers.sh
++++ b/tests/test-plan-issue-helpers.sh
+@@ -176,6 +176,39 @@ for body in "x <!-- pipeline:path-hint=A -->" "x <!--pipeline:path-hint=c-->" "x
+   if [ -n "$WANT" ] && [ "$WANT" = "$GOT" ]; then pass_msg "parity: '$body' => $GOT"; else fail_msg "parity '$body': fence=$WANT helper=$GOT"; fi
+ done
+ 
++# ---------------------------------------------------------------------------
++scenario "plan-issue-classify.sh hint-lint"
++
++# lint <body> <want_rc> <want_line> <desc>
++lint() {
++  printf '%s\n' "$1" > "$TMP/lint-body.md"
++  run bash "$S/plan-issue-classify.sh" hint-lint "$TMP/lint-body.md"
++  if [ "$RC" -eq "$2" ] && has "$3"; then pass_msg "$4 => rc $2, $3"; else fail_msg "$4: want rc $2 '$3', got rc=$RC out=$OUT"; fi
++}
++lint "x <!-- pipeline:path-hint=D -->"      1 "HINT-LINT result=refused letter=D" "path-hint=D refused"
++lint "x <!-- pipeline:path-hint=z -->"      1 "HINT-LINT result=refused letter=Z" "path-hint=z refused"
++lint "x <!-- pipeline:path-hint=B -->"      0 "HINT-LINT result=ok letter=B"      "path-hint=B ok"
++lint "x no hint"                            0 "HINT-LINT result=ok letter=-"      "no hint ok"
++lint "x \`<!-- pipeline:path-hint=D -->\` y" 0 "HINT-LINT result=ok letter=-"     "path-hint=D only in inline span ok"
++lint "x <!-- pipeline:path=D -->"           0 "HINT-LINT result=ok letter=-"      "authoritative path=D ok"
++printf '%s\n' "x <!-- pipeline:path-hint=D -->" > "$TMP/lint-body.md"
++run bash "$S/plan-issue-classify.sh" hint-lint "$TMP/lint-body.md"
++if grep -qF 'use <!-- pipeline:path=D --> for D' "$TMP/err"; then pass_msg "refusal names the authoritative D marker on stderr"; else fail_msg "refusal stderr: $(cat "$TMP/err")"; fi
++run bash "$S/plan-issue-classify.sh" hint-lint
++if [ "$RC" -eq 2 ]; then pass_msg "hint-lint without a file => exit 2"; else fail_msg "hint-lint no arg: rc=$RC"; fi
++if [ -z "$(cat "$GH_LOG")" ]; then pass_msg "hint-lint calls no gh"; else fail_msg "hint-lint called gh: $(tr '\n' ';' < "$GH_LOG")"; fi
++
++# ---------------------------------------------------------------------------
++scenario "plan-issue-classify.sh hint: a rejected letter is reported, not dropped silently"
++
++ISSUE_BODY='x <!-- pipeline:path-hint=D -->' run bash "$S/plan-issue-classify.sh" hint
++if has "HINT_PATH=" && grep -qxF 'HINT_REJECTED=D' "$TMP/err" && ! grep -q 'HINT_REJECTED' <<<"$OUT"; then
++  pass_msg "path-hint=D => stdout HINT_PATH= + stderr HINT_REJECTED=D"
++else fail_msg "path-hint=D: out=$OUT err=$(cat "$TMP/err")"; fi
++ISSUE_BODY='x <!-- pipeline:path-hint=A -->' run bash "$S/plan-issue-classify.sh" hint
++if has "HINT_PATH=A" && ! grep -q 'HINT_REJECTED' "$TMP/err"; then pass_msg "path-hint=A => no HINT_REJECTED"
++else fail_msg "path-hint=A: out=$OUT err=$(cat "$TMP/err")"; fi
++
+ # ---------------------------------------------------------------------------
+ scenario "plan-issue-classify.sh verify-post"
+ 

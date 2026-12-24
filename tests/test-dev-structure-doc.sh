@@ -95,6 +95,68 @@ done
 check "the review prompt opens with the line the guard reads" '[ "$(head -1 "$BRIEF")" = "DEV-AGENT: review pr={{PR}} head={{HEAD}}" ]'
 check "the review prompt shows the lines merge-pr.sh reads" 'grep -E "^ +\*\*Verdict:\*\* Approved$" "$BRIEF" >/dev/null && grep -E "^ +\*\*Head:\*\* \{\{HEAD\}\}$" "$BRIEF" >/dev/null'
 check "the only placeholders are PR, HEAD and DONE" '[ "$(grep -oE "\{\{[A-Z]+\}\}" "$BRIEF" | sort -u | tr -d "\n")" = "{{DONE}}{{HEAD}}{{PR}}" ]'
+
+PROMPT="$(cat "$BRIEF")"
+KINDS="$(awk '/^\*\*It blocks\*\*/ {on=1} /^For each blocking finding/ {on=0} on' "$BRIEF")"
+check "the review prompt lists six kinds that block" '[ "$(grep -cE "^[0-9]+\. " <<<"$KINDS")" = 6 ]'
+for kind in 'a wrong result on a real input' 'a test that passes without checking anything' \
+  'anything in a gate file (`.github/`, `.claude/settings.json`, `dev/hooks/`, `tests/*.allow`, `tests/test-dev-*`), or in the text of a brief about one' \
+  'a `DONE` item that is a behaviour and does not hold, or that you could not check' \
+  'an instruction that someone will carry out and cannot, or that leads to a wrong action' "the owner's words misquoted"; do
+  text="$(flat "$KINDS" | sed 's/  */ /g')"
+  check "it blocks: $kind" '[[ "$text" == *"$kind"* ]]'
+done
+prompt() { # NAME PART: the prompt, folded to single spaces, contains PART
+  local text part="$2"; text="$(flat "$PROMPT" | sed 's/  */ /g')"
+  check "$1" '[[ "$text" == *"$part"* ]]'
+}
+prompt "a blocking finding names its consequence" 'For each blocking finding, say what goes wrong before a follow-up could fix it. If you cannot name that, it does not block'
+prompt "everything else is a follow-up" '**Everything else is a follow-up.** It is recorded and the pull request merges.'
+prompt "Flagged only for a finding that blocks" 'or `**Verdict:** Flagged` when at least one finding blocks, and only then'
+prompt "a second review reads what changed since" 'In place of the whole diff, read the lines of the pull request'"'"'s files that changed since its commit'
+prompt "and which follow-ups still hold" 'check which of the earlier follow-ups still hold'
+prompt "the whole pull request when no earlier review counts" 'None counts, the command fails, or the commit cannot be fetched: review the whole pull request.'
+check "the heading merge-pr.sh reads" 'grep -xF "    ### Follow-ups" "$BRIEF" >/dev/null && grep -F "###[ \\t]+Follow-ups" "$REPO_ROOT/dev/scripts/merge-pr.sh" >/dev/null'
+
+# The prompt's own command, on made-up logs. It is run from a folder inside a linked
+# worktree that has a stale log of its own, where a reviewer may start.
+CMD="$(sed -n 's/^ *`\(jq -rs .*agent-audit.*\)`$/\1/p' "$BRIEF" | sed 's/{{PR}}/7/g')"
+M="$T/main"; LOG="$M/.claude/scratch/dev/agent-audit.jsonl"; git init -q -b staging "$M"
+git -C "$M" -c user.name=t -c user.email=t@e.com commit -q --allow-empty -m init
+mkdir -p "${LOG%/*}"; git -C "$M" worktree add -q "$M/.claude/worktrees/w" -b w
+START="$M/.claude/worktrees/w/docs"; mkdir -p "$START" "$M/.claude/worktrees/w/.claude/scratch/dev"
+rec() { jq -cn --arg h "$1" --argjson ok "$2" --argjson pr "${3:-7}" --arg k "${4:-review}" '{kind:$k, pr:$pr, head:$h, ok:$ok}'; }
+rec stale true > "$M/.claude/worktrees/w/.claude/scratch/dev/agent-audit.jsonl"
+counts() { # NAME WANT, the log on stdin; not at the end of a pipe, where its result is lost
+  cat > "$LOG"; GOT="$(cd "$START" && bash -c "$CMD" 2>/dev/null)"
+  check "$1" "[ -n \"\$CMD\" ] && [ \"\$GOT\" = '$2' ]"
+}
+counts "a good review counts, read from a folder in a worktree with a stale log" a < <(rec a true)
+counts "a later bad record for the head takes it back" "" < <(rec a true; rec a false)
+counts "the last record of each head decides" a < <(rec a false; rec a true; rec b false)
+counts "not another pull request, another agent or a bad review" "" < <(rec a true 8; rec b true 7 slice; rec c false)
+counts "nothing for a log it cannot read" "" < <(rec a true; echo 'not json')
+rm "$LOG"; GOT="$(cd "$START" && bash -c "$CMD" 2>/dev/null)"; RC=$?
+check "nor without a log, and it says so" '[ -n "$CMD" ] && [ -z "$GOT" ] && [ "$RC" -ne 0 ]'
+rec a true > "$LOG"; GOT="$(cd "$M" && bash -c "$CMD" 2>/dev/null)"
+check "the same from the root of the main checkout" '[ "$GOT" = a ]'
+
+MERGED="$(section "Done and merged" "$DOC")"
+has "a second Flagged stops the work until the owner speaks" "$MERGED" 'After a second `Flagged` on the same pull request, fixing and reviewing stop until the owner gives the word'
+has "the author answers the blocking findings" "$MERGED" 'the author fixes each blocking finding, or rebuts it'
+has "what blocks is in the prompt" "$MERGED" 'one of the six kinds that the prompt lists'
+has "the scope of a second review" "$MERGED" 'at the lines changed since the first, and at which follow-ups still hold, not at the whole pull request again'
+has "a review without a good audit record is no first one" "$MERGED" 'A review without a good audit record does not count as a first one'
+has "the follow-up issue and its label" "$MERGED" 'one issue, `Follow-ups of #<PR>: <title>`, with the label `excluded`'
+for part in 'followups=N' 'issue=<URL>' 'issue=failed' 'FOLLOWUP:'; do has "the document explains $part" "$MERGED" "\`$part\`"; done
+has "the document explains followups=unread" "$MERGED" '`followups=unread` means that a heading of the review names follow-ups in another form than `### Follow-ups`'
+has "no push for a follow-up" "$MERGED" 'The author does not push for a follow-up'
+has "the plan session names the issue" "$MERGED" 'names the issue in the next brief whose `OWNS` holds the files'
+has "who closes the issue" "$MERGED" 'closes the issue once its pull request has merged, or says there which points are left'
+has "R6 does not catch a finding sorted wrongly" "$(cell "$R" "R6 |" 4)" 'a finding that blocks, filed by the review as a follow-up or left in an `Approved` review'
+has "nor a review comment that no review wrote" "$(cell "$R" "R6 |" 4)" 'a `## Review` comment that no review wrote, for a head on which a review ran at the right row and ended without posting'
+has "R8 names the follow-up issue as the exception" "$(cell "$R" "R8 |" 2)" "the exception is the follow-up issue, which holds the review's words"
+has "and so does the lead row" "$(cell Roles "\`lead\` |" 5)" "author issues, apart from the follow-up issue \`merge-pr.sh\` opens, which holds the review's words"
 check "CLAUDE.md points to the document" 'grep -F "docs/dev-structure.md" "$REPO_ROOT/CLAUDE.md" >/dev/null'
 
 echo "RESULT: $PASS passed, $FAIL failed"

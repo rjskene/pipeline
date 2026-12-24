@@ -1,0 +1,157 @@
+diff --git a/bin/calibctl b/bin/calibctl
+index 6b919c9..cef71d4 100755
+--- a/bin/calibctl
++++ b/bin/calibctl
+@@ -50,7 +50,7 @@ Commands:
+   list [--status open|done|all] [--priority low|med|high]
+                         List tasks. Defaults to --status open.
+   complete <id>         Mark a task done.
+-  report                Print a summary of the ledger.
++  report [--json]       Print a summary of the ledger, or its counts as JSON.
+   auth <issue|show|revoke>
+                         Manage the API token.
+   version               Print the calibctl version.
+@@ -127,7 +127,19 @@ cmd_complete() {
+ }
+ 
+ cmd_report() {
++  local json=""
++  while [ $# -gt 0 ]; do
++    case "$1" in
++      --json) json=1; shift ;;
++      *) die_usage "unknown option for report: $1" ;;
++    esac
++  done
+   store_init
++  if [ -n "$json" ]; then
++    printf '{"open":%s,"done":%s,"total":%s}\n' \
++      "$(report__count_status open)" "$(report__count_status done)" "$(report__count_status all)"
++    return 0
++  fi
+   report_render
+ }
+ 
+diff --git a/docs/architecture.md b/docs/architecture.md
+index fcf4ae9..0a34d85 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -67,11 +67,16 @@ depending on scheduler luck.
+ `report_render` prints, in order:
+ 
+ - the `open`, `done` and `total` counts
++- the completion rate: done ÷ total as a whole-number percentage, rounded to
++  nearest, `0%` on an empty ledger
+ - a `by priority` breakdown (high, med, low)
+ - the oldest open task, when there is one
+ - the next task to pick up — the oldest open high-priority task — when there
+   is one
+ 
++`report --json` prints the three counts only, as
++`{"open":N,"done":N,"total":N}`.
++
+ Every number comes from `store_rows`, so the report can never disagree with
+ `list`.
+ 
+diff --git a/docs/usage.md b/docs/usage.md
+index 90f63e4..f4a713b 100644
+--- a/docs/usage.md
++++ b/docs/usage.md
+@@ -58,10 +58,13 @@ that is already done is a no-op that still exits 0.
+ 
+ ```
+ bash bin/calibctl report
++bash bin/calibctl report --json
+ ```
+ 
+-Prints the open/done/total counts, a breakdown by priority, the oldest open
+-task, and the next task to pick up (the oldest open high-priority one).
++Prints the open/done/total counts, the completion rate, a breakdown by
++priority, the oldest open task, and the next task to pick up (the oldest open
++high-priority one). With `--json` it prints the three counts only, for scripts:
++`{"open":3,"done":1,"total":4}`.
+ 
+ ## The API token
+ 
+diff --git a/lib/report.sh b/lib/report.sh
+index badd0c2..3b3e3ea 100644
+--- a/lib/report.sh
++++ b/lib/report.sh
+@@ -25,19 +25,22 @@ report__next_up() {
+ }
+ 
+ report_render() {
+-  local open done total high med low oldest next
++  local open done total high med low oldest next completion=0
+   open="$(report__count_status open)"
+   done="$(report__count_status done)"
+   total="$(report__count_status all)"
+   high="$(report__count_priority high)"
+   med="$(report__count_priority med)"
+   low="$(report__count_priority low)"
++  # Rounded to nearest; an empty ledger is 0%.
++  [ "$total" -eq 0 ] || completion=$(( (200 * done + total) / (2 * total) ))
+ 
+   printf 'Task report\n'
+   printf '===========\n'
+   printf 'open       %s\n' "$open"
+   printf 'done       %s\n' "$done"
+   printf 'total      %s\n' "$total"
++  printf 'completion %3s%%\n' "$completion"
+   printf '\n'
+   printf 'by priority\n'
+   printf '  high     %s\n' "$high"
+diff --git a/tests/case-report-json.sh b/tests/case-report-json.sh
+new file mode 100644
+index 0000000..d8f42a0
+--- /dev/null
++++ b/tests/case-report-json.sh
+@@ -0,0 +1,19 @@
++#!/usr/bin/env bash
++# case-report-json.sh — `calibctl report --json`.
++. "$(dirname "$0")/helper.sh"
++t_setup
++
++out="$(calib report --json)"; rc=$?
++assert_rc 0 "$rc" "report --json on an empty ledger succeeds"
++assert_eq '{"open":0,"done":0,"total":0}' "$out" "an empty ledger has zero counts"
++
++calib add "cut the release" >/dev/null
++calib add "answer the review" >/dev/null
++calib add "tidy the changelog" >/dev/null
++calib complete 2 >/dev/null
++assert_eq '{"open":2,"done":1,"total":3}' "$(calib report --json)" "a partial ledger has its counts in order"
++
++out="$(calib report --bogus 2>&1)"; rc=$?
++assert_rc 2 "$rc" "an unknown report option is a usage error"
++
++t_report
+diff --git a/tests/case-report.sh b/tests/case-report.sh
+index 5928898..8c1dd4e 100755
+--- a/tests/case-report.sh
++++ b/tests/case-report.sh
+@@ -6,6 +6,7 @@ t_setup
+ out="$(calib report)"; rc=$?
+ assert_rc 0 "$rc" "report on an empty ledger succeeds"
+ assert_match "$out" "^total +0$" "empty ledger reports zero tasks"
++assert_match "$out" "^completion   0%$" "empty ledger reports completion 0%"
+ 
+ calib add "cut the release" --priority high >/dev/null
+ calib add "answer the review" --priority med >/dev/null
+@@ -22,5 +23,17 @@ assert_match "$out" "^ +high +2$" "report counts high-priority tasks"
+ assert_match "$out" "^ +med +1$" "report counts med-priority tasks"
+ assert_match "$out" "^ +low +1$" "report counts low-priority tasks"
+ assert_contains "$out" "oldest open: #1 cut the release" "report names the oldest open task"
++assert_match "$out" "^completion  25%$" "one of four done is completion 25%"
++
++calib complete 1 >/dev/null
++calib add "fix the build" >/dev/null
++calib add "answer the mail" >/dev/null
++assert_match "$(calib report)" "^completion  33%$" "two of six done rounds to 33%"
++calib complete 3 >/dev/null
++calib complete 4 >/dev/null
++assert_match "$(calib report)" "^completion  67%$" "four of six done rounds to 67%"
++calib complete 5 >/dev/null
++calib complete 6 >/dev/null
++assert_match "$(calib report)" "^completion 100%$" "a finished ledger is completion 100%"
+ 
+ t_report

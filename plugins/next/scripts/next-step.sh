@@ -3,11 +3,11 @@
 # script work that is due, saves the state and prints what the session does next. Every step
 # can be repeated: a call that is killed loses nothing, and one too many changes nothing.
 #
-# Usage: next-step.sh --session <id> [<issue>...] [--campaign] [--resume] [--idle] [--start '<words>' --end]
-#   --start     the owner asks for a run, and <words> is all they typed, in quotes: issues and
-#               flags as below, or ''. The call must end with --end, or it is refused: to the
-#               shell an unquoted #12 begins a comment, which would drop issues from the slate
-#               without a word, and it drops --end with them.
+# Usage: next-step.sh --session <id> [<issue>...] [--campaign] [--resume] [--idle] [--start '[<words>]']
+#   --start     the owner asks for a run, and <words> is all they typed: issues and flags
+#               as below, or nothing. Without the brackets around them, in one argument, the
+#               call is refused: to the shell an unquoted #12 begins a comment, which would
+#               drop issues from the slate without a word, and it drops the ] with them.
 #               Without --start a call starts nothing: after the end of a run it answers DONE
 #               again, and in a session that never had one it fails. What was asked is kept
 #               until the run is there, so a call that failed is repeated without it
@@ -56,18 +56,19 @@ STAGES='ready|in-progress|pr-open|block-failed'
 note() { echo "next-step.sh: $*" >&2; }
 # Never call this inside $( ): only the subshell would end.
 die() { note "$@"; exit 1; }
-usage() { echo "Usage: next-step.sh --session <id> [<issue>...] [--campaign] [--resume] [--idle] [--start '<words>' --end]" >&2; exit 2; }
+usage() { echo "Usage: next-step.sh --session <id> [<issue>...] [--campaign] [--resume] [--idle] [--start '[<words>]']" >&2; exit 2; }
 
 words=()
-for word in "$@"; do
+while [ $# -gt 0 ]; do
+  word="$1"; shift
+  if [ "$word" = --start ]; then
+    [[ "${1:-}" == "["*"]" ]] || { note "--start needs what the owner typed, in brackets and in quotes: '[#12 #13]', or '[]'"; usage; }
+    words+=(--start) word="${1:1:-1}"; shift
+  fi
   read -r -d '' -a split <<<"$word"
   words+=("${split[@]}")
 done
 set -- "${words[@]}"
-if [[ " $* " == *" --start "* ]]; then
-  [ "${*: -1}" = --end ] || { note "--start needs what the owner typed, in quotes, or '', and then --end"; usage; }
-  set -- "${@:1:$#-1}"
-fi
 session="" start=0 campaign=false resume=0 idle=0 named=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -159,9 +160,12 @@ used() { [ "$(jq -r --arg k "$2" '.count[$k] // 0' "$STATE/issue-$1.json")" -ge 
 MOVED=0 LATER=0 RETRY=0
 declare -A FAILED_NOW=()   # issues with a step that failed: they rest until the next call
 to_stage() { i_put "$1" '.stage=$s | .errors={} | del(.back)' --arg s "$2"; MOVED=1; }
-# settle <issue> <state> <reason> <link>: what the summary says of the issue.
+# settle <issue> <state> <reason> <link>: what the summary says of the issue. A merged one
+# comes with the number of open points that its last evaluation named, if any.
 settle() {
-  r_put '.issues[$n]={state:$s, reason:$r, link:$l}' --arg n "$1" --arg s "$2" --arg r "$3" --arg l "$4"
+  local open=""; [ "$2" != merged ] || open="$(i_get "$1" .open_points)"
+  r_put '.issues[$n]={state:$s, reason:$r, link:$l} + (if $o == "" then {} else {open:$o} end)' \
+    --arg n "$1" --arg s "$2" --arg r "$3" --arg l "$4" --arg o "$open"
 }
 url() { echo "https://github.com/$repo/$1/$2"; }
 slow() { [ "$SECONDS" -lt "$SLOW_BY" ] || { LATER=1; return 1; }; }
@@ -443,8 +447,15 @@ accepted() {
     --arg s "$2" --slurpfile m "$tmp/manifest"
   MOVED=1
 }
+# left_out <issue>: the cases of the issue that are not in $tmp/manifest, as "A2, A3".
+left_out() {
+  gh issue view "$1" --repo "$repo" --json body --jq '.body // ""' > "$tmp/body" 2>"$tmp/err" </dev/null || return 1
+  sib next-validate-issue-body.sh --cases "$tmp/body" > "$tmp/cases" 2>"$tmp/err" || return 1
+  comm -23 <(sort -u "$tmp/cases") <(jq -r '.cases[].id' "$tmp/manifest" | sort -u) \
+    | sort -V | paste -sd, - | sed 's/,/, /g'
+}
 stage_acceptance() {
-  local n="$1" cases rc dirty again=()
+  local n="$1" cases rc dirty missing again=()
   load "$n"
   [ "$TASK" != recheck ] || again=(--recheck)
   if [ -z "$ROLE" ]; then
@@ -469,6 +480,10 @@ stage_acceptance() {
     *) once_more "$n" acceptance-failed "its tests could not be recorded: $(last_error)"; return ;;
   esac
   manifest_of < "$tmp/comment" > "$tmp/manifest"
+  missing="$(left_out "$n")" || { transient "$n" acceptance-failed "the issue could not be read: $(last_error)"; return; }
+  if [ -n "$missing" ]; then
+    : > "$tmp/err"; once_more "$n" acceptance-failed "its case table leaves out $missing"; return
+  fi
   if [ "$TASK" != recheck ]; then
     rerun "$n" || return
     if jq -e 'any(.cases[]; .mode == "fail-first" or .mode == "review") | not' "$tmp/manifest" >/dev/null \
@@ -539,6 +554,22 @@ idle_fix() {
   [ "$LOST" = true ] || [ -z "$(i_get "$1" .last_agent)" ] || return 1
   [ "$(i_get "$1" .exec.head)" = "$(git -C "$WT" rev-parse HEAD)" ]
 }
+# titled <issue>: its pull request has a conventional title, or the executor goes out once more.
+# The merge loop only remarks on the title, and the merge commit takes it.
+titled() {
+  local title
+  find_pr "$1" && title="$(gh pr view "$PR" --repo "$repo" --json title --jq .title 2>"$tmp/err" </dev/null)" \
+    || { transient "$1" executor-incomplete "the pull request's title could not be read: $(last_error)"; return 1; }
+  ! sib check-conventional-title.sh "$title" || return 0
+  printf '%s\n' "The title of pull request #$PR is not a conventional commit title: ${title:0:200}" \
+    "Everything else is done. Correct the title, for example: gh pr edit $PR --title 'fix(export): quote every field'" > "$tmp/err"
+  # A fresh executor's report is about the failure before it. A lost job goes out again with its own.
+  [ "$LOST" = true ] || REPORT=""
+  once_more "$1" executor-incomplete title
+  # The title is no commit, so idle_fix must not take the next executor's work for none.
+  i_put "$1" 'if .want then .exec.head="" else . end'
+  return 1
+}
 stage_execute() {
   local n="$1" line reason log=""
   load "$n"
@@ -555,7 +586,7 @@ stage_execute() {
   [[ "$reason" != *" log="* ]] || log="${reason#* log=}"
   reason="${reason%% *}"
   case "$line" in
-    "EXEC=green "*) to_stage "$n" preflight ;;
+    "EXEC=green "*) ! titled "$n" || to_stage "$n" preflight ;;
     "EXEC=red "*)
       if [ "$LOST" = true ]; then once_more "$n" check-red "$reason"
       elif [ "$TASK" = ci-fix ]; then FAILED=""; ci_fix "$n" "the check is red after a CI fix ($reason)" "$log"
@@ -644,6 +675,10 @@ stage_evaluate() {
   [ -s "$report" ] || { : > "$tmp/err"; once_more "$n" eval-missing "there is no report"; return; }
   line="$(PIPELINE_NEXT_CHECK_TIMEOUT_SECS="$(limit "${PIPELINE_NEXT_CHECK_TIMEOUT_SECS:-600}")" sib next-post-eval.sh "$n" "$report" 2>"$tmp/err")"
   token="${line#* reason=}"
+  case "$line" in
+    EVAL=approved\ *|EVAL=flagged\ *)
+      i_put "$n" 'if $o == "" then del(.open_points) else .open_points=$o end' --arg o "$(sed -n 's/.* open=\([0-9]*\) reason=.*/\1/p' <<<"$line")" ;;
+  esac
   case "${line%% *} $token" in
     "EVAL=approved "*) to_stage "$n" merge ;;
     "EVAL=flagged lock-mismatch") park "$n" lock-mismatch "a locked file has changed" "$report" ;;
@@ -932,16 +967,21 @@ dispatch() {
 
 # --- Writes into the main checkout ---------------------------------------------------------------------------------
 # What changes there while agents are out is listed, never repaired. The run's own folders and
-# the logs, which the hooks write, are left out.
+# the logs, which the hooks write, are left out, but for the state of each issue that is out
+# with an agent: this script alone writes it, and not while the agent is out.
 main_state() {
+  local n own=.claude/scratch/pipeline-next
   git -c core.quotePath=false status --porcelain --untracked-files=all | grep -vE '^.. "?\.claude/(scratch/pipeline-next|worktrees|logs)/'
   echo "   pipeline.config $(cksum < "$cfg")"
+  for n in $(r_get '.out[].issue'); do
+    [ ! -e "$STATE/issue-$n.json" ] || echo "   $own/issue-$n.json $(cksum < "$STATE/issue-$n.json")"
+  done
 }
 snapshot() { r_put '.snapshot={state:$s, issues:[.out[].issue]}' --arg s "$(main_state)"; }
 leak_check() {
   local paths
   [ "$(r_get '.snapshot != null')" = true ] || return 0
-  paths="$(comm -3 <(r_get .snapshot.state | sort -u) <(main_state | sort -u) | sed -E 's/^\t//; s/^...//; s/^(pipeline\.config) [0-9 ]+$/\1/' \
+  paths="$(comm -3 <(r_get .snapshot.state | sort -u) <(main_state | sort -u) | sed -E 's/^\t//; s/^...//; s#^(pipeline\.config|\.claude/scratch/pipeline-next/issue-[0-9]+\.json) [0-9 ]+$#\1#' \
     | sort -u | sed 's/%/%25/g; s/ /%20/g; s/,/%2C/g' | paste -sd, -)"
   r_put '(if $p == "" then . else .leaks += [{issues: .snapshot.issues, paths: $p}] end) | del(.snapshot)' --arg p "$paths"
 }
@@ -954,7 +994,8 @@ finish() {
     jq -r '.issues as $all | ([.waves[].issues[]] + ($all | keys | map(tonumber)) | reduce .[] as $n ([]; if index([$n]) then . else . + [$n] end)) as $order
       | (["merged", "Merged"], ["parked", "Parked"], ["skipped", "Skipped"], ["held", "Held back"], ["refused", "Refused"], ["open", "Still open"]) as [$state, $title]
       | [$order[] | select($all["\(.)"].state == $state)] | select(length > 0)
-      | "\n## \($title)\n", (.[] | $all["\(.)"] as $i | "- #\(.)" + (if $i.reason == "none" then "" else ": \($i.reason)" end) + (if $i.link == "" then "" else " \($i.link)" end))' "$RUN"
+      | "\n## \($title)\n", (.[] | $all["\(.)"] as $i | "- #\(.)" + (if $i.reason == "none" then "" else ": \($i.reason)" end) + (if $i.link == "" then "" else " \($i.link)" end)
+          + (if $i.open then " (open points: \($i.open))" else "" end))' "$RUN"
     [ "$(r_get '.issues | length')" -gt 0 ] || printf '\nNo issue was ready.\n'
     r_get '(.notes // [])[] | "\nNOTE: \(.)"'
     [ "$(r_get '.leaks | length')" = 0 ] || printf '\n## Written into the main checkout while agents were out\n\nNothing was repaired. A change of your own looks the same.\n\n'

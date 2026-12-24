@@ -20,7 +20,8 @@ set -euo pipefail
 #     A marker from an untrusted author is never honored (anti-spoof).
 #   - Applies the durable `${PIPELINE_LABELS_HUMAN:-human}` label when
 #     absent, so the issue leaves the "ready" bucket and autonomous runs
-#     stop re-selecting it. Skips the edit when already present. A failed
+#     stop re-selecting it. Of a list `a|b` the first name is applied, and
+#     any of them counts as present. Skips the edit when already present. A failed
 #     `gh issue edit` degrades to `label=failed` on stdout — never a hard
 #     error, since the comment (the security-relevant half) already landed.
 #   - Emits exactly one machine-readable stdout line:
@@ -86,8 +87,10 @@ $SENTINEL"
 fi
 
 # --- durable human label ----------------------------------------------------
-LBL="${PIPELINE_LABELS_HUMAN:-human}"
-HAS_LABEL=$(jq -r --arg l "$LBL" '[.labels[]? | select(.name == $l)] | length > 0' <<<"$JSON")
+LABELS="${PIPELINE_LABELS_HUMAN:-human}"
+LBL="${LABELS%%|*}"
+HAS_LABEL=$(jq -r --arg l "$LABELS" '($l | split("|")) as $names
+  | [.labels[]? | select(.name | IN($names[]))] | length > 0' <<<"$JSON")
 
 if [ "$HAS_LABEL" = "true" ]; then
   LABEL_STATE="already-present"

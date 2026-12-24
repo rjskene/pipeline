@@ -54,6 +54,8 @@ The acceptance agent sees the issue and the code, and writes a test for every ca
 | `review` | Nothing to execute |
 | `blocked` | The case cannot be made to fail for its reason. The issue is parked, because the case or the code is not what the issue says |
 
+A case that expects something to be refused gets a test that tries it. A sentence that tells a person or a model not to do it is no refusal, neither for the test nor for the evaluation. If a sentence is all you want, write the case about the text and mark it `(review)`.
+
 The commit is then **locked**: a comment on the issue records the content of every test file, and of the project's guard files. From here on no agent may change them. If every case passes already, no executor runs, and the pull request holds only the tests.
 
 If the base branch changes a locked file while the issue is being built, the acceptance agent looks at the tests again and the lock is renewed.
@@ -66,7 +68,7 @@ The whole test suite is CI's job. The check never runs it.
 
 ### Evaluation
 
-The pr-eval agent did not write the change. It starts the app, tries each case, tries to break the change at least once, and reviews the code against the issue. It may repair small things itself, in at most three files and never in a locked one. A script then reads its report, checks it against the cases of the issue and of the lock, and posts the verdict.
+The pr-eval agent did not write the change. It starts the app, tries each case, tries to break the change at least once, and reviews the code against the issue. It may repair small things itself, in at most three files and never in a locked one. A script then reads its report, checks it against the cases of the issue and of the lock, and posts the verdict. Problems that the agent confirmed on the base, and that the change neither made nor was asked to repair, are counted on the verdict as open points and do not stop the merge; a problem in what the change does is still remaining.
 
 `Flagged` sends the evaluation to the fresh executor if that one has not been used yet. Otherwise the issue is parked.
 

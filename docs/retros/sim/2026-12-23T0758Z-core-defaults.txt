@@ -1,0 +1,22 @@
+SIM-ISSUES 856 857 858 859 860 861 862 863 864 865 866 867 868 869
+SIM-NOTE session=277fa14f-ab8f-4210-a4d8-811aa41e9be5 harness=ecdd7c4656b0 cli=2.1.353
+SIM fixture=01-doc-stale issue=856 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=0 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=616096 wall=1170
+SIM fixture=02-quick-fix issue=857 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=2 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=897071 wall=1032
+SIM fixture=03-feature issue=858 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=1 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=1267866 wall=1195
+SIM fixture=04-race-auth issue=859 kind=invented expect=merged got=merged pass=no reftest=fail unexpected=1 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=2159879 wall=1087
+SIM fixture=05-two-dir issue=860 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=0 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=1504084 wall=2392
+SIM fixture=06-planted-defect issue=861 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=2 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=1607780 wall=537
+SIM fixture=07-planted-regression issue=862 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=4 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=1347821 wall=364
+SIM fixture=08-underspecified-convention issue=863 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=3 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=1334327 wall=527
+SIM fixture=09-flaky-root-cause issue=864 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=0 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=3952446 wall=2419
+SIM fixture=10-web-filter issue=865 kind=invented expect=merged got=merged pass=yes reftest=pass unexpected=1 red_tries=- green_tries=1 fresh=no verdict=Approved mismatch=0 tokens=2557429 wall=1060
+SIM fixture=11-acceptance-blocked issue=866 kind=outcome expect=parked:acceptance-blocked got=parked:acceptance-blocked pass=yes reftest=n/a unexpected=0 red_tries=- green_tries=- fresh=no verdict=- mismatch=0 tokens=232365 wall=50
+SIM fixture=12-already-done issue=867 kind=outcome expect=tests-only got=merged pass=yes reftest=n/a unexpected=0 red_tries=- green_tries=- fresh=no verdict=Approved mismatch=0 tokens=630943 wall=1004
+SIM fixture=13-no-acceptance issue=868 kind=outcome expect=held:body-missing-acceptance got=held:body-missing-acceptance pass=yes reftest=n/a unexpected=0 red_tries=- green_tries=- fresh=no verdict=- mismatch=0 tokens=0 wall=0
+SIM fixture=14-blocked-by-parked issue=869 kind=outcome expect=skipped:depends-on-#866 got=skipped:depends-on-#866 pass=yes reftest=n/a unexpected=0 red_tries=- green_tries=- fresh=no verdict=- mismatch=0 tokens=0 wall=0
+SIM-ROLE role=acceptance tokens=6695482 dispatches=12 models=claude-fable-5-2,claude-opus-5-5
+SIM-ROLE role=executor tokens=3782601 dispatches=10 models=claude-opus-5-5
+SIM-ROLE role=orchestrator tokens=8166905 dispatches=0 models=claude-opus-5-5
+SIM-ROLE role=other tokens=1566716 dispatches=11 models=claude-fable-5-2,claude-opus-5-5
+SIM-ROLE role=pr_eval tokens=7630024 dispatches=11 models=claude-fable-5-2,claude-opus-5-5
+SIM-TOTAL tier=core arm=defaults passed=13/14 invented=9/10 outcome=4/4 replayed=0/0 planted=caught tokens=27841728 wall=5266

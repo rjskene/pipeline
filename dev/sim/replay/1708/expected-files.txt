@@ -1,0 +1,7 @@
+docs/execute-issue-plan-design-notes.md
+docs/plugin-architecture.md
+hooks/enforce-test-timeout.py
+skills/evaluate-issue-pr/SKILL.md
+skills/execute-issue-plan/SKILL.md
+tests/test-enforce-test-timeout.sh
+tests/test-run-test-suite-changed-only.sh

@@ -11,5 +11,8 @@ case "$*" in
     case "$say" in "") ;; fork) fork=true ;; unsaid) fork=null ;; fail) rc=1 ;; *) oid="$say" ;; esac
     jq -rn --arg oid "$oid" --argjson fork "$fork" "{headRefOid: \$oid, isCrossRepository: \$fork} | ${*: -1}"
     exit $rc ;;
+  "pr view "*" --json headRefOid "*)   # the merge script's own read: what the branch holds, at once
+    printf '%s\n' "$*" >> "$D/gh.log"
+    git -C "$D/origin.git" rev-parse "refs/heads/feature/issue-${3%0}" 2>/dev/null ;;
   *) exec bash "$D/bin/gh-rules" "$@" ;;
 esac

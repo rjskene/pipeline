@@ -112,6 +112,23 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# Case ON10-1: jq missing and gh 2.72.9 — the short summary's gh_installed row
+#         says what the check said (warn), exit 1 as in case 1.
+# ---------------------------------------------------------------------------
+echo "Case ON10-1: jq missing, old gh"
+mkdir -p "$TMP/bin-oldgh"
+printf '#!/bin/bash\necho "gh version 2.72.9 (2025-05-01)"\n' > "$TMP/bin-oldgh/gh"
+chmod +x "$TMP/bin-oldgh/gh"
+rc=0
+out="$(cd "$FX" && PATH="$TMP/bin-oldgh:$TMP/bin" CLAUDE_PLUGIN_ROOT="$FX" bash "$HELPER" 2>/dev/null)" || rc=$?
+if [ "$rc" -eq 1 ] && grep -qE '^CHECK: gh_installed status=warn' <<<"$out" && grep -qE '^gh_installed +warn$' <<<"$out"; then
+  pass_msg "ON10-1 old gh: the short summary says warn, exit 1"
+else
+  fail_msg "ON10-1 old gh: exit $rc"
+  echo "$out" | sed 's/^/    /'
+fi
+
+# ---------------------------------------------------------------------------
 # Case 2: jq present — doctor must emit CHECK: jq_installed status=pass.
 # ---------------------------------------------------------------------------
 echo "Case 2: jq present"

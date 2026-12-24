@@ -129,8 +129,15 @@ hook_named enforce-base-branch.py "$(bash_event 'gh pr create --base main --titl
 next_check - "enforce-base-branch.py reads the project's config" '[ $RC -eq 2 ] && [[ "$OUT" == *staging* ]]'
 hook_named enforce-comment-trust.py "$(bash_event 'gh issue view 1 --json comments')"
 next_check - "enforce-comment-trust.py blocks a raw comment read" '[ $RC -eq 2 ] && [[ "$OUT" == *"BLOCKED: raw "* ]]'
+# It reads the version of Claude Code from AI_AGENT, which an agent's shell has and CI has not.
+AGENT_WAS="${AI_AGENT-}"; unset AI_AGENT
 hook_named enforce-test-timeout.py "$(bash_event 'npm test')"
 next_check - "enforce-test-timeout.py knows the project's test command" '[ $RC -eq 2 ] && [[ "$OUT" == *"BLOCKED: test run without"* ]]'
+export AI_AGENT=claude-code_2-1-326_harness
+hook_named enforce-test-timeout.py "$(bash_event 'npm test')"
+next_check - "... and on a Claude Code that keeps the change it sets the limit" \
+  '[ $RC -eq 0 ] && [ "$(jq -r .hookSpecificOutput.updatedInput.timeout <<<"$OUT")" = 600000 ]'
+AI_AGENT="$AGENT_WAS"; [ -n "$AI_AGENT" ] || unset AI_AGENT
 
 # --- the hand-written files -------------------------------------------------------------
 OUT="$(bash "$NEXT/scripts/fullsend-clear-block-label.sh" 7 8 2>&1)"; RC=$?

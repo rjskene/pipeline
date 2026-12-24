@@ -1,0 +1,4 @@
+docs/execute-issue-plan-design-notes.md
+scripts/derive-pr-title.sh
+skills/execute-issue-plan/SKILL.md
+tests/test-derive-pr-title.sh

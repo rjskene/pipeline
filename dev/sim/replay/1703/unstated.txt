@@ -1,0 +1,43 @@
+tests/test-fullsend-campaign-mode.sh	plan-issue-classify.sh" hint-lint
+tests/test-fullsend-campaign-mode.sh	pipeline:path=D
+tests/test-plan-issue-helpers.sh	plan-issue-classify.sh hint-lint
+tests/test-plan-issue-helpers.sh	%s\n
+tests/test-plan-issue-helpers.sh	$TMP/lint-body.md
+tests/test-plan-issue-helpers.sh	$S/plan-issue-classify.sh
+tests/test-plan-issue-helpers.sh	$4 => rc $2, $3
+tests/test-plan-issue-helpers.sh	$4: want rc $2 '$3', got rc=$RC out=$OUT
+tests/test-plan-issue-helpers.sh	x <!-- pipeline:path-hint=D -->
+tests/test-plan-issue-helpers.sh	HINT-LINT result=refused letter=D
+tests/test-plan-issue-helpers.sh	path-hint=D refused
+tests/test-plan-issue-helpers.sh	x <!-- pipeline:path-hint=z -->
+tests/test-plan-issue-helpers.sh	HINT-LINT result=refused letter=Z
+tests/test-plan-issue-helpers.sh	path-hint=z refused
+tests/test-plan-issue-helpers.sh	x <!-- pipeline:path-hint=B -->
+tests/test-plan-issue-helpers.sh	HINT-LINT result=ok letter=B
+tests/test-plan-issue-helpers.sh	path-hint=B ok
+tests/test-plan-issue-helpers.sh	x no hint
+tests/test-plan-issue-helpers.sh	HINT-LINT result=ok letter=-
+tests/test-plan-issue-helpers.sh	no hint ok
+tests/test-plan-issue-helpers.sh	x \`<!-- pipeline:path-hint=D -->\` y
+tests/test-plan-issue-helpers.sh	path-hint=D only in inline span ok
+tests/test-plan-issue-helpers.sh	x <!-- pipeline:path=D -->
+tests/test-plan-issue-helpers.sh	authoritative path=D ok
+tests/test-plan-issue-helpers.sh	use <!-- pipeline:path=D --> for D
+tests/test-plan-issue-helpers.sh	$TMP/err
+tests/test-plan-issue-helpers.sh	refusal names the authoritative D marker on stderr
+tests/test-plan-issue-helpers.sh	refusal stderr: $(cat 
+tests/test-plan-issue-helpers.sh	hint-lint without a file => exit 2
+tests/test-plan-issue-helpers.sh	hint-lint no arg: rc=$RC
+tests/test-plan-issue-helpers.sh	$(cat 
+tests/test-plan-issue-helpers.sh	hint-lint calls no gh
+tests/test-plan-issue-helpers.sh	hint-lint called gh: $(tr '\n' ';' < 
+tests/test-plan-issue-helpers.sh	plan-issue-classify.sh hint: a rejected letter is reported, not dropped silently
+tests/test-plan-issue-helpers.sh	HINT_PATH=
+tests/test-plan-issue-helpers.sh	HINT_REJECTED=D
+tests/test-plan-issue-helpers.sh	HINT_REJECTED
+tests/test-plan-issue-helpers.sh	path-hint=D => stdout HINT_PATH= + stderr HINT_REJECTED=D
+tests/test-plan-issue-helpers.sh	path-hint=D: out=$OUT err=$(cat 
+tests/test-plan-issue-helpers.sh	x <!-- pipeline:path-hint=A -->
+tests/test-plan-issue-helpers.sh	HINT_PATH=A
+tests/test-plan-issue-helpers.sh	path-hint=A => no HINT_REJECTED
+tests/test-plan-issue-helpers.sh	path-hint=A: out=$OUT err=$(cat 

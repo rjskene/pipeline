@@ -1,0 +1,1 @@
+fix(merge): cleanup-worktree.sh and finish-manual-merge.sh still close an issue whose merged PR is Refs-only

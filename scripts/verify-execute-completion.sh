@@ -393,8 +393,9 @@ fi
 #      block's `branch refs/heads/<...>` line and strip `refs/heads/` to get the
 #      branch name. Read VERBATIM, so any prefix (feature/, fix/, ...) resolves.
 #   2. Secondary — the issue's linked PR head (the worktree may already be torn
-#      down): closedByPullRequestsReferences[0].headRefName, then
-#      `gh pr list --search "linked:<N>" --state open` (mirrors check-ci-fix-loop).
+#      down): closedByPullRequestsReferences[0].headRefName, then the open PR
+#      whose body closes #<N>. Not `--search "linked:<N>"`: GitHub ignores that
+#      qualifier and returns the newest open PRs, whichever issue they are for.
 #   MULTI-ROUND (#1680): an issue that ships in rounds has one worktree per
 #   round. One matching block => its branch, no extra gh call (as before). More
 #   than one => the branch with an OPEN PR (more than one open => stderr warning
@@ -437,8 +438,10 @@ if [ -z "$BRANCH" ]; then
     --jq '.closedByPullRequestsReferences[0].headRefName // empty' 2>/dev/null || true)
 fi
 if [ -z "$BRANCH" ]; then
-  BRANCH=$(gh pr list --repo "$PIPELINE_REPO" --search "linked:$ISSUE" \
-    --state open --json headRefName --jq '.[0].headRefName // empty' 2>/dev/null || true)
+  BRANCH=$(ISSUE="$ISSUE" gh pr list --repo "$PIPELINE_REPO" --state open \
+    --search "$ISSUE in:body" --json headRefName,body \
+    --jq '[.[] | select(.body | test("\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):? +#" + env.ISSUE + "\\b"; "i"))] | .[0].headRefName // empty' \
+    2>/dev/null || true)
 fi
 
 # ---- Stranded: no branch name resolved at all (no worktree AND no linked PR) --
@@ -480,7 +483,7 @@ fi
 # production. It DOES carry `number`; resolve the referenced PR's real state +
 # headRefName via `gh pr view <number>` and require state == OPEN before
 # trusting its head. A CLOSED/MERGED reference is treated as no-PR — falling
-# through to the already open-scoped `gh pr list` fallback (unchanged) and then
+# through to the branch's own open PR (`gh pr list --head`) and then
 # recover-pr — so recover-label can never fire against a stale/closed PR
 # reference (the reported #1258/#1260 gap).
 PR_REF_NUM=$(gh issue view "$ISSUE" --repo "$PIPELINE_REPO" \
@@ -498,7 +501,7 @@ if [ -n "$PR_REF_NUM" ]; then
   fi
 fi
 if [ -z "$PR_HEAD" ]; then
-  PR_HEAD=$(gh pr list --repo "$PIPELINE_REPO" --search "linked:$ISSUE" \
+  PR_HEAD=$(gh pr list --repo "$PIPELINE_REPO" --head "$BRANCH" \
     --state open --json headRefName --jq '.[0].headRefName // empty' 2>/dev/null || true)
 fi
 if [ -z "$PR_HEAD" ]; then

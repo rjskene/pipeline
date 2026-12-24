@@ -1,0 +1,187 @@
+#!/bin/bash
+set -euo pipefail
+
+# Tests for hooks/enforce-test-timeout.py (#1661).
+# A Bash call that runs the test suite or a tests/test*.sh file must carry
+# the Bash tool parameter `timeout >= 600000`; otherwise the harness
+# auto-backgrounds it at 120s. Matching is by argument structure
+# (hooks/command_mask.py), so reads/greps of test files never trip it.
+# Fail-open on any unreadable/malformed event.
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+HOOK="$SCRIPT_DIR/../hooks/enforce-test-timeout.py"
+
+PASS=0
+FAIL=0
+TESTS=0
+
+pass_msg() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
+fail_msg() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
+inc()      { TESTS=$((TESTS + 1)); }
+
+if [ ! -f "$HOOK" ]; then
+  echo "ERROR: hook not found at $HOOK" >&2
+  exit 1
+fi
+
+WORKDIR=$(mktemp -d)
+PROJ=$(mktemp -d)
+trap 'rm -rf "$WORKDIR" "$PROJ"' EXIT
+
+# run_hook <raw-stdin> [extra env assignments...]
+run_hook() {
+  local payload="$1"
+  shift
+  set +e
+  printf '%s' "$payload" | env -u PIPELINE_TEST_CMD -i HOME="$HOME" PATH="/usr/bin:/bin" \
+    CLAUDE_PROJECT_DIR="$PROJ" "$@" \
+    python3 "$HOOK" >"$WORKDIR/out" 2>"$WORKDIR/err"
+  local rc=$?
+  set -e
+  echo "$rc"
+}
+
+# payload <command> [timeout-json-value|-] [run_in_background-json-value]
+payload() {
+  local cmd="$1" to="${2:--}" bg="${3:-}"
+  local ti
+  ti=$(jq -nc --arg c "$cmd" '{command:$c}')
+  if [ "$to" != "-" ]; then
+    ti=$(jq -c --argjson t "$to" '. + {timeout:$t}' <<<"$ti")
+  fi
+  if [ -n "$bg" ]; then
+    ti=$(jq -c --argjson b "$bg" '. + {run_in_background:$b}' <<<"$ti")
+  fi
+  jq -nc --argjson ti "$ti" '{tool_name:"Bash", tool_input:$ti}'
+}
+
+expect_rc() {
+  local want="$1" label="$2" raw="$3"
+  shift 3
+  inc
+  local rc
+  rc=$(run_hook "$raw" "$@")
+  if [ "$rc" != "$want" ]; then
+    fail_msg "$label: expected rc=$want got rc=$rc err=$(cat "$WORKDIR/err")"
+    return 0
+  fi
+  if [ "$want" = "2" ] && ! grep -q "timeout: 600000" "$WORKDIR/err"; then
+    fail_msg "$label: deny stderr lacks 'timeout: 600000': $(cat "$WORKDIR/err")"
+    return 0
+  fi
+  pass_msg "$label"
+}
+
+# shellcheck disable=SC2016  # literal $VARS are test payload, not expansions
+DENY_CMDS=(
+  'bash scripts/run-test-suite.sh'
+  'bash "${CLAUDE_PLUGIN_ROOT}/scripts/run-test-suite.sh" --chunk 1/4'
+  'bash tests/test-foo.sh'
+  './tests/test_bar.sh'
+  'timeout 600 bash /abs/wt/tests/test-x.sh </dev/null && git commit -m x'
+  'cd /x && bash tests/test-a.sh 2>&1'
+  'bash -c "bash tests/test-a.sh"'
+  'eval "$PIPELINE_TEST_CMD"'
+  '$PIPELINE_TEST_CMD'
+)
+
+echo "Task 1: deny matrix (no timeout)"
+for c in "${DENY_CMDS[@]}"; do
+  expect_rc 2 "deny no-timeout: $c" "$(payload "$c")"
+done
+
+echo "Task 1: deny with too-small timeout"
+expect_rc 2 "deny timeout=120000: bash scripts/run-test-suite.sh" \
+  "$(payload 'bash scripts/run-test-suite.sh' 120000)"
+
+echo "Task 1: allow matrix (timeout: 600000)"
+for c in "${DENY_CMDS[@]}"; do
+  expect_rc 0 "allow timeout=600000: $c" "$(payload "$c" 600000)"
+done
+
+echo "Task 1: allow run_in_background without timeout"
+expect_rc 0 "allow run_in_background" \
+  "$(payload 'bash scripts/run-test-suite.sh' - true)"
+
+echo "Task 1: allow non-test commands"
+HEREDOC_CMD=$'cat > /tmp/x.sh <<\'EOF\'\nbash tests/test-a.sh\nEOF'
+ALLOW_CMDS=(
+  'cat tests/test-foo.sh'
+  'grep -n x tests/test-a.sh'
+  'git add tests/test-a.sh'
+  'sed -n 1,5p scripts/run-test-suite.sh'
+  'echo "bash tests/test-a.sh"'
+  "$HEREDOC_CMD"
+  'ls'
+  'bash -c "cat /abs/tests/test-a.sh"'
+  'sh -c "wc -l scripts/run-test-suite.sh"'
+  'bash -lc "grep -n x /abs/tests/test_b.sh"'
+  'bash -n tests/test-a.sh'
+)
+for c in "${ALLOW_CMDS[@]}"; do
+  expect_rc 0 "allow: ${c//$'\n'/\\n}" "$(payload "$c")"
+done
+
+echo "Task 1: fail-open"
+expect_rc 0 "fail-open: empty stdin" ''
+expect_rc 0 "fail-open: malformed JSON" '{not json'
+expect_rc 0 "fail-open: missing tool_input" '{"tool_name":"Bash"}'
+expect_rc 0 "fail-open: non-numeric timeout" \
+  "$(payload 'bash tests/test-foo.sh' '"abc"')"
+expect_rc 0 "fail-open: unterminated quote" \
+  "$(payload "bash tests/test-foo.sh 'unterminated")"
+
+echo "Task 2: configured PIPELINE_TEST_CMD (pipeline.config)"
+printf 'PIPELINE_TEST_CMD="npm test"\n' >"$PROJ/pipeline.config"
+expect_rc 2 "config deny: npm test" "$(payload 'npm test')"
+expect_rc 2 "config deny: npm test -- --watch=false" "$(payload 'npm test -- --watch=false')"
+expect_rc 0 "config allow: npm install" "$(payload 'npm install')"
+expect_rc 0 "config allow: npm test with timeout=600000" "$(payload 'npm test' 600000)"
+
+echo "Task 2: env PIPELINE_TEST_CMD overrides config"
+expect_rc 2 "env deny: make check" "$(payload 'make check')" PIPELINE_TEST_CMD='make check'
+expect_rc 0 "env override: npm test no longer matched" "$(payload 'npm test')" PIPELINE_TEST_CMD='make check'
+rm -f "$PROJ/pipeline.config"
+
+# #1708: a test run backgrounded with a bare `&` whose stdout goes to a
+# file returns at once, so it needs no timeout - but only when every command
+# after it is instant (echo/printf/true/:). Each deny case differs from an
+# allow case in one property (no stdout file, `&&`, a non-instant follower,
+# a second foreground test, or nesting inside `bash -c`).
+echo "Task 2: backgrounded-to-file shape"
+# shellcheck disable=SC2016  # literal $VARS are test payload, not expansions
+BG_ALLOW_CMDS=(
+  'bash scripts/run-test-suite.sh > .claude/scratch/suite.log 2>&1 &'
+  'nohup bash tests/test-a.sh >/tmp/a.log 2>&1 & echo started'
+  'bash scripts/run-test-suite.sh &> .claude/scratch/s.log &'
+  'bash scripts/run-test-suite.sh > s.log 2>&1 & echo started'
+  'bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-test-suite.sh > "$OUT/s.log" 2>&1 &'
+)
+for c in "${BG_ALLOW_CMDS[@]}"; do
+  expect_rc 0 "bg allow: $c" "$(payload "$c")"
+done
+# shellcheck disable=SC2016  # literal $VARS are test payload, not expansions
+BG_DENY_CMDS=(
+  'bash scripts/run-test-suite.sh &'
+  'bash scripts/run-test-suite.sh 2> err.log &'
+  'bash scripts/run-test-suite.sh > s.log 2>&1 && echo done'
+  'bash scripts/run-test-suite.sh > s.log 2>&1 & wait'
+  'bash scripts/run-test-suite.sh > s.log 2>&1 & bash scripts/wait-for-sentinel.sh s.log RESULT'
+  'bash scripts/run-test-suite.sh > s.log 2>&1 & "${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh" s.log RESULT'
+  'bash tests/test-a.sh > a.log 2>&1 & while ! grep -q RESULT a.log; do sleep 5; done'
+  'bash tests/test-a.sh > a.log 2>&1 & sleep 300'
+  'bash tests/test-a.sh > a.log 2>&1 & fg'
+  'bash tests/test-a.sh > a.log 2>&1 & tail --pid=$! -f a.log'
+  'bash tests/test-a.sh > a.log 2>&1 & bash tests/test-b.sh'
+  'bash -c "bash tests/test-a.sh > a.log 2>&1 &"'
+  '(bash tests/test-a.sh > a.log 2>&1 &)'
+  'bash tests/test-a.sh > $(mktemp) 2>&1 &'
+  'cd /x && bash tests/test-a.sh 2>&1'
+)
+for c in "${BG_DENY_CMDS[@]}"; do
+  expect_rc 2 "bg deny: $c" "$(payload "$c")"
+done
+
+echo ""
+echo "Results: $PASS passed, $FAIL failed, $TESTS total"
+[ "$FAIL" -eq 0 ]

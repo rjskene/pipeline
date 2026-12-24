@@ -408,6 +408,75 @@ expect allow "ZC23 another subcommand" "$PROJ" 'gh pr -R o/r view edit -B main'
 expect allow "ZC24 a repo called edit" "$PROJ" 'gh pr -R edit list --base main'
 expect allow "ZC25 legacy scan, another subcommand" "$PROJ" "gh pr -R o/r list --base main # don${Q}t"
 
+echo "Case ZD: gh pr new, the alias of gh pr create"
+for end in '' " # don${Q}t"; do
+  n="ZD${end:+ legacy scan,}"
+  expect deny "$n --base main" "$PROJ" "gh pr new --base main --title T$end"
+  expect deny "$n without a base" "$PROJ" "gh pr new --title T$end"
+  expect deny "$n -R before it" "$PROJ" "gh pr -R o/r new --title T$end"
+  expect allow "$n --base staging" "$PROJ" "gh pr new --base staging --title T$end"
+done
+expect allow "ZD release lane" "$PROJ" 'gh pr new --base main --head staging --title T'
+expect allow "ZD the words in a quoted text" "$PROJ" 'git commit -m "docs: gh pr new --base main is refused"'
+
+echo "Case ZE: a command substitution in double quotes, or in backticks"
+B='`'
+for form in 'echo "$(@)"' 'echo "a $(true) b $(@) c"' 'echo "$(echo "$(@)")"' 'echo "${x:-$(@)}"' 'x=$(@)' \
+    "echo $B@$B" "echo \"$B@$B\"" "echo \"it's $B@$B\"" "echo \"\$(echo $B@$B)\"" "echo \"\$(bash -c '@')\""; do
+  expect deny "ZE $form, edit" "$PROJ" "${form/@/gh pr edit 1 --base main}"
+  expect deny "ZE $form, create without a base" "$PROJ" "${form/@/gh pr create --title T}"
+  expect allow "ZE $form, an accepted base" "$PROJ" "${form/@/gh pr create --base staging --title T}"
+done
+# The same words where the shell runs nothing.
+C='gh pr edit 1 --base main'
+expect allow "ZE single quotes" "$PROJ" "git commit -m 'refuse $B$C$B and \$($C)'"
+expect allow "ZE escaped in double quotes" "$PROJ" "git commit -m \"refuse \\$B$C\\$B and \\\$($C)\""
+expect allow "ZE double quotes without a substitution" "$PROJ" "git commit -m \"refuse $C\""
+expect allow "ZE quoted inside a substitution" "$PROJ" "echo \"\$(grep -c '$B$C$B' f)\""
+expect allow "ZE a heredoc body" "$PROJ" "gh pr create --base staging --title T --body \"\$(cat <<'EOF'"$'\n'"Refuses $B$C$B and \"\$($C)\", don${Q}t worry."$'\nEOF\n)"'
+expect allow "ZE a heredoc body of an interpreter" "$PROJ" "python3 - <<'PY'"$'\n'"print(\"$B$C$B\")"$'\nPY'
+
+echo "Case ZF: a line break inside gh pr edit, legacy scan"
+for cr in '' $'\r'; do for sep in " \\$cr"$'\n' "\\$cr"$'\n ' " \\$cr"$'\n  \\'"$cr"$'\n  '; do
+  n="ZF $(printf %q "$sep")"
+  expect deny "$n between pr and edit" "$PROJ" "gh pr${sep}edit 1 --base main # don${Q}t"
+  expect deny "$n between gh and pr" "$PROJ" "gh${sep}pr edit 1 --base main # don${Q}t"
+  expect deny "$n between --base and its value" "$PROJ" "gh pr edit 1 --base${sep}main # don${Q}t"
+  expect allow "$n an accepted base" "$PROJ" "gh pr${sep}edit 1 --base${sep}staging # don${Q}t"
+done; done
+expect allow "ZF another subcommand" "$PROJ" $'gh pr \\\n  view 1 --base main'" # don${Q}t"
+
+echo "Case ZG: commands in the text given to a shell, in heredocs, after a case pattern"
+OK='gh pr create --base staging --title T'
+# @ is the command; every form runs it.
+for form in "bash -c 'echo $B@$B'" "eval 'echo $B@$B'" "bash -euo pipefail -c 'echo \"\$(@)\"'" "x=\$(sh -c 'echo $B@$B')" 'bash -c "echo \"\$(@)\""' 'eval "echo \`@\`"' \
+    $'bash <<\'EOF\'\necho "$(@)"\nEOF' $'bash -s -- a <<\'E-F\'\necho `@`\nE-F' $'echo "$(bash <<\'EOF\'\n@\nEOF\n)"' \
+    $'bash <<EOF\necho "\\$(@)"\nEOF' $'cat <<EOF\nit\'s "$(@)"\nEOF' $'cat <<-EOF\n\t`@`\n\tEOF' \
+    $'echo "$(cat <<EOF\n\'$(@)\'\nEOF\n)"' $'bash -c \'cat <<EOF\n$(@)\nEOF\'' $'cat <<END-BODY\na\nEND-BODY\n@' \
+    $'git commit -m "$(cat <<\'M-1\'\nx\nM-1)" && @' $'git commit -m "$(cat <<EOF\nx\nEOF )" && @' $'echo "`cat <<\'A-B\'\nx\nA-B`"\n@' \
+    $'echo "$(cat <<A.B\n$(@)\nA.B)"' $'cat <<\'M-1\'\nM-1)\nit\'s\nM-1\n@' $'cat <(cat <<\'M-1\'\nx\nM-1); @' \
+    $'echo "$(cat <<\'A\'\nx\nA)$(cat <<\'B\'\ny\nB)" && @' $'echo "$(true "# $(cat <<\'A\'\nit\'s\nA)")" | @' \
+    $'echo "$(case y in x) cat <<\'EOF\'\nesac\nEOF\n;; y) @;; esac)"' \
+    'echo "$(case x in x) @;; esac)"' 'echo "$(true; case "$1" in a) true;; b|c) @;; esac)"' '\@' 'echo "$(\@)"'; do
+  expect deny "ZG $(printf %q "$form")" "$PROJ" "${form/@/$C}"
+  expect allow "ZG $(printf %q "$form"), an accepted base" "$PROJ" "${form/@/$OK}"
+done
+# The same shapes where the shell runs nothing.
+for form in $'gh pr create --base staging --title T --body "$(cat <<\'END-BODY\'\nRefuses `@` and "$(@)".\nEND-BODY\n)"' \
+    $'git commit -m "$(cat <<\'COMMIT-MSG\'\ndocs: say what\n@\nneeds\nCOMMIT-MSG)"' $'gh pr create --base staging --body "$(cat <<\'PR.BODY\'\n@\nPR.BODY)"' \
+    $'echo "`cat <<\'A-B\'\n@\nA-B`"' $'git commit -m "$(cat <<\'EOF\'\n@\nEOF)"' $'git commit -m "$(\n  cat <<-\'E-F\'\n\t@\n\tE-F )"' \
+    $'cat <<\'E-F\'\nE-F)\n@\nE-F' $'(cat <<\'E-F\'\nE-F)\n@\nE-F\n)' $'cat <(cat <<\'E-F\'\n@\nE-F)' $'echo "`cat <<\'A-B\'\nA-B)\n@\nA-B`"' \
+    $'echo "$(cat <<\'A\'\n@\nA)$(cat <<\'B-C\'\n@\nB-C)"' $'echo "$( (cat <<\'A-B\'\n@\nA-B) )"' \
+    $'git commit -m "$(cat <<\'EOF\'\ncase "$kind" in create) @ is refused\nEOF\n)"\ncase "$?" in 0) echo committed;; *) echo failed;; esac' \
+    $'gh pr comment 5 --body "$(cat <<\'EOF\'\nThe test has\ncase "$1" in a) true;;\nand then @ is refused\nEOF\n)"; echo done with esac' \
+    $'cat <<"END.BODY" > f\n`@`\nEND.BODY' "bash -c 'grep \"\\$B@\\$B\" f'" "bash f.sh -c 'refuse $B@$B'" "bash -c 'echo '\\''refuse $B@$B'\\'''" "bash -c 'true' 'refuse $B@$B'" \
+    "eval 'grep \"\\$B@\\$B\" f'" $'bash <<\'EOF\'\ngrep \'`@` $(@)\' f\nEOF' $'echo "$(python3 - <<\'PY\'\n@\nPY\n)"' $'echo `cat <<\'EOF\'\n@\nEOF`' $'bash f.sh <<\'EOF\'\nRefuse `@`.\nEOF' \
+    $'bash -c "cat > f" <<\'EOF\'\nRefuse `@`.\nEOF' $'cat <<EOF\nRefuse \\`@\\` and \\$(@), "@".\nEOF' \
+    $'git commit -m \'a cat <<EOF text:\n$(@)\nEOF\nb\'' $'echo "$(case x in x) true;; esac)" "refuse @"' \
+    'echo "$(grep case x in f) refuse @"' 'echo "$(echo case x in f) refuse; @"' 'echo \@' "echo '\\@'" $'git commit -m \'cat <<E-F\n`@`\nE-F\''; do
+  expect allow "ZG nothing runs: $(printf %q "$form")" "$PROJ" "${form//@/$C}"
+done
+
 echo "Case AA: PIPELINE_NEXT_BRANCH names another branch"
 P=$(next_proj aa 'PIPELINE_NEXT_BRANCH="v5"  # note')
 expect allow "AA1 --base v5" "$P" 'gh pr create --base v5 --title T'

@@ -1,0 +1,53 @@
+diff --git a/scripts/auto-merge-gate.sh b/scripts/auto-merge-gate.sh
+index 5b56869cfbf4f2aeba62e9475082d7c6b7ab720f..bd582f1fc4a094051ddb1dd17ca4cfa60dab2fe2 100644
+--- a/scripts/auto-merge-gate.sh
++++ b/scripts/auto-merge-gate.sh
+@@ -13,9 +13,11 @@
+ #         mergeStateStatus.
+ #       - The verdict source is the LAST PR comment with a line starting
+ #         `## Evaluation` or `## PR Evaluation` ($_AMG_EVAL_JQ; never
+-#         `## Plan Evaluation`). No such comment, or one without a
+-#         `**Verdict:** Approved|Flagged…|Revise|Reject` line => no-verdict
+-#         (non-green, fails closed); a non-Approved verdict => block-verdict.
++#         `## Plan Evaluation`). The verdict must be exactly one token
++#         (`Approved`, `Flagged…`, `Revise`, `Reject`). No such comment, one
++#         without such a `**Verdict:**` line, or a `|`-joined / unedited
++#         template value (`Approved|Flagged`) => no-verdict (non-green,
++#         fails closed); a non-Approved verdict => block-verdict.
+ #       - block-cage-tests-diff (#1304) fires when the PR touches a
+ #         tests/test-cage-invariant-*.sh file with any status other than
+ #         `added`: a PR that modifies, removes, or renames a
+@@ -127,8 +129,8 @@ auto_merge_should_fire() {
+     verdict=$(gh pr view "$pr" --repo "$PIPELINE_REPO" --json comments \
+       --jq "$_AMG_EVAL_JQ" \
+       2>/dev/null \
+-      | grep -oE '\*\*Verdict:\*\* (Approved|Flagged[^[:space:]]*|Revise|Reject)' \
+-      | head -1 | awk '{print $2}')
++      | grep -oE '\*\*Verdict:\*\* (Approved|Flagged[^[:space:]|]*|Revise|Reject)([[:space:]]|$)' \
++      | head -1 | awk '{print $2}' | tr -d '\r')
+     if [ -z "$verdict" ]; then
+       echo no-verdict
+       return 1
+diff --git a/tests/test-auto-merge-greenlight.sh b/tests/test-auto-merge-greenlight.sh
+index 7d49a7d649f504bff6efdd95268539a4dbfe9b7a..036f9c649532dab91841e28e6a81d39bed130163 100755
+--- a/tests/test-auto-merge-greenlight.sh
++++ b/tests/test-auto-merge-greenlight.sh
+@@ -236,6 +236,18 @@ check "(b) eval comment without Verdict line" "no-verdict" "$(run_gate)"
+ # (b2) unrecognized verdict token => no-verdict.
+ export GH_EVAL_BODY="$(make_eval Approve)"
+ check "(b2) unrecognized verdict token" "no-verdict" "$(run_gate)"
++# (b3) unedited template line 'Approved|Flagged' => no-verdict (#1706).
++export GH_EVAL_BODY="$(make_eval 'Approved|Flagged')"
++check "(b3) unedited template 'Approved|Flagged'" "no-verdict" "$(run_gate)"
++# (b4) reversed template 'Flagged|Approved' => no-verdict (#1706).
++export GH_EVAL_BODY="$(make_eval 'Flagged|Approved')"
++check "(b4) 'Flagged|Approved'" "no-verdict" "$(run_gate)"
++# (b5) no token boundary 'Approvedx' => no-verdict (#1706).
++export GH_EVAL_BODY="$(make_eval Approvedx)"
++check "(b5) 'Approvedx' (no token boundary)" "no-verdict" "$(run_gate)"
++# (b6) CRLF body with a bare Approved => green (regression guard for the anchor).
++export GH_EVAL_BODY="$(printf '## Evaluation\r\n\r\n**Verdict:** Approved\r\n')"
++check "(b6) CRLF 'Approved'" "green" "$(run_gate)"
+ # (c) ## PR Evaluation + Approved => green.
+ export GH_EVAL_BODY="$(printf '## PR Evaluation\n\n**Verdict:** Approved\n')"
+ check "(c) ## PR Evaluation Approved" "green" "$(run_gate)"

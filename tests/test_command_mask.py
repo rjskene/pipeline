@@ -30,7 +30,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "hooks"))
 
-from command_mask import mask_command, segments, head_index  # noqa: E402
+from command_mask import (  # noqa: E402
+    mask_command, mask_heredoc_bodies, segments, substitutions, head_index)
 
 
 class TestMaskCommand(unittest.TestCase):
@@ -54,6 +55,25 @@ class TestMaskCommand(unittest.TestCase):
         self.assertEqual(lines[0], "cat > t.sh <<'   '")
         self.assertEqual(lines[1], " " * len(src_lines[1]))
         self.assertEqual(lines[2], "EOF")
+
+    # (b2) within a substitution its `)` or backtick may follow the delimiter,
+    #      as bash reads it; elsewhere such a line is part of the body.
+    def test_b2_terminator_that_ends_the_substitution(self):
+        for src, want in [
+            ("a \"$(cat <<'M-1'\nx y\nM-1)\" && b", "a \"$(cat <<'M-1'\n   \nM-1)\" && b"),
+            ('a "$(cat <<M-1\nx\nM-1 )"\nb', 'a "$(cat <<M-1\n \nM-1 )"\nb'),
+            ('a "`cat <<M.1\nM.1)\nM.1`" b', 'a "`cat <<M.1\n    \nM.1`" b'),
+            ("a <(cat <<M\nx\nM) b", "a <(cat <<M\n \nM) b"),
+            ("cat <<M\nM)\nit's\nM\nb", "cat <<M\n  \n    \nM\nb"),
+            ("(cat <<M\nM)\nx\nM\n) b", "(cat <<M\n  \n \nM\n) b"),
+            ('a "$(cat <<A <<B\nx\nA\ny\nB)$(cat <<C\nz\nC)" b',
+             'a "$(cat <<A <<B\n \nA\n \nB)$(cat <<C\n \nC)" b'),
+        ]:
+            self.assertEqual(mask_heredoc_bodies(src), want, src)
+        # What dev/hooks/session-guard.py reads: one segment, no merge in it.
+        words = [w for _, w in segments("gh pr comment 5 --body \"$(cat <<'N-1'\ngh pr merge 5\nN-1)\"")]
+        self.assertEqual([w[:3] for w in words], [["gh", "pr", "comment"]])
+        self.assertNotIn("merge", words[0][-1])
 
     # (c) a shell-headed segment keeps its quoted operands visible — they are
     #     executed, so a downstream regex must still see them.
@@ -118,6 +138,36 @@ class TestSegments(unittest.TestCase):
         src = 'echo "line1 \\\nline2"'
         words = [w for _, w in segments(src)][0]
         self.assertEqual(words, ["echo", "line1 \\\nline2"])
+
+
+class TestSubstitutions(unittest.TestCase):
+    def test_what_the_shell_runs(self):
+        for src, want in [
+            ('echo "$(a b)" $(c)', ["a b", "c"]),
+            ('echo "`a b`" `c`', ["a b", "c"]),
+            ('echo "$(a "$(b)")"', ["b", 'a "$(b)"']),
+            ("echo `a \\`b\\``", ["a `b`", "b"]),
+            ('echo "$( (a) ; b)"', [" (a) ; b"]),
+            ('echo "$(a \')\' b)"', ["a ')' b"]),
+            ("echo \"it's $(a)\"", ["a"]),
+            ('echo "$(a', ["a"]),
+            ("bash -c 'echo `a`'", ["a"]),
+            ("eval 'echo \"$(a)\"'", ["a"]),
+            ('bash -c "echo \\"\\$(a)\\" \\`b\\`"', ["a", "b"]),
+            ("bash -c 'cat <<EOF\n$(a)\nEOF\n'", ["a"]),
+            ("bash <<'E-F'\necho `a`\nE-F", ["echo `a`\n", "a"]),
+            ("cat <<EOF\n\"$(a)\" '`b`' \\$(c)\nEOF", ["a", "b"]),
+            ('echo "$(case x in x) a;; esac)" b', ["case x in x) a;; esac"]),
+            ('echo "$(cat <<E\ncase x in x) a\nE\n)" b; echo esac', ["cat <<E\n              \nE\n"]),
+        ]:
+            self.assertEqual(substitutions(src), want, src)
+
+    def test_what_it_does_not_run(self):
+        for src in ["echo '$(a) `b`'", 'echo "\\$(a) \\`b\\`"', "echo $'\\'$(a)'",
+                    "cat <<'EOF'\n$(a) `b`\nEOF", "python3 - <<'PY'\n`b`\nPY",
+                    "cat <<'E-F'\n`b`\nE-F", "bash f <<'EOF'\n`b`\nEOF", "echo 'cat <<EOF\n`b`\nEOF\n'",
+                    "bash -c 'echo '\\''`b`'\\'''"]:
+            self.assertEqual(substitutions(src), [], src)
 
 
 class TestHeadIndex(unittest.TestCase):

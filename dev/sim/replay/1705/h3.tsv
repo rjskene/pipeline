@@ -1,0 +1,3 @@
+tests/test-cleanup-worktree-refs-only.sh	1	0
+tests/test-finish-manual-merge.sh	1	0
+tests/test-pr-closes-issue.sh	1	0

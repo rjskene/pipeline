@@ -1,0 +1,27 @@
+diff --git a/lib/validate.sh b/lib/validate.sh
+index d54578b..9763fb1 100644
+--- a/lib/validate.sh
++++ b/lib/validate.sh
+@@ -47,7 +47,7 @@ validate_status() {
+ # A task id is a positive integer, exactly as minted by store_next_id.
+ validate_id() {
+   local id="$1"
+-  if [[ "$id" =~ [0-9]+ ]]; then
++  if [[ "$id" =~ ^[1-9][0-9]*$ ]]; then
+     return 0
+   fi
+   validate__reject "invalid id: '$id' (expected a positive integer)"
+diff --git a/tests/case-validate.sh b/tests/case-validate.sh
+index f38cf19..31c95bb 100755
+--- a/tests/case-validate.sh
++++ b/tests/case-validate.sh
+@@ -37,6 +37,9 @@ check validate_id 1 0 "id 1 is accepted"
+ check validate_id 4711 0 "id 4711 is accepted"
+ check validate_id abc 2 "a purely alphabetic id is rejected"
+ check validate_id "" 2 "an empty id is rejected"
++check validate_id 1x 2 "a digit followed by a letter is rejected"
++check validate_id 12abc 2 "digits followed by letters are rejected"
++check validate_id " 3" 2 "an id with a space is rejected"
+ 
+ check validate_tags "docs,ops" 0 "a comma-separated tag list is accepted"
+ check validate_tags "" 0 "an empty tag list is accepted"

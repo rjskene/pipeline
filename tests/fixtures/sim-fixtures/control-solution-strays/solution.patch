@@ -1,0 +1,14 @@
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,4 @@
+ # calibctl
++a new line
+ 
+ A tiny task ledger in bash. Add a task, list what is open, complete it, print a
+--- a/docs/usage.md
++++ b/docs/usage.md
+@@ -1,3 +1,4 @@
+ # Using calibctl
++a new line
+ 
+ `calibctl` is a single-file bash entrypoint. Nothing to install: clone the

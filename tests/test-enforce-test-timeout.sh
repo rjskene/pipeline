@@ -7,6 +7,8 @@ set -euo pipefail
 # auto-backgrounds it at 120s. Matching is by argument structure
 # (hooks/command_mask.py), so reads/greps of test files never trip it.
 # Fail-open on any unreadable/malformed event.
+# run_hook starts the hook without AI_AGENT, so it rejects; the ON6 cases pass
+# one, and from Claude Code 2.1.326 on the hook sets the limit instead.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 HOOK="$SCRIPT_DIR/../hooks/enforce-test-timeout.py"
@@ -113,6 +115,14 @@ for phrase in 'whole call was rejected' 'nothing in it ran'; do
   else
     fail_msg "deny message lacks '$phrase': $(cat "$WORKDIR/err")"
   fi
+done
+
+echo "A heredoc whose end has the ) of its substitution on the same line"
+for end in MSG-1 MSG.1 EOF; do
+  expect_rc 2 "deny a test run after a heredoc that ends in $end)" \
+    "$(payload "git commit -m \"\$(cat <<'$end'"$'\nx\n'"$end)\" && bash tests/test-foo.sh")"
+  expect_rc 0 "allow the same text within it" \
+    "$(payload "git commit -m \"\$(cat <<'$end'"$'\nbash tests/test-foo.sh\n'"$end)\"")"
 done
 
 echo "Task 1: allow matrix (timeout: 600000)"
@@ -226,6 +236,93 @@ BG_DENY_CMDS=(
 for c in "${BG_DENY_CMDS[@]}"; do
   expect_rc 2 "bg deny: $c" "$(payload "$c")"
 done
+
+# expect_set <label> <raw> <AI_AGENT>: exit 0, nothing on stderr, and one object that keeps
+# every field of the input, sets the limit and decides nothing about permission.
+expect_set() {
+  local rc
+  inc
+  rc=$(run_hook "$2" "AI_AGENT=$3")
+  if [ "$rc" = 0 ] && [ ! -s "$WORKDIR/err" ] && [ "$(jq -s length "$WORKDIR/out")" = 1 ] \
+      && jq -e --argjson in "$2" '(keys == ["hookSpecificOutput"]) and (.hookSpecificOutput
+        | .hookEventName == "PreToolUse" and .updatedInput == ($in.tool_input + {timeout: 600000})
+          and (.additionalContext | contains("600000")) and (keys == ["additionalContext", "hookEventName", "updatedInput"]))' \
+        "$WORKDIR/out" >/dev/null; then
+    pass_msg "$1"
+  else
+    fail_msg "$1: rc=$rc out=$(cat "$WORKDIR/out") err=$(cat "$WORKDIR/err")"
+  fi
+}
+# expect_silent <label> <raw>: a call that passes today passes unchanged on a new version.
+expect_silent() {
+  local rc
+  inc
+  rc=$(run_hook "$2" AI_AGENT="$NEW")
+  if [ "$rc" = 0 ] && [ ! -s "$WORKDIR/out" ] && [ ! -s "$WORKDIR/err" ]; then pass_msg "$1"
+  else fail_msg "$1: rc=$rc out=$(cat "$WORKDIR/out") err=$(cat "$WORKDIR/err")"; fi
+}
+NEW=claude-code_2-1-326_harness
+RUN='bash tests/test-a.sh'
+FULL=$(jq -c '.tool_input += {description: "run a test", dangerouslyDisableSandbox: true}' <<<"$(payload "$RUN" - false)")
+
+echo "A Claude Code that keeps a hook's change: the limit is set"
+expect_set "ON6-1 2.1.326, no limit: it is set and every other field stays" "$FULL" "$NEW"
+expect_set "ON6-2 a limit of 300000 is raised" "$(payload "$RUN" 300000)" "$NEW"
+expect_set "ON6-3 a new major version, seen from an agent" "$(payload "$RUN")" claude-code_3-0-0_agent
+expect_set "ON6-3 a version with nothing after it" "$(payload "$RUN")" claude-code_2-2-0
+echo "Any other: rejected with the message of today"
+expect_rc 2 "ON6-4 2.1.325 rejects" "$FULL" AI_AGENT=claude-code_2-1-325_harness
+inc
+if [ ! -s "$WORKDIR/out" ] && grep -qF 'BLOCKED: test run without Bash timeout >= 600000' "$WORKDIR/err"; then
+  pass_msg "ON6-4 ... and prints no change"
+else
+  fail_msg "ON6-4 ... out=$(cat "$WORKDIR/out") err=$(cat "$WORKDIR/err")"
+fi
+for agent in claude-code_x '' other_2-1-400_x claude-code_2-1-3260x; do
+  expect_rc 2 "ON6-5 AI_AGENT='$agent' rejects" "$FULL" "AI_AGENT=$agent"
+done
+# expect_reject <label> <raw> [ENV=VAL...]: rejected on a new version, as on an old one.
+expect_reject() {
+  local rc
+  inc
+  rc=$(run_hook "$2" AI_AGENT="$NEW" "${@:3}")
+  if [ "$rc" = 2 ] && [ ! -s "$WORKDIR/out" ] && grep -qF 'BLOCKED: test run without Bash timeout >= 600000' "$WORKDIR/err"; then
+    pass_msg "$1"
+  else fail_msg "$1: rc=$rc out=$(cat "$WORKDIR/out") err=$(cat "$WORKDIR/err")"; fi
+}
+# with <JSON of one more field>: a test run whose input holds it
+with() { printf '{"tool_name":"Bash","tool_input":{"command":"%s",%s}}' "$RUN" "$1"; }
+echo "The call that goes back is the one that came in, or it is rejected"
+WIDE='{"tool_name":"Bash","tool_input":{"command":"git commit -m \"fix: limit — done ✓ 😀\" && bash tests/test-a.sh","description":"café"}}'
+expect_set "ON6-11 characters outside ASCII, read as UTF-8, come back equal" "$WIDE" "$NEW"
+expect_set "ON6-11 the same characters as JSON escapes" "$(jq -ac . <<<"$WIDE")" "$NEW"
+for encoding in cp1252 latin-1 ascii:surrogateescape; do
+  expect_reject "ON6-12 the same, read as $encoding, is rejected" "$(tr -d '✓😀' <<<"$WIDE")" PYTHONIOENCODING=$encoding
+done
+expect_reject "ON6-12 a call in ASCII, read as cp1252, is rejected too" "$FULL" PYTHONIOENCODING=cp1252
+expect_reject "ON6-13 half a surrogate pair" "$(with '"description":"\ud83d"')"
+expect_reject "ON6-13 half a surrogate pair in the name of a field" "$(with '"\udc00":1')"
+expect_reject "ON6-13 a byte that is no UTF-8" "$(with $'"description":"\xff"')"
+expect_reject "ON6-14 a whole number that a double cannot hold" "$(with '"other":{"list":[9007199254740993]}')"
+expect_reject "ON6-14 a number that is too large" "$(with '"other":1e999')"
+expect_reject "ON6-14 a value that is no number" "$(with '"other":NaN')"
+expect_set "ON6-15 nested values come back equal" "$(with '"other":{"list":[1,-2.5,1e10,true,null,""]}')" "$NEW"
+echo "What passes today passes unchanged"
+expect_silent "ON6-6 a call with the limit" "$(payload "$RUN" 600000)"
+expect_silent "ON6-7 a call in the background" "$(payload "$RUN" - true)"
+expect_silent "ON6-8 a command that runs no test" "$(payload 'cat tests/test-a.sh')"
+expect_silent "ON6-9 a test left behind with & and a log file" "$(payload "$RUN > a.log 2>&1 & echo started")"
+expect_silent "ON6-9 a timeout that is no number" "$(payload "$RUN" '"abc"')"
+expect_silent "ON6-9 an event it cannot read" '{not json'
+
+echo "A denial is logged; a set limit is not"
+log_lines() { find "$PROJ/.claude/logs" -type f -exec cat {} + 2>/dev/null | wc -l; }
+rm -rf "$PROJ/.claude"; mkdir -p "$PROJ/.claude/logs"
+run_hook "$FULL" AI_AGENT="$NEW" PIPELINE_LOGS_ENABLED=true >/dev/null; SET_LINES=$(log_lines)
+run_hook "$FULL" PIPELINE_LOGS_ENABLED=true >/dev/null; DENY_LINES=$(log_lines)
+inc
+if [ "$SET_LINES" = 0 ] && [ "$DENY_LINES" -gt 0 ]; then pass_msg "ON6-10 the log holds the denial alone"
+else fail_msg "ON6-10 log lines: set=$SET_LINES deny=$DENY_LINES"; fi
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed, $TESTS total"

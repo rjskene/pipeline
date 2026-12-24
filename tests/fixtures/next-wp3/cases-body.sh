@@ -460,6 +460,9 @@ next_check - "and stderr names each of those cases" \
 next_check - "the validator finds the run's cases with the same lines as next-post-eval.sh" \
   '[ -n "$READER" ] && diff <(sed "s/in_issue/run/g; s/^section=\"\"\$//; s/<<<\"\$issue_body\"/<<<\"\$body\"/; s/^ *//; /^\$/d" <<<"$READER") \
     <(sed -n "/^outside_fences() {\$/,/^}\$/p; /^trim() {/p; /^read_as_run() {\$/,/^}\$/p" "$VALIDATE" | sed "s/^ *//" | awk "/^read_as_run/ { getline; on = 1; next } on && /^}\$/ { exit } 1")'
+next_check - "--cases prints the ids as the run reads them, and judges nothing" \
+  '[ "$(bash "$VALIDATE" --cases - <<<"$GOOD")" = "$(printf "A%s\n" 1 2 3)" ] && [ "$(bash "$VALIDATE" --cases - <<<"${GOOD/"## Affected"/$'"'"'<!--\n#### A10\n### A9 (review): x\n-->\n'"'"'## Affected}" | paste -sd, -)" = A1,A2,A3,A9,A10 ] \
+    && OUT="$(bash "$VALIDATE" --cases - <<<"no section")" && [ -z "$OUT" ]'
 next_check - "a comment marker in a code span opens no comment" \
   'body_is ok "$(without "s/^- None\\./- Keep the \`<!-- pipeline --> \` and \`<!--\` markers/; s/^The export/A \`<!--\` in a cell breaks it. &/")"'
 next_check - "a comment after a field's label is no text, on however many lines" \

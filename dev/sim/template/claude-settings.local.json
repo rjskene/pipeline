@@ -1,0 +1,19 @@
+{
+  "$comment": "No marketplace install of pipeline or pipeline-next is enabled here: the plugin is loaded with --plugin-dir, and a project uses only one of the two.",
+  "enabledPlugins": {
+    "pipeline@claude-pipeline": false,
+    "pipeline@claude-pipeline-local": false,
+    "pipeline-next@claude-pipeline": false,
+    "pipeline-next@claude-pipeline-local": false
+  },
+  "permissions": {
+    "allow": [
+      "Bash(bash tests/run.sh)",
+      "Bash(bash tests/run.sh:*)",
+      "Bash(bash bin/calibctl:*)",
+      "mcp__playwright",
+      "Bash(python3 -m http.server:*)"
+    ],
+    "deny": []
+  }
+}

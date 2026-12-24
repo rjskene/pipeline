@@ -1,7 +1,9 @@
 # shellcheck shell=bash
 #
-# lock.sh — a tiny advisory lock built on `mkdir`, which is atomic on every
-# filesystem calibctl cares about.
+# lock.sh — a tiny advisory lock: a directory made with `mkdir`, and in it an
+# `owner` file that only one process can create. The file decides who holds the
+# lock, because some mkdir programs (uutils, on Ubuntu 26.04) exit 0 when another
+# process made the directory a moment earlier.
 #
 # Locks live under <store home>/locks/<name>.lock. A lock older than
 # CALIB_LOCK_STALE seconds (default 30) is considered abandoned and is
@@ -45,8 +47,7 @@ lock_acquire() {
   deadline=$(( $(date '+%s') + timeout ))
   while :; do
     lock__reap_if_stale "$path"
-    if mkdir "$path" 2>/dev/null; then
-      printf '%s\n' "$$" > "$path/owner"
+    if mkdir "$path" 2>/dev/null && ( set -C; printf '%s\n' "$$" > "$path/owner" ) 2>/dev/null; then
       return 0
     fi
     [ "$(date '+%s')" -lt "$deadline" ] || return "$CALIB_RC_LOCK"

@@ -3,10 +3,11 @@
 # contract/issue-body.md. The authoring skills run it before an issue is written, and
 # the run's intake runs it again on the body GitHub returns.
 #
-# Usage: next-validate-issue-body.sh [--draft] [<file>|-]
+# Usage: next-validate-issue-body.sh [--draft|--cases] [<file>|-]
 #   Reads the file; standard input with `-` or without a file.
 #   --draft  accept a body without a case: a bug that still waits for its reproduction.
 #            Never pass it at intake.
+#   --cases  judge nothing: print the ids of the cases as the run reads them, one per line
 #
 # Prints one line on stdout:
 #   BODY=ok
@@ -74,12 +75,13 @@ set -uo pipefail
 # shellcheck source=scripts/_extract-body-paths.sh
 . "$(dirname "${BASH_SOURCE[0]}")/_extract-body-paths.sh"
 
-usage() { echo "Usage: next-validate-issue-body.sh [--draft] [<file>|-]" >&2; exit 2; }
+usage() { echo "Usage: next-validate-issue-body.sh [--draft|--cases] [<file>|-]" >&2; exit 2; }
 
-draft=0; src=""
+draft=0; list=0; src=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --draft) draft=1 ;;
+    --cases) list=1 ;;
     -?*) usage ;;
     *) [ -z "$src" ] && [ -n "$1" ] || usage; src="$1" ;;
   esac
@@ -151,6 +153,12 @@ read_as_run() {
     fi
   done < <(tr -d '\r' <<<"$body" | outside_fences)
 }
+
+if [ "$list" = 1 ]; then
+  read_as_run
+  [ "${#run[@]}" = 0 ] || printf '%s\n' "${!run[@]}" | sort -V
+  exit 0
+fi
 
 # judge_cases: names the cases that the run reads otherwise than this script.
 judge_cases() {

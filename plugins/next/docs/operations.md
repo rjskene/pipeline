@@ -123,7 +123,7 @@ Call this script and not `_usage-gate-core.sh` beside it. That one does not load
 
 A run ends by printing `.claude/scratch/pipeline-next/summary-<session>.md`:
 
-- what merged
+- what merged. `(open points: 2)` behind a pull request says that its evaluation names two problems that are on the base branch and that the change was not asked to repair. Read them in the evaluation comment, and open an issue for each that you want repaired
 - what was parked, with the reason and a link
 - what was held, refused or skipped, with the reason. A skipped issue waited for a parked one, or names a file that the parked one names. It is still `ready`
 - what is still open
@@ -138,6 +138,8 @@ LEAK: issues=12,15 paths=src/config.py
 ```
 
 While the agents of issues 12 and 15 were at work, `src/config.py` changed in the main checkout. Agents work in their own worktrees, so none of them should have done that. An edit of your own looks the same.
+
+The line also names `.claude/scratch/pipeline-next/issue-<number>.json`, the run's state of an issue that is out with an agent. Only the run's script writes it, and it decides by it, so read what the run did with that issue afterwards with care.
 
 Nothing was repaired and the run went on. Look at the change, then keep it or undo it:
 
@@ -183,9 +185,9 @@ The label `block-failed` stays in the last two cases. It does no harm on a close
 | Reason | What it means | What to do |
 |---|---|---|
 | `acceptance-blocked` | A case cannot be made to fail for the reason it gives. The case or the code is not what the issue says | Correct the case, or close the issue if the work is done |
-| `acceptance-failed` | Two agents in a row left no usable tests, or a step after them kept failing | Read the comment. Often the case is vague, or the acceptance command does not run a single file. `not done after 480 seconds` means that `PIPELINE_INSTALL_CMD` took too long. `Body is too long` means that the issue locks more files than fit in a comment, about 500: split it, or shorten `PIPELINE_NEXT_LOCK_PATHS` |
+| `acceptance-failed` | Two agents in a row left no usable tests, or a step after them kept failing | Read the comment. Often the case is vague, or the acceptance command does not run a single file. `its case table leaves out A2` means that both agents skipped that case. A git hook of the project that runs the tests before each commit refuses tests that must fail first, and an agent may not skip it: let the hook run less. `not done after 480 seconds` means that `PIPELINE_INSTALL_CMD` took too long. `Body is too long` means that the issue locks more files than fit in a comment, about 500: split it, or shorten `PIPELINE_NEXT_LOCK_PATHS` |
 | `check-red` | Both executors ended with a red check | Read [the check's log](#read-a-failed-check). If a case asks for something impossible, correct it. If the issue is too big, split it |
-| `executor-incomplete` | No finished pull request: something is not committed or not pushed, or git or GitHub kept failing | The comment names what is missing |
+| `executor-incomplete` | No finished pull request: something is not committed or not pushed, its title is not a conventional commit title, or git or GitHub kept failing | The comment names what is missing |
 | `ci-red` | CI is still red after the repairs allowed | Read the failed job. If it fails on the base branch too, repair that first |
 | `no-ci` | No check ran on the pull request | See why the workflow does not start: its branches, its path filters, or a conflict |
 | `eval-flagged` | The evaluator found something that was not repaired | Read the last `## PR Evaluation` comment on the pull request |
@@ -263,6 +265,7 @@ All of it is in the main checkout, under `.claude/`, and git ignores it. `<sessi
 | `scratch/pipeline-next/check-<issue>.json`, `check-<issue>-<commit>.log` | the last check of the issue, and the log of each |
 | `scratch/pipeline-next/pr-eval-context-<issue>.md` | what the evaluator was given |
 | `scratch/pipeline-next/dispatches.jsonl` | every agent of every run, with the model it asked for and got |
+| `scratch/pipeline-next/green-loops.jsonl` | for each executor whose check ended green, how many checks that took |
 | `scratch/merge-loop/` | the logs of the merge step |
 | `logs/hook-denials.jsonl` | every command a hook refused |
 

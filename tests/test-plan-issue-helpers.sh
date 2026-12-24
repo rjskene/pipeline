@@ -26,7 +26,8 @@ scenario() { echo ""; echo "-- $1 --"; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# Stub gh. Knobs: GH_ASSOC, GH_LABELS (space-separated), GH_UPDATED,
+# Stub gh. Knobs: GH_ASSOC, GH_API_FAILS (how many calls of `api` fail first),
+# GH_LABELS (space-separated), GH_UPDATED,
 # GH_COMMENTS_JSON (a JSON array of comment objects), GH_BODY,
 # GH_VIEW_RC / GH_EDIT_RC (exit code of `issue view` / `issue edit`, default 0).
 mkdir -p "$TMP/bin"
@@ -35,7 +36,11 @@ cat > "$TMP/bin/gh" <<'STUB'
 echo "gh $*" >> "$GH_LOG"
 args=" $* "
 case "$1 $2" in
-  "api "*) echo "${GH_ASSOC:-}" ;;
+  "api "*)
+    if [ "$(grep -c '^gh api' "$GH_LOG")" -le "${GH_API_FAILS:-0}" ]; then
+      echo '{"message":"Server Error"}'; echo "gh: Server Error (HTTP 502)" >&2; exit 1
+    fi
+    echo "${GH_ASSOC:-}" ;;
   "issue view")
     [ "${GH_VIEW_RC:-0}" -eq 0 ] || exit "$GH_VIEW_RC"
     case "$args" in
@@ -50,7 +55,8 @@ case "$1 $2" in
 esac
 exit 0
 STUB
-chmod +x "$TMP/bin/gh"
+printf '#!/bin/bash\necho "sleep $*" >> "$GH_LOG"\n' > "$TMP/bin/sleep"
+chmod +x "$TMP/bin/gh" "$TMP/bin/sleep"
 
 export GH_LOG="$TMP/gh.log"
 export PATH="$TMP/bin:$PATH"
@@ -81,6 +87,20 @@ if [ "$RC" -eq 3 ] && has "OPENER=refused assoc=NONE"; then pass_msg "NONE => OP
 if grep -q 'gh issue comment 7' "$GH_LOG" && grep -q 'add-label human' "$GH_LOG"; then
   pass_msg "refusal routed through refuse-untrusted-opener.sh (triage comment + human label)"
 else fail_msg "refusal did not post triage + human label: $(tr '\n' ';' < "$GH_LOG")"; fi
+if [ "$(grep -c '^gh api' "$GH_LOG")" -eq 1 ]; then pass_msg "NONE is an answer: one read"; else fail_msg "NONE was read again: $(tr '\n' ';' < "$GH_LOG")"; fi
+
+READ="gh api repos/o/r/issues/7 --jq .author_association"
+GH_ASSOC=OWNER GH_API_FAILS=2 run bash "$S/plan-issue-trust-gate.sh" 7
+if [ "$RC" -eq 0 ] && [ "$OUT" = "OPENER=trusted assoc=OWNER" ]; then pass_msg "two failed reads, then OWNER => OPENER=trusted, exit 0"; else fail_msg "two failed reads, then OWNER: rc=$RC out=$OUT"; fi
+for form in "fails:9:OWNER" "prints nothing:0:"; do
+  IFS=: read -r what fails assoc <<<"$form"
+  GH_ASSOC="$assoc" GH_API_FAILS="$fails" run bash "$S/plan-issue-trust-gate.sh" 7
+  if [ "$RC" -eq 3 ] && [ "$OUT" = "OPENER=refused assoc=unread" ]; then pass_msg "a read that $what => OPENER=refused assoc=unread, exit 3"; else fail_msg "a read that $what: rc=$RC out=$OUT"; fi
+  if [ "$(cat "$GH_LOG")" = "$READ"$'\nsleep 2\n'"$READ"$'\nsleep 2\n'"$READ" ]; then
+    pass_msg "a read that $what: three reads two seconds apart, no comment and no label"
+  else fail_msg "a read that $what: $(tr '\n' ';' < "$GH_LOG")"; fi
+  if grep -q '^plan-issue-trust-gate.sh: #7: could not read' "$TMP/err"; then pass_msg "a read that $what is named on stderr"; else fail_msg "a read that $what: stderr $(cat "$TMP/err")"; fi
+done
 
 # ---------------------------------------------------------------------------
 scenario "plan-issue-context.sh: DEBUG_FIRST + DIAGNOSIS"
