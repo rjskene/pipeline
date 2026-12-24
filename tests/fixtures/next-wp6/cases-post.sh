@@ -97,10 +97,10 @@ core() {
   env -i PATH="$D/bin:$PATH" HOME="$T" PIPELINE_REPO=acme/app PIPELINE_BASE_BRANCH=staging bash -c \
     'source "$1/scripts/_auto-merge-gate-core.sh"; auto_merge_should_fire 7 70' _ "$NEXT" 2>&1
 }
-# answered <verdict> <reason>: the line, the exit code, one comment, and the core's view.
+# answered <verdict> <reason> [<open points>]: the line, the exit code, one comment, and the core's view.
 answered() {
   local token=block-verdict; [ "$1" != approved ] || token=green
-  [ "$OUT" = "EVAL=$1 issue=#7 pr=#70 reason=$2" ] && [ $RC -eq 0 ] && [ "$(comments)" -eq 1 ] && [ "$(core)" = "$token" ] \
+  [ "$OUT" = "EVAL=$1 issue=#7 pr=#70${3:+ open=$3} reason=$2" ] && [ $RC -eq 0 ] && [ "$(comments)" -eq 1 ] && [ "$(core)" = "$token" ] \
     && { [ "$2" = none ] || grep -qE "^\*\*Reason:\*\* (.*, )?$2(,|\$)" <<<"$(comment)"; }
 }
 # refused <reason> [pr]: the line, exit 1, a word on stderr, and nothing posted.
@@ -272,12 +272,12 @@ broken "ON15 an empty open line" 's/^REMAINING=.*/&\nOPEN=/'
 edited 's/^REMAINING=.*/&\nOPEN=none/'
 next_check - "ON15 OPEN=none: Approved, and the comment says 0" 'answered approved none && [ "$(open_points)" = 0 ]'
 edited 's/^REMAINING=.*/&\nOPEN=the old date format has no test\nOPEN=the help names a flag that is gone/'
-next_check - "ON15 two open lines: still Approved, and the comment says 2" 'answered approved none && [ "$(open_points)" = 2 ]'
+next_check - "ON15 two open lines: still Approved, and the comment says 2" 'answered approved none 2 && [ "$(open_points)" = 2 ]'
 edited 's/^REMAINING=.*/&\n```\nOPEN=an example\n```/'
 next_check - "ON15 an open line in a code fence is prose: no count" 'answered approved none && [ -z "$(open_points)" ]'
 edited 's/^REMAINING=.*/REMAINING=the date format\nOPEN=the help names a flag that is gone/'
 next_check - "ON15 one beside something that remains: Flagged eval-remaining, and the comment says 1" \
-  'answered flagged eval-remaining && [[ "$(comment)" == *"**Reason:** eval-remaining"$'"'\n\n'"'"**Open points:** 1"$'"'\n\n'"'"<!-- pipeline-next: "* ]]'
+  'answered flagged eval-remaining 1 && [[ "$(comment)" == *"**Reason:** eval-remaining"$'"'\n\n'"'"**Open points:** 1"$'"'\n\n'"'"<!-- pipeline-next: "* ]]'
 fresh; post_eval
 next_check - "ON15 a report without the line: no count" 'answered approved none && ! grep -qF "**Open points:**" <<<"$(comment)"'
 

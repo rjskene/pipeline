@@ -160,9 +160,12 @@ used() { [ "$(jq -r --arg k "$2" '.count[$k] // 0' "$STATE/issue-$1.json")" -ge 
 MOVED=0 LATER=0 RETRY=0
 declare -A FAILED_NOW=()   # issues with a step that failed: they rest until the next call
 to_stage() { i_put "$1" '.stage=$s | .errors={} | del(.back)' --arg s "$2"; MOVED=1; }
-# settle <issue> <state> <reason> <link>: what the summary says of the issue.
+# settle <issue> <state> <reason> <link>: what the summary says of the issue. A merged one
+# comes with the number of open points that its last evaluation named, if any.
 settle() {
-  r_put '.issues[$n]={state:$s, reason:$r, link:$l}' --arg n "$1" --arg s "$2" --arg r "$3" --arg l "$4"
+  local open=""; [ "$2" != merged ] || open="$(i_get "$1" .open_points)"
+  r_put '.issues[$n]={state:$s, reason:$r, link:$l} + (if $o == "" then {} else {open:$o} end)' \
+    --arg n "$1" --arg s "$2" --arg r "$3" --arg l "$4" --arg o "$open"
 }
 url() { echo "https://github.com/$repo/$1/$2"; }
 slow() { [ "$SECONDS" -lt "$SLOW_BY" ] || { LATER=1; return 1; }; }
@@ -672,6 +675,10 @@ stage_evaluate() {
   [ -s "$report" ] || { : > "$tmp/err"; once_more "$n" eval-missing "there is no report"; return; }
   line="$(PIPELINE_NEXT_CHECK_TIMEOUT_SECS="$(limit "${PIPELINE_NEXT_CHECK_TIMEOUT_SECS:-600}")" sib next-post-eval.sh "$n" "$report" 2>"$tmp/err")"
   token="${line#* reason=}"
+  case "$line" in
+    EVAL=approved\ *|EVAL=flagged\ *)
+      i_put "$n" 'if $o == "" then del(.open_points) else .open_points=$o end' --arg o "$(sed -n 's/.* open=\([0-9]*\) reason=.*/\1/p' <<<"$line")" ;;
+  esac
   case "${line%% *} $token" in
     "EVAL=approved "*) to_stage "$n" merge ;;
     "EVAL=flagged lock-mismatch") park "$n" lock-mismatch "a locked file has changed" "$report" ;;
@@ -987,7 +994,8 @@ finish() {
     jq -r '.issues as $all | ([.waves[].issues[]] + ($all | keys | map(tonumber)) | reduce .[] as $n ([]; if index([$n]) then . else . + [$n] end)) as $order
       | (["merged", "Merged"], ["parked", "Parked"], ["skipped", "Skipped"], ["held", "Held back"], ["refused", "Refused"], ["open", "Still open"]) as [$state, $title]
       | [$order[] | select($all["\(.)"].state == $state)] | select(length > 0)
-      | "\n## \($title)\n", (.[] | $all["\(.)"] as $i | "- #\(.)" + (if $i.reason == "none" then "" else ": \($i.reason)" end) + (if $i.link == "" then "" else " \($i.link)" end))' "$RUN"
+      | "\n## \($title)\n", (.[] | $all["\(.)"] as $i | "- #\(.)" + (if $i.reason == "none" then "" else ": \($i.reason)" end) + (if $i.link == "" then "" else " \($i.link)" end)
+          + (if $i.open then " (open points: \($i.open))" else "" end))' "$RUN"
     [ "$(r_get '.issues | length')" -gt 0 ] || printf '\nNo issue was ready.\n'
     r_get '(.notes // [])[] | "\nNOTE: \(.)"'
     [ "$(r_get '.leaks | length')" = 0 ] || printf '\n## Written into the main checkout while agents were out\n\nNothing was repaired. A change of your own looks the same.\n\n'

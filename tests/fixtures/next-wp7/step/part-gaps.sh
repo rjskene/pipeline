@@ -61,7 +61,7 @@ told() {
   elif grep -qs "gh pr edit [0-9]* --title" "$(field "$1" report)"; then retitle "$(field "$1" issue)" "fix(export): quote the names"; fi
 }
 fresh; issue 1; ACT=([executor]=told); UNTIL='role=executor issue=1 attempt=2' drive
-[ "$(sent "role=executor issue=1 attempt=2 ")" = 1 ]; SENT=$?; S=run-b; step -- --resume; drive
+[ "$(sent "role=executor issue=1 attempt=2 ")" = 1 ]; SENT=$?; S=run-b DUE=""; step -- --resume; drive
 next_check ON4-9 "... and when another session took the run over before the correction, the executor gets the same report again" \
   '[ "$SENT" = 0 ] && merged 1 && [ "$(sent "role=executor issue=1 attempt=2 .*report=[^ ]*/failure-report.md")" = 2 ]'
 
