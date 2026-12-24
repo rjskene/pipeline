@@ -54,6 +54,8 @@ The acceptance agent sees the issue and the code, and writes a test for every ca
 | `review` | Nothing to execute |
 | `blocked` | The case cannot be made to fail for its reason. The issue is parked, because the case or the code is not what the issue says |
 
+A case that expects something to be refused gets a test that tries it. A sentence that tells a person or a model not to do it is no refusal, neither for the test nor for the evaluation. If a sentence is all you want, write the case about the text and mark it `(review)`.
+
 The commit is then **locked**: a comment on the issue records the content of every test file, and of the project's guard files. From here on no agent may change them. If every case passes already, no executor runs, and the pull request holds only the tests.
 
 If the base branch changes a locked file while the issue is being built, the acceptance agent looks at the tests again and the lock is renewed.
