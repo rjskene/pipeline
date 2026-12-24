@@ -36,7 +36,7 @@ While it is off, the rules below are text only, apart from the
 | Role | Count | Where | Does | Must not |
 |---|---|---|---|---|
 | Owner | 1 | the lead's conversation | sets goals, approves plans and releases, answers questions | — |
-| `lead` | 1, standing, started by the owner | main checkout, read-only | starts the sessions an approved plan needs and sends its briefs, each copied from it; relays questions, answers and reports word for word; runs `dev-status.sh` and `merge-pr.sh` and acts on their token line; dispatches the review; merges into `staging` when the script says so | analyse, recommend, decide or rewrite; edit or commit; run a campaign, hotfix, release or measurement; author issues; answer a question from its own judgment |
+| `lead` | 1, standing, started by the owner | main checkout, read-only | starts the sessions an approved plan needs and sends its briefs, each copied from it; relays questions, answers and reports word for word; runs `dev-status.sh` and `merge-pr.sh` and acts on their token line; dispatches the review; merges into `staging` when the script says so | analyse, recommend, decide or rewrite; edit or commit; run a campaign, hotfix, release or measurement; author issues, apart from the follow-up issue `merge-pr.sh` opens, which holds the review's words; answer a question from its own judgment |
 | `plan` | 1, standing | own worktree | turns a goal into a plan document: the split into packages, their order, one ready-to-copy brief per package, the recommendations to the owner | implement |
 | `build` | 1, standing | own worktree, with a folder and branch per package | builds packages through slices, one pull request into `staging` each | merge its own pull request; touch files outside `OWNS`, the main checkout or another session's worktree |
 | `author` | 1, standing | main checkout, read-only on source | writes issues with the owner (`/pipeline:create-issues`), for pipeline-lane work only | edit source |
@@ -233,7 +233,7 @@ one line:
 
 | Prints | When |
 |---|---|
-| `MERGE=ok` | everything below holds; run it again with `--merge` and tell the owner in one line, naming any `gate_files` |
+| `MERGE=ok` | everything below holds; run it again with `--merge` and tell the owner in one line, naming any `gate_files` and the follow-up issue |
 | `reason=state`, `base`, `title`, `conflict` | not an open, ready pull request into `staging` with a conventional title that merges cleanly |
 | `reason=ci` | no check, a pending one (`wait`), or one that did not succeed (`refused`) |
 | `reason=mergeable` | GitHub does not report it mergeable and clean yet |
@@ -246,11 +246,33 @@ one line:
 **The review.** The lead fills `{{PR}}`, `{{HEAD}}` (full sha) and `{{DONE}}` (from
 the brief) into [`dev/briefs/review.md`](../dev/briefs/review.md) and dispatches it
 as one fresh `general-purpose` subagent at the `review` row, with nothing from the
-author's report. On `Flagged` the lead sends the comment to the author session
-unchanged; the author fixes, or rebuts in a comment on the pull request, and the
-review runs again. After a second `Flagged` on the same pull request, fixing and
+author's report. A finding blocks the merge only when it is one of the six kinds
+that the prompt lists; every other true finding is a follow-up. On `Flagged` the
+lead sends the comment to the author session unchanged; the author fixes each
+blocking finding, or rebuts it in a comment on the pull request, and the review
+runs again. After a second `Flagged` on the same pull request, fixing and
 reviewing stop until the owner gives the word: the lead sends nothing to the
 author, dispatches no third review, and tells the owner.
+
+A second review looks at the blocking findings, at the lines changed since the
+first, and at which follow-ups still hold, not at the whole pull request again. A
+review without a good audit record does not count as a first one: the next review
+reads everything.
+
+**Follow-ups.** With `--merge`, `merge-pr.sh` copies the follow-ups of the
+approving review word for word into one issue, `Follow-ups of #<PR>: <title>`,
+with the label `excluded`, which keeps the pipeline off it. Its line ends with
+`followups=N`, the number of points, and `issue=<URL>`. `issue=failed` means that
+the pull request is merged and the issue is not open: the lead runs the command
+the script printed; the text is in `.claude/scratch/dev/followups-<PR>.md`.
+`dev-status.sh` prints one `FOLLOWUP:` line for each such issue that is open.
+
+- The author does not push for a follow-up: a new head needs a new review.
+- The `plan` session names the issue in the next brief whose `OWNS` holds the
+  files.
+- The session that builds it closes the issue once its pull request has merged,
+  or says there which points are left. `Closes #n` does not do that at the merge:
+  the default branch is `main`, and the pull request goes to `staging`.
 
 **Gate files** decide what passes: `.github/`, `.claude/settings.json`,
 `dev/hooks/`, `tests/*.allow` and `tests/test-dev-*`. A session changes one only
@@ -270,9 +292,9 @@ session that sets out to defeat it, and it fails open.
 | R3 | a worktree session and its slices write only inside its worktree, or the temp folder | G2, on the same tools | writes made by Bash |
 | R4 | only the lease holder changes the main checkout's git state or pushes to `staging` or `main` | G3 on `Bash` | git inside a script; a folder the command text does not name |
 | R5 | only the lease holder runs the pipeline's mutating skills and `pipeline:*` agents | G4 on `Skill` and `Agent` | the same procedure driven by hand |
-| R6 | a pull request merges only through a gate | G5 on `gh pr merge` and the merge API; the deny rule for `--admin`; `merge-pr.sh` | an audit record written by hand; a green CI that tests too little |
+| R6 | a pull request merges only through a gate | G5 on `gh pr merge` and the merge API; the deny rule for `--admin`; `merge-pr.sh` | an audit record written by hand; a green CI that tests too little; a finding that blocks, filed by the review as a follow-up or left in an `Approved` review |
 | R7 | every session starts from the lead, with a brief, in the right place | G6 on `start_session` and on a brief the lead sends by message | a well-formed but poor brief; a brief sent without a leading `ROLE:` line; sessions the owner starts by hand |
-| R8 | the lead takes no lease and authors no issues | `trunk-lease.sh`; G4 | a lead that releases its pin first, which is logged |
+| R8 | the lead takes no lease and authors no issues; the exception is the follow-up issue, which holds the review's words | `trunk-lease.sh`; G4 | a lead that releases its pin first, which is logged |
 | R9 | the limits above | text; the lease keeps `trunk` at one | a second session of a role; a slice over the limit; a second full test run |
 | R10 | every session and subagent runs at its row | G6 (session, requested), G7 (session, on every tool call: only a message to the lead passes until it matches; a change by hand in a session that has matched is accepted and recorded; an agent's set call passes only with the expected value), G8 (subagent, requested), G9 (subagent, actual: an audit record `merge-pr.sh` reads) | a session with no `ROLE:` line; a turn with no tool call; the rest of the turn in which the effort setting changed; a running session's values changed by the app itself or through a settings file, which look like a change by hand |
 | R11 | the enforcement is not removed quietly | `tests/test-dev-session-guard.sh` in CI; the merge comment | a pull request that weakens the guard and its test together |

@@ -11,6 +11,7 @@
 #   TRUNK:    a tracked change in the main checkout (nobody edits it by hand)
 #   PR:       an open pull request into staging
 #   OVERLAP:  a file that more than one of them changes
+#   FOLLOWUP: an open issue with the follow-ups of a merged pull request
 #   SESSION:  a session branch in a worktree, with the age of its last commit
 #   OVERRIDE: a session whose exception is in force: its values, who set them (app: by
 #             hand in the session; lead: role-override.sh), since when
@@ -47,6 +48,8 @@ if git -C "$MAIN" fetch -q origin '+refs/heads/staging:refs/remotes/origin/stagi
   esac
 fi
 
+FOLLOWUPS="$(gh issue list --state open --label excluded --limit 500 --json number,title 2>/dev/null \
+  | jq -r '.[] | select(.title | startswith("Follow-ups of #")) | "FOLLOWUP: #\(.number) \(.title)"' 2>/dev/null || true)"
 if PRS="$(gh pr list --state open --base staging --limit 100 --json number,title,headRefName,files 2>/dev/null)"; then
   NPRS="$(jq length <<<"$PRS")"
   OVERLAPS="$(jq -r '[.[] | .number as $n | .files[]? | {n: $n, p: .path}] | group_by(.p)[]
@@ -82,6 +85,7 @@ fi
 [ -z "$DIRTY" ] || sed 's/^/TRUNK: /' <<<"$DIRTY"
 jq -r '.[] | "PR: #\(.number) \(.headRefName) \(.title)"' <<<"$PRS"
 [ -z "$OVERLAPS" ] || echo "$OVERLAPS"
+[ -z "$FOLLOWUPS" ] || echo "$FOLLOWUPS"
 git -C "$MAIN" for-each-ref refs/heads/claude/ \
   --format='%(if)%(worktreepath)%(then)SESSION: %(refname:short) last-commit=%(committerdate:relative) %(objectname:short)%(end)' \
   | grep . || true
