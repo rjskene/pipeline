@@ -262,9 +262,14 @@ reads everything.
 **Follow-ups.** With `--merge`, `merge-pr.sh` copies the follow-ups of the
 approving review word for word into one issue, `Follow-ups of #<PR>: <title>`,
 with the label `excluded`, which keeps the pipeline off it. Its line ends with
-`followups=N`, the number of points, and `issue=<URL>`. `issue=failed` means that
-the pull request is merged and the issue is not open: the lead runs the command
-the script printed; the text is in `.claude/scratch/dev/followups-<PR>.md`.
+`followups=N`, the number of points, and, only when there are points,
+`issue=<URL>`. A review without the section prints neither. `issue=failed` means
+that the pull request is merged and the issue is not open: the lead runs the
+command the script printed; the text is in
+`.claude/scratch/dev/followups-<PR>.md`. `followups=unread` means that a heading
+of the review names follow-ups in another form than `### Follow-ups`: the pull
+request merges all the same, no issue is opened, and the lead reads them in the
+review.
 `dev-status.sh` prints one `FOLLOWUP:` line for each such issue that is open.
 
 - The author does not push for a follow-up: a new head needs a new review.
@@ -292,7 +297,7 @@ session that sets out to defeat it, and it fails open.
 | R3 | a worktree session and its slices write only inside its worktree, or the temp folder | G2, on the same tools | writes made by Bash |
 | R4 | only the lease holder changes the main checkout's git state or pushes to `staging` or `main` | G3 on `Bash` | git inside a script; a folder the command text does not name |
 | R5 | only the lease holder runs the pipeline's mutating skills and `pipeline:*` agents | G4 on `Skill` and `Agent` | the same procedure driven by hand |
-| R6 | a pull request merges only through a gate | G5 on `gh pr merge` and the merge API; the deny rule for `--admin`; `merge-pr.sh` | an audit record written by hand; a green CI that tests too little; a finding that blocks, filed by the review as a follow-up or left in an `Approved` review |
+| R6 | a pull request merges only through a gate | G5 on `gh pr merge` and the merge API; the deny rule for `--admin`; `merge-pr.sh` | an audit record written by hand; a `## Review` comment that no review wrote, for a head on which a review ran at the right row and ended without posting; a green CI that tests too little; a finding that blocks, filed by the review as a follow-up or left in an `Approved` review |
 | R7 | every session starts from the lead, with a brief, in the right place | G6 on `start_session` and on a brief the lead sends by message | a well-formed but poor brief; a brief sent without a leading `ROLE:` line; sessions the owner starts by hand |
 | R8 | the lead takes no lease and authors no issues; the exception is the follow-up issue, which holds the review's words | `trunk-lease.sh`; G4 | a lead that releases its pin first, which is logged |
 | R9 | the limits above | text; the lease keeps `trunk` at one | a second session of a role; a slice over the limit; a second full test run |
