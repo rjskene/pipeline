@@ -560,7 +560,8 @@ titled() {
   ! sib check-conventional-title.sh "$title" || return 0
   printf '%s\n' "The title of pull request #$PR is not a conventional commit title: ${title:0:200}" \
     "Everything else is done. Correct the title, for example: gh pr edit $PR --title 'fix(export): quote every field'" > "$tmp/err"
-  REPORT=""   # a fresh executor's report is about the failure before it
+  # A fresh executor's report is about the failure before it. A lost job goes out again with its own.
+  [ "$LOST" = true ] || REPORT=""
   once_more "$1" executor-incomplete title
   # The title is no commit, so idle_fix must not take the next executor's work for none.
   i_put "$1" 'if .want then .exec.head="" else . end'

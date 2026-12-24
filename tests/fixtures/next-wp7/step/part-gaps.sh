@@ -55,6 +55,15 @@ next_check ON4-9 "... also when it left no record" '[ "$SENT" = 0 ] && merged 1 
 fresh; issue 1; ACT=([executor]=red_first [executor_retry]=unseen); UNTIL='^WAIT reason=agents' drive
 [ "$(sent "role=executor_retry issue=1 ")" = 2 ]; SENT=$?; S=run-b; step -- --resume; drive
 next_check ON4-9 "... and when another session took the run over" '[ "$SENT" = 0 ] && merged 1 && [ "$(sent "role=executor_retry issue=1 ")" = 2 ]'
+# Taken over before the correction: the agent knows of the title only from its report.
+told() {
+  if [ "$(field "$1" attempt)" = 1 ]; then badly_named "$1"
+  elif grep -qs "gh pr edit [0-9]* --title" "$(field "$1" report)"; then retitle "$(field "$1" issue)" "fix(export): quote the names"; fi
+}
+fresh; issue 1; ACT=([executor]=told); UNTIL='role=executor issue=1 attempt=2' drive
+[ "$(sent "role=executor issue=1 attempt=2 ")" = 1 ]; SENT=$?; S=run-b; step -- --resume; drive
+next_check ON4-9 "... and when another session took the run over before the correction, the executor gets the same report again" \
+  '[ "$SENT" = 0 ] && merged 1 && [ "$(sent "role=executor issue=1 attempt=2 .*report=[^ ]*/failure-report.md")" = 2 ]'
 
 # The state the run decides by, changed while its agents are out.
 leaks() { grep '^LEAK: ' <<<"$(summary)"; }
