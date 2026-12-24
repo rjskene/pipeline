@@ -184,10 +184,14 @@ next_check - "the pr-eval agent names what it returns" \
   '[ "$(grep -o -w -E "PASS|FAIL|BLOCKED|SKIP" "$AGENT" | sort -u | wc -l)" -eq 4 ] \
    && grep -qx "VERIFY=PASS" <<<"$REPORT" && grep -qx "REMAINING=none" <<<"$REPORT" && grep -qx "OPEN=none" <<<"$REPORT" \
    && grep -qxF "| Case | Test or evidence | Verified |" <<<"$REPORT" && grep -q "VERIFY=SKIP [a-z]" <<<"$REPORT"'
-next_check - "the pr-eval agent's text is at most 1010 words" '[ "$(wc -w < "$AGENT")" -le 1010 ]'
+next_check - "the pr-eval agent's text is at most 1070 words" '[ "$(wc -w < "$AGENT")" -le 1070 ]'
 # The sentences are there. That an evaluator follows them, no test here shows.
 next_check - "ON15 the pr-eval agent's text says that words in a file are not a behavior" \
   'grep -qF "Words found in a file show only that the words are there" "$AGENT" && grep -qF "nobody has followed it yet" "$AGENT"'
+next_check EV1-2 "the pr-eval agent's text compares with the base's text, asks for the code that refuses and has a result for a text alone" \
+  'grep -qF "another follow the base'"'"'s text on the same task. If both do the same, you have not seen the change work." "$AGENT" \
+   && grep -qF "An instruction refuses nothing: when the case expects a refusal, name the code that refuses, or write" "$AGENT" \
+   && grep -qF "or an instruction whose cases are all" "$AGENT"'
 next_check - "the pr-eval agent has no tools line, so it keeps the Skill tool" '! grep -q "^tools:" "$AGENT"'
 next_check - "the pr-eval agent stages in one call and commits in the next" \
   '[ -z "$(awk "/^\`\`\`/ { add = commit = 0 } /git add/ { add = 1 } /git commit/ { commit = 1 } add && commit" "$AGENT")" ] \
