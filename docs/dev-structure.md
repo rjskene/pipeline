@@ -268,8 +268,8 @@ that the pull request is merged and the issue is not open: the lead runs the
 command the script printed; the text is in
 `.claude/scratch/dev/followups-<PR>.md`. `followups=unread` means that a heading
 of the review names follow-ups in another form than `### Follow-ups`: the pull
-request merges all the same, no issue is opened, and the lead reads them in the
-review.
+request merges all the same and no issue is opened. The lead sends the link of
+that review to the `plan` session, which takes the points from there.
 `dev-status.sh` prints one `FOLLOWUP:` line for each such issue that is open.
 
 - The author does not push for a follow-up: a new head needs a new review.
