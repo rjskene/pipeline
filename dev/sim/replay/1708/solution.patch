@@ -1,0 +1,324 @@
+diff --git a/docs/execute-issue-plan-design-notes.md b/docs/execute-issue-plan-design-notes.md
+index 983c3a5ad03d8b4332438c8ae5d4c2a820ca1f8d..df50fb92d270b51c8a28c2b57ee782b108cce7a8 100644
+--- a/docs/execute-issue-plan-design-notes.md
++++ b/docs/execute-issue-plan-design-notes.md
+@@ -36,6 +36,7 @@
+ - A `/tmp` read is outside the project boundary, so it is denied and the agent narrate-and-yields, stranding committed-but-unpushed work (#752, #759, #750).
+ - Monitor-yield ban (#912): a dispatched Agent's turn ends when it stops emitting tool calls (#838, #904), so yielding on an un-awaitable background `Monitor` strands the run.
+ - Never `run_in_background` a test run (#1208); the dogfood suite exceeds one Bash timeout, so it is chunked instead.
++- Overrun fallback (#1708): a `--changed-only` call that overruns the 600s cap falls back to `--chunk k/8`; 8 chunks because 4 full-suite quarters still overran under load ~24 (campaign 2026-12-20, PR #1730/#1720).
+ - CI is the oracle for untouched failures (#1322); the subject definition and the PR-body `## Pre-existing failures` list are cross-checked by the PR evaluator (#1329).
+ - The cross-cutting guards always run pre-PR (#1132): an affected-tests subset missed a diff-independent invariant in #1128.
+ 
+diff --git a/docs/plugin-architecture.md b/docs/plugin-architecture.md
+index ad8f094d68fd99305b5e860f5e9caa29c97fab6d..dd702ff42de6e1e6fa6830e66c6f786c357788d6 100644
+--- a/docs/plugin-architecture.md
++++ b/docs/plugin-architecture.md
+@@ -43,7 +43,7 @@ Legacy install (`install.sh`, the `.claude-pipeline/` subtree, and the subtree-d
+ 
+ ## Test-run timeout guard
+ 
+-`hooks/enforce-test-timeout.py` (PreToolUse, matcher `Bash`, #1661) denies (exit 2) a Bash call that runs tests without the Bash tool parameter `timeout: 600000`. Below that the harness auto-backgrounds the call at 120s, and the agent narrates a wait instead of reading the exit code.
++`hooks/enforce-test-timeout.py` (PreToolUse, matcher `Bash`, #1661) denies (exit 2) a Bash call that runs tests without the Bash tool parameter `timeout: 600000`. A test run backgrounded with a bare `&` and stdout sent to a file, followed only by `echo`/`printf`/`true`/`:`, is exempt because the call returns at once (#1708). Below that the harness auto-backgrounds the call at 120s, and the agent narrates a wait instead of reading the exit code.
+ 
+ - **Trigger shapes** (matched on argument structure via `hooks/command_mask.py`, never raw text): a segment headed by `run-test-suite.sh` or a `tests/test*.sh` path; a `bash`/`sh` segment whose first non-flag operand is one of those; a segment headed by `$PIPELINE_TEST_CMD`; a segment starting with the configured `PIPELINE_TEST_CMD` words (env var, else `pipeline.config`). `bash -c` / `eval` operands are recursed; `cat`/`grep`/`git add` on a test file, quoted strings and heredoc bodies never match.
+ - **Floor:** `timeout >= 600000` (the documented contract value and the harness max). A shell `timeout 600` wrapper does not count; the tool parameter is still required.
+diff --git a/hooks/enforce-test-timeout.py b/hooks/enforce-test-timeout.py
+index e5f5b92a52378451aafea30e945a6055c5a22eb8..c438786db37b8914c05e950cc888777e8030c12e 100644
+--- a/hooks/enforce-test-timeout.py
++++ b/hooks/enforce-test-timeout.py
+@@ -15,7 +15,12 @@ heredoc bodies never trip it):
+   (`bash -c "..."` / `eval ...` operands are recursed by segments()).
+ 
+ Exempt: `run_in_background: true` (deliberate backgrounding is governed by
+-other rules). Fail-open: unreadable/malformed event, unparseable command,
++other rules).
++Exempt (#1708): every top-level test list ends in a bare `&` with stdout
++sent to a file, sits outside `(`/`{` grouping, and is followed only by
++instant commands (`echo`, `printf`, `true`, `:`) - the call returns at once.
++Anything else after it (`wait`, `sleep`, `fg`, `tail`, a loop, ...) keeps
++the timeout required. Fail-open: unreadable/malformed event, unparseable command,
+ non-numeric timeout, or any exception -> exit 0. Deny -> exit 2.
+ """
+ import os
+@@ -26,7 +31,9 @@ from pathlib import Path
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+ from subagent_log_utils import read_event_stdin  # noqa: E402
+-from command_mask import segments, head_index, _basename  # noqa: E402
++from command_mask import (  # noqa: E402
++    segments, head_index, _basename, mask_command, mask_heredoc_bodies,
++)
+ try:
+     import _pipeline_config  # noqa: E402
+ except ImportError:  # partial install: the configured-command matcher is off
+@@ -43,6 +50,10 @@ TEST_PATH_RE = re.compile(r"(^|/)tests/test[^/]*\.sh$")
+ TEST_CMD_VARS = {"$PIPELINE_TEST_CMD", "${PIPELINE_TEST_CMD}"}
+ SHELLS = {"bash", "sh"}
+ _NO_SCRIPT_FLAG_RE = re.compile(r"^-[a-zA-Z]*[cn][a-zA-Z]*$")
++_STDOUT_FILE_RE = re.compile(r"(?:^|[\s;])(?:1?>{1,2}(?!&)|&>{1,2})\s*[^\s&|;]")
++_GROUP_CHARS = set("(){}")
++_PARAM_EXP_RE = re.compile(r"\$\{[^{}()]*\}")  # `${VAR}` is not a group
++INSTANT = {"echo", "printf", "true", ":"}
+ DENY_MSG = (
+     "BLOCKED: test run without Bash timeout >= 600000 — re-issue this exact "
+     "call with the Bash tool parameter timeout: 600000 (the harness "
+@@ -92,6 +103,109 @@ def _is_test_segment(words: list, configured: list) -> bool:
+     return False
+ 
+ 
++def _top_level_lists(command: str):
++    """(lo, hi, terminator) per top-level list of the quote-blanked text,
++    plus that text. Splits on `&&`, `||`, `;`, newline and a bare `&` (not
++    in `&&`, `>&`, `<&`, `|&`, `&>`); a lone `|` keeps a pipeline whole.
++    Quoted interiors become `x` (word-shaped). None on an unterminated
++    quote."""
++    text = mask_command(command)
++    bare = []
++    quote = ""
++    i, n = 0, len(text)
++    while i < n:
++        ch = text[i]
++        if quote:
++            if ch == "\\" and quote != "'" and i + 1 < n:
++                bare.append("xx")
++                i += 2
++                continue
++            if ch == "'" if quote == "$'" else ch == quote:
++                quote = ""
++            bare.append("x")
++            i += 1
++            continue
++        if ch == "\\" and i + 1 < n:
++            bare.append("x" if text[i + 1] == "\n" else "xx")
++            if text[i + 1] == "\n":
++                bare.append(" ")
++            i += 2
++            continue
++        if ch == "$" and text[i + 1:i + 2] == "'":
++            quote = "$'"
++            bare.append("xx")
++            i += 2
++            continue
++        if ch in "\"'":
++            quote = ch
++            bare.append("x")
++            i += 1
++            continue
++        bare.append(ch)
++        i += 1
++    if quote:
++        return None
++    bare = "".join(bare)
++    lists, lo, i = [], 0, 0
++    while i < n:
++        two = bare[i:i + 2]
++        ch = bare[i]
++        if two in ("&&", "||"):
++            lists.append((lo, i, two))
++            i += 2
++            lo = i
++            continue
++        if ch in ";\n":
++            lists.append((lo, i, ch))
++        elif (ch == "&" and (i == 0 or bare[i - 1] not in "><|")
++              and bare[i + 1:i + 2] != ">"):
++            lists.append((lo, i, "&"))
++        else:
++            i += 1
++            continue
++        i += 1
++        lo = i
++    lists.append((lo, n, ""))
++    return lists, bare
++
++
++def _is_instant(words: list) -> bool:
++    """True only for a segment headed by echo/printf/true/: (allowlist)."""
++    idx = head_index(words)
++    return idx != -1 and words[idx] in INSTANT
++
++
++def _backgrounded_exempt(command: str, configured: list) -> bool:
++    """True when every top-level test list is backgrounded with a bare `&`
++    and stdout to a file, with no `(){}` grouping, and every list after it
++    is instant (echo/printf/true/:, no `$(`/backtick substitution). Any
++    doubt -> False (the timeout stays required)."""
++    try:
++        scanned = _top_level_lists(command)
++        if scanned is None:
++            return False
++        lists, bare = scanned
++        source = mask_heredoc_bodies(command)
++        seen_bg_test = False
++        for lo, hi, term in lists:
++            segs = segments(source[lo:hi])
++            if segs is None:
++                return False
++            if seen_bg_test and (
++                    "$(" in source[lo:hi] or "`" in source[lo:hi]
++                    or not all(_is_instant(w) for _, w in segs)):
++                return False
++            if any(_is_test_segment(w, configured) for _, w in segs):
++                piece = _PARAM_EXP_RE.sub("", bare[lo:hi])
++                if (term != "&" or not _STDOUT_FILE_RE.search(piece)
++                        or _GROUP_CHARS & set(piece)):
++                    return False
++                seen_bg_test = True
++        return seen_bg_test
++    except Exception:  # noqa: BLE001 - doubt keeps the timeout required
++        return False
++
++
+ def _run(data: dict) -> int:
+     tool_input = data.get("tool_input")
+     if not isinstance(tool_input, dict):
+@@ -107,6 +221,8 @@ def _run(data: dict) -> int:
+     configured = _configured_test_words()
+     if not any(_is_test_segment(words, configured) for _, words in segs):
+         return 0
++    if _backgrounded_exempt(command, configured):
++        return 0
+     timeout = tool_input.get("timeout")
+     if timeout is not None:
+         try:
+diff --git a/skills/evaluate-issue-pr/SKILL.md b/skills/evaluate-issue-pr/SKILL.md
+index 4ca6a8a11a9be07db803d6a939acde53fb3076ea..3346f042e8b55518040ad1110a2828cd166c9be9 100644
+--- a/skills/evaluate-issue-pr/SKILL.md
++++ b/skills/evaluate-issue-pr/SKILL.md
+@@ -103,7 +103,7 @@ A guard that passes is not evidence until you have seen it fail on something.
+ 
+ 6. **Browser check.** Gate on the diff's changed paths, never PR-body text. If the diff changes anything a user sees or does in a browser, the executor's browser notes are evidence, not proof: start the app on a free port, drive each `**Frontend changes:**` outcome with the Playwright MCP tools (load them first via `ToolSearch` `select:mcp__playwright__browser_navigate,mcp__playwright__browser_snapshot,mcp__plugin_pipeline_playwright__browser_navigate,mcp__plugin_pipeline_playwright__browser_snapshot`, else `+playwright browser_navigate`), confirm state from `browser_snapshot`, check console and network errors, attach your own screenshots, stop the server. Otherwise skip it, even when the body says `Browser check: skipped`.
+ 
+-7. **Fix** (≤3 files, no new design): `git commit -m "fix: evaluation fixes for #<N> — <summary>"`, `git push`, re-run the checks. Re-runs: Bash `timeout: 600000`; no `| tail`/`| head` on commit-gating commands; wait via `${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh`, never `sleep`/`read -t`.
++7. **Fix** (≤3 files, no new design): `git commit -m "fix: evaluation fixes for #<N> — <summary>"`, `git push`, re-run the checks. Re-runs: Bash `timeout: 600000`; dogfood re-runs use `--changed-only`, `--chunk k/8` on overrun; PR CI is the full-suite backstop; no `| tail`/`| head` on commit-gating commands; wait via `${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh`, never `sleep`/`read -t`.
+ 
+ 8. **Rebase only when needed** — read mergeability here, never from `REASON`:
+    ```bash
+diff --git a/skills/execute-issue-plan/SKILL.md b/skills/execute-issue-plan/SKILL.md
+index 228d6f9b1f649dab5fbc0fc0f2e5c2b26b26ac34..2981620956a5d1597f5925d7dd2a4eff1bac994b 100644
+--- a/skills/execute-issue-plan/SKILL.md
++++ b/skills/execute-issue-plan/SKILL.md
+@@ -104,7 +104,7 @@ Argument: issue number. CWD: the feature worktree (table above).
+      && timeout 600 bash -c "$PIPELINE_TEST_CMD" </dev/null
+    ```
+    The issue's targeted test must already be green; never commit past a red targeted test. Write every test log under the prompt's `OUTDIR=` (absent: `mktemp -d`).
+-   **Run the suite in the foreground and read its exit code directly**; never `Read` a backgrounded `/tmp/...` output or narrate "I'll wait" and stop. **Monitor-yield ban:** never yield on a background `Monitor`; if async is unavoidable, poll `BashOutput` to a sentinel under `.claude/logs/` or `.claude/scratch/`. **Never `run_in_background` a test run.** Run `$PIPELINE_TEST_CMD` in the FOREGROUND; split slices into sequential foreground calls, each green before `gh pr create`. **Dogfood split (this repo only):** `$PIPELINE_TEST_CMD` is `bash scripts/run-test-suite.sh`. When base CI is green, run ONE foreground call, exporting no `PIPELINE_*` — `bash scripts/run-test-suite.sh --changed-only --base origin/<base>` — and read `RESULT=` from its `CHANGED-ONLY:` summary line; it must report `RESULT=pass`. ONLY when base CI is red, or that call prints `CHANGED-ONLY: base … unresolved`, run `--chunk 1/4` … `--chunk 4/4`, one foreground call each; every chunk must report `RESULT=pass` (or fail only on `PRE-EXISTING:` files). Chunk it instead of backgrounding it. **CI is the oracle for untouched failures:** a failing file the diff leaves untouched (`git diff --name-only origin/<base>...HEAD` names neither it nor its subject script) while base CI is green is skipped with ONE line `PRE-EXISTING: <file> (untouched; base CI green)`. **Subject:** a test that reads, greps, sources or execs a touched path by path, basename, or containing glob/directory (`hooks/*.py`); check: `grep -rlF -e <basename> -e <dir>/ tests/` per touched path. A failing subject test is never `PRE-EXISTING:`; make it green locally. The PR body carries every `PRE-EXISTING:` line under `## Pre-existing failures`, or `PRE-EXISTING: none`.
++   **Run the suite in the foreground and read its exit code directly**; never `Read` a backgrounded `/tmp/...` output or narrate "I'll wait" and stop. **Monitor-yield ban:** never yield on a background `Monitor`; if async is unavoidable, poll `BashOutput` to a sentinel under `.claude/logs/` or `.claude/scratch/`. **Never `run_in_background` a test run.** Run `$PIPELINE_TEST_CMD` in the FOREGROUND; split slices into sequential foreground calls, each green before `gh pr create`. **Dogfood split (this repo only):** `$PIPELINE_TEST_CMD` is `bash scripts/run-test-suite.sh`. When base CI is green, run ONE foreground call, exporting no `PIPELINE_*` — `bash scripts/run-test-suite.sh --changed-only --base origin/<base>` — and read `RESULT=` from its `CHANGED-ONLY:` summary line; it must report `RESULT=pass`. ONLY when base CI is red, that call prints `CHANGED-ONLY: base … unresolved`, or it overruns the 600s cap (no summary line), run `--chunk 1/8` … `--chunk 8/8`, one foreground call each; every chunk must report `RESULT=pass` (or fail only on `PRE-EXISTING:` files). Chunk it instead of backgrounding it. **CI is the oracle for untouched failures:** a failing file the diff leaves untouched (`git diff --name-only origin/<base>...HEAD` names neither it nor its subject script) while base CI is green is skipped with ONE line `PRE-EXISTING: <file> (untouched; base CI green)`. **Subject:** a test that reads, greps, sources or execs a touched path by path, basename, or containing glob/directory (`hooks/*.py`); check: `grep -rlF -e <basename> -e <dir>/ tests/` per touched path. A failing subject test is never `PRE-EXISTING:`; make it green locally. The PR body carries every `PRE-EXISTING:` line under `## Pre-existing failures`, or `PRE-EXISTING: none`.
+    **6c. Browser check.** If the diff changes anything a user sees or does in a browser, prove the behaviour, not the rendering: start the app on a free port, drive each `**Frontend changes:**` outcome with the Playwright MCP tools (navigate, click, fill, submit), confirm the expected state from `browser_snapshot`, check console and network for errors, fix what you find, add a case to the project's browser test suite when it has one, record each outcome's observed state in the PR body (screenshots stay local; never commit them, `gh` cannot attach images), and stop the server. Load deferred Playwright tools via `ToolSearch` (`select:mcp__playwright__browser_navigate,mcp__playwright__browser_snapshot,mcp__plugin_pipeline_playwright__browser_navigate,mcp__plugin_pipeline_playwright__browser_snapshot`, else `+playwright browser_navigate`); none found: write `Browser check: skipped (no Playwright MCP)` in the PR body; the evaluator runs it.
+ 
+    **Cross-cutting guards always run:** even when 6b verified only a subset, `scripts/check-cross-cutting-guards.sh` runs pre-PR (Step 9a).
+diff --git a/tests/test-enforce-test-timeout.sh b/tests/test-enforce-test-timeout.sh
+index 94e7b3435f68b02708d14ca6f4b1bbb8727c0836..63dfbd29add98a72161c3280862b03577f7649e2 100755
+--- a/tests/test-enforce-test-timeout.sh
++++ b/tests/test-enforce-test-timeout.sh
+@@ -143,6 +143,45 @@ expect_rc 2 "env deny: make check" "$(payload 'make check')" PIPELINE_TEST_CMD='
+ expect_rc 0 "env override: npm test no longer matched" "$(payload 'npm test')" PIPELINE_TEST_CMD='make check'
+ rm -f "$PROJ/pipeline.config"
+ 
++# #1708: a test run backgrounded with a bare `&` whose stdout goes to a
++# file returns at once, so it needs no timeout - but only when every command
++# after it is instant (echo/printf/true/:). Each deny case differs from an
++# allow case in one property (no stdout file, `&&`, a non-instant follower,
++# a second foreground test, or nesting inside `bash -c`).
++echo "Task 2: backgrounded-to-file shape"
++# shellcheck disable=SC2016  # literal $VARS are test payload, not expansions
++BG_ALLOW_CMDS=(
++  'bash scripts/run-test-suite.sh > .claude/scratch/suite.log 2>&1 &'
++  'nohup bash tests/test-a.sh >/tmp/a.log 2>&1 & echo started'
++  'bash scripts/run-test-suite.sh &> .claude/scratch/s.log &'
++  'bash scripts/run-test-suite.sh > s.log 2>&1 & echo started'
++  'bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-test-suite.sh > "$OUT/s.log" 2>&1 &'
++)
++for c in "${BG_ALLOW_CMDS[@]}"; do
++  expect_rc 0 "bg allow: $c" "$(payload "$c")"
++done
++# shellcheck disable=SC2016  # literal $VARS are test payload, not expansions
++BG_DENY_CMDS=(
++  'bash scripts/run-test-suite.sh &'
++  'bash scripts/run-test-suite.sh 2> err.log &'
++  'bash scripts/run-test-suite.sh > s.log 2>&1 && echo done'
++  'bash scripts/run-test-suite.sh > s.log 2>&1 & wait'
++  'bash scripts/run-test-suite.sh > s.log 2>&1 & bash scripts/wait-for-sentinel.sh s.log RESULT'
++  'bash scripts/run-test-suite.sh > s.log 2>&1 & "${CLAUDE_PLUGIN_ROOT}/scripts/wait-for-sentinel.sh" s.log RESULT'
++  'bash tests/test-a.sh > a.log 2>&1 & while ! grep -q RESULT a.log; do sleep 5; done'
++  'bash tests/test-a.sh > a.log 2>&1 & sleep 300'
++  'bash tests/test-a.sh > a.log 2>&1 & fg'
++  'bash tests/test-a.sh > a.log 2>&1 & tail --pid=$! -f a.log'
++  'bash tests/test-a.sh > a.log 2>&1 & bash tests/test-b.sh'
++  'bash -c "bash tests/test-a.sh > a.log 2>&1 &"'
++  '(bash tests/test-a.sh > a.log 2>&1 &)'
++  'bash tests/test-a.sh > $(mktemp) 2>&1 &'
++  'cd /x && bash tests/test-a.sh 2>&1'
++)
++for c in "${BG_DENY_CMDS[@]}"; do
++  expect_rc 2 "bg deny: $c" "$(payload "$c")"
++done
++
+ echo ""
+ echo "Results: $PASS passed, $FAIL failed, $TESTS total"
+ [ "$FAIL" -eq 0 ]
+diff --git a/tests/test-run-test-suite-changed-only.sh b/tests/test-run-test-suite-changed-only.sh
+index d32a8e9d2539be6785c086b4e6018ea6ebf460c4..b4ee182e9bcce5bb328ce2770911ad2b65a24635 100755
+--- a/tests/test-run-test-suite-changed-only.sh
++++ b/tests/test-run-test-suite-changed-only.sh
+@@ -37,7 +37,11 @@ set -uo pipefail
+ #      token at all (negative control — green before and after the impl).
+ #  10. Step 6b of skills/execute-issue-plan/SKILL.md names `--changed-only` as
+ #      the primary form (`When base CI is green …`), reads the `CHANGED-ONLY:`
+-#      summary, and keeps `--chunk 1/4` as the fallback.
++#      summary, and keeps `--chunk 1/8` as the fallback, also when the call
++#      overruns the 600s cap (#1708).
++#  13. Step 7 of skills/evaluate-issue-pr/SKILL.md re-runs the dogfood suite
++#      with `--changed-only`, `--chunk k/8` on overrun, and names PR CI as the
++#      full-suite backstop (#1708).
+ #
+ # The runner exercises use a THROWAWAY git repo (with a bare `origin` so
+ # `origin/main` resolves) under `mktemp -d` — NEVER the real tests/ dir. The
+@@ -291,7 +295,8 @@ verdict "default-mode: no --changed-only ⇒ all four run, exit 0, and NO CHANGE
+ 
+ # ---------------------------------------------------------------------------
+ # 10. Step 6b prose pin — the region between `**6b. Run tests` and `**6c.`
+-#     names --changed-only as the primary form and keeps the 4-chunk fallback.
++#     names --changed-only as the primary form and keeps the 8-chunk fallback
++#     (base CI red, base unresolved, or a 600s-cap overrun — #1708).
+ #     Same extractor as tests/test-dispatch-no-background-test-run.sh.
+ # ---------------------------------------------------------------------------
+ 
+@@ -306,8 +311,9 @@ has6b() { case "$STEP6B" in *"$1"*) ;; *) WHY="$WHY 6b-missing:[$1];" ;; esac; }
+ has6b '--changed-only'
+ has6b 'When base CI is green'
+ has6b 'CHANGED-ONLY:'
+-has6b '--chunk 1/4'
+-verdict "step-6b-prose: Step 6b names --changed-only as the primary form ('When base CI is green'), reads the CHANGED-ONLY: summary, and keeps --chunk 1/4 as the fallback"
++has6b '--chunk 1/8'
++has6b 'overruns'
++verdict "step-6b-prose: Step 6b names --changed-only as the primary form ('When base CI is green'), reads the CHANGED-ONLY: summary, and keeps --chunk 1/8 as the fallback, also when it overruns the 600s cap"
+ 
+ # ---------------------------------------------------------------------------
+ # Fixture extension (#1339, backlog #65) — add a SCANNER-shaped test that
+@@ -369,6 +375,24 @@ has   'touched=1 selected=1/5 scanners=0 RESULT=pass'
+ verdict "changed-only/scanner-control: a diff touching only scripts/a.sh (no tests/ path) does not select the scanner (touched=1 selected=1/5 scanners=0 RESULT=pass)"
+ revert
+ 
++# ---------------------------------------------------------------------------
++# 13. evaluate-issue-pr Step 7 prose pin (#1708) — the `7. **Fix**` line
++#     re-runs the dogfood suite with --changed-only, falls back to
++#     --chunk k/8 on overrun, and names PR CI as the full-suite backstop.
++# ---------------------------------------------------------------------------
++
++EVAL_SKILL="$ROOT/skills/evaluate-issue-pr/SKILL.md"
++STEP7="$(grep -F '7. **Fix**' "$EVAL_SKILL" || true)"
++if [ -z "$STEP7" ]; then
++  echo "FAIL: could not extract the Step 7 line from $EVAL_SKILL (marker '7. **Fix**' moved?)" >&2
++  exit 1
++fi
++has7() { case "$STEP7" in *"$1"*) ;; *) WHY="$WHY step7-missing:[$1];" ;; esac; }
++has7 '--changed-only'
++has7 '--chunk k/8'
++has7 'full-suite backstop'
++verdict "eval-step-7-prose: evaluate-issue-pr Step 7 re-runs use --changed-only, --chunk k/8 on overrun, and PR CI as the full-suite backstop"
++
+ echo ""
+ echo "================================"
+ echo "  $TESTS tests: PASS=$PASS FAIL=$FAIL"

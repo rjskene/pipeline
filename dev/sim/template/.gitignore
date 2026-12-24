@@ -1,0 +1,13 @@
+# calibctl runtime state
+.calib/
+
+# the pipeline's settings and runtime files
+pipeline.config
+.claude/settings.local.json
+.claude/logs/
+.claude/worktrees/
+.claude/scratch/
+
+# editors / OS
+*.swp
+.DS_Store

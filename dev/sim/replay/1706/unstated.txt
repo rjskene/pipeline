@@ -1,0 +1,4 @@
+tests/test-auto-merge-greenlight.sh	(b3) unedited template 'Approved|Flagged'
+tests/test-auto-merge-greenlight.sh	(b4) 'Flagged|Approved'
+tests/test-auto-merge-greenlight.sh	(b5) 'Approvedx' (no token boundary)
+tests/test-auto-merge-greenlight.sh	(b6) CRLF 'Approved'

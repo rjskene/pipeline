@@ -1,0 +1,565 @@
+diff --git a/scripts/_pr-closes-issue.sh b/scripts/_pr-closes-issue.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..74edb9d44f87c65866d091dd7fdb3dae49c4f7be
+--- /dev/null
++++ b/scripts/_pr-closes-issue.sh
+@@ -0,0 +1,42 @@
++#!/usr/bin/env bash
++# _pr-closes-issue.sh — sourced lib (#1705): the shared closing read + the
++# Refs-only finalize, used by all three merge-completion sites
++# (fullsend-merge-green.sh, cleanup-worktree.sh, finish-manual-merge.sh) so the
++# closing regex can never drift between them.
++#
++#   pr_closes_issue <pr> <issue> <repo>
++#     Prints `true` when the merged PR closes #<issue> — closingIssuesReferences
++#     OR a closing keyword for #<issue> in the PR body (on a non-default base
++#     GitHub leaves closingIssuesReferences empty, so the body arm decides) —
++#     else `false`. Prints NOTHING when either number is non-numeric (no gh
++#     call) or the read fails. Callers take the Refs path ONLY on an explicit
++#     `false`; empty keeps the legacy close (fail toward pre-change, #1680).
++#
++#   refs_only_finalize <issue> <pr> <repo>
++#     finalize-issue-labels.sh --refs-only (lifecycle strip, never `merged`) +
++#     an idempotent `Merged via #<pr> (Refs — issue left open)` comment; the
++#     issue is NOT closed. Every failure is a WARN; always returns 0.
++#
++# Safe to source under `set -euo pipefail`: no bare `var=$(gh …)` assignment.
++# No `set -e` here — this file is sourced.
++
++_PCI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++
++pr_closes_issue() {
++  local pr="$1" issue="$2" repo="$3"
++  if [[ "$issue" =~ ^[0-9]+$ ]] && [[ "$pr" =~ ^[0-9]+$ ]]; then
++    gh pr view "$pr" --repo "$repo" --json closingIssuesReferences,body \
++      --jq 'any(.closingIssuesReferences[]?; .number == '"$issue"') or ((.body // "") | test("\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?[ \t]+#'"$issue"'\\b"; "i"))' 2>/dev/null \
++      || true
++  fi
++  return 0
++}
++
++refs_only_finalize() {
++  local issue="$1" pr="$2" repo="$3"
++  bash "$_PCI_DIR/finalize-issue-labels.sh" "$issue" --repo "$repo" --refs-only \
++    || echo "WARN: finalize-issue-labels --refs-only exited non-zero for issue #${issue}; labels may be stale (merge already completed)."
++  if [ "$(gh issue view "$issue" --repo "$repo" --json comments --jq 'any(.comments[]; .body | startswith("Merged via #'"$pr"' (Refs"))' 2>/dev/null)" = true ]; then :; else gh issue comment "$issue" --repo "$repo" --body "Merged via #${pr} (Refs — issue left open)" >/dev/null || echo "WARN: Refs comment failed for issue #${issue} (merge already completed)." >&2; fi
++  echo "Issue #${issue} left open: PR #${pr} only references it."
++  return 0
++}
+diff --git a/scripts/cleanup-worktree.sh b/scripts/cleanup-worktree.sh
+index 075796b21f88b14a2f5c5de4a9a644aa5eda85bb..a75152383a487e50f771bd1d67f75c61669dd2a6 100755
+--- a/scripts/cleanup-worktree.sh
++++ b/scripts/cleanup-worktree.sh
+@@ -7,10 +7,14 @@ source "${PIPELINE_PROJECT_ROOT:-$(pwd)}/pipeline.config"
+ 
+ # Logging gate helper (pipeline_logging_enabled).
+ source "$(dirname "${BASH_SOURCE[0]}")/_logging.sh"
++# Shared closing read + Refs-only finalize (#1705): pr_closes_issue, refs_only_finalize.
++# shellcheck source=scripts/_pr-closes-issue.sh
++source "$(dirname "${BASH_SOURCE[0]}")/_pr-closes-issue.sh"
+ 
+ # Clean up a worktree after its PR has been merged/closed.
+-# Verifies PR is closed, closes the issue, consolidates logs,
+-# removes worktree, and deletes the branch.
++# Verifies PR is closed, closes the issue unless the PR is Refs-only (#1705:
++# then the issue stays open with refs-only labels + a Refs comment),
++# consolidates logs, removes worktree, and deletes the branch.
+ #
+ # Usage: bash ${CLAUDE_PLUGIN_ROOT}/scripts/cleanup-worktree.sh <issue-number> [--force]
+ #   --force  Skip the PR-closed check (for manual cleanup of abandoned worktrees)
+@@ -83,12 +87,18 @@ fi
+ echo "[2/6] Closing issue #${ISSUE_NUM}..."
+ ISSUE_STATE="$(gh issue view "$ISSUE_NUM" --repo "$PIPELINE_REPO" --json state --jq '.state' 2>/dev/null || echo "")"
+ if [ "$ISSUE_STATE" = "OPEN" ]; then
+-  gh issue close "$ISSUE_NUM" --repo "$PIPELINE_REPO" --reason completed
+-  # Flip labels via the shared strip-set helper (issue #866): add `merged`, strip
+-  # the full pipeline lifecycle/path/priority set. Resolve via CLAUDE_PLUGIN_ROOT
+-  # when plugin-invoked, else relative to this script when run from the repo.
+-  bash "${CLAUDE_PLUGIN_ROOT:-$(dirname "${BASH_SOURCE[0]}")/..}/scripts/finalize-issue-labels.sh" "$ISSUE_NUM" --repo "$PIPELINE_REPO" 2>/dev/null || true
+-  echo "  Issue #${ISSUE_NUM} closed"
++  # Refs-only PR (#1705): only an explicit `false` leaves the issue open; an
++  # empty/failed read or PR_NUM=none keeps the legacy close.
++  if [ "$(pr_closes_issue "$PR_NUM" "$ISSUE_NUM" "$PIPELINE_REPO")" = false ]; then
++    refs_only_finalize "$ISSUE_NUM" "$PR_NUM" "$PIPELINE_REPO"
++  else
++    gh issue close "$ISSUE_NUM" --repo "$PIPELINE_REPO" --reason completed
++    # Flip labels via the shared strip-set helper (issue #866): add `merged`, strip
++    # the full pipeline lifecycle/path/priority set. Resolve via CLAUDE_PLUGIN_ROOT
++    # when plugin-invoked, else relative to this script when run from the repo.
++    bash "${CLAUDE_PLUGIN_ROOT:-$(dirname "${BASH_SOURCE[0]}")/..}/scripts/finalize-issue-labels.sh" "$ISSUE_NUM" --repo "$PIPELINE_REPO" 2>/dev/null || true
++    echo "  Issue #${ISSUE_NUM} closed"
++  fi
+ elif [ "$ISSUE_STATE" = "CLOSED" ]; then
+   echo "  Issue #${ISSUE_NUM} already closed"
+ else
+diff --git a/scripts/finish-manual-merge.sh b/scripts/finish-manual-merge.sh
+index 317efd07f57df74e6373b4e17d06b387ba98460b..056758eefbfb7b735bd61eab8304e550b0d134ae 100755
+--- a/scripts/finish-manual-merge.sh
++++ b/scripts/finish-manual-merge.sh
+@@ -34,8 +34,17 @@
+ #
+ # Repo resolution: $PIPELINE_REPO env (or --repo flag) is required.
+ #
++# Refs-only (#1705): when the hand-merged PR only `Refs` the issue (neither
++# closingIssuesReferences nor a closing keyword for #<N> in its body — the
++# shared `_pr-closes-issue.sh` read), the issue is LEFT OPEN: the lifecycle
++# labels are stripped via `finalize-issue-labels.sh --refs-only` (never
++# `merged`) and a `Merged via #<PR> (Refs — issue left open)` comment is posted.
++# Only an explicit `false` read takes that path; an empty/failed read keeps the
++# legacy close.
++#
+ # Emits one audit line to stdout:
+ #   FINISHED: issue=<N> pr=<PR> labels=merged closed=yes
++#   FINISHED: issue=<N> pr=<PR> labels=refs-only closed=no   (Refs-only PR)
+ set -euo pipefail
+ 
+ REPO="${PIPELINE_REPO:-}"
+@@ -72,6 +81,16 @@ if [ -z "$REPO" ]; then
+   exit 2
+ fi
+ 
++# Refs-only PR (#1705): leave the issue open. Shared lib keeps the closing
++# regex identical to fullsend-merge-green.sh / cleanup-worktree.sh.
++# shellcheck source=scripts/_pr-closes-issue.sh
++source "$(dirname "${BASH_SOURCE[0]}")/_pr-closes-issue.sh"
++if [ "$(pr_closes_issue "$PR" "$ISSUE" "$REPO")" = false ]; then
++  refs_only_finalize "$ISSUE" "$PR" "$REPO"
++  echo "FINISHED: issue=${ISSUE} pr=${PR} labels=refs-only closed=no"
++  exit 0
++fi
++
+ # Flip labels via the shared strip-set helper (issue #866): add `merged` and
+ # strip the full pipeline lifecycle/path/priority set (not just
+ # `pr-open`/`manual-merge`). The helper owns the absent-label 422 fallback so
+diff --git a/scripts/fullsend-merge-green.sh b/scripts/fullsend-merge-green.sh
+index a9319fbcc3be17e584678d03e038e05b81ae2743..a34db265d61ead6fe0dace9a8681f3c0307c2057 100755
+--- a/scripts/fullsend-merge-green.sh
++++ b/scripts/fullsend-merge-green.sh
+@@ -14,7 +14,8 @@
+ #   so the fail-loud exit below can never hide a completed merge) -> closing
+ #   check (#1680: closingIssuesReferences OR a closing keyword for #N in the PR
+ #   body; an explicit `false` => `finalize-issue-labels.sh --refs-only` + a
+-#   `Merged via #<P> (Refs — issue left open)` comment, NO close) ->
++#   `Merged via #<P> (Refs — issue left open)` comment, NO close — both via the
++#   shared `_pr-closes-issue.sh` lib, #1705) ->
+ #   finalize-issue-labels.sh -> issue close (an "already closed" stderr is
+ #   benign: gh pr merge auto-closes via closingIssuesReferences).
+ # A genuine close failure exits 1 and ABORTS the remaining merges; Step 8's
+@@ -41,6 +42,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ [ -f "$SELF_DIR/_resolve-config.sh" ] && source "$SELF_DIR/_resolve-config.sh"
+ # shellcheck source=scripts/_fullsend-resolve-pr.sh
+ source "$SELF_DIR/_fullsend-resolve-pr.sh"
++# shellcheck source=scripts/_pr-closes-issue.sh
++source "$SELF_DIR/_pr-closes-issue.sh"
+ 
+ source "$SELF_DIR/auto-merge-gate.sh"
+ CR_LINE=$(bash "$SELF_DIR/check-capability-refusal.sh" --resolve-sources)
+@@ -96,18 +99,10 @@ for N in "$@"; do
+   # OR a closing keyword for #ISSUE in the body (the list-open-prs.sh regex; on a
+   # non-default base closingIssuesReferences is empty, so the body arm decides).
+   # Only an explicit `false` takes the Refs path; an empty/failed read falls
+-  # through to the legacy close path.
+-  CLOSES=""
+-  if [[ "$ISSUE" =~ ^[0-9]+$ ]]; then
+-    CLOSES=$(gh pr view "$PR_NUM" --repo "$PIPELINE_REPO" --json closingIssuesReferences,body \
+-      --jq 'any(.closingIssuesReferences[]?; .number == '"$ISSUE"') or ((.body // "") | test("\\b(close[sd]?|fix(e[sd])?|resolve[sd]?):?[ \t]+#'"$ISSUE"'\\b"; "i"))' 2>/dev/null)
+-  fi
++  # through to the legacy close path. Shared lib: scripts/_pr-closes-issue.sh.
++  CLOSES=$(pr_closes_issue "$PR_NUM" "$ISSUE" "$PIPELINE_REPO")
+   if [ "$CLOSES" = false ]; then
+-    bash "$SELF_DIR/finalize-issue-labels.sh" "$ISSUE" --repo "$PIPELINE_REPO" --refs-only \
+-      || echo "WARN: finalize-issue-labels --refs-only exited non-zero for issue #${ISSUE}; labels may be stale (merge already completed)."
+-    gh issue comment "$ISSUE" --repo "$PIPELINE_REPO" --body "Merged via #${PR_NUM} (Refs — issue left open)" >/dev/null \
+-      || echo "WARN: Refs comment failed for issue #${ISSUE} (merge already completed)." >&2
+-    echo "Issue #${ISSUE} left open: PR #${PR_NUM} only references it."
++    refs_only_finalize "$ISSUE" "$PR_NUM" "$PIPELINE_REPO"
+     continue
+   fi
+   bash "$SELF_DIR/finalize-issue-labels.sh" "$ISSUE" --repo "$PIPELINE_REPO" \
+diff --git a/tests/test-cleanup-worktree-refs-only.sh b/tests/test-cleanup-worktree-refs-only.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..7a44921971b70f6f20c5b8dabe9316208151b3ee
+--- /dev/null
++++ b/tests/test-cleanup-worktree-refs-only.sh
+@@ -0,0 +1,150 @@
++#!/bin/bash
++set -uo pipefail
++
++# tests/test-cleanup-worktree-refs-only.sh — scripts/cleanup-worktree.sh Step 2
++# leaves the issue OPEN when the merged PR only `Refs` it (#1705), via the
++# shared scripts/_pr-closes-issue.sh read; a Closes PR, an empty read, and a
++# --force run with no PR keep the legacy close. Stubs git/gh on PATH (shape of
++# tests/test-cleanup-worktree-log-gate.sh) so the script runs end-to-end in a
++# tmpdir; every gh call is logged.
++
++SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
++REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
++SCRIPT_UNDER_TEST="$REPO_ROOT/scripts/cleanup-worktree.sh"
++
++PASS=0; FAIL=0; TESTS=0
++pass_msg() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
++fail_msg() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
++inc()      { TESTS=$((TESTS + 1)); }
++
++WORKDIR=$(mktemp -d)
++trap 'rm -rf "$WORKDIR"' EXIT
++
++setup_env() {
++  local proj="$1" issue="$2"
++  rm -rf "$proj"
++  mkdir -p "$proj/.claude/logs"
++  cat > "$proj/pipeline.config" <<'EOF'
++PIPELINE_REPO="fake/repo"
++PIPELINE_BASE_BRANCH="staging"
++PIPELINE_WORKTREE_PREFIX="wt"
++EOF
++  local wt="$proj/wt-${issue}-foo"
++  mkdir -p "$wt"
++
++  local stub_dir="$proj/stub"
++  mkdir -p "$stub_dir"
++  cat > "$stub_dir/git" <<EOF
++#!/bin/bash
++if [ "\$1" = "-C" ]; then shift 2; fi
++case "\$1" in
++  worktree)
++    case "\$2" in
++      list) echo "$wt  abc123 [feature/foo]"; exit 0 ;;
++      remove|prune) echo "git worktree \$2" >> "\$GH_LOG"; exit 0 ;;
++    esac ;;
++  rev-parse) echo "feature/foo"; exit 0 ;;
++  push|branch) exit 0 ;;
++esac
++exit 0
++EOF
++  chmod +x "$stub_dir/git"
++  cat > "$stub_dir/gh" <<'EOF'
++#!/bin/bash
++echo "gh $*" >> "$GH_LOG"
++args=" $* "
++json=""
++prev=""
++for a in "$@"; do [ "$prev" = "--json" ] && json="$a"; prev="$a"; done
++case "$1 $2" in
++  "pr list")
++    [ -n "${NO_PR:-}" ] && { echo ""; exit 0; }
++    case "$json" in
++      number) echo "999" ;;
++      state) echo "MERGED" ;;
++    esac ;;
++  "pr view")
++    case "$json" in
++      closingIssuesReferences,body)
++        if [ -n "${PR_JSON:-}" ]; then
++          jqx=${args#* --jq }; jqx=${jqx% }
++          printf '%s' "$PR_JSON" | jq -r "$jqx"
++        fi ;;
++    esac ;;
++  "issue view")
++    case "$json" in
++      state) echo "OPEN" ;;
++      labels) printf '%s\n' pr-open quick-fix ;;
++      comments) [ -n "${COMMENTS_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }; echo false ;;
++    esac ;;
++esac
++exit 0
++EOF
++  chmod +x "$stub_dir/gh"
++  echo "$stub_dir"
++}
++
++# run_cleanup <issue> [--force] [env...]
++run_cleanup() {
++  local issue="$1"; shift
++  local force=""
++  if [ "${1:-}" = "--force" ]; then force="--force"; shift; fi
++  PROJ="$WORKDIR/p-$TESTS"
++  STUB=$(setup_env "$PROJ" "$issue")
++  export GH_LOG="$PROJ/gh.log"; : > "$GH_LOG"
++  OUT=$(cd "$PROJ" && env -u CLAUDE_PLUGIN_ROOT PATH="$STUB:$PATH" PIPELINE_PROJECT_ROOT="$PROJ" \
++    PIPELINE_LOGS_ENABLED=false "$@" bash "$SCRIPT_UNDER_TEST" "$issue" $force 2>&1); RC=$?
++}
++
++assert_legacy_close() {
++  local tag="$1" ok=1
++  [ "$RC" -eq 0 ] || { ok=0; fail_msg "$tag: rc=$RC"; }
++  grep -q '^gh issue close 42' "$GH_LOG" || { ok=0; fail_msg "$tag: no issue close 42"; }
++  grep -qF -- '--add-label merged' "$GH_LOG" || { ok=0; fail_msg "$tag: no --add-label merged"; }
++  grep -qF '(Refs' "$GH_LOG" && { ok=0; fail_msg "$tag: Refs comment posted"; }
++  [ "$ok" = 1 ] && pass_msg "$tag: legacy close + merged label"
++  [ "$ok" = 1 ] || { sed 's/^/    /' "$GH_LOG"; echo "$OUT" | sed 's/^/    /'; }
++}
++
++assert_refs_open() {
++  local tag="$1" ok=1
++  [ "$RC" -eq 0 ] || { ok=0; fail_msg "$tag: rc=$RC"; }
++  grep -q '^gh issue close 42' "$GH_LOG" && { ok=0; fail_msg "$tag: issue 42 closed"; }
++  grep -qF -- '--add-label merged' "$GH_LOG" && { ok=0; fail_msg "$tag: merged label added"; }
++  grep -qF -- '--remove-label pr-open' "$GH_LOG" || { ok=0; fail_msg "$tag: pr-open not stripped (refs-only finalize)"; }
++  grep -qF -- '--remove-label quick-fix' "$GH_LOG" && { ok=0; fail_msg "$tag: path label stripped (not refs-only)"; }
++  grep -qF 'gh issue comment 42 --repo fake/repo --body Merged via #999 (Refs — issue left open)' "$GH_LOG" \
++    || { ok=0; fail_msg "$tag: no Refs comment"; }
++  case "$OUT" in *"left open"*) ;; *) ok=0; fail_msg "$tag: stdout lacks 'left open'" ;; esac
++  grep -q '^git worktree remove' "$GH_LOG" || { ok=0; fail_msg "$tag: worktree not removed"; }
++  case "$OUT" in *"CLEANUP-SUMMARY: issue=42 pr=999"*) ;; *) ok=0; fail_msg "$tag: no CLEANUP-SUMMARY" ;; esac
++  [ "$ok" = 1 ] && pass_msg "$tag: issue left open, refs-only labels, Refs comment, worktree removed, summary emitted"
++  [ "$ok" = 1 ] || { sed 's/^/    /' "$GH_LOG"; echo "$OUT" | sed 's/^/    /'; }
++}
++
++echo "Case a: Refs #42 body -> issue left open"
++inc; run_cleanup 42 PR_JSON='{"closingIssuesReferences":[],"body":"Refs #42"}'
++assert_refs_open "(a)"
++
++echo "Case b: Closes #42 body -> legacy close"
++inc; run_cleanup 42 PR_JSON='{"closingIssuesReferences":[],"body":"Closes #42"}'
++assert_legacy_close "(b)"
++
++echo "Case c: empty closing read -> legacy close"
++inc; run_cleanup 42
++assert_legacy_close "(c)"
++
++echo "Case d: --force, no PR -> legacy close, no pr view"
++inc; run_cleanup 42 --force NO_PR=1 PR_JSON='{"closingIssuesReferences":[],"body":"Refs #42"}'
++assert_legacy_close "(d)"
++grep -q '^gh pr view' "$GH_LOG" && fail_msg "(d) pr view called with PR_NUM=none" || pass_msg "(d) no pr view call"
++
++echo "Case e: Refs #42 body, comment read fails -> still rc 0 + summary"
++inc; run_cleanup 42 COMMENTS_FAIL=1 PR_JSON='{"closingIssuesReferences":[],"body":"Refs #42"}'
++assert_refs_open "(e)"
++
++echo ""
++echo "================================"
++echo "  $TESTS cases: PASS=$PASS FAIL=$FAIL"
++echo "================================"
++[ "$FAIL" -eq 0 ] || exit 1
+diff --git a/tests/test-finish-manual-merge.sh b/tests/test-finish-manual-merge.sh
+index d8a6058662dcecbd77859b1552c3b677a27f5b2d..bf898ea8cfda6d853d087ba3484af9a06fba51a7 100755
+--- a/tests/test-finish-manual-merge.sh
++++ b/tests/test-finish-manual-merge.sh
+@@ -64,7 +64,19 @@ case "$sub1 $sub2" in
+     done
+     exit "$rc"
+     ;;
++  "pr view")
++    # #1705 closing read: evaluate the helper's REAL --jq over $PR_JSON. Empty
++    # $PR_JSON => empty stdout (the legacy-close default for Cases A-E).
++    if [ -n "${PR_JSON:-}" ]; then
++      args=" $* "
++      jqx=${args#* --jq }; jqx=${jqx% }
++      printf '%s' "$PR_JSON" | jq -r "$jqx"
++    fi
++    exit 0
++    ;;
+   "issue view")
++    # #1705 idempotent Refs-comment check: no prior Refs comment.
++    case " $* " in *" comments "*) echo false; exit 0 ;; esac
+     # Simulate `gh issue view <N> --repo R --json labels --jq '.labels[].name'`.
+     # finalize-issue-labels.sh (delegated to by finish-manual-merge.sh) queries
+     # the present labels first, then strips only the intersection (#963), so the
+@@ -181,6 +193,54 @@ else
+   fi
+ fi
+ 
++# ---- Case F: Refs-only hand-merged PR → issue left open (#1705) ----
++echo "Case F: Refs-only PR → issue left open"
++inc
++F="$TMP/case-f"; reset_case "$F"
++export LABELS="pr-open,manual-merge,quick-fix"
++export STATE="OPEN"
++export PR_JSON='{"closingIssuesReferences":[],"body":"Refs #655"}'
++if bash "$HELPER" 655 4242 >"$F/stdout" 2>"$F/stderr"; then
++  ok=1
++  grep -qE 'issue close 655' "$SHIM_LOG"                  && { ok=0; fail_msg "refs-only: issue close 655 recorded"; }
++  grep -qF -- '--add-label merged' "$SHIM_LOG"            && { ok=0; fail_msg "refs-only: --add-label merged recorded"; }
++  grep -qF -- '--remove-label pr-open' "$SHIM_LOG"        || { ok=0; fail_msg "refs-only: no --remove-label pr-open recorded"; }
++  grep -qF -- '--remove-label quick-fix' "$SHIM_LOG"      && { ok=0; fail_msg "refs-only: path label stripped"; }
++  grep -qF 'issue comment 655 --repo rjskene/pipeline --body Merged via #4242 (Refs — issue left open)' "$SHIM_LOG" \
++                                                          || { ok=0; fail_msg "refs-only: no Refs comment recorded"; }
++  grep -qxF 'FINISHED: issue=655 pr=4242 labels=refs-only closed=no' "$F/stdout" \
++                                                          || { ok=0; fail_msg "refs-only: FINISHED line wrong: $(cat "$F/stdout")"; }
++  [ "$ok" = "1" ] && pass_msg "refs-only: no close, no merged, pr-open stripped, Refs comment, FINISHED refs-only"
++  [ "$ok" = "1" ] || sed 's/^/    /' "$SHIM_LOG"
++else
++  rc=$?
++  fail_msg "refs-only: helper exited $rc; expected 0"
++  echo "    stderr:"; sed 's/^/      /' "$F/stderr"
++fi
++
++# ---- Case G: Closes hand-merged PR → legacy close (#1705) ----
++echo "Case G: Closes PR → legacy close"
++inc
++G="$TMP/case-g"; reset_case "$G"
++export LABELS="pr-open,manual-merge"
++export STATE="OPEN"
++export PR_JSON='{"closingIssuesReferences":[],"body":"Closes #655"}'
++if bash "$HELPER" 655 4242 >"$G/stdout" 2>"$G/stderr"; then
++  ok=1
++  grep -qE 'issue close 655' "$SHIM_LOG"                  || { ok=0; fail_msg "closes: no issue close 655 recorded"; }
++  grep -qF -- '--add-label merged' "$SHIM_LOG"            || { ok=0; fail_msg "closes: no --add-label merged recorded"; }
++  grep -qF '(Refs' "$SHIM_LOG"                            && { ok=0; fail_msg "closes: Refs comment recorded"; }
++  grep -qxF 'FINISHED: issue=655 pr=4242 labels=merged closed=yes' "$G/stdout" \
++                                                          || { ok=0; fail_msg "closes: FINISHED line wrong: $(cat "$G/stdout")"; }
++  [ "$ok" = "1" ] && pass_msg "closes: legacy close + merged + FINISHED merged"
++  [ "$ok" = "1" ] || sed 's/^/    /' "$SHIM_LOG"
++else
++  rc=$?
++  fail_msg "closes: helper exited $rc; expected 0"
++  echo "    stderr:"; sed 's/^/      /' "$G/stderr"
++fi
++unset PR_JSON
++
+ echo ""
+ echo "================================"
+ echo "  $TESTS tests: $PASS passed, $FAIL failed"
+diff --git a/tests/test-pr-closes-issue.sh b/tests/test-pr-closes-issue.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..e2e62fc12cc78e0f2b1963ce554d5c03d73ee3aa
+--- /dev/null
++++ b/tests/test-pr-closes-issue.sh
+@@ -0,0 +1,146 @@
++#!/bin/bash
++set -uo pipefail
++#
++# tests/test-pr-closes-issue.sh — unit test for scripts/_pr-closes-issue.sh
++# (#1705), the shared closing read + Refs-only finalize used by the three
++# merge-completion sites (fullsend-merge-green.sh, cleanup-worktree.sh,
++# finish-manual-merge.sh).
++#
++# Substrate: a PATH-shim `gh` that logs every call. `pr view ... --json
++# closingIssuesReferences,body` evaluates the lib's REAL --jq over $GH_PR_JSON
++# (shim arm shape from tests/test-fullsend-multi-round.sh); `issue view ...
++# comments` serves $GH_COMMENTS_ANY (or exits 1 under $GH_COMMENTS_FAIL). The
++# lib is copied into a fixture dir next to a fake finalize-issue-labels.sh that
++# logs its argv, so the refs-only finalize call is asserted exactly.
++
++ROOT="$(cd "$(dirname "$0")/.." && pwd)"
++LIB_SRC="$ROOT/scripts/_pr-closes-issue.sh"
++
++PASS=0
++FAIL=0
++pass_msg() { echo "  PASS: $1"; PASS=$((PASS + 1)); }
++fail_msg() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
++scenario() { echo ""; echo "-- $1 --"; }
++
++TMP="$(mktemp -d)"
++trap 'rm -rf "$TMP"' EXIT
++
++if [ ! -f "$LIB_SRC" ]; then
++  echo "FAIL: $LIB_SRC missing"
++  exit 1
++fi
++
++mkdir -p "$TMP/bin" "$TMP/s"
++cp "$LIB_SRC" "$TMP/s/_pr-closes-issue.sh"
++cat > "$TMP/s/finalize-issue-labels.sh" <<'FAKE'
++#!/bin/bash
++echo "finalize $*" >> "$GH_LOG"
++exit "${FINALIZE_RC:-0}"
++FAKE
++chmod +x "$TMP/s/finalize-issue-labels.sh"
++
++cat > "$TMP/bin/gh" <<'STUB'
++#!/bin/bash
++echo "gh $*" >> "$GH_LOG"
++args=" $* "
++case "$1 $2" in
++  "pr view")
++    [ -n "${GH_PR_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }
++    case "$args" in
++      *closingIssuesReferences*)
++        jqx=${args#* --jq }; jqx=${jqx% }
++        printf '%s' "${GH_PR_JSON:-}" | jq -r "$jqx" ;;
++    esac ;;
++  "issue view")
++    case "$args" in
++      *comments*)
++        [ -n "${GH_COMMENTS_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }
++        echo "${GH_COMMENTS_ANY:-false}" ;;
++    esac ;;
++  "issue comment")
++    [ -n "${GH_COMMENT_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }
++    ;;
++esac
++exit 0
++STUB
++chmod +x "$TMP/bin/gh"
++export GH_LOG="$TMP/gh.log" PATH="$TMP/bin:$PATH"
++
++# closes <issue> <pr> [env...] — run pr_closes_issue in a strict subshell.
++closes() {
++  local issue="$1" pr="$2"; shift 2
++  : > "$GH_LOG"
++  OUT="$(env "$@" bash -c 'set -euo pipefail; source "$1"; pr_closes_issue "$2" "$3" o/r; echo "rc=$?"' _ \
++    "$TMP/s/_pr-closes-issue.sh" "$pr" "$issue" 2>"$TMP/err")"; RC=$?
++}
++
++scenario "pr_closes_issue: closingIssuesReferences arm"
++closes 7 45 GH_PR_JSON='{"closingIssuesReferences":[{"number":7}],"body":"Refs #7"}'
++[ "$OUT" = "$(printf 'true\nrc=0')" ] && pass_msg "refs [{number:7}] => true" || fail_msg "out=[$OUT] rc=$RC"
++grep -q 'closingIssuesReferences,body' "$GH_LOG" \
++  && pass_msg "reads --json closingIssuesReferences,body" || fail_msg "gh calls: $(cat "$GH_LOG")"
++
++scenario "pr_closes_issue: body keyword arm (empty refs, non-default base)"
++for body in 'Closes #7' 'fixes: #7' 'Resolves #7'; do
++  closes 7 45 GH_PR_JSON="{\"closingIssuesReferences\":[],\"body\":\"$body\"}"
++  [ "$OUT" = "$(printf 'true\nrc=0')" ] && pass_msg "body '$body' => true" || fail_msg "body '$body' out=[$OUT]"
++done
++for body in 'Refs #7' 'Closes #70'; do
++  closes 7 45 GH_PR_JSON="{\"closingIssuesReferences\":[],\"body\":\"$body\"}"
++  [ "$OUT" = "$(printf 'false\nrc=0')" ] && pass_msg "body '$body' => false" || fail_msg "body '$body' out=[$OUT]"
++done
++
++scenario "pr_closes_issue: non-numeric issue/PR => empty, no gh call"
++closes 7 none GH_PR_JSON='{"closingIssuesReferences":[],"body":"Refs #7"}'
++[ "$OUT" = "rc=0" ] && pass_msg "pr=none => empty" || fail_msg "pr=none out=[$OUT]"
++[ ! -s "$GH_LOG" ] && pass_msg "pr=none => no gh call" || fail_msg "gh calls: $(cat "$GH_LOG")"
++closes abc 45 GH_PR_JSON='{"closingIssuesReferences":[],"body":"Refs #7"}'
++[ "$OUT" = "rc=0" ] && pass_msg "issue=abc => empty" || fail_msg "issue=abc out=[$OUT]"
++[ ! -s "$GH_LOG" ] && pass_msg "issue=abc => no gh call" || fail_msg "gh calls: $(cat "$GH_LOG")"
++
++scenario "pr_closes_issue: gh failure => empty, rc 0 under set -euo pipefail"
++closes 7 45 GH_PR_FAIL=1
++[ "$OUT" = "rc=0" ] && [ "$RC" -eq 0 ] && pass_msg "gh failure => empty, rc 0" || fail_msg "out=[$OUT] rc=$RC"
++
++# finalize <env...> — run refs_only_finalize 7 45 o/r in a strict subshell.
++finalize() {
++  : > "$GH_LOG"
++  OUT="$(env "$@" bash -c 'set -euo pipefail; source "$1"; refs_only_finalize 7 45 o/r; echo "rc=$?"' _ \
++    "$TMP/s/_pr-closes-issue.sh" 2>"$TMP/err")"; RC=$?
++}
++
++scenario "refs_only_finalize: refs-only labels + Refs comment"
++finalize GH_COMMENTS_ANY=false
++[ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^rc=0$' && pass_msg "rc 0" || fail_msg "rc=$RC out=[$OUT] err=$(cat "$TMP/err")"
++grep -qxF 'finalize 7 --repo o/r --refs-only' "$GH_LOG" \
++  && pass_msg "finalize-issue-labels.sh 7 --repo o/r --refs-only" || fail_msg "calls: $(cat "$GH_LOG")"
++grep -qxF 'gh issue comment 7 --repo o/r --body Merged via #45 (Refs — issue left open)' "$GH_LOG" \
++  && pass_msg "Refs comment posted" || fail_msg "calls: $(cat "$GH_LOG")"
++printf '%s\n' "$OUT" | grep -qF 'Issue #7 left open: PR #45 only references it.' \
++  && pass_msg "left-open line" || fail_msg "out=[$OUT]"
++grep -q 'issue close' "$GH_LOG" && fail_msg "issue closed" || pass_msg "no issue close"
++
++scenario "refs_only_finalize: idempotent comment"
++finalize GH_COMMENTS_ANY=true
++c=$(grep -c '^gh issue comment' "$GH_LOG")
++[ "$c" -eq 0 ] && pass_msg "existing Refs comment => no second comment" || fail_msg "calls: $(cat "$GH_LOG")"
++grep -qF 'startswith("Merged via #45 (Refs")' "$GH_LOG" \
++  && pass_msg "comment check keyed on 'Merged via #45 (Refs'" || fail_msg "calls: $(cat "$GH_LOG")"
++
++scenario "refs_only_finalize: comment read fails under set -euo pipefail"
++finalize GH_COMMENTS_FAIL=1
++[ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^rc=0$' && pass_msg "rc 0 on failed comment read" || fail_msg "rc=$RC out=[$OUT]"
++grep -q '^gh issue comment 7' "$GH_LOG" && pass_msg "comment still posted" || fail_msg "calls: $(cat "$GH_LOG")"
++
++scenario "refs_only_finalize: finalize + comment failures are WARNs, never fatal"
++finalize FINALIZE_RC=1 GH_COMMENT_FAIL=1
++[ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^rc=0$' && pass_msg "rc 0" || fail_msg "rc=$RC out=[$OUT]"
++ALL="$(cat "$TMP/err"; printf '%s\n' "$OUT")"
++case "$ALL" in *WARN:*) true ;; *) false ;; esac \
++  && pass_msg "WARN emitted" || fail_msg "no WARN; err=$(cat "$TMP/err") out=[$OUT]"
++
++echo ""
++echo "================================"
++echo "  PASS=$PASS FAIL=$FAIL"
++echo "================================"
++[ "$FAIL" -eq 0 ] || exit 1

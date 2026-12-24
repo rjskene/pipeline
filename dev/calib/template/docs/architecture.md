@@ -43,9 +43,10 @@ never reused, so a completed task keeps its number forever.
 
 ## Locking
 
-`lock_acquire` creates `$CALIB_HOME/locks/<name>.lock` with `mkdir`, which is
-atomic. On contention it retries every 100ms until `CALIB_LOCK_TIMEOUT`
-seconds have elapsed and then returns rc 3.
+`lock_acquire` creates `$CALIB_HOME/locks/<name>.lock` with `mkdir` and then the
+`owner` file in it, which only one process can create. On contention it retries
+every 100ms until `CALIB_LOCK_TIMEOUT` seconds have elapsed and then returns
+rc 3.
 
 A lock directory older than `CALIB_LOCK_STALE` seconds (default 30) is assumed
 to belong to a crashed process and is reclaimed. That is the only recovery

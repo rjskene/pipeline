@@ -1,0 +1,21 @@
+diff --git a/docs/usage.md b/docs/usage.md
+index 90f63e4..42b0c55 100644
+--- a/docs/usage.md
++++ b/docs/usage.md
+@@ -32,12 +32,12 @@ Titles are trimmed and must be at most 120 characters.
+ ```
+ bash bin/calibctl list
+ bash bin/calibctl list --priority high
+-bash bin/calibctl list --all
++bash bin/calibctl list --status all
+ ```
+ 
+-By default `list` shows every task in the ledger. Pass `--all` to include the
+-tasks you have already completed. `list` exits 1 when nothing matches, which
+-makes it easy to use in a shell conditional:
++`list` takes `--status open|done|all`. The default is `--status open`, so tasks
++you have already completed are hidden unless you ask for them. `list` exits 1
++when nothing matches, which makes it easy to use in a shell conditional:
+ 
+ ```
+ if bash bin/calibctl list --priority high >/dev/null; then

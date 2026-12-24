@@ -1,0 +1,2 @@
+scripts/auto-merge-gate.sh
+tests/test-auto-merge-greenlight.sh

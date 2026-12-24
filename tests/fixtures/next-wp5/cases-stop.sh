@@ -47,9 +47,11 @@ next_check - "the hook is registered for this plugin's agents only, with an hour
   '[ "$(jq -r "$STOP_JQ | \"\(.matcher) \(.hooks[0].timeout)\"" "$NEXT/hooks/hooks.json")" = "^pipeline-next: 3600" ]'
 
 ck_project stop
+st_loops() { jq -r '"\(.session) \(.agent_id) \(.issue) \(.tries)"' "$STATE/green-loops.jsonl" 2>/dev/null | paste -sd,; }
 st_transcript a1 "$(st_line)" claude-opus-5-6
 st_hook "$(st_event a1)"
 next_check - "a green check: the executor may stop, and nothing is said" '[ $RC -eq 0 ] && [ -z "$OUT$ERR" ] && [ "$(ck_ran)" -eq 2 ] && [ "$(ck_receipt .check)" = green ]'
+next_check - "and its loop took one check" '[ "$(st_loops)" = "s1 a1 7 1" ]'
 
 # --- 1 and 2: the loop
 { echo 'for i in $(seq 1 3000); do echo "line $i of a long failure"; done'; echo 'echo THE-LAST-LINE; exit 1'; } > "$W/tests/b.sh"
@@ -87,6 +89,13 @@ st_hook "$(st_event a5)" PIPELINE_NEXT_CHECK_RETRY_MAX=2
 next_check - "a cap in the environment wins over the file" '[ $RC -eq 2 ] && [[ "$ERR" == *"(try 1 of 2)"* ]]'
 echo 'exit 0' > "$W/tests/b.sh"; ck_commit "fix: green"; st_hook "$(st_event a5)"
 next_check - "a red agent that repaired it: exit 0, a green receipt" '[ $RC -eq 0 ] && [ "$(ck_receipt .check)" = green ]'
+next_check - "its loop took two checks, only loops that ended green have a line, and its count starts again" \
+  '[ "$(st_loops)" = "s1 a1 7 1,s1 a5 7 2" ] && [ ! -e "$STATE/agent-a5.json" ]'
+rm "$STATE/green-loops.jsonl"; mkdir "$STATE/green-loops.jsonl"; st_hook "$(st_event a5)"
+next_check - "a loop that cannot be written down changes nothing" \
+  '[ $RC -eq 0 ] && [ -z "$OUT$ERR" ] && [ ! -e "$STATE/agent-a5.json" ] && [ "$(ck_receipt .check)" = green ]'
+rmdir "$STATE/green-loops.jsonl"; echo '{broken' > "$STATE/agent-a5.json"; st_hook "$(st_event a5)"
+next_check - "nor does a count that is broken" '[ $RC -eq 0 ] && [ -z "$OUT$ERR" ] && [ -z "$(st_loops)" ] && [ ! -e "$STATE/agent-a5.json" ]'
 echo mismatch > "$D/lock/verify"; st_transcript a6 "$(st_line)" claude-opus-5-6; st_hook "$(st_event a6)" PIPELINE_NEXT_CHECK_RETRY_MAX=3
 next_check - "a lock mismatch: exit 2, naming the files and how to restore them" '[ $RC -eq 2 ] && [[ "$ERR" == *"tests/a one.sh"*"tests/b.sh"*"git checkout"* ]]'
 for _ in 2 3; do st_hook "$(st_event a6)" PIPELINE_NEXT_CHECK_RETRY_MAX=3; done

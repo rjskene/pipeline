@@ -16,7 +16,7 @@ It asks nothing during a run and merges by itself. If you want to approve each p
 
 ## What you need
 
-- Claude Code (the doctor warns when yours is too old), `git` 2.38 or newer, `gh` signed in with write access, `jq` and `python3`.
+- Claude Code (the doctor warns when yours is too old), `git` 2.38 or newer, `gh` 2.73 or newer signed in with write access, `jq` and `python3`.
 - A repository on GitHub with CI on pull requests to the base branch.
 
 ## Install

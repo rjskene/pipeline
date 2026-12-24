@@ -45,6 +45,7 @@ case "$1 $2" in
   "pr view")
     case "$args" in
       *baseRefName*) echo "$PIPELINE_BASE_BRANCH" ;;
+      *headRefOid*) echo "${GH_HEAD-head0}" ;;
       *mergeCommit*) echo "abc123" ;;
       *closingIssuesReferences*)
         # GH_PR_JSON set => evaluate the script's REAL --jq over that payload

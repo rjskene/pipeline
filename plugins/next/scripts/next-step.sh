@@ -3,11 +3,11 @@
 # script work that is due, saves the state and prints what the session does next. Every step
 # can be repeated: a call that is killed loses nothing, and one too many changes nothing.
 #
-# Usage: next-step.sh --session <id> [<issue>...] [--campaign] [--resume] [--idle] [--start '<words>' --end]
-#   --start     the owner asks for a run, and <words> is all they typed, in quotes: issues and
-#               flags as below, or ''. The call must end with --end, or it is refused: to the
-#               shell an unquoted #12 begins a comment, which would drop issues from the slate
-#               without a word, and it drops --end with them.
+# Usage: next-step.sh --session <id> [<issue>...] [--campaign] [--resume] [--idle] [--start '[<words>]']
+#   --start     the owner asks for a run, and <words> is all they typed: issues and flags
+#               as below, or nothing. Without the brackets around them, in one argument, the
+#               call is refused: to the shell an unquoted #12 begins a comment, which would
+#               drop issues from the slate without a word, and it drops the ] with them.
 #               Without --start a call starts nothing: after the end of a run it answers DONE
 #               again, and in a session that never had one it fails. What was asked is kept
 #               until the run is there, so a call that failed is repeated without it
@@ -56,18 +56,19 @@ STAGES='ready|in-progress|pr-open|block-failed'
 note() { echo "next-step.sh: $*" >&2; }
 # Never call this inside $( ): only the subshell would end.
 die() { note "$@"; exit 1; }
-usage() { echo "Usage: next-step.sh --session <id> [<issue>...] [--campaign] [--resume] [--idle] [--start '<words>' --end]" >&2; exit 2; }
+usage() { echo "Usage: next-step.sh --session <id> [<issue>...] [--campaign] [--resume] [--idle] [--start '[<words>]']" >&2; exit 2; }
 
 words=()
-for word in "$@"; do
+while [ $# -gt 0 ]; do
+  word="$1"; shift
+  if [ "$word" = --start ]; then
+    [[ "${1:-}" == "["*"]" ]] || { note "--start needs what the owner typed, in brackets and in quotes: '[#12 #13]', or '[]'"; usage; }
+    words+=(--start) word="${1:1:-1}"; shift
+  fi
   read -r -d '' -a split <<<"$word"
   words+=("${split[@]}")
 done
 set -- "${words[@]}"
-if [[ " $* " == *" --start "* ]]; then
-  [ "${*: -1}" = --end ] || { note "--start needs what the owner typed, in quotes, or '', and then --end"; usage; }
-  set -- "${@:1:$#-1}"
-fi
 session="" start=0 campaign=false resume=0 idle=0 named=()
 while [ $# -gt 0 ]; do
   case "$1" in

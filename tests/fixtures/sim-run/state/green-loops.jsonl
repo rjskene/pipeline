@@ -1,0 +1,4 @@
+{"session": "@SESSION@", "agent_id": "exec101", "issue": 101, "tries": 3}
+{"session": "another", "agent_id": "old", "issue": 101, "tries": 7}
+{"session": "@SESSION@", "agent_id": "exec112", "issue": 112, "tries": 2}
+{"session": "@SESSION@", "agent_id": "fix101", "issue": 101, "tries": 1}

@@ -1,0 +1,1 @@
+fix(auto-merge-gate): an unedited template verdict line (**Verdict:** Approved|Flagged) gates green

@@ -1,0 +1,7 @@
+scripts/_pr-closes-issue.sh
+scripts/cleanup-worktree.sh
+scripts/finish-manual-merge.sh
+scripts/fullsend-merge-green.sh
+tests/test-cleanup-worktree-refs-only.sh
+tests/test-finish-manual-merge.sh
+tests/test-pr-closes-issue.sh

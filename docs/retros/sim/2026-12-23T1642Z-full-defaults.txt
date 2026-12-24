@@ -1,0 +1,13 @@
+SIM-NOTE base_ci=green fixture=1707 commit=bd3c4b609f79 seen_after=11 green_after=387
+SIM-ISSUES 3
+SIM-NOTE session=75344361-b680-4e83-be50-07c10451aefd harness=3def25d87666 driver=3def25d87666 cli=2.1.353 user_md=excluded mcp=project pins=- fixture=1707
+SIM-NOTE old-read role=executor issue=- call=bash_"/home/rjskene/.claude/sim/pipeline-calib-harness/scripts/next-lock.sh"_files_3_2>&1_|_head;_echo_---;_gh_pr_list_-
+SIM-NOTE old-read role=executor issue=2 call=gh_run_view_51378819835_--repo_rjskene/pipeline-replay_--log-failed_2>&1_|_tail_-5;_gh_run_view_51378819835_--repo_rjske
+SIM-NOTE replayed: agrees with the merged fix
+SIM fixture=1707 issue=3 kind=replayed expect=merged got=merged pass=yes reftest=pass unexpected=1 red_tries=- green_tries=1,1 fresh=no verdict=Approved mismatch=0 tokens=1556037 wall=615 weighted=504543 blocked=0 old_reads=2
+SIM-ROLE role=acceptance tokens=338007 dispatches=1 models=claude-fable-5-2 input=24 cache_write=37848 cache_read=288884 output=11251 answers=12 weighted=132477 blocked=0
+SIM-ROLE role=executor tokens=484652 dispatches=2 models=claude-opus-5-5 input=42 cache_write=48915 cache_read=424976 output=10719 answers=21 weighted=157278 blocked=0
+SIM-ROLE role=orchestrator tokens=589612 dispatches=0 models=claude-opus-5-5 input=30 cache_write=35227 cache_read=550329 output=4026 answers=15 weighted=119227 blocked=0
+SIM-ROLE role=other tokens=268754 dispatches=1 models=claude-fable-5-2 input=18 cache_write=34319 cache_read=231268 output=3149 answers=8 weighted=81789 blocked=0
+SIM-ROLE role=pr_eval tokens=733378 dispatches=1 models=claude-fable-5-2 input=32 cache_write=61588 cache_read=657351 output=14407 answers=16 weighted=214787 blocked=0
+SIM-TOTAL tier=full arm=defaults passed=0/0 invented=0/0 outcome=0/0 replayed=1/1 planted=n/a tokens=2414403 wall=652 input=146 cache_write=217897 cache_read=2152808 output=43552 answers=72 weighted=705558 blocked=0 old_reads=2

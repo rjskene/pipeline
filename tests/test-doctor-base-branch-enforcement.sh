@@ -2,7 +2,7 @@
 # Tests for the doctor `base_branch_enforcement` check, load-bearing hook
 # drift escalation, and gh >= 2.0 minimum-version sub-check (#295).
 #
-# Six fixtures:
+# Six fixtures, and the cases ON10-<n> (a warning below gh 2.73.0):
 #   (a) plugin-registered + hook file present                  → pass
 #   (b) consumer-registered + hook file present                → pass
 #   (c) hook file absent                                       → fail
@@ -281,6 +281,60 @@ else
   fail_msg "(f) expected gh_installed=fail mentioning 'below the 2.0 floor'"
   echo "$out" | grep -E 'gh_installed' | sed 's/^/    /' || true
 fi
+
+# ---------------------------------------------------------------------------
+# Cases ON10-<n>: gh from 2.0 to below 2.73.0 → gh_installed warn, exit code
+# as with a new gh. Each version has its own gh shim, as in case (f). The labels
+# and the claude shim make every other check pass, so that exit code is 0.
+# ---------------------------------------------------------------------------
+echo "Cases ON10: gh older than 2.73.0"
+ROOT=$(fresh_fx fx-on10)
+write_plugin_manifest_with_hook "$ROOT/plugin"
+echo "# enforce-base-branch.py" > "$ROOT/plugin/hooks/enforce-base-branch.py"
+# doctor_with_gh <first line of `gh version`> — sets out and rc.
+doctor_with_gh() {
+  local bin
+  mkdir -p "$ROOT/home"  # nothing of this host's own plugins in the exit code
+  bin="$(mktemp -d "$TMP/bin-on10.XXXX")"
+  printf '%s\n' "$1" > "$bin/version"
+  cat > "$bin/gh" <<'GH'
+#!/bin/bash
+case "$1" in
+  label)   [ "$2" = "list" ] && { cat "${0%/*}/../on10-labels"; exit 0; } ;;
+  version) cat "${0%/*}/version"; exit 0 ;;
+esac
+exit 0
+GH
+  printf '#!/bin/bash\necho claude-pipeline\n' > "$bin/claude"
+  chmod +x "$bin/gh" "$bin/claude"
+  rc=0
+  out="$(cd "$ROOT/proj" && HOME="$ROOT/home" PATH="$bin:$PATH" CLAUDE_PLUGIN_ROOT="$ROOT/plugin" \
+    bash "$DOCTOR" 2>&1)" || rc=$?
+}
+# The doctor names the labels it misses; from then on the shim lists them.
+: > "$TMP/on10-labels"
+doctor_with_gh "gh version 2.91.0 (2026-01-01)"
+labels="$(sed -n 's/^CHECK: labels_exist status=fail detail=missing: \(.*\) — run .*/\1/p' <<<"$out")"
+tr ',' '\n' <<<"$labels" > "$TMP/on10-labels"
+# on10 <n> <gh version line> <the CHECK line's text after "gh_installed "> <summary status>
+on10() {
+  doctor_with_gh "$2"
+  if [ "$rc" -eq 0 ] && grep -qE "^CHECK: gh_installed $3" <<<"$out" && grep -qE "^gh_installed +$4\$" <<<"$out"; then
+    pass_msg "ON10-$1 $2 → $4, exit 0"
+  else
+    fail_msg "ON10-$1 $2: expected '$3', summary $4 and exit 0; got exit $rc"
+    grep -E 'gh_installed|status=fail' <<<"$out" | sed 's/^/    /' || true
+  fi
+}
+on10 1 "gh version 2.91.0 (2026-01-01)" 'status=pass detail=gh CLI on PATH \(version 2\.91\.0\)$' pass
+on10 2 "gh version 2.72.9 (2025-05-01)" \
+  'status=warn detail=gh version 2\.72\.9 is older than 2\.73\.0: below 2\.13\.0 .*, below 2\.50\.0 .*, below 2\.73\.0 .*; upgrade via your package manager$' warn
+on10 3 "gh version 2.40.0 (2024-01-01)" 'status=warn detail=gh version 2\.40\.0 is older than 2\.73\.0' warn
+on10 4 "gh version 2.9.0 (2022-05-01)" 'status=warn detail=gh version 2\.9\.0 is older than 2\.73\.0' warn
+on10 5 "gh version 2.73.0 (2025-05-19)" 'status=pass detail=gh CLI on PATH \(version 2\.73\.0\)$' pass
+on10 6 "gh version 2.100.1 (2027-01-01)" 'status=pass detail=gh CLI on PATH \(version 2\.100\.1\)$' pass
+on10 7 "gh version 3.0.0 (2027-01-01)" 'status=pass detail=gh CLI on PATH \(version 3\.0\.0\)$' pass
+on10 8 "no version here" 'status=pass detail=gh CLI on PATH$' pass
 
 echo
 echo "Results: $PASS passed, $FAIL failed"

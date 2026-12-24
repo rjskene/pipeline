@@ -170,6 +170,21 @@ else
   fail_msg "expected rc=0, got rc=$rc err=$(cat "$WORKDIR/err")"
 fi
 
+echo "Case N2: a heredoc whose end has the ) of its substitution on the same line"
+RAW='gh issue view 5 --json comments'
+for end in NOTE-1 NOTE.1 EOF; do
+  open="gh pr comment 5 --body \"\$(cat <<'$end'"
+  for form in "0|$open"$'\nnever run\n'"$RAW"$'\n'"$end)\"" "2|$open"$'\nx\n'"$end)\" && $RAW"; do
+    inc
+    rc=$(run_hook "$(jq -cn --arg c "${form#*|}" '{tool_input:{command:$c}}')")
+    if [ "$rc" = "${form%%|*}" ]; then
+      pass_msg "rc=$rc for $(printf %q "${form#*|}")"
+    else
+      fail_msg "expected rc=${form%%|*}, got rc=$rc for $(printf %q "${form#*|}")"
+    fi
+  done
+done
+
 echo "Case O: echo of a double-quoted raw form -> passthrough (#1321)"
 inc
 rc=$(run_hook '{"tool_input":{"command":"echo \"gh issue view 42 --json body,comments\""}}')

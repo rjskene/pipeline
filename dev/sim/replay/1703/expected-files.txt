@@ -1,0 +1,4 @@
+scripts/plan-issue-classify.sh
+skills/fullsend/references/campaign-mode.md
+tests/test-fullsend-campaign-mode.sh
+tests/test-plan-issue-helpers.sh

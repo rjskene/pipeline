@@ -21,7 +21,7 @@ Settings live in `pipeline.config` in the project's main checkout, as shell assi
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `PIPELINE_NEXT_ACCEPTANCE_CMD` | empty: `PIPELINE_TEST_CMD` followed by one file at a time | runs only the issue's acceptance tests. `{files}` marks where the list of files goes; the command then runs once for all of them |
+| `PIPELINE_NEXT_ACCEPTANCE_CMD` | empty: `PIPELINE_TEST_CMD` | runs only the issue's acceptance tests, once for each file, with the file after it. `{files}` in the command marks another place for the file, and a check then runs it once with all files there. Before the change is built, the run still tries each file alone |
 | `PIPELINE_NEXT_CHECK_CMD` | empty | a fast local check, such as a linter, that runs after the acceptance tests pass. Never put the whole suite here |
 | `PIPELINE_NEXT_CHECK_RETRY_MAX` | `3` | how many checks one executor gets |
 | `PIPELINE_NEXT_CHECK_TIMEOUT_SECS` | `600` | the time limit of one check, in seconds. When the run checks a branch again itself, it takes at most 480 |
@@ -41,6 +41,8 @@ These commands are read from the main checkout, never from a worktree, so an age
 ### Models
 
 Each role has a model and an effort. A model is `haiku`, `sonnet`, `opus` or `fable`, or a full model id. An effort is `low`, `medium`, `high` or `xhigh`.
+
+An agent gets only the family of a full id, because the tool that starts agents takes no full id. Which version of the family that is, your version of Claude Code decides: `opus` is Opus 5.5 on 2.1.353 and Opus 5.6 from 2.1.354. To fix a version, set `ANTHROPIC_DEFAULT_OPUS_MODEL` to its full id in the environment you start the session from; the other families have a variable of the same form. That holds for the session and for its agents.
 
 | Role | Does | Settings | Default |
 |---|---|---|---|
@@ -116,7 +118,7 @@ What you set for a role wins over every rule here. `/pipeline-next:status` print
 | `PIPELINE_NEXT_LABEL` | `next`: an issue for the branch for breaking changes. Runs leave it out |
 | `PIPELINE_NEXT_BRANCH` | `next`: that branch |
 
-Each takes one or more names separated by `|`. Run `/pipeline-next:init` again after a change, so that the labels exist. What each label means is in [lifecycle.md](lifecycle.md#labels).
+The four `PIPELINE_LABELS_` settings take one or more names separated by `|`. Run `/pipeline-next:init` again after a change to one of them: it creates the labels. Give `PIPELINE_LABELS_HUMAN` one name if you can: with a list, an issue that the run refuses because a stranger opened it gets the comment but no label. `PIPELINE_NEXT_LABEL` and `PIPELINE_NEXT_BRANCH` take one name each: the merge gate compares the whole value with a label's or a branch's name, so a list never matches. `init` does not create that label; create it yourself. What each label means is in [lifecycle.md](lifecycle.md#labels).
 
 ## The issue format
 
@@ -166,12 +168,14 @@ The export drops the header row, so spreadsheets show the first customer as a ti
 
 ## Agents
 
-| Agent | Started by | May change |
-|---|---|---|
-| `acceptance` | the run | test files, before the lock |
-| `executor` | the run | everything in its worktree but locked files |
-| `pr-eval` | the run | at most three files that are not locked |
-| `repro` | `/pipeline-next:repro` | nothing in the project |
+| Agent | Started by | May change | Tools |
+|---|---|---|---|
+| `acceptance` | the run | test files, before the lock | Bash, Read, Edit, Write, Grep, Glob |
+| `executor` | the run | everything in its worktree but locked files | the same, and Agent for its searches |
+| `pr-eval` | the run | at most three files that are not locked | all of the session's |
+| `repro` | `/pipeline-next:repro` | nothing in the project | all of the session's |
+
+An agent reads the description of every tool it has with each of its answers. So the two that need few have a list, without the Skill tool and without MCP tools. `pr-eval` and `repro` have none: they use the running app, perhaps through an MCP server of your project, and a list can name such a server only by its own name, which the plugin does not know.
 
 ## Hooks
 

@@ -22,7 +22,10 @@ Strict allowlist: blocks ``gh pr create`` unless it explicitly uses
 post-creation retargeting); ``gh pr edit`` without ``--base`` is
 unaffected because it represents a title/body-only edit. The short form
 ``-B <X>`` is held to the same branches, but ``gh pr create`` still needs
-the long flag.
+the long flag. ``gh pr new`` is gh's alias of ``gh pr create``. A command
+in ``$(...)`` or in backticks is held to the same rules, also inside double
+quotes, in the text given to ``bash -c`` or ``eval``, and in a heredoc whose
+delimiter is not quoted or that a shell reads, because the shell runs it there.
 
 Release promotion lane (#1356): a narrow exception admits the
 ``staging`` -> ``main`` release promotion PR. ``gh pr create`` is
@@ -41,7 +44,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from _pipeline_config import read as _read_config  # noqa: E402
 from subagent_log_utils import read_event_stdin  # noqa: E402
-from command_mask import segments, head_index  # noqa: E402
+from command_mask import segments, substitutions, head_index  # noqa: E402
 try:  # #1352 fail-open: a partial hook install (e.g. a legacy
     # subtree copy missing this file) must never crash a guard hook.
     from _deny_log import log_denial  # noqa: E402
@@ -137,20 +140,23 @@ def _next_subcommand(words, i):
     return i
 
 
+_KINDS = {"create": "create", "new": "create", "edit": "edit"}
+
+
 def _pr_command_kind(words):
     """Return "create" | "edit" | None for a dequoted-words segment whose
     head word (after NAME= assignments / reserved words / wrapper words,
     per command_mask.head_index()) is `gh`, followed by `pr`, followed by
-    `create` or `edit`. Flags may stand before either, as in
-    `gh pr -R <repo> edit`."""
+    `create`, its alias `new`, or `edit`. Flags may stand before either, as
+    in `gh pr -R <repo> edit`."""
     i = head_index(words)
-    if i == -1 or _basename(words[i]) != "gh":
+    if i == -1 or _basename(words[i]).replace("\\", "") != "gh":  # `\gh` runs gh too
         return None
     i = _next_subcommand(words, i + 1)
     if words[i:i + 1] != ["pr"]:
         return None
     i = _next_subcommand(words, i + 1)
-    return words[i] if words[i:i + 1] in (["create"], ["edit"]) else None
+    return _KINDS.get(words[i]) if i < len(words) else None
 
 
 def _extract_base(words):
@@ -223,21 +229,22 @@ def _decide(kind, actual_base, actual_head=None):
     return 0, None
 
 
-# `gh pr create|edit` in unparsed text, with flags and their values before `pr` or after it.
+# `gh pr create|new|edit` in unparsed text, with flags and their values before `pr` or after it.
 _FLAGS = r"(?:\s+['\"]?-\S*(?:\s+(?!['\"]?-)\S+)?)*"
-_PR_COMMAND = re.compile(rf"\bgh{_FLAGS}\s+pr{_FLAGS}\s+(create|edit)\b")
+_PR_COMMAND = re.compile(rf"\bgh{_FLAGS}\s+pr{_FLAGS}\s+(create|new|edit)\b")
 
 
 def _legacy_scan(command: str, tool_name: str = "Bash", session_id=None) -> int:
     """Pre-#1327 whole-text scan — used ONLY when segments() cannot parse
     the command (unterminated quote). Fail closed: never fewer blocks than
     before #1327."""
-    found = list(_PR_COMMAND.finditer(command))
+    text = re.sub(r"\\\r?\n", "", command)  # a line continuation, as the shell joins it
+    found = list(_PR_COMMAND.finditer(text))
     if not found:
         return 0
-    is_create = any(m.group(1) == "create" for m in found)
+    is_create = any(_KINDS[m.group(1)] == "create" for m in found)
 
-    match = re.search(r"--base[=\s]+(\S+)", command)
+    match = re.search(r"--base[=\s]+(\S+)", text)
     actual_base = match.group(1) if match else None
     kind = "create" if is_create else "edit"
 
@@ -247,7 +254,7 @@ def _legacy_scan(command: str, tool_name: str = "Bash", session_id=None) -> int:
     if rc == 0:
         # Every -B and --base from the first such command to the end of the text: without a
         # parse nothing tells where the command ends, so a `grep -B 3` after it denies too.
-        rest = command[found[0].start():]
+        rest = text[found[0].start():]
         for value in re.findall(r"[\s'\"](?:-[defw]*B|--base\b)['\"=\s]*(\S+)", rest):
             rc, message = _decide("edit", value)
             if rc != 0:
@@ -269,9 +276,12 @@ def main() -> int:
     tool_name = data.get("tool_name", "Bash")
     session_id = data.get("session_id")
 
-    segs = segments(command)
-    if segs is None:
-        return _legacy_scan(command, tool_name=tool_name, session_id=session_id)
+    segs = []
+    for text in [command, *substitutions(command)]:
+        parsed = segments(text)
+        if parsed is None:
+            return _legacy_scan(command, tool_name=tool_name, session_id=session_id)
+        segs += parsed
 
     for _, words in segs:
         kind = _pr_command_kind(words)

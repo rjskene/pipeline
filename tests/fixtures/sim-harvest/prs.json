@@ -1,0 +1,90 @@
+[
+  {
+    "baseRefName": "staging",
+    "body": "## Summary\r\n\r\n- `greet` says more\r\n\r\nCloses #1\r\n\r\n## Test plan\r\n\r\n- [x] tests\r\n",
+    "mergeCommit": {
+      "oid": "@SOUND@"
+    },
+    "number": 101
+  },
+  {
+    "baseRefName": "staging",
+    "body": "Closes #17\n",
+    "mergeCommit": {
+      "oid": "@PLAIN@"
+    },
+    "number": 102
+  },
+  {
+    "baseRefName": "staging",
+    "body": "Follow-up. The first part Closes #1 already.\n",
+    "mergeCommit": {
+      "oid": "@PLAIN@"
+    },
+    "number": 103
+  },
+  {
+    "baseRefName": "main",
+    "body": "Closes #1\n",
+    "mergeCommit": {
+      "oid": "@PLAIN@"
+    },
+    "number": 104
+  },
+  {
+    "baseRefName": "staging",
+    "body": "Closes #2\n",
+    "mergeCommit": {
+      "oid": "@PLAIN@"
+    },
+    "number": 105
+  },
+  {
+    "baseRefName": "staging",
+    "body": "Closes #2, second try\n",
+    "mergeCommit": {
+      "oid": "@SOUND@"
+    },
+    "number": 106
+  },
+  {
+    "baseRefName": "staging",
+    "body": "Closes #3",
+    "mergeCommit": {
+      "oid": "@PLAIN@"
+    },
+    "number": 107
+  },
+  {
+    "baseRefName": "staging",
+    "body": "Closes #4",
+    "mergeCommit": {
+      "oid": "@TESTS@"
+    },
+    "number": 108
+  },
+  {
+    "baseRefName": "staging",
+    "body": "Closes #5",
+    "mergeCommit": {
+      "oid": "@PASSES@"
+    },
+    "number": 109
+  },
+  {
+    "baseRefName": "staging",
+    "body": "Closes #7",
+    "mergeCommit": {
+      "oid": "@MANY@"
+    },
+    "number": 110
+  },
+  {
+    "baseRefName": "staging",
+    "body": "Closes #10",
+    "mergeCommit": {
+      "oid": "@SLOW@"
+    },
+    "number": 111
+  }
+]
