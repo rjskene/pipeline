@@ -375,6 +375,15 @@ gh issue view 5 -c=true
 gh issue view 5 -wc=1
 gh issue view 5 --comments=0
 if true; then gh issue view 5 -c; fi
+gh issue view 5 ${V:+${W:+-c}}
+gh issue view 5 ${X:--c}
+gh issue view 5 ${V/1/-c}
+gh issue view ${N}${V:+--comments}
+gh issue view 5$IFS-c
+gh issue view 5 {a,-c}
+gh issue view 5 $"-c"
+gh issue view "$(gh pr list --search "head:$B" --jq ".[0].n")" -c
+gh issue view "$(cat n)" "$(gh issue view 6 --comments)"
 REFUSED
 on8 2 $'gh issue view 5 -c\necho "never closed'
 on8 2 $'gh pr view 5 --comments\necho "never closed'
@@ -412,6 +421,21 @@ gh issue list --search comments -L 5
 gh pr checks 5 | grep -c pass
 gh issue view 5 --json number,title,body,labels,state 2>&1; echo -c
 gh issue view 5 --json body && bash -c 'ls'
+gh issue view "$N" --json body --jq .body > "$TMP/${N}-context.md"
+gh pr view "$PR" --json statusCheckRollup > "/tmp/pr-${PR}-checks.json"
+gh issue view 12 --json title,body > ${OUT}/${N}-description.md
+gh pr view "claude/${NAME}-check" --json state --jq .state
+gh pr view "$(gh pr list --search "head:$B" --json number --jq ".[0].number")" --json state
+gh issue view "$(basename "$PWD" | tr -cd 0-9)" --json title
+gh pr view "${NAME}-check" --json state
+gh issue view 5 --json body > "$(date +%F)-checks.json"
+gh issue view 5 --json body > "${F%.md}-copy.md"
+gh pr view "${BRANCH,,}" --json state
+gh pr view "$(echo "$B" | sed -E 's/.*-([0-9]+)$/\1/')" --json state
+gh pr view "$(gh pr list --json number,title --jq '.[] | {number, title}')" --json state
+gh pr view "$(gh pr list --search "head:$B -is:draft" --json number --jq ".[0].number")" --json state
+gh issue view "$(grep -oE "[0-9]+ -c" "$F" | head -1)" --json title
+gh pr view "${PR:-$(git branch --show-current)}" --json state
 PASSED
 on8 0 $'cat <<\'EOF\'\n$(gh issue view 5 --comments) and gh issue view 5 -c\nEOF'
 on8 0 $'gh issue view 5 --json body | jq -c . # don\'t page\necho "a -c"'

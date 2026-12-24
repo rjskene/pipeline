@@ -29,12 +29,13 @@ command; an unterminated quote falls back to the pre-#1321 whole-text scan
 (`_legacy_scan`, fail closed, never fewer blocks). What passes those checks is
 read a second time as the shell and `gh` read it (`_reads_comments_as_run`):
 without shell comments, with an open quote closed, past redirections and
-substitutions, and inside substitutions in double quotes. Known gaps,
+substitutions, and inside each substitution on its own. Known gaps,
 accepted as out of this layer's contract scope (the helper remains the
 hard-drop boundary): (1) only the first `--json` flag is inspected, though
 `gh` itself rejects duplicate `--json` flags; (2) comments read through
 `gh api` are not blocked; (3) nor is an option that only the run brings in: a
-whole word from a variable (`gh issue view $ARGS`) or from xargs' input.
+word from a variable (`$ARGS`, `${EMPTY}-c`), what a substitution prints, or
+xargs' input.
 """
 import re
 import sys
@@ -109,13 +110,41 @@ def _json_comments(args):
     return False
 
 
+def _end_of(word, i):
+    """Where the `{` or `(` at `word[i]` is closed, or the end of `word`."""
+    left, depth = word[i], 0
+    for k in range(i, len(word)):
+        depth += (word[k] == left) - (word[k] == "})"[left == "("])
+        if not depth:
+            return k
+    return len(word)
+
+
 def _may_become_option(word):
     """True when the shell can make a comments option of `word`, which does not
-    start with a dash: an escape in $'...', a list in braces, an option inside
-    `${...}`. `$N` alone is taken for what it stands for."""
-    word = word.replace(":-", ":")  # the default in `${N:-current}`, no option
-    return bool(re.search(
-        r"\\[0-9xuU]|\{[^}]*(?:,|\.\.)|IFS|(?<!\w)-(?:-comments|[A-Za-z]*c[A-Za-z]*)(?!\w)", word))
+    start with a dash. Only the start of a word can: an escape in $'...', a list
+    in braces, or an option inside `${...}`. A variable and a substitution are
+    taken for what they stand for, so `${N}-checks.json` is a file name."""
+    if re.search(r"\$\{?IFS\b", word):
+        return True
+    while word:
+        if word.startswith("${"):
+            end = _end_of(word, 1)
+            # `${N:-current}`, `${V:+-c}`, `${V/x/-c}`: what may come in its place
+            other = re.match(r"(?:\w+|[^\w\s])(?:\[[^]]*\])?(?::?[-+=]|/.*/)(.*)", word[2:end], re.S)
+            if other and (_may_become_option(other[1]) or re.fullmatch(
+                    r"-(?:-comments|[A-Za-z]*c[A-Za-z]*)(?:=.*)?", other[1], re.S)):
+                return True
+            word = word[end + 1:]
+        elif word.startswith("$("):
+            word = word[_end_of(word, 1) + 1:]
+        elif word.startswith("`"):
+            word = word[1:].partition("`")[2]
+        elif re.match(r"\$[\w@*#?!$]", word):
+            word = re.sub(r"\$(?:\w+|.)", "", word, count=1)
+        else:
+            return bool(re.match(r"\$?\\[0-9xuU]|\$-|\{(?:.*,)?-", word, re.S))
+    return False
 
 
 def _comments_option(args):
@@ -226,7 +255,7 @@ def _reads_comments_as_run(command):
         masked = mask_heredoc_bodies(text)
         closed = _closed(masked)
         inner = substitutions(text) + substitutions(closed)  # a heredoc body holds some too
-        for reading in (masked, closed, _in_one_piece(closed, inner)):
+        for reading in (_in_one_piece(masked, inner), _in_one_piece(closed, inner)):
             scanned = _scan(reading, unescape=True)
             for _, words in scanned[0] if scanned else []:
                 for args in _view_args(words):
