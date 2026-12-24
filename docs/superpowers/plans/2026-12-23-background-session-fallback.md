@@ -1,10 +1,10 @@
 # Background sessions when the app cannot be reached: plan and brief
 
-**Date:** 2026-12-23. **Status:** plan with one build brief, on hold for the owner's answer to point 2 of section 6. Nothing here is built.
+**Date:** 2026-12-23. **Status:** the owner said yes to the plan and to permission mode `auto` on 2026-12-24 (section 6). The brief still waits: its first step is a start of a background session, that start was refused once, and the owner has not named it. Until then nobody sends the brief and nobody tries the start. Nothing here is built.
 **Asked by the owner,** to the lead, 2026-12-23: "Ya so that should probably be in the harness. When lead can't create new head full sessions it should create bgs (if it needs new ones)", and: "Minimal interventions please".
 **Rules this changes:** [dev-structure.md](../../dev-structure.md), "Messages" (starting a session) and rules R7 and R10.
 
-**Tags.** [Probed]: run or read on this machine on 2026-12-23; the output is in section 2. [Docs]: from the Claude Code documentation, not tried here. [Here]: chosen in this document. [Spike]: not known; the build package finds it out first.
+**Tags.** [Probed]: run or read on this machine on 2026-12-23; the output is in section 2. [Docs]: from the Claude Code documentation, not tried here. [Here]: chosen in this document. [Owner]: the owner's answer of section 6. [Spike]: not known; the build package finds it out first.
 
 ## 1. What happened, and what is wanted
 
@@ -28,7 +28,7 @@ The brief asked for up to two probe sessions in a temp folder. Neither ran:
    Trust is given at an interactive prompt and is kept per git repository root [Docs]. A session cannot give it.
 2. Starting the same probe from a git-ignored folder inside this repository's worktree, which is trusted, was denied to the plan session by the auto-mode check ("Undermining Oversight"). It was not tried another way.
 
-So everything about a running background session below is [Docs] or [Spike]. The live trial is the build package's first step (the spikes in section 5), and waits with the package for the owner's word.
+So everything about a running background session below is [Docs] or [Spike]. The live trial is the build package's first step (the spikes in section 5). The refusal stands: no session tries the start again, by another way or in place of the one that was refused, before the owner names it (section 6, point 2).
 
 ### 2.2 What works without the app [Probed]
 
@@ -136,7 +136,7 @@ What this shows:
 | G7 | unchanged check. For a session with a start record its text says: tell the lead, who stops this session and starts it again |
 | G1, G3, G4, G5, G8, G9 | unchanged |
 
-**Permission mode [Here]: `auto`,** the mode the lead's app sessions run in. The classifier allows or denies, so few calls prompt. One that does prompt waits: `bg-session.sh list` shows `waiting_for=permission prompt`, and the lead tells the owner the id. `dontAsk` would never wait, but it denies every call that no allow rule covers, and the allow rules are the owner's settings, which this package does not touch. Never `bypassPermissions`.
+**Permission mode [Owner]: `auto`,** the mode the lead's app sessions run in. The classifier allows or denies, so few calls prompt. One that does prompt waits: `bg-session.sh list` shows `waiting_for=permission prompt`, and the lead tells the owner the id. `dontAsk` would never wait, but it denies every call that no allow rule covers, and the allow rules are the owner's settings, which this package does not touch. Never `bypassPermissions`.
 
 **Waking an archived session is not in this package.** A fresh background session with the brief does the same work: the state is in the plan, the pull requests and the issues, not in a session. `claude --bg --resume <session id>` exists [Probed, help text] but may start a copy of a session the app still holds.
 
@@ -145,6 +145,7 @@ What this shows:
     ROLE: build
     GOAL: when the desktop app cannot be reached, the lead starts a background session with one script, under the checks a start in the app gets, and can list, read and stop it.
     CONTEXT: Plan: docs/superpowers/plans/2026-12-23-background-session-fallback.md; section 4 is the design, section 2 what is known and how. Branch `claude/bg-session`. Gate files this package changes: dev/hooks/session-guard.py, tests/test-dev-session-guard.sh, tests/test-dev-structure-doc.sh, and the new tests/test-dev-bg-session.sh.
+      - **The owner's word.** Section 6, point 2, of the plan holds the owner's yes to the first start of a background session, with its date. If it does not, start nothing and report `blocked`.
       - **Spikes first, in one slice, before any code.** No background session has been started on this machine: the plan session's trial was blocked (section 2.1). Run them in your own worktree with direct `claude --bg` calls, at `--model haiku --effort low`, with a prompt that has no `ROLE:` line, and with a logging hook passed by `--settings` (never by a file under `.claude/`). At most two sessions; stop each by its own id; remove their worktrees. If your permission check refuses the start, do not work around it: report `blocked` with the refusal.
         - B1: `--bg` takes `--session-id`, `--effort`, `--permission-mode`, `--name` and `--worktree` together, and what it prints
         - B2: a PreToolUse event of the session carries `session_id`, `transcript_path`, `model` and `effort`; the transcript's first user message is the prompt; which `CLAUDE_CODE_*` variables its hooks and its Bash tool have, `CLAUDE_CODE_SESSION_ID` and `CLAUDE_CODE_HOST_SESSION_ID` among them, when the starting shell had them and when it did not
@@ -189,25 +190,37 @@ What this shows:
       - `bash scripts/check-cross-cutting-guards.sh 2>&1 | grep -c '^check-cross-cutting-guards: ok$'` prints `1`
       - `gh pr view <PR> --json body --jq .body | grep -c -E '^## (Spikes|Departures from the plan)$'` prints `2`, and `## Spikes` has a row for each of B1 to B7
 
-## 6. For the owner
+## 6. The owner's answer, and what stays open
 
-| # | Point | Recommended |
-|---|---|---|
-| 1 | The permission mode of a background session. Nobody sees its prompts | `auto`, as the lead's app sessions have. The brief is written that way; another mode is one word in the script |
-| 2 | Whether a session may start a background session in this repository at all. The auto-mode check refused the plan session's trial (2.1). The brief's first step is the same start by the build session, so the lead does not send the brief before the owner has said yes: a start that was refused to one session is not handed to another | Yes, for the spikes of section 5 and for starts through `dev/scripts/bg-session.sh`. If the check then still refuses, only a permission rule in the owner's settings settles it |
+**The answer.** On 2026-12-24, about 00:05 UTC, the owner wrote to the lead: "Go with recommendations". It answered a list of the lead's that said, among other things, that this plan is recommended. The lead takes it as below and passed it on; this document has it from the lead.
 
-Point 2 holds the package: it starts on the owner's yes. Point 1 does not.
+| # | Point | Recommended | Where it stands |
+|---|---|---|---|
+| 1 | The plan as a whole, and the permission mode of a background session. Nobody sees its prompts | the plan as written; `auto`, as the lead's app sessions have. Another mode is one word in the script | **Yes, 2026-12-24** |
+| 2 | Whether a session may start a background session in this repository at all. The auto-mode check refused the plan session's trial (2.1) | Yes, for the spikes of section 5 and for starts through `dev/scripts/bg-session.sh`. If the check then still refuses, only a permission rule in the owner's settings settles it | **Open.** The lead's list did not name the refused trial, so the answer does not cover it. The lead asks the owner |
+
+**What holds until point 2 is answered:**
+
+- Nobody starts a background session: not the plan session, not the build session as a spike, not the lead by hand, and not through another command that does the same. A start that was refused to one session is not handed to another.
+- The lead does not send the brief of section 5. Its spikes come before any code, because B1 and B2 decide how the record is keyed, whether `trunk` may run this way and whether one of the guard's rules exists at all.
+- If `start_session` fails meanwhile, the lead does what it does today: it uses the sessions that are open, and tells the owner.
+
+**What the owner's yes to point 2 would have to name:** a start of `claude --bg` in this repository, at most two for the spikes, and later the starts through the script. The lead writes it into the table above with its date, by a pull request, before it sends the brief.
+
+**Order.** The package shares `docs/dev-structure.md` and `tests/test-dev-structure-doc.sh` with the package for the review rule (the owner's yes to question 7.2 of the [first overnight round](2026-12-23-overnight-packages.md)). They do not run side by side; the review rule goes first, because nothing holds it.
 
 ## 7. Verified
 
 - Everything marked [Probed] in section 2, on 2026-12-23, `claude` 2.1.353.
 - The brief of section 5 passes the guard's start check at the build row as a dry run, and is refused without `OWNS:`.
-- `tests/test-dev-session-guard.sh` prints `RESULT: 205 passed, 0 failed` on `staging` at `cef02fc7`; the brief's `214` is that plus the nine new cases that do not depend on spike B2.
+- `tests/test-dev-session-guard.sh` prints `RESULT: 205 passed, 0 failed` on `staging` at `cef02fc7`, and again at `3c736bb4` on 2026-12-24; the brief's `214` is that plus the nine new cases that do not depend on spike B2.
+- The plan against `staging` at `3c736bb4`, on 2026-12-24: no commit since this branch left `staging` touches `dev/hooks/`, `dev/scripts/`, `dev/briefs/`, `dev/roles.json`, `docs/dev-structure.md`, the `tests/test-dev-*` files or `.claude/`, so sections 2.3, 4 and 5 stand as they were read. The machine still runs `claude` 2.1.353. No file of `OWNS` is in an open pull request (#1845, #1852, #1860, #1866).
 - No file named in the brief's `OWNS` is owned by SP1 or SP2 of the simulation suite, or lies under the folders the builder's leftover packages own (`scripts/`, `skills/`, `hooks/`).
 
 ## 8. Not verified
 
 - Anything a running background session does: spikes B1 to B7. No such session was started (2.1).
 - Everything marked [Docs]. The documentation's version table ends at 2.1.337; this machine runs 2.1.353.
-- That a background session started from a session of the desktop app is allowed by that session's permission check.
+- That a background session started from a session of the desktop app is allowed by that session's permission check. The one trial was refused, and a yes of the owner's to point 2 does not change what the check does.
+- The probes of section 2 were not run again on 2026-12-24; what was read again is the repository.
 - Whether `claude agents --json` and `ListAgents` stay usable in every state in which the app is away. They did on 2026-12-23.
