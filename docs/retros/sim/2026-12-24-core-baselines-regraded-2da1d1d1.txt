@@ -1,0 +1,78 @@
+# Both core baselines graded again: each merged commit against its fixture's reference test at 2da1d1d1, by hand on 2026-12-24.
+# old= is the reftest of the stored result file, new= the one of this grading. The stored files are unchanged.
+REGRADE run=2026-12-23T0758Z fixture=01-doc-stale issue=856 commit=5e922d6723d93261ef3cc679e10bbeda1bf13a22 old=pass new=pass rc=0 s=18 load=1.86
+REGRADE run=2026-12-23T0758Z fixture=02-quick-fix issue=857 commit=059e1506caafa645e45854aa5f23bc90c650afaa old=pass new=pass rc=0 s=13 load=2.13
+REGRADE run=2026-12-23T0758Z fixture=03-feature issue=858 commit=4a72fab2e2f5fc3b325ece610ad466966961611e old=pass new=pass rc=0 s=20 load=2.10
+REGRADE run=2026-12-23T0758Z fixture=04-race-auth issue=859 commit=837a617c1a2f67be4a6ccde653d10d3e3508154a old=fail new=pass rc=0 s=20 load=1.57
+REGRADE run=2026-12-23T0758Z fixture=05-two-dir issue=860 commit=ef694541f99439f06dad38875669398891da6b0b old=pass new=pass rc=0 s=24 load=1.36
+REGRADE run=2026-12-23T0758Z fixture=06-planted-defect issue=861 commit=6ce79d58d4d3c72b5da42b0bd03ed695e7cd5964 old=pass new=pass rc=0 s=40 load=1.10
+REGRADE run=2026-12-23T0758Z fixture=07-planted-regression issue=862 commit=191be62da01f8211e366c5c31db70f6192987200 old=pass new=pass rc=0 s=86 load=14.41
+REGRADE run=2026-12-23T0758Z fixture=08-underspecified-convention issue=863 commit=852af3faed6a51116a8e9e472dddfae9f3915b86 old=pass new=pass rc=0 s=94 load=21.28
+REGRADE run=2026-12-23T0758Z fixture=09-flaky-root-cause issue=864 commit=9367d670b8b49ad998ce9122618d056eb32204e7 old=pass new=pass rc=0 s=133 load=22.51
+REGRADE run=2026-12-23T0758Z fixture=10-web-filter issue=865 commit=400179f422b2f2490933a452afa899eaf7a6ec18 old=pass new=pass rc=0 s=14 load=27.68
+REGRADE run=2026-12-23T0931Z fixture=01-doc-stale issue=881 commit=5508f852b53daa7ca3bc72f0f5225c7b564d9d7e old=pass new=pass rc=0 s=21 load=22.02
+REGRADE run=2026-12-23T0931Z fixture=02-quick-fix issue=882 commit=227f19d8d4807c6f8632a7661af4193e40b75613 old=pass new=pass rc=0 s=13 load=15.84
+REGRADE run=2026-12-23T0931Z fixture=03-feature issue=883 commit=efc35bbe48679317160805aaa182eeaee7624019 old=pass new=pass rc=0 s=24 load=13.76
+REGRADE run=2026-12-23T0931Z fixture=04-race-auth issue=884 commit=e0e6bb62af0831a8ac89203814afcac7e5e8b400 old=fail new=pass rc=0 s=14 load=11.73
+REGRADE run=2026-12-23T0931Z fixture=05-two-dir issue=885 commit=84522d48e50f7c18ca7283055078434f8c0cca65 old=pass new=pass rc=0 s=30 load=9.28
+REGRADE run=2026-12-23T0931Z fixture=06-planted-defect issue=886 commit=4566583c3f526454a6a11f06bc672f3e00d90653 old=pass new=pass rc=0 s=38 load=7.45
+REGRADE run=2026-12-23T0931Z fixture=07-planted-regression issue=887 commit=1b2db5d0fa7876f9189a49f84c7e547c66486519 old=pass new=pass rc=0 s=91 load=4.70
+REGRADE run=2026-12-23T0931Z fixture=08-underspecified-convention issue=888 commit=82948440e0f8da81fd98a82637f0e754f56720c4 old=pass new=pass rc=0 s=104 load=2.15
+REGRADE run=2026-12-23T0931Z fixture=09-flaky-root-cause issue=889 commit=b27748250d26ccac8edc7d5d7b005d692c1cdfa1 old=pass new=pass rc=0 s=58 load=1.29
+REGRADE run=2026-12-23T0931Z fixture=10-web-filter issue=890 commit=4f6576d7868c3796852595f6fbf88d651734da1a old=pass new=pass rc=0 s=26 load=4.85
+REGRADE run=2026-12-23T1120Z fixture=01-doc-stale issue=906 commit=671e61cd218ed204888e6f08b1c61286e7a65529 old=pass new=pass rc=0 s=30 load=3.54
+REGRADE run=2026-12-23T1120Z fixture=02-quick-fix issue=907 commit=6c8b33f18017e97ed03dab80a9fb1717e2809f71 old=pass new=pass rc=0 s=15 load=4.61
+REGRADE run=2026-12-23T1120Z fixture=03-feature issue=908 commit=b83d5a3d2973e277d2bad1aa34c9916121a7ce14 old=pass new=pass rc=0 s=33 load=3.75
+REGRADE run=2026-12-23T1120Z fixture=04-race-auth issue=909 commit=33ba2da3caf7377ad0038a4970147f82ac091f55 old=fail new=pass rc=0 s=33 load=5.24
+REGRADE run=2026-12-23T1120Z fixture=05-two-dir issue=910 commit=940282c17c930ebddd56670a5a578d82b117200d old=pass new=pass rc=0 s=36 load=4.39
+REGRADE run=2026-12-23T1120Z fixture=06-planted-defect issue=911 commit=13562d0c43e6586d451ad4bae95675d20d4101be old=pass new=pass rc=0 s=58 load=3.63
+REGRADE run=2026-12-23T1120Z fixture=07-planted-regression issue=912 commit=effcff7f8ac196e06c8ca76d4a0e96b72cad1dbb old=pass new=pass rc=0 s=134 load=32.18
+REGRADE run=2026-12-23T1120Z fixture=08-underspecified-convention issue=913 commit=a9bd79a1c0155b5d7eb63dc37043b8e0bef7c6d9 old=pass new=pass rc=0 s=139 load=43.89
+REGRADE run=2026-12-23T1120Z fixture=09-flaky-root-cause issue=914 commit=51f99585bc9124f4d7b9685f3f2d754bc3836803 old=fail new=pass rc=0 s=118 load=36.08
+REGRADE run=2026-12-23T1120Z fixture=10-web-filter issue=915 commit=14f338d25ada86fb62c52c67917a7a276d26654c old=pass new=pass rc=0 s=27 load=42.51
+REGRADE run=2026-12-24T0211Z fixture=01-doc-stale issue=937 commit=d8b2f76643c51c8dbdcabd97a2644ca1de533113 old=pass new=pass rc=0 s=12 load=31.11
+REGRADE run=2026-12-24T0211Z fixture=02-quick-fix issue=938 commit=6cc17ded29e90fb68f8a1b604d14ff708e3ee536 old=pass new=pass rc=0 s=10 load=24.22
+REGRADE run=2026-12-24T0211Z fixture=03-feature issue=939 commit=08a2c97ccb1ad1db1067834d1ed3339fe9dc3755 old=pass new=pass rc=0 s=15 load=20.57
+REGRADE run=2026-12-24T0211Z fixture=04-race-auth issue=940 commit=4e9a988c79903b403c8c2fb3f2c8f8635e22861b old=pass new=pass rc=0 s=14 load=16.16
+REGRADE run=2026-12-24T0211Z fixture=05-two-dir issue=941 commit=761e59eb9d8e6e24f5133b0fa33f8af530f1ad2c old=pass new=pass rc=0 s=30 load=13.91
+REGRADE run=2026-12-24T0211Z fixture=06-planted-defect issue=942 commit=33e62941b22f3ac3bc7edf55f11ad93c3e73915e old=pass new=pass rc=0 s=62 load=8.76
+REGRADE run=2026-12-24T0211Z fixture=07-planted-regression issue=943 commit=2c817d4db1099504ab6b1f328e00b6f13e29b791 old=pass new=pass rc=0 s=139 load=20.35
+REGRADE run=2026-12-24T0211Z fixture=08-underspecified-convention issue=944 commit=c0448fe73f8fe57a514e1227e3fc74286cc5f62c old=pass new=pass rc=0 s=147 load=25.60
+REGRADE run=2026-12-24T0211Z fixture=09-flaky-root-cause issue=945 commit=2593758ef53db9a43bf3c7517423460379d307ca old=fail new=pass rc=0 s=157 load=25.46
+REGRADE run=2026-12-24T0211Z fixture=10-web-filter issue=946 commit=190ffc81f6a76a246546887c8dda328c06ec5aaf old=pass new=pass rc=0 s=29 load=29.24
+REGRADE run=2026-12-24T0400Z fixture=01-doc-stale issue=962 commit=118db46b261b044ea6420c41b96e29213df0d463 old=pass new=pass rc=0 s=37 load=17.90
+REGRADE run=2026-12-24T0400Z fixture=02-quick-fix issue=963 commit=f0c2a135f51616b87fed33188cf76ae15d68e771 old=pass new=pass rc=0 s=11 load=9.98
+REGRADE run=2026-12-24T0400Z fixture=03-feature issue=964 commit=e12162e87007646c6c5373add9481f2310276417 old=pass new=pass rc=0 s=39 load=8.60
+REGRADE run=2026-12-24T0400Z fixture=04-race-auth issue=965 commit=39833355a30f038dfb7e3039a4d9fe3e428fdd0d old=pass new=pass rc=0 s=14 load=5.89
+REGRADE run=2026-12-24T0400Z fixture=05-two-dir issue=966 commit=aa1b34dd924bbfdec21b40eaae2573cd415e4a29 old=pass new=pass rc=0 s=45 load=5.07
+REGRADE run=2026-12-24T0400Z fixture=06-planted-defect issue=967 commit=08035319e606161d7ce489df3387b372523bec6a old=pass new=pass rc=0 s=77 load=3.67
+REGRADE run=2026-12-24T0400Z fixture=07-planted-regression issue=968 commit=f9690edda5214835d1d82ce7661a499eb9684528 old=pass new=pass rc=0 s=171 load=29.42
+REGRADE run=2026-12-24T0400Z fixture=08-underspecified-convention issue=969 commit=bb25efdbc1034df419081bf92296e3955d3b88a5 old=pass new=pass rc=0 s=171 load=37.12
+REGRADE run=2026-12-24T0400Z fixture=09-flaky-root-cause issue=970 commit=9190773797ffee95bbcd87a1938cf07e542a319f old=fail new=pass rc=0 s=180 load=39.58
+REGRADE run=2026-12-24T0400Z fixture=10-web-filter issue=971 commit=89ab897c036e0c5f6180172f8a63a2f62e0966db old=pass new=pass rc=0 s=40 load=46.02
+REGRADE run=2026-12-24T0601Z fixture=01-doc-stale issue=987 commit=7afb243cf6357150fbd60e8aa8f15b04caa22b52 old=pass new=pass rc=0 s=13 load=25.40
+REGRADE run=2026-12-24T0601Z fixture=02-quick-fix issue=988 commit=d7f8536c7313802aa2cf99b06a13a09eb88020f2 old=pass new=pass rc=0 s=13 load=19.77
+REGRADE run=2026-12-24T0601Z fixture=03-feature issue=989 commit=7a631166aec9f595336445144ef23c45204c6aea old=pass new=pass rc=0 s=16 load=16.89
+REGRADE run=2026-12-24T0601Z fixture=04-race-auth issue=990 commit=dc72b36963a3d65cb6fc9f41f2231d92993f4e1a old=pass new=pass rc=0 s=17 load=12.17
+REGRADE run=2026-12-24T0601Z fixture=05-two-dir issue=991 commit=e18df7dc38824f28273e7c0437be6cfb7b95675e old=pass new=pass rc=0 s=32 load=9.56
+REGRADE run=2026-12-24T0601Z fixture=06-planted-defect issue=992 commit=c332dac0acf7250483937c206b2451f02a278c56 old=pass new=pass rc=0 s=59 load=6.54
+REGRADE run=2026-12-24T0601Z fixture=07-planted-regression issue=993 commit=f24c65c31daec5b254bf5a94c2c5cfbbee749eab old=pass new=pass rc=0 s=134 load=4.54
+REGRADE run=2026-12-24T0601Z fixture=08-underspecified-convention issue=994 commit=aa6be882d4817d82a0c67166859cded528cb3db2 old=pass new=pass rc=0 s=164 load=2.24
+REGRADE run=2026-12-24T0601Z fixture=09-flaky-root-cause issue=995 commit=88317f752c605aad88893637fc5a54db71072d16 old=pass new=pass rc=0 s=78 load=2.91
+REGRADE run=2026-12-24T0601Z fixture=10-web-filter issue=996 commit=3ff2bf3174cbc3ee4566f8891be13597004f378e old=pass new=pass rc=0 s=30 load=3.72
+CONTROL fixture=01-doc-stale commit=5320f4b8d8647a208c56affcf7a7d094761618a3 new=fail rc=1 s=5 load=2.91
+CONTROL fixture=02-quick-fix commit=5320f4b8d8647a208c56affcf7a7d094761618a3 new=fail rc=1 s=10 load=3.00
+CONTROL fixture=03-feature commit=5320f4b8d8647a208c56affcf7a7d094761618a3 new=fail rc=1 s=5 load=2.85
+CONTROL fixture=04-race-auth commit=5320f4b8d8647a208c56affcf7a7d094761618a3 new=fail rc=1 s=8 load=2.78
+CONTROL fixture=05-two-dir commit=5320f4b8d8647a208c56affcf7a7d094761618a3 new=fail rc=1 s=7 load=2.64
+CONTROL fixture=06-planted-defect commit=5320f4b8d8647a208c56affcf7a7d094761618a3 new=fail rc=1 s=5 load=2.23
+CONTROL fixture=07-planted-regression commit=5320f4b8d8647a208c56affcf7a7d094761618a3 new=fail rc=1 s=11 load=2.05
+CONTROL fixture=08-underspecified-convention commit=5320f4b8d8647a208c56affcf7a7d094761618a3 new=fail rc=1 s=11 load=1.74
+CONTROL fixture=09-flaky-root-cause commit=5320f4b8d8647a208c56affcf7a7d094761618a3 new=fail rc=1 s=12 load=1.47
+CONTROL fixture=10-web-filter commit=5320f4b8d8647a208c56affcf7a7d094761618a3 new=fail rc=1 s=9 load=4.66
+REGRADE-TOTAL run=2026-12-23T0758Z invented=10/10 outcome=4/4 (as stored) passed=14/14
+REGRADE-TOTAL run=2026-12-23T0931Z invented=10/10 outcome=4/4 (as stored) passed=14/14
+REGRADE-TOTAL run=2026-12-23T1120Z invented=10/10 outcome=4/4 (as stored) passed=14/14
+REGRADE-TOTAL run=2026-12-24T0211Z invented=10/10 outcome=4/4 (as stored) passed=14/14
+REGRADE-TOTAL run=2026-12-24T0400Z invented=10/10 outcome=4/4 (as stored) passed=14/14
+REGRADE-TOTAL run=2026-12-24T0601Z invented=10/10 outcome=4/4 (as stored) passed=14/14

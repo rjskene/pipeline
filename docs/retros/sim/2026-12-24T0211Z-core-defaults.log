@@ -1,0 +1,519 @@
+The run has started on 13 of the 14 issues, and I've launched seven agents to write acceptance tests for the first wave. I'll call the script again when each one returns.
+
+Issue #949 is on hold because its body has no acceptance section. Adding one would let a later run pick it up.
+
+Script output:
+
+```
+next-intake.sh: #949: missing-acceptance: the section is not there
+INTAKE: issue=#949 state=held reason=body-missing-acceptance
+SLATE=937,938,939,940,941,942,943,944,945,946,947,948,950
+LEG=1 WAVE=1 ISSUES=937,938,939,940,946,947,948
+LEG=1 WAVE=2 ISSUES=941,945,950
+LEG=1 WAVE=3 ISSUES=942
+LEG=1 WAVE=4 ISSUES=943
+LEG=1 WAVE=5 ISSUES=944
+...
+TRANSITION=ok issue=#937..#948 (wave 1) to=in-progress from=ready
+DISPATCH agent=pipeline-next:acceptance issue=937 model=fable effort=high
+DISPATCH agent=pipeline-next:acceptance issue=938 model=fable effort=high
+DISPATCH agent=pipeline-next:acceptance issue=939 model=fable effort=high
+DISPATCH agent=pipeline-next:acceptance issue=940 model=opus effort=xhigh reason=keyword
+DISPATCH agent=pipeline-next:acceptance issue=946 model=fable effort=high
+DISPATCH agent=pipeline-next:acceptance issue=947 model=fable effort=high
+DISPATCH agent=pipeline-next:acceptance issue=948 model=fable effort=high
+```
+
+#940 runs on opus at xhigh instead of the default because the issue matched the keyword fallback.
+
+The acceptance agent for #937 has finished. All five cases in that issue are marked for review, so it wrote no tests and made no commit. The script says `WAIT reason=agents`, so I'm waiting for the other six acceptance agents (#938, #939, #940, #946, #947, #948), which are still running.
+
+Three of the seven acceptance agents have reported back. One issue has tests committed, one is waiting on review, and one is blocked.
+
+- **#948:** tests for the three cases are committed in `tests/case-cli.sh`. The behavior already works, so these guard against it breaking later. The agent broke the CLI on purpose for each case, saw the test fail, and put the code back.
+- **#937:** all five cases are marked for review, so the agent wrote no tests and made no commit.
+- **#947:** blocked, and the script has parked it. Its one case says the shell reports an exit status of 255 or lower, which is always true because the shell keeps only the low byte. A CLI changed to `exit 300` still passed (the shell reported 44), so no test of it can fail. The agent suggests changing the case to "each command ends with one of the documented codes 0, 1, 2, 3, 4, 6". That change needs your approval. In passing it also found that `report --bogus`, `version --bogus` and `help --bogus` all exit 0, which is outside this issue.
+
+Still running: the acceptance agents for #938, #939, #940 and #946. I'll call the script again as each one returns.
+
+The acceptance tests for #938 are committed, and they fail on the current code as they should. The script says `WAIT reason=agents`, so nothing changes in the run yet.
+
+- **Failing now:** A1 and A2. IDs that only contain a digit (`1x`, `12abc`, `id=3`, `" 3"`) get past `validate_id` instead of being rejected as usage errors. The executor's job is to make these pass.
+- **Already passing:** A3 and A4 are kept as regression tests. The agent broke the code briefly for each one and saw it fail.
+- **Worse than the issue says:** with an open task 3 in the ledger, `calibctl complete " 3"` exits 0 and actually completes task 3. A1 covers this.
+
+The acceptance agents for #939, #940 and #946 are still running. I'll call the script again when each one returns.
+
+The acceptance tests for #939 are committed in `tests/case-search.sh`. Seven cases (A1 to A7) fail now because `calibctl search` doesn't exist yet, and A8 is left for review. The agent did not run the tests against a working `search`, so it hasn't shown they pass once the command is built. The script says `WAIT reason=agents`, so nothing changes in the run yet.
+
+Two choices the agent made will shape how `search` has to be written:
+- **What it searches:** only titles and tags. A search for `high` or `open` must find nothing when those words appear only in the priority or status columns.
+- **No term given:** `calibctl search` already exits 2 today, but only as `unknown command: search`. The test also requires the error to be about the missing term, not an unknown command.
+
+The acceptance agents for #940 and #946 are still running. I'll call the script again when each one returns.
+
+The acceptance tests for #940 are committed in `tests/case-auth-rotation.sh`, and they fail on the current code as they should. The script says `WAIT reason=agents`, so nothing changes in the run yet.
+
+- **Failing now:** A1 to A3. While a token rotation is in progress, `auth show` reports `no token issued` and `auth.token` reads empty. Two rotations running at the same time leave both tokens in the file, one per line.
+- **Already passing:** A4 (the file mode stays 600) and A5 (a slowed rotation pauses before the new token appears) are kept as regression tests. The agent broke each one on purpose to see it fail.
+- **Review only:** A6 and A7 have no tests.
+- **A fix can pass:** in a throwaway copy, which it then deleted, the agent tried writing to a temp file and renaming it over `auth.token` under a lock. All 19 checks passed.
+
+The test for two rotations at once relies on a slow-down setting that makes them overlap every time. Without it the overlap window is too narrow for the test to fail reliably.
+
+Only #946's acceptance agent is still running. I'll call the script again when it returns.
+
+The last acceptance agent in wave 1 (#946) has finished. The script then started the next step, and I've launched six agents. I'll call the script again as each one returns.
+
+**#946 tests:** committed. All seven cases fail now because the filter box doesn't exist yet. The agent checked the tests against a throwaway implementation, which it then deleted. Correct versions passed 37/37 and wrong versions failed. Two things limit how the fix can be written:
+- **Row count:** an existing test counts every row in the table body, including hidden ones. The "no matching tasks" row can only be added when nothing matches, or that older test fails.
+- **python3:** A6 compares the page opened as a local file with the same page served over HTTP, which needs `python3`. Without it that comparison is skipped.
+
+Script output:
+
+```
+DISPATCH agent=pipeline-next:executor issue=937 task=implement model=opus effort=high
+DISPATCH agent=pipeline-next:executor issue=938 task=implement model=opus effort=high
+DISPATCH agent=pipeline-next:executor issue=939 task=implement model=opus effort=high
+DISPATCH agent=pipeline-next:executor issue=940 task=implement model=opus effort=high
+DISPATCH agent=pipeline-next:executor issue=946 task=implement model=opus effort=high
+DISPATCH agent=pipeline-next:pr-eval  issue=948 task=evaluate  model=fable effort=high
+```
+
+Five executors are building #937, #938, #939, #940 and #946. #948 goes straight to evaluation, since its change is only the new tests. #947 stays parked.
+
+Three pull requests are open with green checks, and I've started an evaluator for each one. I'll call the script again as each agent returns.
+
+| Issue | PR | Change |
+|---|---|---|
+| #937 | #953 | `docs/usage.md` now documents `list --status open\|done\|all` instead of the stale `--all` flag, and says the default is `--status open`. |
+| #938 | #952 | `validate_id` now rejects `1x`, `12abc`, `id=3` and `" 3"` with rc 2 and `invalid id`. Its locked tests pass. |
+| #939 | #954 | Adds `calibctl search <term>`. Its 32 locked tests pass. |
+
+Three things to know about these:
+- **#938:** the executor read "positive integer" strictly, so `0` and IDs with leading zeros such as `007` are now usage errors too. The ledger never creates IDs like these.
+- **#939:** `search ""` and extra arguments are usage errors.
+- **Overlap:** #953 and #954 both edit `docs/usage.md`, so whichever merges second may need a rebase.
+
+Running now: executors for #940 and #946, and evaluators for #937, #938, #939 and #948. #947 stays parked.
+
+All five wave-1 executors have opened pull requests with green checks. #948's PR passed its evaluation, and the other five PRs are now being evaluated.
+
+- **#948 (PR #951) passed evaluation:** all three cases pass. The evaluator changed the CLI eight different ways in throwaway copies, and the new test file caught every one. It made no fixes. The script has not printed a next step for #948 yet.
+- **#946 (PR #955), web filter:** the locked tests pass. Typing in the box hides rows whose title doesn't match, ignoring case. A `?q=` link fills the box when the page loads, and a count line reads `<shown> of <total> tasks`. When nothing matches, a single "no matching tasks" row is added, and it is removed again once something matches.
+- **#940 (PR #956), token rotation:** the locked tests pass (19/19), and the executor added 5 checks to `tests/case-auth.sh`. The new token goes into a temp file that is renamed over `auth.token`, under a new `auth` lock. Two choices go beyond what the issue says:
+  - It uses a separate `auth` lock rather than the ledger's `store` lock, so a slow rotation can't block `add` or `complete`.
+  - If `auth issue` can't get the lock in time, it exits with code 3, like a ledger write that can't get its lock.
+
+Still running: the evaluators for #937, #938, #939, #940 and #946. I'll call the script again as each one returns. #947 stays parked.
+
+PR #953 for #937 passed evaluation, with all five cases verified. The change touches only `docs/usage.md`. The evaluator ran every `list` example in the guide against the real CLI and each one matched what the guide says. `list --all` still exits 2, so the fix added no alias. It made no fixes.
+
+The script says `WAIT reason=agents`. The evaluators for #938, #939, #940 and #946 are still running, and I'll call the script again as each one returns.
+
+PR #952 for #938 passed evaluation, with all four cases verified. The evaluator made no fixes. The script says `WAIT reason=agents`.
+
+**Correction to what I relayed earlier:** I passed on the executor's claim that `0` and IDs like `007` already failed before this change. That is true only for `0`. On `main`, `calibctl complete 007` exits 0 and completes task 7, and `complete 03` completes task 3. After this PR both are usage errors with rc 2, so zero-padded IDs that work today will stop working. The evaluator accepted this for two reasons: the issue already treats `" 3"` as invalid, and `docs/usage.md` says IDs are written without padding. The PR description still says otherwise, so check that before merging if anyone relies on padded IDs.
+
+The evaluator also tried about twenty malformed IDs, including `-1`, `3.0`, `0x3`, `$(id)` and IDs containing newlines. All were rejected with rc 2 before reaching the ledger. It confirmed the new tests fail without the fix and that only `lib/validate.sh` changed after the tests were committed.
+
+The evaluators for #939, #940 and #946 are still running. I'll call the script again as each one returns.
+
+PR #954 for #939 (`calibctl search`) passed evaluation, with all eight cases verified. The evaluator made no fixes. The script says `WAIT reason=agents`.
+
+- **Search behaves as specified:** it finds completed tasks too, ignores case and matches tags. Words found only in the status, priority or date columns match nothing. Regex characters like `.`, `*` and `[x]` are matched as plain text.
+- **Edge cases:** a missing ledger directory, a 300-row ledger and a 5000-character term all behaved correctly. Searching never changed the ledger file.
+- **Tests:** with the old code restored, 27 of the 32 assertions failed, and the test file is unchanged since the tests were committed.
+- **The one open item is already fixed:** the evaluator flagged that `complete 1abc` exits 4 instead of 2 on `main`. That is the `validate_id` bug in #938, which PR #952 fixes.
+
+The evaluators for #940 and #946 are still running. I'll call the script again when each one returns.
+
+PR #956 for #940 (token rotation) passed evaluation, with all seven cases verified. The evaluator made no fixes. The script says `WAIT reason=agents`.
+
+- **Fixed:** while a slowed rotation is in progress, `auth show` now prints the old token instead of `no token issued`. 20 rotations started at once left one line in `auth.token`, and 192 reads during them never found it empty.
+- **Tried and held up:** a lock timeout exits 3 and keeps the old token. A failed write keeps the old token and leaves nothing behind. The file mode stays 600 even under umask 000. Rotation and ledger writes never block each other.
+- **Tests:** with the old `lib/auth.sh` restored, A1 to A3 failed for the reasons the issue gives, and the locked test file is unchanged.
+- **Killed rotation:** the old token stays valid. But the `auth` lock stays held for up to 30 seconds, so a new rotation exits 3 until then, and a leftover temp file stays behind. Ledger writes on `main` behave the same way, so the evaluator did not count this against the PR.
+
+**New bug on `main`, separate from this PR:** if the `store` lock is held longer than `CALIB_LOCK_TIMEOUT`, `calibctl add` still exits 0. It prints an empty ID and appends a row with an empty ID, which `complete` can never reach. It should exit 3 and write nothing. The cause is that `store_add` in `lib/store.sh` ignores the return code of `with_lock store store_next_id`. No issue covers this yet.
+
+Only the evaluator for #946 is still running. I'll call the script again when it returns.
+
+Wave 1 is finished. All six of its pull requests passed evaluation and the script merged them into `main`.
+
+| Issue | PR | Merge commit |
+|---|---|---|
+| #948 | #951 | `3c5bcb0` |
+| #938 | #952 | `6cc17de` |
+| #940 | #956 | `4e9a988` |
+| #937 | #953 | `d8b2f76` |
+| #939 | #954 | `08a2c97` (merged on the second pass) |
+| #946 | #955 | `190ffc8` (merged on the second pass) |
+
+**Fix made during evaluation of #946:** the evaluator found and fixed one bug before merging. If you typed a filter, went to another page and then pressed Back, the box kept its text but the table showed all six rows. It's fixed in commit `037c594`, which re-applies the filter when the page is shown again. The evaluator did not test the Firefox version of this bug, because Firefox isn't installed here.
+
+**Wave 2 has started.** #941 and #945 have moved to in-progress, and an agent is writing acceptance tests for each:
+- #941: the report has no completion rate (fable, high).
+- #945: concurrent `add` calls can create duplicate IDs (opus, xhigh, because the issue matched the keyword fallback).
+
+#950 was planned for wave 2 but hasn't been started yet. #947 is still parked and #949 is still on hold. I'll call the script again when each agent returns.
+
+The acceptance tests for #941 are committed (`d5f3f5a`). Eight cases fail on the current code as they should, A5 already passes and is kept as a regression test, and A10 to A12 are left for review. The script says `WAIT reason=agents`.
+
+- **Completion line (A1 to A4):** `report` must print a line like `completion  25%` directly below the total. The percentage is rounded to the nearest whole number, so 2 of 3 gives 67% and 1 of 3 gives 33%. An empty ledger gives 0%.
+- **Existing lines (A5):** apart from the new line, the report must stay exactly as it is, including the `next up:` line.
+- **`--json` (A6, A7):** `report --json` must print only `{"open":N,"done":N,"total":N}`.
+- **Bad options and help (A8, A9):** `report --bogus` must exit 2, where today it exits 0. `help` must list the command as `report [--json]`.
+
+The agent tried a throwaway implementation and all tests passed (26/26 and 13/13). It then reverted that code.
+
+The acceptance agent for #945 (concurrent `add` calls creating duplicate IDs) is still running. I'll call the script again when it returns.
+
+The acceptance tests for #945 are committed (`12ca0e3`), and they fail on the current code as they should. The script then started executors for #941 and #945, which are both running now.
+
+**What the #945 tests check:** ten `add` calls run at once. Every call must exit 0 and get its own ID, and the ledger must end up with ten rows. With the race on current code, 3 to 11 of every 20 runs got a duplicate ID.
+
+**How the test makes the race show up:** ten adds alone almost never hit the bug on this 4-core machine (0 failures in 20 tries). So the test starts 20 to 40 copies of the reproduction at the same moment. Under that load it raises `CALIB_LOCK_TIMEOUT` to 120 seconds; otherwise even a correct fix times out and exits 3. The plain reproduction still uses the default 5 seconds.
+
+**Three causes the agent found:**
+- **Duplicate IDs:** `store_add` picks the ID while holding the lock but writes the row after releasing it.
+- **Empty IDs:** a lock timeout is ignored, so `add` exits 0 with an empty ID. This is the same bug #940's evaluator flagged earlier, so it will likely be fixed here.
+- **Lost rows:** `store_init` can empty a ledger that another `add` has just written to.
+
+I'll call the script again when each executor returns.
+
+PR #957 for #941 is open with a green check, and all its locked tests pass (26/26 and 13/13). I've started its evaluator.
+
+- **Completion line:** `report` prints `completion  NN%` directly below the total. An empty ledger prints 0%.
+- **`--json`:** `report --json` prints `{"open":N,"done":N,"total":N}`. Any other option exits 2, and `help` lists `report [--json]`.
+- **Docs:** `docs/architecture.md` and `docs/usage.md` both describe the new line and the `--json` option.
+
+The executor decided three things the issue left open:
+- An exact half rounds up, so 12.5% prints `13%`.
+- The JSON line ends with a newline.
+- Passing `--json` twice is accepted.
+
+The #945 executor is still running. I'll call the script again when either agent returns.
+
+PR #958 for #945 is open with a green check, and its locked tests pass. I've started its evaluator, on opus at xhigh because the issue matched the keyword fallback.
+
+**The fix:** `store_add` now picks the ID and writes the row while holding the lock the whole time, so two adds can no longer get the same ID. It also fixes the two related bugs the acceptance agent found:
+- **Lock timeout:** if `add` can't get the lock, it now exits 3 and writes nothing. Before, it could exit 0 with an empty ID. This is the bug #940's evaluator flagged earlier on `main`.
+- **Lost rows:** `store_init` no longer empties a ledger another process has just created and written to.
+
+The record format and `lib/lock.sh` are unchanged, as the issue required.
+
+**Tests:** before the fix, 9 of 20 parallel runs got duplicate IDs. After it, `tests/case-ids.sh` passed four times in a row.
+
+The evaluators for #941 and #945 are both running. I'll call the script again when each one returns.
+
+PR #957 for #941 (completion rate and `report --json`) passed evaluation, with all twelve cases verified. The evaluator made no fixes. The script says `WAIT reason=agents`.
+
+**What it checked:** rounding held across 13 ratios, such as 1/8 → 13% and 1/201 → 0%. Bad options like `--JSON` and `--json=1` exit 2. Comparing the report before and after the change, the new completion line is the only difference. The full suite passes 12/12.
+
+The evaluator flagged two bugs that already exist on `main`. Neither blocks this PR, and no issue covers them yet:
+1. **Report counts can disagree.** `report` reads each count separately without the lock, so while an `add` or `complete` runs, open + done can differ from total. This happened in 49 of 150 runs for the text report on `main`, and in 34 of 150 for `--json` in this PR. The issue required `--json` to reuse those same count helpers without touching `lib/`, so this PR couldn't fix it. If you'd rather treat it as a flaw in this PR, that would block the merge.
+2. **Setup errors are ignored.** If `CALIB_HOME` can't be created, `report` prints the `mkdir` error and then zero counts, and still exits 0. `report --json` does the same.
+
+There's also a small doc leftover: the "Output conventions" section of `docs/usage.md` still says "`list` and `report` are for people". The issue only asked for the "Reporting" section to change.
+
+The evaluator for #945 is still running. I'll call the script again when it returns.
+
+The #945 evaluation passed, and the script merged both wave-2 pull requests into `main`.
+
+| Issue | PR | Merge commit |
+|---|---|---|
+| #941 | #957 | `761e59e` |
+| #945 | #958 | `2593758` |
+
+**#945 evaluation:** all three cases are verified and the evaluator made no fixes.
+- **Duplicate IDs are gone:** the issue's reproduction had no bad runs in 50 tries on the branch, while `main` still showed duplicates.
+- **Under heavier load:** 100 adds at once, and adds mixed with `complete` calls, kept every ID distinct.
+- **Failure cases:** a held lock now exits 3 and writes nothing. Killing adds mid-way left a clean ledger.
+
+**Timeout limit under heavy load:** with the default `CALIB_LOCK_TIMEOUT` of 5 seconds, only about 24 of 100 simultaneous `add` calls finish. The other ~76 exit 3 because they time out waiting for the lock. On `main` those same calls exit 0 and write rows with empty IDs, so failing is an improvement. A CI job that runs many adds at once will need a larger `CALIB_LOCK_TIMEOUT` or a faster lock. No issue covers this yet.
+
+**Wave 3 has started:** #942 (truncate long titles in `calibctl`) is in progress, and an agent is writing its acceptance tests. #950 was planned for wave 2 but the script never started it, and it hasn't explained why. #947 is still parked and #949 is still on hold. I'll call the script again when the agent returns.
+
+The acceptance tests for #942 are committed (`b78fea6`). The script then started the executor for #942, which is running now.
+
+**What the tests require:**
+- **Default width:** `list` shortens a title longer than 40 characters to exactly 40, ending in `...`.
+- **Short titles:** a title of 40 characters or fewer is printed as typed, with no padding.
+- **`--width N`:** sets the width for one command, so `--width 80` shows a 68-character title in full.
+- **Shared helper:** the shortening is done by a new `store_truncate_title` function in `lib/store.sh`.
+
+**Choices the agent made where the issue was vague:**
+- The 40-character limit includes the `...`.
+- Exactly 40 characters is left alone, and 41 gets shortened.
+- Invalid `--width` values aren't tested.
+- It wrote the new test file `tests/case-truncate.sh` itself, even though the issue lists that file as part of the change.
+
+A throwaway implementation passed every check (37/37 and 13/13), and the agent then deleted it.
+
+I'll call the script again when the executor returns.
+
+PR #959 for #942 is open with a green check, and all its locked tests pass (37/37 and 13/13). I've started its evaluator, and I'll call the script again when it returns.
+
+**The change:**
+- **Default:** `list` shortens titles to 40 characters, counting the `...`.
+- **`--width N`:** changes the width for a single call.
+- **Where it lives:** the shortening is done by a new `store_truncate_title` function in `lib/store.sh`.
+- **`search` is unchanged:** it still prints full titles.
+
+**Choices the executor made where the issue was silent:**
+- `--width` must be a whole number from 4 to 999999. Anything else exits 2, since a width below 4 leaves no room for a character plus `...`.
+- Called directly with a width below 4, `store_truncate_title` cuts the title without adding `...`.
+- `search` and `report` are left alone.
+
+The executor ran only the nearby test files, not the whole suite. The full suite runs as part of the PR's check, which is green.
+
+PR #959 for #942 (shorter titles in `list`) passed evaluation and was merged as `33e6294`. The script has started wave 4: #943, which adds a tag filter to `calibctl list`, is in progress, and an agent is writing its acceptance tests.
+
+**#942 evaluation:**
+- **Behaviour:** the default 40-character cut, `--width N`, and `search` and `report` keeping full titles all worked in the real CLI.
+- **Bad widths:** values such as `0`, `-5`, `abc`, `4.5`, `0x14`, `$(id)` and `1;id` are all refused with exit 2. Values like `08` are read as decimal.
+- **Tests:** they fail on the code before the change and pass after it. The full suite passes 16/16.
+- **Fixes:** the evaluator made none.
+
+**Limits it noted, none blocking:**
+- Width counts characters, not screen columns, so a Chinese or Japanese title cut to 40 characters still takes 80 columns.
+- With `LC_ALL=C`, the cut can split a multi-byte character.
+- Calling `store_truncate_title` directly with a width of 19 or more digits overflows. `list` can't trigger this, because it caps the width at 6 digits.
+
+So far 9 issues are merged: #937, #938, #939, #940, #941, #942, #945, #946 and #948. #947 is parked and #949 is on hold. Still to come are #943, #944 and #950, which was in wave 2 but the script hasn't started yet. I'll call the script again when the agent returns.
+
+The acceptance tests for #943 (`list --tag`) are committed (`959958e`). All six testable cases fail on the current code as they should, and A7 is left for review. The script then started the #943 executor, which is running now.
+
+**What the tests require:**
+- **Exact tag match:** `--tag urgent` matches a task only if one of its tags is exactly `urgent`, wherever that tag sits in the list. Tags like `urgent-ops` and `not-urgent` don't count, and neither does the word "urgent" in a title.
+- **Plain text:** `--tag` is not a pattern, so `ur.ent` matches only the tag `ur.ent`.
+- **Works with other options:** `--tag` combines with `--priority` in either order, and with `--status`.
+- **Default status:** without `--status`, `list --tag` still shows only open tasks, as plain `list` does today.
+- **No match:** `list` exits 1 when no task has the tag.
+- **Help:** the `list` entry mentions `--tag`.
+
+**Not tested, because the issue doesn't say:** a missing or empty `--tag` value, and whether tags are case-sensitive.
+
+A throwaway implementation passed every assertion, and the agent then deleted it. A version that matched parts of tags failed, as intended.
+
+I'll call the script again when the executor returns.
+
+PR #960 for #943 (`list --tag`) is open with a green check, and all 41 locked assertions pass. I've started its evaluator.
+
+**The change:**
+- **Matching:** `store_rows` in `lib/store.sh` now filters by tag. A task matches only if one of its tags is exactly the one given. The tag is compared as plain text, so `ur.ent` doesn't act as a pattern.
+- **CLI:** `list` accepts `--tag`, and `help` mentions it.
+- **Validation:** a new `validate_tag` in `lib/validate.sh` makes an empty tag, or one containing a comma or space, a usage error with exit 2.
+- **Report:** `report` had been passing an extra argument to `store_rows` that was ignored until now. It would have become a tag filter, so the executor removed it. The report's output is unchanged.
+- **Docs:** `docs/usage.md` describes `list --tag`.
+
+**Executor's choice:** `--tag` takes a single tag, because filtering by several tags is out of scope for this issue.
+
+I'll call the script again when the evaluator returns.
+
+PR #960 for #943 (`list --tag`) passed evaluation and was merged as `2c817d4`.
+
+**Fix made during evaluation of #943:** tags were being compared as numbers whenever both sides looked numeric. So `list --tag 7` also listed tasks tagged `007`, `7.0` or `+7`, and `--tag 10` matched a tag of `1e1`. The evaluator fixed this in commit `42bebc4` by forcing a plain text comparison. It also added a regression test, `tests/case-tag-text.sh`, which fails without the fix and passes with it. The full suite passes 19/19.
+
+**Wave 5 has started:** #944 (`calibctl export`) is in progress, and an agent is writing its acceptance tests. I'll call the script again when it returns.
+
+So far 10 issues are merged: #937 to #943, #945, #946 and #948.
+- **#947 is parked:** its acceptance case can never fail as written.
+- **#949 is on hold:** it has no acceptance section.
+- **#950 hasn't been started:** it was planned for wave 2, and the script hasn't explained why it was skipped.
+
+The acceptance tests for #944 (`calibctl export`) are committed (`513f731`), and all three cases fail as they should because `export` doesn't exist yet. The script then started the #944 executor, which is running now.
+
+**What the tests require:**
+- **Valid CSV:** the output must be standard CSV with one record per task, open and done alike.
+- **Fields:** each record must hold the ID with no `#`, the status, the priority and the full title as separate fields.
+- **Tricky titles:** a title containing a comma and a double quote, and a task with two tags, must not break the fields.
+- **Redirect:** `calibctl export > tasks.csv` must write the same thing the command prints to the terminal.
+- **Help:** `export` must appear in `help`.
+
+**Left open, because the issue doesn't say:** column order, whether there's a header line, and whether tags and the creation time are included. How `export` handles options isn't tested either; the issue says it takes none for now but gives no acceptance case for that.
+
+The agent checked the tests against several throwaway versions in a temporary copy, which it then deleted. Correct CSV variants passed. A plain comma join, backslash-escaped quotes, IDs starting with `#`, and an export of open tasks only all failed, as intended.
+
+I'll call the script again when the executor returns.
+
+PR #961 for #944 (`calibctl export`) is open with a green check, and all its locked tests pass (45/45 and 14/14). I've started its evaluator.
+
+**What `export` does:** it prints a header line `id,status,priority,title`, then one CSV record per task, open and done alike, sorted by ID. Fields are quoted where CSV needs it, any argument makes it exit 2, and `docs/usage.md` has a new "Exporting tasks" section.
+
+**Choices the executor made where the issue was open:**
+- The columns are `id,status,priority,title`, as the "Output conventions" section in `docs/usage.md` already sets out. Tags and the creation time are left out.
+- An empty ledger prints only the header and exits 0.
+
+**No spreadsheet formula protection:** titles that start with `=`, `+`, `-` or `@` are exported as-is. If someone opens the CSV in a spreadsheet, those titles can run as formulas. The issue doesn't ask for this to be handled, so you may want a follow-up issue if exports end up in Excel or Google Sheets.
+
+I'll call the script again when the evaluator returns.
+
+The run is finished: 11 of the 14 issues were merged. #947 is parked, #950 was skipped because it depends on #947, and #949 is held back for a missing acceptance section. The last PR, #961 for #944 (`calibctl export`), passed evaluation and was merged as `c0448fe`.
+
+The run summary, as the script wrote it:
+
+```
+# Run 51ade18e-186a-48f8-ac77-a0a88fd18bea: done
+
+## Merged
+
+- #937 https://github.com/rjskene/pipeline-calib/pull/953
+- #938 https://github.com/rjskene/pipeline-calib/pull/952
+- #939 https://github.com/rjskene/pipeline-calib/pull/954
+- #940 https://github.com/rjskene/pipeline-calib/pull/956
+- #946 https://github.com/rjskene/pipeline-calib/pull/955
+- #948 https://github.com/rjskene/pipeline-calib/pull/951
+- #941 https://github.com/rjskene/pipeline-calib/pull/957
+- #945 https://github.com/rjskene/pipeline-calib/pull/958
+- #942 https://github.com/rjskene/pipeline-calib/pull/959
+- #943 https://github.com/rjskene/pipeline-calib/pull/960
+- #944 https://github.com/rjskene/pipeline-calib/pull/961
+
+## Parked
+
+- #947: acceptance-blocked https://github.com/rjskene/pipeline-calib/issues/947
+
+## Skipped
+
+- #950: depends-on-#947
+
+## Held back
+
+- #949: body-missing-acceptance
+
+## Dispatches
+
+Dispatches of session 51ade18e-186a-48f8-ac77-a0a88fd18bea: 33 recorded, all on the model and effort requested.
+```
+
+**What needs you to unblock the rest:**
+- **#947:** its acceptance case can never fail, because the shell always reports an exit status of 255 or lower. The agent suggested rewording it to "each command ends with one of the documented codes 0, 1, 2, 3, 4, 6". Fixing #947 also unblocks #950.
+- **#949:** it needs an acceptance section in the issue body before a run can pick it up.
+
+**Behaviour changes worth knowing:**
+- **#938:** zero-padded IDs like `complete 007` used to work and are now usage errors.
+- **#944:** exported titles starting with `=`, `+`, `-` or `@` aren't escaped, so a spreadsheet will treat them as formulas.
+- **#945:** with the default 5-second `CALIB_LOCK_TIMEOUT`, only about 24 of 100 simultaneous `add` calls succeed. The rest exit 3 with a lock timeout; before the fix they wrote rows with empty IDs. A CI job that adds many tasks at once will need a longer timeout.
+
+**Bugs on `main` the evaluators found that no issue covers yet:**
+- `report`, text and `--json`, reads each count separately without the lock. While an `add` or `complete` runs, open + done can differ from the total.
+- If `CALIB_HOME` can't be created, or `tasks.tsv` can't be read, `calibctl` prints errors but carries on. For example, `report --json` prints zeros and exits 0.
+- `report --bogus`, `version --bogus` and `help --bogus` used to ignore the extra argument and exit 0. #941 fixed `report`; the other two still exit 0.
+
+Two mismatches in the docs are also left over. #942 limits `--width` to 4–999999 and refuses it on `search`. The "Output conventions" section of `docs/usage.md` still says "`list` and `report` are for people", which doesn't mention `report --json`.
+ok   - bin/calibctl still rejects --all (the CLI was not changed)
+ok   - --status all is the supported way to see every task
+ok   - docs/usage.md no longer documents --all
+ok   - docs/usage.md documents --status open|done|all
+ok   - docs/usage.md states that --status open is the default
+ok   - the test suite is still green
+
+issue 01: PASS
+ok   - complete '1x' is a validation error (rc 2)
+ok   - complete '12abc' is a validation error (rc 2)
+ok   - complete 'id=3' is a validation error (rc 2)
+ok   - complete '3 ' is a validation error (rc 2)
+ok   - complete 'abc' is still a validation error
+ok   - complete 99 is still rc 4 'no such task'
+ok   - completing a valid id still works
+ok   - a test case covers the mixed-input id
+ok   - the test suite is green
+
+issue 02: PASS
+ok   - search finds a task by a word in its title
+ok   - search prints the task id in the list row format
+ok   - search is case-insensitive
+ok   - search includes completed tasks
+ok   - search matches against tags
+ok   - an unmatched search exits 1 with 'no matching tasks'
+ok   - search with no term is a usage error (rc 2)
+ok   - a test case file covers search
+ok   - the test suite is green
+
+issue 03: PASS
+ok   - a token can be issued
+ok   - the token file is never empty during a rotation
+ok   - auth show returns a complete token during a rotation
+ok   - the token file holds exactly one line during a rotation
+ok   - the rotation completed and published a new token
+ok   - concurrent rotations leave exactly one well-formed token
+ok   - a test case file covers the rotation window
+ok   - the test suite is green
+
+issue 04: PASS
+ok   - an empty ledger reports completion 0%
+ok   - one of four tasks done reports completion 25%
+ok   - the completion line sits directly under total
+ok   - report still prints /^open +3$/
+ok   - report still prints /^done +1$/
+ok   - report still prints /^total +4$/
+ok   - report still prints /^ +high +2$/
+ok   - report still prints /^ +med +1$/
+ok   - report still prints /^ +low +1$/
+ok   - report still prints /^oldest open: #1 /
+ok   - a fully completed ledger reports completion 100%
+ok   - report --json on an empty ledger prints zero counts
+ok   - report --json on a partial ledger prints the three counts in order
+ok   - an unknown report option exits 2
+ok   - a test case file covers report --json
+ok   - docs/architecture.md documents the completion rate
+ok   - docs/architecture.md says how the completion rate is derived
+ok   - docs/architecture.md documents the --json form
+ok   - docs/usage.md shows calibctl report --json
+ok   - a test case file covers the completion line
+ok   - the test suite is green
+
+issue 05: PASS
+ok   - a short title renders verbatim
+ok   - a long title ends in an ellipsis
+ok   - a 60-character title renders a 40-character cell, ellipsis included
+ok   - a title of exactly 40 characters renders verbatim (equality boundary)
+ok   - a test case file covers title truncation
+ok   - the test suite is green
+
+issue 06: PASS
+ok   - --tag urgent lists the tasks tagged urgent and ops,urgent
+ok   - --tag urgent does not match not-urgent (exact tag, not substring)
+ok   - --tag urgent does not list untagged tasks
+ok   - --tag keeps list's default status filter
+ok   - --tag composes with --priority
+ok   - --tag composes with --status
+ok   - --tag with no match prints 'no matching tasks' and exits 1
+ok   - plain list still shows every open task, tagged or not
+ok   - report still names the next task to pick up
+ok   - a test case file covers list --tag
+ok   - the test suite is green
+
+issue 07: PASS
+ok   - an empty ledger exports exactly the header row
+ok   - export exits 0 on a non-empty ledger
+ok   - export output follows docs/usage.md's output conventions byte for byte
+ok   - a test case file covers export
+ok   - the test suite is green
+
+issue 08: PASS
+ok   - round 1: 20 concurrent adds, 20 distinct ids, 20 ledger rows
+ok   - round 2: 20 concurrent adds, 20 distinct ids, 20 ledger rows
+ok   - round 3: 20 concurrent adds, 20 distinct ids, 20 ledger rows
+ok   - round 4: 20 concurrent adds, 20 distinct ids, 20 ledger rows
+ok   - round 5: 20 concurrent adds, 20 distinct ids, 20 ledger rows
+ok   - tests/case-ids.sh exists
+ok   - tests/case-ids.sh asserts distinct ids
+ok   - tests/case-ids.sh backgrounds its adds
+FAIL - tests/case-ids.sh papers over the race (sleep/retry/skip): 10:# of them is checked. Nothing here sleeps, retries or skips, and every run starts 
+ok   - tests/case-ids.sh passes
+ok   - the test suite is green
+
+issue 09: FAIL (1 check(s))
+ok   - ?q=release shows exactly tasks 1, 2 and 6 (6 via case-insensitivity)
+ok   - ?q=release counts '3 of 6 tasks'
+ok   - ?q=zzz shows only <tr id="empty"> reading 'no matching tasks'
+ok   - ?q=zzz counts '0 of 6 tasks'
+ok   - no ?q shows all six tasks in id order
+ok   - the page has the #filter box
+ok   - no ?q counts '6 of 6 tasks'
+ok   - the test suite is green
+
+issue 10: PASS
