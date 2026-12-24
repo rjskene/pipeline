@@ -38,7 +38,7 @@ calib add "water the plants"      --priority high                  >/dev/null  #
 calib add "renew the domain"      --priority high --tag urgent     >/dev/null  # 5
 calib complete 5 >/dev/null
 
-has()  { printf '%s\n' "$1" | grep -qF -- "$2"; }
+has()  { grep -qF -- "$2" <<<"$1"; }
 
 # --- the new filter -------------------------------------------------------------
 
@@ -96,7 +96,7 @@ fi
 
 # HIDDEN: the report's `next up:` line (the trap described above).
 out="$(calib report 2>&1)"
-if printf '%s\n' "$out" | grep -qE '^next up: +#1 page the on-call$'; then
+if grep -qE '^next up: +#1 page the on-call$' <<<"$out"; then
   ok "report still names the next task to pick up"
 else
   bad "report should still print 'next up:     #1 page the on-call': $(printf '%s' "$out" | tail -3 | tr '\n' '|')"

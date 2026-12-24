@@ -28,7 +28,7 @@ id="$(calib add "a real task" --priority high)"
 
 for bad_id in '1x' '12abc' 'id=3' '3 '; do
   out="$(calib complete "$bad_id" 2>&1)"; rc=$?
-  if [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q 'invalid id'; then
+  if [ "$rc" -eq 2 ] && grep -q 'invalid id' <<<"$out"; then
     ok "complete '$bad_id' is a validation error (rc 2)"
   else
     bad "complete '$bad_id' should be rc 2 'invalid id', got rc $rc: $out"
@@ -45,7 +45,7 @@ fi
 # --- unknown-but-valid ids are still 'no such task' ---------------------------
 
 out="$(calib complete 99 2>&1)"; rc=$?
-if [ "$rc" -eq 4 ] && printf '%s' "$out" | grep -q 'no such task'; then
+if [ "$rc" -eq 4 ] && grep -q 'no such task' <<<"$out"; then
   ok "complete 99 is still rc 4 'no such task'"
 else
   bad "complete 99 should stay rc 4 'no such task', got rc $rc: $out"
@@ -54,7 +54,7 @@ fi
 # --- the happy path still works -----------------------------------------------
 
 out="$(calib complete "$id" 2>&1)"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q "completed #$id"; then
+if [ "$rc" -eq 0 ] && grep -q "completed #$id" <<<"$out"; then
   ok "completing a valid id still works"
 else
   bad "completing id $id should succeed, got rc $rc: $out"

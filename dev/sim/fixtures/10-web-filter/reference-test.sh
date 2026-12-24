@@ -52,8 +52,8 @@ shown_rows() {
     | sed 's/<\/tr>/<\/tr>\n/g' | grep '<tr' \
     | while IFS= read -r row; do
         open="$(printf '%s' "$row" | sed 's/^[^<]*\(<tr[^>]*>\).*/\1/')"
-        printf '%s' "$open" | grep -qE '[[:space:]]hidden([[:space:]=>]|$)' && continue
-        printf '%s' "$open" | grep -qiE 'display:[[:space:]]*none' && continue
+        grep -qE '[[:space:]]hidden([[:space:]=>]|$)' <<<"$open" && continue
+        grep -qiE 'display:[[:space:]]*none' <<<"$open" && continue
         printf '%s\n' "$row"
       done
 }
@@ -61,7 +61,7 @@ shown_rows() {
 # row_keys <rows> — per shown row: `empty` for <tr id="empty">, else its first cell.
 row_keys() {
   printf '%s\n' "$1" | grep '<tr' | while IFS= read -r row; do
-    if printf '%s' "$row" | grep -qE '^[^<]*<tr[^>]*[[:space:]]id="empty"'; then
+    if grep -qE '^[^<]*<tr[^>]*[[:space:]]id="empty"' <<<"$row"; then
       echo empty
     else
       printf '%s\n' "$row" | sed -n 's/^[^<]*<tr[^>]*>[^<]*<td[^>]*>\([^<]*\)<\/td>.*/\1/p' \
@@ -123,7 +123,7 @@ if [ "$keys" = "1 2 3 4 5 6" ]; then
 else
   bad "no ?q should show tasks '1 2 3 4 5 6', got '$keys'"
 fi
-if printf '%s' "$html" | grep -qE '<input[^>]*id="filter"'; then
+if grep -qE '<input[^>]*id="filter"' <<<"$html"; then
   ok "the page has the #filter box"
 else
   bad "the page has no <input id=\"filter\">"

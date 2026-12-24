@@ -32,13 +32,13 @@ calib complete 2 >/dev/null
 
 out="$(calib search release 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(rows "$out")" = "1" ] \
-   && printf '%s' "$out" | grep -q 'release notes'; then
+   && grep -q 'release notes' <<<"$out"; then
   ok "search finds a task by a word in its title"
 else
   bad "search release should print one row, got rc $rc: $out"
 fi
 
-if printf '%s' "$out" | grep -qE '^#1 '; then
+if grep -qE '^#1 ' <<<"$out"; then
   ok "search prints the task id in the list row format"
 else
   bad "search output should start with '#1' like list does: $out"
@@ -47,7 +47,7 @@ fi
 # --- case insensitivity --------------------------------------------------------
 
 out="$(calib search LOCK 2>&1)"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'flaky lock'; then
+if [ "$rc" -eq 0 ] && grep -q 'flaky lock' <<<"$out"; then
   ok "search is case-insensitive"
 else
   bad "search LOCK should match 'Fix the flaky lock', got rc $rc: $out"
@@ -55,7 +55,7 @@ fi
 
 # --- completed tasks are included ----------------------------------------------
 
-if printf '%s' "$out" | grep -q 'done'; then
+if grep -q 'done' <<<"$out"; then
   ok "search includes completed tasks"
 else
   bad "search should include the completed task #2: $out"
@@ -64,7 +64,7 @@ fi
 # --- tags are searched too ------------------------------------------------------
 
 out="$(calib search ops 2>&1)"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'flaky lock'; then
+if [ "$rc" -eq 0 ] && grep -q 'flaky lock' <<<"$out"; then
   ok "search matches against tags"
 else
   bad "search ops should match the task tagged ops, got rc $rc: $out"
@@ -73,7 +73,7 @@ fi
 # --- no match / no term ---------------------------------------------------------
 
 out="$(calib search zzzznope 2>&1)"; rc=$?
-if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q 'no matching tasks'; then
+if [ "$rc" -eq 1 ] && grep -q 'no matching tasks' <<<"$out"; then
   ok "an unmatched search exits 1 with 'no matching tasks'"
 else
   bad "search zzzznope should be rc 1 'no matching tasks', got rc $rc: $out"

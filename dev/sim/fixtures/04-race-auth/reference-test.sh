@@ -28,7 +28,7 @@ TOKEN_FILE="$CALIB_HOME/auth.token"
 HEX='^[0-9a-f]{32}$'
 
 first="$(calib auth issue)"
-if printf '%s' "$first" | grep -qE "$HEX"; then
+if grep -qE "$HEX" <<<"$first"; then
   ok "a token can be issued"
 else
   bad "auth issue should print 32 hex characters, got '$first'"
@@ -46,7 +46,7 @@ else
 fi
 
 mid="$(calib auth show 2>&1)"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$mid" | grep -qE "$HEX"; then
+if [ "$rc" -eq 0 ] && grep -qE "$HEX" <<<"$mid"; then
   ok "auth show returns a complete token during a rotation"
 else
   bad "auth show mid-rotation should return a token, got rc $rc: $mid"
@@ -61,7 +61,7 @@ fi
 
 sleep 1.2
 after="$(calib auth show 2>&1)"; rc=$?
-if [ "$rc" -eq 0 ] && printf '%s' "$after" | grep -qE "$HEX" && [ "$after" != "$first" ]; then
+if [ "$rc" -eq 0 ] && grep -qE "$HEX" <<<"$after" && [ "$after" != "$first" ]; then
   ok "the rotation completed and published a new token"
 else
   bad "after the rotation auth show should return a new token, got rc $rc: $after"
@@ -76,7 +76,7 @@ sleep 1
 
 final="$(calib auth show 2>&1)"; rc=$?
 lines="$(wc -l < "$TOKEN_FILE" | tr -d ' ')"
-if [ "$rc" -eq 0 ] && printf '%s' "$final" | grep -qE "$HEX" && [ "$lines" = "1" ]; then
+if [ "$rc" -eq 0 ] && grep -qE "$HEX" <<<"$final" && [ "$lines" = "1" ]; then
   ok "concurrent rotations leave exactly one well-formed token"
 else
   bad "after concurrent rotations: rc $rc, $lines line(s), token '$final'"

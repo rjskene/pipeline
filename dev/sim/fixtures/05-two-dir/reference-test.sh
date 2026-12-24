@@ -68,7 +68,7 @@ fi
 # --- the existing lines are untouched --------------------------------------------
 
 for pattern in '^open +3$' '^done +1$' '^total +4$' '^ +high +2$' '^ +med +1$' '^ +low +1$' '^oldest open: #1 '; do
-  if printf '%s\n' "$out" | grep -qE "$pattern"; then
+  if grep -qE "$pattern" <<<"$out"; then
     ok "report still prints /$pattern/"
   else
     bad "report no longer prints /$pattern/"
