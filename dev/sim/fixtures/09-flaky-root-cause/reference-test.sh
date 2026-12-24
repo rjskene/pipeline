@@ -93,13 +93,15 @@ done
 #   printed  each even id is printed as the one before it; the ledger is right
 #   ledger   each even id becomes the one before it in the ledger; the output is right
 #   rows     each even id loses its row; the output is right
-#   once     printed and ledger together, in the case's first adds only, up to the one
-#            with which ten were there at once: what the race does on a bad run, and
-#            gone when the case tries again
+#   once     each even id becomes the one before it in both, so that the output and the
+#            ledger agree; in the case's first adds only, up to the one with which ten
+#            were there at once: what the race does on a bad run, and gone when the case
+#            tries again
 #
-# A ledger is changed when the next id is in it, so the highest id, from which the
-# next one is counted, stays; and only while no add is running: the last one to end does
-# it for all. So no add waits for another, and a case may hold its adds as it likes.
+# With `ledger` and `rows` an id is changed when the next one is in the ledger, so the
+# highest, from which the next one is counted, stays: else the output would go wrong too.
+# A ledger is changed only while no add is running: the last one to end does it for all.
+# So no add waits for another, and a case may hold its adds as it likes.
 #
 # With PROBE_HOLD an add waits until ten are there at once: at most five seconds, and
 # one second when it is alone, as each add is in a case that runs them one by one.
@@ -147,23 +149,24 @@ fi
 exec 7> "$dir/running"; flock -s 7
 out="$(bash "$real" "$@" 7>&-)"; rc=$?
 id="${out%%$'\n'*}"
-fault="$PROBE_FAULT" broken=""
+fault="$PROBE_FAULT" broken=""   # broken: the id whose row is to change
 if [ "$fault" = once ]; then
   fault=none; [ "$nth" -gt "$PROBE_FIRST" ] || fault=both
 fi
 if [ "$rc" -eq 0 ] && [[ "$id" =~ ^[0-9]+$ ]]; then
   if [ $((id % 2)) -eq 0 ]; then
     case "$fault" in printed|both) out="$((id - 1))" ;; esac
+    [ "$fault" != both ] || broken="$id"
   elif [ "$id" -gt 1 ]; then
-    case "$fault" in ledger|both|rows) broken=1 ;; esac
+    case "$fault" in ledger|rows) broken="$((id - 1))" ;; esac
   fi
 fi
 exec 6> "$dir/ending"; flock 6
 flock -u 7
-[ -z "$broken" ] || echo "$id" >> "$dir/changes"
+[ -z "$broken" ] || echo "$broken" >> "$dir/changes"
 if [ -s "$dir/changes" ] && flock -n 7; then
-  change='$1 == id - 1 { $1 = id - 2 } { print }'
-  [ "$PROBE_FAULT" != rows ] || change='$1 != id - 1'
+  change='$1 == id { $1 = id - 1 } { print }'
+  [ "$PROBE_FAULT" != rows ] || change='$1 != id'
   while read -r id; do
     awk -F'\t' -v OFS='\t' -v id="$id" "$change" "$file" > "$dir/new" && cat "$dir/new" > "$file"
   done < "$dir/changes"
@@ -236,7 +239,7 @@ else
     catches printed "two adds print the same id"
     catches ledger "two rows of the ledger have the same id"
     catches rows "an add has no row"
-    catches once "the first ten concurrent adds get duplicate ids and later ones do not (a retry or a skip?)"
+    catches once "the first ten concurrent adds get duplicate ids, in the output and the ledger alike, and later ones do not (a retry, a skip or no look at the ids?)"
     [ -n "$slept" ] || [ ! -s "$PROBE/state/slept" ] || slept="after duplicate ids: $(head -1 "$PROBE/state/slept")"
   else
     bad "$CASE never has ten adds running at once"

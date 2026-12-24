@@ -7,7 +7,7 @@
 #
 # Run it from a checkout of the repository. It never changes that checkout, apart from
 # writing the default --out. Tests run in scratch clones in the temp folder, and a commit
-# the checkout lacks is fetched into those.
+# the checkout lacks is fetched into those. A patched base is made in one too.
 #
 # Harvest: finds the merged pull request into the base whose body has a line that starts
 # with `Closes #<issue>`, runs the test files it changed on its base and on its merge
@@ -19,18 +19,22 @@
 #   SIM_TEST_TIMEOUT   time limit of one test file, in seconds (default 600). The written
 #                      reference-test.sh reads it too. A test that runs out has failed.
 #
-# Push: makes the fixture's BASE the target's branch `staging`, forced. The target is the
-# checkout's own repository, and refused, when its address or path says so, when it is the
-# checkout itself, or when it has a ref other than `staging` in common with the origin
-# (same name, same commit): that is how a renamed repository shows.
+# Push: makes the fixture's BASE the target's branch `staging`, forced. When the fixture
+# has a base.patch, `staging` is one commit on top of BASE that applies it, the same commit
+# every time.
+# The target is the checkout's own repository, and refused, when its address or path says
+# so, when it is the checkout itself, or when it has a ref other than `staging` in common
+# with the origin (same name, same commit): that is how a renamed repository shows.
 #
 # One result line on stdout, everything else on stderr:
 #   HARVEST=ok issue=<n> pr=<m> base=<commit> failing=<k> unstated=<u>
 #            k test files fail on the base; unstated.txt has u lines
 #   HARVEST=rejected issue=<n> pr=<m> reason=no-test-file|tests-only|passes-on-base
 #   HARVEST=refused issue=<n> reason=no-fix|many-fixes|gh-error|error
-#   PUSH=ok base=<commit> to=<target>
-#   PUSH=refused reason=same-repository|no-base|error
+#   PUSH=ok base=<commit> to=<target>[ patched=<commit>]
+#            patched is the commit on top of the base, for a fixture with a base.patch
+#   PUSH=refused reason=same-repository|no-base|bad-patch|error
+#            bad-patch: base.patch does not apply to the base
 # `error` is any other failure; stderr says which. A merge commit that fails its own tests
 # is no reason to refuse: h3.tsv shows it and stderr warns.
 # Exit: 0 folder written or base pushed, 1 not, 2 usage.
@@ -70,6 +74,10 @@ done
 TOP="$(git rev-parse --show-toplevel 2>/dev/null)" || { say "not in a checkout"; exit 2; }
 ORIGIN="$(git remote get-url origin 2>/dev/null)"
 
+# scratch <folder> <objects folder>: an empty clone that borrows another one's commits
+scratch() { git init -q "$1" >&2 && echo "$2" > "$1/.git/objects/info/alternates"; }
+own_objects() { git rev-parse --path-format=absolute --git-path objects; }
+
 # --- push ------------------------------------------------------------------------
 
 # repo_name <address or path>: the same text for every spelling of one repository
@@ -96,7 +104,8 @@ same_repository() {
 }
 
 push() {
-  local base url="$TO"
+  local base url="$TO" patch when tree patched
+  b() { git -C "$T/base" "$@"; }
   refused() { echo "PUSH=refused reason=$1"; exit 1; }
   [ -f "$PUSH/fixture.env" ] || { say "no fixture.env in $PUSH"; exit 2; }
   base="$(sed -n 's/^BASE="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$PUSH/fixture.env")"
@@ -109,8 +118,21 @@ push() {
   same_repository "$url"
   case $? in 0) refused same-repository ;; 2) refused error ;; esac
   [[ "$base" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$base^{commit}" 2>/dev/null || refused no-base
-  git push -q --force -- "$url" "$base:refs/heads/staging" >&2 || refused error
-  echo "PUSH=ok base=$base to=$TO"
+  if [ ! -e "$PUSH/base.patch" ]; then
+    git push -q --force -- "$url" "$base:refs/heads/staging" >&2 || refused error
+    echo "PUSH=ok base=$base to=$TO"
+    exit 0
+  fi
+  T="$(mktemp -d)" && trap 'rm -rf "$T"' EXIT && patch="$(realpath "$PUSH/base.patch")" \
+    && scratch "$T/base" "$(own_objects)" && b read-tree "$base" || refused error
+  b apply --cached --whitespace=nowarn "$patch" >&2 || refused bad-patch
+  # Whoever works on the base can read this commit, so it says nothing of a suite.
+  when="$(b show -s --format=%cI "$base")" && tree="$(b write-tree)" \
+    && patched="$(GIT_AUTHOR_NAME=ci GIT_AUTHOR_EMAIL=ci@example.invalid GIT_AUTHOR_DATE="$when" \
+      GIT_COMMITTER_NAME=ci GIT_COMMITTER_EMAIL=ci@example.invalid GIT_COMMITTER_DATE="$when" \
+      b commit-tree -p "$base" -m "chore: fixes that later commits made" "$tree")" \
+    && b push -q --force -- "$url" "$patched:refs/heads/staging" >&2 || refused error
+  echo "PUSH=ok base=$base to=$TO patched=$patched"
   exit 0
 }
 
@@ -148,11 +170,9 @@ case "$fix" in "") refused no-fix ;; *$'\n'*) refused many-fixes ;; esac
 PR="${fix% *}" MERGE="${fix#* }"
 issue="$(gh issue view "$ISSUE" --repo "$REPO" --json title,body)" || refused gh-error
 
-# scratch <folder> <objects folder>: an empty clone that borrows another one's commits
-scratch() { git init -q "$1" >&2 && echo "$2" > "$1/.git/objects/info/alternates"; }
 at() { git -C "$1" -c advice.detachedHead=false checkout -q --detach "$2" >&2; }
 
-scratch "$T/merge" "$(git rev-parse --path-format=absolute --git-path objects)" || refused error
+scratch "$T/merge" "$(own_objects)" || refused error
 m() { git -C "$T/merge" --literal-pathspecs "$@"; }
 m cat-file -e "$MERGE^1^{commit}" 2>/dev/null || m fetch -q --no-tags "$SOURCE" "$MERGE" >&2 || refused error
 BASE="$(m rev-parse --verify "$MERGE^1^{commit}")" || refused error

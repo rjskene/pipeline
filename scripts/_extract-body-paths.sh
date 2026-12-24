@@ -91,6 +91,32 @@ bp_normalize_tokens() {
   done
 }
 
+# bp_drop_patterns — stdin/stdout filter: drops a token that is a pattern, not a
+# path (#1347). `*` and `?` always make one. A `[` does too, unless the token is
+# a tracked file as it stands, for by its form `pages/[id].tsx` cannot be told
+# from `src/[ab].py`. So a new file in such a folder, not tracked yet, is still
+# dropped. A kept one goes on as `./<path>`, without punctuation around it:
+# bp_normalize_tokens takes the `./` off, but it would cut a `[` or `(` in front.
+bp_drop_patterns() {
+  local tok path bare tree_index
+  tree_index=$(bp_tree_index)
+  while IFS= read -r tok; do
+    case "$tok" in
+      *[*?]*) ;;
+      *'['*)
+        bare="${tok#(}"
+        while [[ "$bare" == *[,.\;:\)] ]]; do bare="${bare%?}"; done
+        for path in "${tok#./}" "${bare#./}"; do
+          if [ -n "$path" ] && grep -Fxq -- "$path" <<<"$tree_index"; then
+            printf './%s\n' "$path"; break
+          fi
+        done
+        ;;
+      *) printf '%s\n' "$tok" ;;
+    esac
+  done
+}
+
 # bp_drop_negated_lines <body> — drop any physical line matching the negation
 # cue `(do|does|must|should|will)( not|n't)|never` when an action word
 # `(touch|change|edit|modify|alter|rewrite)` follows it later on the SAME
@@ -159,7 +185,7 @@ bp_body_paths() {
     | sed -E 's/^[[:space:]]*[-*][[:space:]]+//' \
     | sed 's/[[:space:]]\+/\n/g' \
     | grep -E "$FILE_PATH_RE" \
-    | grep -vE '[*?[]' \
+    | bp_drop_patterns \
     | bp_normalize_tokens \
     | sort -u; } || true
 }
@@ -177,7 +203,7 @@ bp_plan_files() {
     | sed 's/[[:space:]]\+/\n/g' \
     | tr -d '`' \
     | grep -E "$FILE_PATH_RE" \
-    | grep -vE '[*?[]' \
+    | bp_drop_patterns \
     | bp_normalize_tokens \
     | sort -u; } || true
 }

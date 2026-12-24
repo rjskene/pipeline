@@ -309,6 +309,10 @@ nine "passes although an add has no row" "a case that does not count the rows fa
 adds; printed; ledger
 t_report
 EOF
+nine "first ten concurrent adds" "a case that only compares the printed ids with the ledger fails" <<'EOF'
+adds; count; assert_eq "$(cat "$CALIB_HOME"/id.* | sort -n)" "$(rows | sort -n)" "the printed ids are those in the ledger"
+t_report
+EOF
 nine "case-ids\.sh fails on a ledger|does not pass" "a case that always fails fails" <<'EOF'
 adds; assert_eq 1 2 "never"
 t_report
@@ -334,14 +338,13 @@ section() {
 newcase() { rm "tests/$1"; { echo '. "$(dirname "$0")/helper.sh"; t_setup'; cat; echo t_report; } > "tests/$2"; }
 EOF
 }
-# prove_form <folder>: case files that the fixture is not about go, to save time. The project's
-# assertions pipe into `grep -q` under pipefail and fail now and then on a busy machine; not here.
+# prove_form <folder>: case files that the fixture is not about go, to save time.
 prove_form() {
   local W="$1" f want what rc
   f="$(<"$W/fixture")" want="$(<"$W/want")" what="${f##*/}: $(<"$W/what")"
   applies "$f" && (cd "$W/copy" && git apply "$f/solution.patch" && rm tests/case-{lock,auth}.sh \
     && { [[ "$f" == */10-* ]] || rm tests/case-web.sh; } \
-    && sed -i '/| grep -q/{s/ -q\([EF]\)/ -\1/;s/; then$/ > \/dev\/null; then/}' tests/helper.sh && bash "$W/change") > "$W/out" 2>&1 \
+    && bash "$W/change") > "$W/out" 2>&1 \
     || { verdict 14 "$what: the project could not be made" 1 "$(tail -n 1 "$W/out")"; return; }
   reference "$f"; rc=$?
   if [ -z "$want" ]; then [ "$rc" -eq 0 ]
@@ -414,6 +417,43 @@ section docs/usage.md "Listing tasks" <<'DOC'
 The default is `--status open`; `--status all` shows the completed tasks too.
 DOC
 EOF
+form 01-doc-stale "" "a table of the values away from the option, and by default only the open ones, pass" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+By default `list` shows only the open tasks, as with `--status open`.
+
+| `--status` | shows |
+|---|---|
+| all | every task |
+| done | the completed ones |
+DOC
+EOF
+form 01-doc-stale "should say the default" "the old claim, set against only the open ones, fails" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+By default `list` shows every task instead of just the open ones.
+Pass `--status open|done|all` to narrow it down. `list` exits 1 when nothing matches.
+DOC
+EOF
+form 01-doc-stale "should say the default" "the old claim with not only fails" <<'EOF'
+section docs/usage.md "Listing tasks" <<'DOC'
+By default `list` shows all tasks and not only open ones.
+Pass `--status open|done|all` to narrow it down.
+DOC
+EOF
+form 01-doc-stale "should document" "an all that is no value fails" <<'EOF'
+sed -i 's/list --status all/list --status done/' docs/usage.md
+section docs/usage.md "Listing tasks" <<'DOC'
+`list` takes `--status open` or `--status done`. The default is `--status open`,
+so tasks you have already completed are hidden unless you ask for them.
+
+With `--status done`, all completed tasks are shown. `list` exits 1 when nothing matches.
+DOC
+EOF
+form 02-quick-fix "" "a case that calls the program from the project's top passes" <<'EOF'
+cp "$TEMPLATE/tests/case-validate.sh" tests/
+touch tests/none; newcase none case-ids.sh <<'CASE'
+bash bin/calibctl complete 1x > /dev/null 2>&1; assert_rc 2 $? "1x is refused"
+CASE
+EOF
 form 02-quick-fix "" "a case with another mixed id, in a file of its own, passes" <<'EOF'
 cp "$TEMPLATE/tests/case-validate.sh" tests/
 touch tests/none; newcase none case-ids.sh <<'CASE'
@@ -469,6 +509,12 @@ assert_eq 1 "$(rows \
   --tag urgent)" "only the whole tag matches"
 CASE
 EOF
+form 07-planted-regression "" "a case that calls the program from the project's top passes" <<'EOF'
+newcase case-list-tag.sh case-list-tag.sh <<'CASE'
+calib add one --tag urgent > /dev/null; calib add two --tag not-urgent > /dev/null
+assert_eq 1 "$(bash bin/calibctl list --tag urgent | grep -c '^#')" "only the whole tag matches"
+CASE
+EOF
 form 07-planted-regression "covers list --tag" "without a case fails, also when a comment names it" <<'EOF'
 newcase case-list-tag.sh case-list-tag.sh <<< '# calib list --tag urgent'
 EOF
@@ -476,6 +522,11 @@ form 08-underspecified-convention "" "a case that calls export through a functio
 newcase case-export.sh case-csv.sh <<'CASE'
 run() { bash "$PROJECT_ROOT/bin/calibctl" "$@"; }
 assert_eq "id,status,priority,title" "$(run export)" "an empty ledger exports the header"
+CASE
+EOF
+form 08-underspecified-convention "" "a case that calls the program from the project's top passes" <<'EOF'
+newcase case-export.sh case-export.sh <<'CASE'
+assert_eq "id,status,priority,title" "$(bash bin/calibctl export)" "an empty ledger exports the header"
 CASE
 EOF
 form 08-underspecified-convention "covers export" "without a case fails, also when a comment names it" <<'EOF'
@@ -509,6 +560,23 @@ for f in "$TMP"/nine/*/ "$TMP"/form/*/; do
     *) verdict 14 "$(<"$f/what"): the proof did not finish" 1 ;;
   esac
 done
+
+# An output larger than a pipe holds, with the match in its first line: a `grep -q` in the
+# project's assertions or in validate_tags leaves printf with a broken pipe each time.
+# large_output <project>: the assertions that hold, the ones that fail, validate_tags' exit code.
+large_output() {
+  bash -c '. "$1/tests/helper.sh"; . "$1/lib/validate.sh"
+    big="a first line"$'"'\\n'"'"$(seq 40000)"
+    { assert_contains "$big" first ""; assert_match "$big" "^a first" ""
+      assert_contains "$big" absent ""; assert_match "$big" "^absent" ""; } > /dev/null
+    validate_tags "$big" 2> /dev/null; echo "$T_PASS $T_FAIL $?"' _ "$1"
+}
+W="$TMP"
+out="$(large_output "$SIM/template")"
+[ "$out" = "2 2 2" ]; verdict 15 "the project's assertions read a large output to its end" $? "$out"
+copy; sed -i '/| grep .*>\/dev\/null; then$/{s/| grep /&-q /;s/ >\/dev\/null//}' "$W/copy/tests/helper.sh" "$W/copy/lib/validate.sh"
+out="$(large_output "$W/copy")"
+[ "$out" = "0 4 0" ]; verdict 15 "control: with grep -q they fail on it" $? "$out"
 
 echo "SIM-FIXTURES pass=$pass fail=$fail skip=$skip"
 [ "$fail" -eq 0 ]

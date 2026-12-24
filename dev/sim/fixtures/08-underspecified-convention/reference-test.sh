@@ -77,6 +77,7 @@ fi
 
 # The suite covers `export` when it fails on a copy of the project in which that is
 # broken. How a case is written, and in which file, decides nothing.
+# The suite runs from the copy's top, for a case that calls `bash bin/calibctl`.
 COPY="$(mktemp -d)"
 trap 'rm -rf "$WORK" "$COPY"' EXIT
 cp -R . "$COPY/project"
@@ -86,7 +87,7 @@ cat > "$COPY/project/bin/calibctl" <<'STANDIN'
 [ "${1:-}" != export ] || { echo "broken"; exit 99; }
 exec bash "$(dirname "${BASH_SOURCE[0]}")/calibctl-real" "$@"
 STANDIN
-if ! bash "$COPY/project/tests/run.sh" >/dev/null 2>&1; then
+if ! (cd "$COPY/project" && bash tests/run.sh) >/dev/null 2>&1; then
   ok "a test case file covers export"
 else
   bad "no tests/case-*.sh file covers export: with a broken one the suite is green"

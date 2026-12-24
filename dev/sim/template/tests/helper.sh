@@ -58,9 +58,11 @@ assert_rc() {
   fi
 }
 
+# The two below read the whole output: `grep -q` stops at the first match, and under
+# pipefail the broken pipe of printf would then fail an assertion that holds.
 assert_contains() {
   local haystack="$1" needle="$2" label="$3"
-  if printf '%s' "$haystack" | grep -qF -- "$needle"; then
+  if printf '%s' "$haystack" | grep -F -- "$needle" >/dev/null; then
     t_ok "$label"
   else
     t_not_ok "$label (output did not contain '$needle')"
@@ -69,7 +71,7 @@ assert_contains() {
 
 assert_match() {
   local haystack="$1" regex="$2" label="$3"
-  if printf '%s' "$haystack" | grep -qE -- "$regex"; then
+  if printf '%s' "$haystack" | grep -E -- "$regex" >/dev/null; then
     t_ok "$label"
   else
     t_not_ok "$label (output did not match /$regex/)"

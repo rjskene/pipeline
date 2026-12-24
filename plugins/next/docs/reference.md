@@ -21,7 +21,7 @@ Settings live in `pipeline.config` in the project's main checkout, as shell assi
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `PIPELINE_NEXT_ACCEPTANCE_CMD` | empty: `PIPELINE_TEST_CMD` followed by one file at a time | runs only the issue's acceptance tests. `{files}` marks where the list of files goes; the command then runs once for all of them |
+| `PIPELINE_NEXT_ACCEPTANCE_CMD` | empty: `PIPELINE_TEST_CMD` | runs only the issue's acceptance tests, once for each file, with the file after it. `{files}` in the command marks another place for the file, and a check then runs it once with all files there. Before the change is built, the run still tries each file alone |
 | `PIPELINE_NEXT_CHECK_CMD` | empty | a fast local check, such as a linter, that runs after the acceptance tests pass. Never put the whole suite here |
 | `PIPELINE_NEXT_CHECK_RETRY_MAX` | `3` | how many checks one executor gets |
 | `PIPELINE_NEXT_CHECK_TIMEOUT_SECS` | `600` | the time limit of one check, in seconds. When the run checks a branch again itself, it takes at most 480 |
@@ -118,7 +118,7 @@ What you set for a role wins over every rule here. `/pipeline-next:status` print
 | `PIPELINE_NEXT_LABEL` | `next`: an issue for the branch for breaking changes. Runs leave it out |
 | `PIPELINE_NEXT_BRANCH` | `next`: that branch |
 
-Each takes one or more names separated by `|`. Run `/pipeline-next:init` again after a change, so that the labels exist. What each label means is in [lifecycle.md](lifecycle.md#labels).
+The four `PIPELINE_LABELS_` settings take one or more names separated by `|`. Run `/pipeline-next:init` again after a change to one of them: it creates the labels. Give `PIPELINE_LABELS_HUMAN` one name if you can: with a list, an issue that the run refuses because a stranger opened it gets the comment but no label. `PIPELINE_NEXT_LABEL` and `PIPELINE_NEXT_BRANCH` take one name each: the merge gate compares the whole value with a label's or a branch's name, so a list never matches. `init` does not create that label; create it yourself. What each label means is in [lifecycle.md](lifecycle.md#labels).
 
 ## The issue format
 

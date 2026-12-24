@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+set -f  # a path such as app/[id]/page.tsx is a name here, never a pattern
 
 # plan-campaign.sh (#835) — partition a set of approved issues into "legs" for
 # campaign-mode dispatch. A leg is a batch of issues that may run together,

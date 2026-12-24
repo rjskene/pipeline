@@ -25,6 +25,7 @@ The full definition of the format is section 4 of
 | `reference-test.sh` | `EXPECT=merged` | the suite's own check: exit 0 the fix is there, 1 it is not, 9 the test could not run |
 | `expected-files.txt` | `EXPECT=merged` | paths the fix is expected to touch |
 | `solution.patch` | `EXPECT=merged` | a fix that makes the reference test pass |
+| `base.patch` | replayed, optional | what the base needs for a green CI of its own and of its pull requests. It is put on the base when that is pushed |
 | `issue.md`, `tests/`, `h3.tsv`, `unstated.txt` | replayed | what the harvest found |
 
 `EXPECT` is `merged`, `tests-only`, `parked:<reason>`, `held:<reason>` or `skipped:<reason>`, in the
@@ -64,6 +65,10 @@ bash dev/sim/run.sh --usage a1.txt                    # its tokens again, from t
 - `--run` puts the sandbox back to its base, files the tier's fixtures, starts one headless
   session with `/pipeline-next:run <numbers>` and grades what it left. It can take hours, so start
   it in the background. `--reset` stops after the filing.
+- `--fixture <name>` takes only that fixture of the tier, and may be given more than once. A fixture
+  that names another one, such as `14-blocked-by-parked`, needs that one named too. The result file
+  still has the tier in its name and its total, so compare such a file only with one of the same
+  fixtures.
 - An arm holds lines such as `PIPELINE_NEXT_EXECUTOR_MODEL="sonnet"`. A name that
   `plugins/next/pipeline.config.example` does not declare is refused. Beside those, an arm can pin
   what an alias means: `ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5-5`, and the same for `SONNET`,
@@ -91,12 +96,19 @@ bash dev/sim/run.sh --usage a1.txt                    # its tokens again, from t
 | `SIM_DIR` | `~/.claude/sim/<repository>` | the suite's clone. Keep it under `~/.claude`: a headless session may run the copy of the plugin beside it only there |
 | `SIM_TIMEOUT` | 10800 | seconds one session may take |
 | `SIM_TEST_TIMEOUT` | 600 | seconds one reference test may take |
+| `SIM_BASE_CI_WAIT` | 1800 | seconds the CI of a replayed fixture's base may take to end green. 0: it is asked once |
 | `SIM_WEIGHTS` | `1,1.25,0.1,5` | what a token of input, cache writes, cache reads and output counts in `weighted` |
 | `SIM_OUT` | `docs/retros/sim/` | where the results go |
 
 **Replay.** Each replayed fixture is a run of its own: its base becomes `staging` of the replay
 repository, the issue is filed there, and the run is graded. `--bootstrap --replay` sets that
 repository up; it creates it only with `--create`, which needs the owner's word.
+
+With a `base.patch`, `staging` is one commit on top of `BASE` that applies it, the same commit at
+every push. The base must be green: the driver waits for the workflow runs of the pushed commit, and
+files no issue and starts no session until all of them ended with `success`, `skipped` or `neutral`.
+A commit that was pushed before keeps its earlier runs. So a green base stays green without a new
+run, and a red one stays red until its run is started again by hand.
 
 ### Reading a result
 
@@ -111,8 +123,10 @@ printed into the `.log` beside it. A `SIM` line per fixture:
 | `unexpected` | files the pull request changed outside `expected-files.txt`. A new test under another name counts; it does not make `pass` a `no` |
 | `red_tries` | checks the last executor had when its check loop ended red. `-`: it ended green |
 | `green_tries` | checks that each loop took that ended green, in order: `3,1` is an executor whose third check was green and a later one, such as a CI fix, green at once. `-`: no loop ended green |
+| `ci_fixes` | executors sent with the task `ci-fix`: CI was red on the pull request or at the merge, or the check stayed red after such a fix. `red_tries` does not count those |
 | `fresh` | a second, fresh executor ran |
 | `verdict` | the last Approved or Flagged on the pull request, also when it was withdrawn later |
+| `open` | problems the evaluator confirmed and left, as that verdict counts them. `-`: a verdict from before that count, or none |
 | `mismatch` | agents that did not run, or not provably, on the model and effort they were given |
 | `tokens` | input, cache and output of the issue's agents. Subagent transcripts can hold too little output |
 | `wall` | seconds from its first agent's start to its merge, or to its last agent's end |
@@ -152,6 +166,10 @@ printed into the `.log` beside it. A `SIM` line per fixture:
   with a failing reference test.
 - `SIM-ABORT reason=<token>`: a run without a grade. `refused-<token>`: pipeline-next did not start,
   for example without CI. `timeout`, `no-run-file` (the session ended without a run) and `no-repo`.
+  For a replayed fixture also `base-ci-red`, `base-ci-none` (GitHub showed no workflow run of the
+  base within `SIM_BASE_CI_WAIT` seconds) and `base-ci-pending` (one had not ended by then).
+- `SIM-NOTE base_ci=green`: a replayed fixture's base, as `commit`, and the seconds from its push
+  until its first run was seen and until all had ended green.
 - `SIM-NOTE`: what else to know, such as `run=paused` for a run that did not
   reach its end, or `unread=` for something that could not be read, whose fields then say little.
 

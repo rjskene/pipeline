@@ -46,14 +46,26 @@ fi
 # Both are about what the page says, not how it is laid out: awk RS="" walks the blocks
 # between blank lines, so a wrapped sentence, a table and a list count like one line.
 
-# Each value stands in a block that names --status, as a word of its own: `--all`, `total`
-# and `reopen` do not count. The three may be in different blocks.
-if awk 'BEGIN { RS = ""; split("open done all", value, " ") }
+# The three values stand in one block that names --status, as words of their own: `--all`,
+# `total` and `reopen` do not count. Or they are in different blocks that name it, and then
+# each has to stand there as a value, because "all completed tasks" is an ordinary phrase:
+# behind --status, marked, in a cell or at the head of an item, beside another value
+# ("open or all", "open|all"), or as what shows something ("all shows every task").
+if awk 'BEGIN { RS = ""; split("open done all", value, " "); any = "(open|done|all)"
+    no = "[^a-z0-9_-]"; mark = "[`\"\047*]"; verb = " (shows|lists|prints|displays|returns|means|includes|selects) " }
   /--status/ {
-    for (i in value)
-      if ($0 ~ ("(^|[^a-zA-Z0-9_-])" value[i] "([^a-zA-Z0-9_-]|$)")) found[i] = 1
+    block = " " $0 " "; gsub(/[[:space:]]+/, " ", block); text = tolower(block); words = 0
+    for (i in value) {
+      v = value[i]
+      if (block ~ ("[^a-zA-Z0-9_-]" v "[^a-zA-Z0-9_-]")) words++
+      if (text ~ ("--status[ =][<`\"\047*]*" v no) || text ~ (mark v mark) \
+          || text ~ ("[|] ?" v " ?[|]") || text ~ (" [-*+] " v " ?[:=(-]") \
+          || text ~ (no any "( or |[|/])" v no) || text ~ (no v "( or |[|/])" any no) \
+          || text ~ (no v verb)) found[i] = 1
+    }
+    if (words == 3) whole = 1
   }
-  END { exit !(found[1] && found[2] && found[3]) }' docs/usage.md; then
+  END { exit !(whole || (found[1] && found[2] && found[3])) }' docs/usage.md; then
   ok "docs/usage.md documents --status open|done|all"
 else
   bad "docs/usage.md should document '--status open|done|all'"
@@ -62,17 +74,18 @@ fi
 # On one line, as before, or in one paragraph in words that leave no doubt: "the default is
 # `--status open`", "`--status` defaults to `open`", "`open` is the default", "`open`
 # (default)", "by default `list` shows only open tasks". `open` as the first of the values
-# (`open|done|all`) is not one of them. Not seen: other words, spread over lines, and a page
+# (`open|done|all`) is not one of them, nor is one of these behind a not. Not seen: other words, spread over lines, and a page
 # that says this and keeps the old claim beside it.
 if grep -iE -- '--status[[:space:]]+open' docs/usage.md | grep -i 'default' >/dev/null \
-   || awk 'BEGIN { RS = "" }
+   || awk 'BEGIN { RS = ""; word = "([a-z/_.-]+ )?"; shows = "(shows|lists|prints|displays|returns)" }
   {
     text = tolower($0) " "; gsub(/[`"*\\]/, "", text); gsub(/[[:space:]]+/, " ", text)
     if (text !~ /--status/) next
+    gsub(/(^| )(not|never|no longer) [a-z]+/, " -", text)
     if (text ~ /defaults?( value| status)?( is| to|:) (--status[ =])?open[^a-z0-9_|-]/ \
         || text ~ /\(default:? (--status[ =])?open\)/ \
         || text ~ /[^a-z0-9_|-]open( is|,)? \(?(the )?default[^a-z]/ \
-        || text ~ /by default,?[^.,;:]* (only|just)( the| your)? open /) said = 1
+        || text ~ ("by default,? (" word word word "(" shows "( you)? (only|just)|(only|just) " shows ")|((bin/)?calibctl )?(list |it )?(only|just))( the| your)? open ")) said = 1
   }
   END { exit !said }' docs/usage.md; then
   ok "docs/usage.md states that --status open is the default"
