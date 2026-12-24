@@ -269,6 +269,15 @@ else
   fail_msg "D no human label in: $(cat "$fd/gh.log")"
 fi
 
+echo "Fixture D2: a list of human labels -> the first one is applied"
+fd2=$(PIPELINE_LABELS_HUMAN='needs-me|human' run_fixture D2 4205 \
+  "conclusion=failure" "pr=42" "run_id=999" "retries=2" "fail_log=boom")
+if grep -q -- "issue edit 4205 .*--add-label needs-me $" "$fd2/gh.log"; then
+  pass_msg "D2 first label applied"
+else
+  fail_msg "D2 first label not applied: $(cat "$fd2/gh.log")"
+fi
+
 # ---- Fixture H: concurrent open PRs resolve per-issue ------------------
 # Reproduces #909: in a concurrent leg/wave with >=2 open feature PRs and
 # NO auto-linked closing PR ("Closes #N"), the helper must resolve each

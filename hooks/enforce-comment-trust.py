@@ -31,11 +31,12 @@ read a second time as the shell and `gh` read it (`_reads_comments_as_run`):
 without shell comments, with an open quote closed, past redirections and
 substitutions, and inside each substitution on its own. Known gaps,
 accepted as out of this layer's contract scope (the helper remains the
-hard-drop boundary): (1) only the first `--json` flag is inspected, though
-`gh` itself rejects duplicate `--json` flags; (2) comments read through
-`gh api` are not blocked; (3) nor is an option that only the run brings in: a
-word from a variable (`$ARGS`, `${EMPTY}-c`), what a substitution prints, or
-xargs' input.
+hard-drop boundary): (1) `gh issue list` and `gh pr list` with the field
+`comments` pass, because status runs save such a list to a file and only count
+the comments; the field `reviews` passes too, because the helper does not read
+reviews; (2) comments read through `gh api` are not blocked; (3) nor is an
+option that only the run brings in: a word from a variable (`$ARGS`,
+`${EMPTY}-c`), what a substitution prints, or xargs' input.
 """
 import re
 import sys
@@ -86,8 +87,8 @@ def _json_field_list(command):
 
 
 def _reads_comments(words):
-    """True iff `words` is a `gh issue|pr view` segment whose (first)
-    `--json` field list includes `comments`."""
+    """True iff `words` is a `gh issue|pr view` segment with `comments`
+    in any of its `--json` field lists."""
     i = head_index(words)
     if i == -1 or _basename(words[i]) != "gh":
         return False
@@ -97,7 +98,8 @@ def _reads_comments(words):
 
 
 def _json_comments(args):
-    """True iff the first `--json` field list of `args` includes `comments`."""
+    """True iff any `--json` field list of `args` includes `comments`: `gh` joins
+    them. A redirection glued to a list (`comments>out.json`) is no part of it."""
     for j, w in enumerate(args):
         if w == "--json":
             fields_str = args[j + 1] if j + 1 < len(args) else ""
@@ -105,8 +107,9 @@ def _json_comments(args):
             fields_str = w[len("--json="):]
         else:
             continue
-        fields = [f.strip() for f in fields_str.split(",") if f.strip()]
-        return "comments" in fields
+        fields = re.split(r"[<>]", fields_str, maxsplit=1)[0].split(",")
+        if "comments" in (f.strip() for f in fields):
+            return True
     return False
 
 
