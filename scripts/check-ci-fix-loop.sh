@@ -20,7 +20,8 @@
 #
 # Side effects:
 #   - On red-retry:            posts a `pipeline.ci-retries: <NEXT>` comment.
-#   - On red-budget-exhausted: applies the configured `human` label.
+#   - On red-budget-exhausted: applies the configured `human` label, of a
+#                              list `a|b` the first one.
 #   - On red-* (either):       writes a tail-truncated failure log to
 #                              .claude/logs/ci-fix-<issue>-attempt-<NEXT>.log.
 
@@ -129,8 +130,9 @@ else
 fi
 
 if [ "$NEXT" -gt "$PIPELINE_CI_FIX_RETRY_BUDGET" ]; then
+  LABELS="${PIPELINE_LABELS_HUMAN:-human}"
   gh issue edit "$ISSUE" --repo "$PIPELINE_REPO" \
-    --add-label "${PIPELINE_LABELS_HUMAN:-human}" >/dev/null
+    --add-label "${LABELS%%|*}" >/dev/null
   echo "ACTION=red-budget-exhausted ISSUE=$ISSUE PR=$PR_NUM RETRIES=$PRIOR BUDGET=$PIPELINE_CI_FIX_RETRY_BUDGET LOG=$LOG_FILE"
   exit 0
 fi

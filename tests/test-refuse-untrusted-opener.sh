@@ -327,6 +327,19 @@ else
   fail_msg "override label presence not detected"
 fi
 
+echo "Test C7c: of a list of labels any name counts as present, and the first is applied"
+inc
+set_state '[]' '[]'
+HUMAN_LABEL_ENV='needs me|human' run_helper 1184 NONE --context "ctx"
+C7C_APPLIED="$(grep -cF -- '--add-label needs me ' "$GH_LOG" || true) $(grep -c 'label=applied' "$OUT" || true)"
+set_state '[]' "$(labels_json human)"
+HUMAN_LABEL_ENV='needs me|human' run_helper 1184 NONE --context "ctx"
+if [ "$C7C_APPLIED" = "1 1" ] && [ "$(count_calls edit)" = "0" ] && grep -qF 'label=already-present' "$OUT"; then
+  pass_msg "first name applied, second name detected"
+else
+  fail_msg "a list of labels is not read (applied='$C7C_APPLIED' then log='$(tr '\n' '|' < "$GH_LOG")')"
+fi
+
 # --- C11: label failure is non-fatal ----------------------------------------
 
 echo "Test C11: 'gh issue edit' failure degrades to label=failed, exit stays 0"

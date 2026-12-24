@@ -384,6 +384,10 @@ gh issue view 5 {a,-c}
 gh issue view 5 $"-c"
 gh issue view "$(gh pr list --search "head:$B" --jq ".[0].n")" -c
 gh issue view "$(cat n)" "$(gh issue view 6 --comments)"
+gh issue view 5 --json body --json comments
+gh issue view 5 --json comments>out.json
+gh pr view 5 --json title,comments>out.json --jq .title --json comments
+echo ${x/ #/}; gh issue view 5 -c
 REFUSED
 on8 2 $'gh issue view 5 -c\necho "never closed'
 on8 2 $'gh pr view 5 --comments\necho "never closed'
@@ -436,6 +440,9 @@ gh pr view "$(gh pr list --json number,title --jq '.[] | {number, title}')" --js
 gh pr view "$(gh pr list --search "head:$B -is:draft" --json number --jq ".[0].number")" --json state
 gh issue view "$(grep -oE "[0-9]+ -c" "$F" | head -1)" --json title
 gh pr view "${PR:-$(git branch --show-current)}" --json state
+gh pr view 5 --json title --json state
+gh issue view 5 --json body>comments
+gh issue list --json number,comments > issues.json
 PASSED
 on8 0 $'cat <<\'EOF\'\n$(gh issue view 5 --comments) and gh issue view 5 -c\nEOF'
 on8 0 $'gh issue view 5 --json body | jq -c . # don\'t page\necho "a -c"'
