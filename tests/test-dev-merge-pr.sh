@@ -44,8 +44,9 @@ export FIX="$T/fix" PATH="$T/bin:$PATH"
 
 HEAD=0123456789012345678901234567890123456789
 OLD=9999999999999999999999999999999999999999
+LINK=https://github.com/o/r/pull/7#issuecomment-5
 review() { # VERDICT HEAD [ASSOCIATION]
-  jq -cn --arg b $'## Review\n\n**Verdict:** '"$1"$'\n**Head:** '"$2"$'\n\nfindings' --arg a "${3:-OWNER}" '{body:$b, author_association:$a}'
+  jq -cn --arg b $'## Review\n\n**Verdict:** '"$1"$'\n**Head:** '"$2"$'\n\nfindings' --arg a "${3:-OWNER}" --arg u "$LINK" '{body:$b, author_association:$a, html_url:$u}'
 }
 audit() { # OK MODEL [HEAD]
   jq -cn --argjson ok "$1" --arg m "$2" --arg h "${3:-$HEAD}" '{kind:"review", pr:7, head:$h, model:$m, effort:"high", ok:$ok}' >> "$STATE/agent-audit.jsonl"
@@ -163,7 +164,8 @@ for h in '### Follow-ups (2)' '### Follow-ups:' '## Follow-ups' '### Follow-up' 
   with "$TWO"; jq --arg h "$h" '.[0].body |= sub("### Follow-ups"; $h)' "$FIX/comments.json" > "$FIX/v" && mv "$FIX/v" "$FIX/comments.json"
   run; check "a heading in another form is unread: $h" '[ $RC -eq 0 ] && [ "$OUT" = "MERGE=ok pr=7 head=$HEAD followups=unread" ]'
 done
-run --merge; check "a merge says so too, points to the review and opens no issue" '[ $RC -eq 0 ] && [ "$(tail -1 <<<"$OUT")" = "MERGE=ok pr=7 head=$HEAD merged=yes followups=unread" ] && [ "$(wc -l <<<"$OUT")" = 2 ] && [[ "$OUT" == *"read them in the review"* ]] && [ "$(cat "$FIX/calls")" = "pr merge 7 --merge --match-head-commit $HEAD" ]'
+run --merge; check "a merge opens an issue that links the review" '[ $RC -eq 0 ] && [ "$OUT" = "MERGE=ok pr=7 head=$HEAD merged=yes followups=unread issue=https://github.com/o/r/issues/99" ] && [ "$(cat "$FIX/issue-title")" = "Follow-ups of #7: feat(dev): x" ] && [ "$(cat "$FIX/issue-label")" = excluded ]'
+check "and none of the points" '[ "$(tail -1 "$FIX/issue-body")" = "$LINK" ] && [[ "$(sed -n 1p "$FIX/issue-body")" == *"#7 at $HEAD"* ]] && [ "$(wc -l < "$FIX/issue-body")" = 3 ] && ! grep -E "a\.sh|a detail|Two" "$FIX/issue-body" >/dev/null'
 with "$TWO"; jq '.[0].body |= sub("### Blocking"; "#### Notes on the follow-ups\n\n### Blocking")' "$FIX/comments.json" > "$FIX/v" && mv "$FIX/v" "$FIX/comments.json"
 run; check "another heading on follow-ups beside the exact one changes nothing" '[ "$OUT" = "MERGE=ok pr=7 head=$HEAD followups=2" ]'
 with "$TWO"; touch "$FIX/merge-fails"; run --merge; is "a merge GitHub rejects, with follow-ups" 1 "MERGE=refused reason=merge-failed"

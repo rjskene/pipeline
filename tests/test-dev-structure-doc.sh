@@ -150,7 +150,7 @@ has "a review without a good audit record is no first one" "$MERGED" 'A review w
 has "the follow-up issue and its label" "$MERGED" 'one issue, `Follow-ups of #<PR>: <title>`, with the label `excluded`'
 for part in 'followups=N' 'issue=<URL>' 'issue=failed' 'FOLLOWUP:'; do has "the document explains $part" "$MERGED" "\`$part\`"; done
 has "the document explains followups=unread" "$MERGED" '`followups=unread` means that a heading of the review names follow-ups in another form than `### Follow-ups`'
-has "and where those points go" "$MERGED" 'The lead sends the link of that review to the `plan` session, which takes the points from there'
+has "and that the issue links the review" "$MERGED" 'the pull request merges all the same, and the issue holds a link to that review in place of the points'
 has "no push for a follow-up" "$MERGED" 'The author does not push for a follow-up'
 has "the plan session names the issue" "$MERGED" 'names the issue in the next brief whose `OWNS` holds the files'
 has "who closes the issue" "$MERGED" 'closes the issue once its pull request has merged, or says there which points are left'
