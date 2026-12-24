@@ -159,6 +159,13 @@ reset; { listed "$TWO" Flagged "$OLD"; listed "1. last"; listed "$TWO" Approved 
 check "only the list of the last review with write access counts" '[[ "$OUT" == *" followups=1 issue=https://"* ]] && [ "$(sed 1,2d "$FIX/issue-body")" = "1. last" ]'
 reset; { listed "$TWO" Flagged "$OLD"; review Approved "$HEAD"; } | jq -s . > "$FIX/comments.json"; run --merge
 check "nor does an earlier list stand in for a missing one" '[ "$OUT" = "MERGE=ok pr=7 head=$HEAD merged=yes" ]'
+for h in '### Follow-ups (2)' '### Follow-ups:' '## Follow-ups' '### Follow-up' '### follow ups'; do
+  with "$TWO"; jq --arg h "$h" '.[0].body |= sub("### Follow-ups"; $h)' "$FIX/comments.json" > "$FIX/v" && mv "$FIX/v" "$FIX/comments.json"
+  run; check "a heading in another form is unread: $h" '[ $RC -eq 0 ] && [ "$OUT" = "MERGE=ok pr=7 head=$HEAD followups=unread" ]'
+done
+run --merge; check "a merge says so too, points to the review and opens no issue" '[ $RC -eq 0 ] && [ "$(tail -1 <<<"$OUT")" = "MERGE=ok pr=7 head=$HEAD merged=yes followups=unread" ] && [ "$(wc -l <<<"$OUT")" = 2 ] && [[ "$OUT" == *"read them in the review"* ]] && [ "$(cat "$FIX/calls")" = "pr merge 7 --merge --match-head-commit $HEAD" ]'
+with "$TWO"; jq '.[0].body |= sub("### Blocking"; "#### Notes on the follow-ups\n\n### Blocking")' "$FIX/comments.json" > "$FIX/v" && mv "$FIX/v" "$FIX/comments.json"
+run; check "another heading on follow-ups beside the exact one changes nothing" '[ "$OUT" = "MERGE=ok pr=7 head=$HEAD followups=2" ]'
 with "$TWO"; touch "$FIX/merge-fails"; run --merge; is "a merge GitHub rejects, with follow-ups" 1 "MERGE=refused reason=merge-failed"
 check "opens no issue" '! grep issue "$FIX/calls" >/dev/null'
 

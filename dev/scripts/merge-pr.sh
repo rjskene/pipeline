@@ -4,7 +4,7 @@
 # Usage: merge-pr.sh <PR> [--merge]
 #
 # Prints one token line:
-#   MERGE=ok      pr=N head=SHA [gate_files=a,b] [merged=yes] [followups=N [issue=URL|failed]]
+#   MERGE=ok      pr=N head=SHA [gate_files=a,b] [merged=yes] [followups=N|unread [issue=URL|failed]]
 #   MERGE=wait    reason=ci|review|mergeable|campaign ...
 #   MERGE=refused reason=caller|state|base|title|ci|conflict|review|review-rounds|
 #                 review-model|gh|merge-failed ...
@@ -23,6 +23,10 @@
 # without the section prints none. After the merge they go word for word into one
 # issue with the label `excluded`. When it cannot be opened the merge stands:
 # issue=failed, the text is kept in the state folder, and stderr has the command.
+#
+# followups=unread: the review has no such section, but a heading that names
+# follow-ups in another form, such as `### Follow-ups (2)`. It is no condition and
+# opens no issue: whoever merges reads them in the review.
 #
 # Exit: 0 ok, 1 refused, 2 usage, 3 wait.
 
@@ -50,8 +54,9 @@ refused() { echo "MERGE=refused reason=$1 pr=$PR${2:+ $2}"; exit 1; }
 wait_for() { echo "MERGE=wait reason=$1 pr=$PR${2:+ $2}"; exit 3; }
 
 # follow_ups: the review on stdin -> the number of points under `### Follow-ups`, then
-# the section as it stands. Fails when there is no such section. It ends at the next
-# heading of level 1 to 3; inside a code block nothing is a heading or a point.
+# the section as it stands. It ends at the next heading of level 1 to 3; inside a
+# code block nothing is a heading or a point. Without such a section it prints
+# "unread" when another heading names follow-ups, and fails when none does.
 follow_ups() {
   awk '
     function mark(line,   m) { # the fence a line opens or closes, or ""
@@ -64,6 +69,7 @@ follow_ups() {
       m = mark($0); code = (fence != "" || m != "")
       if (fence == "") fence = m
       else if (index(m, fence) == 1 && rest ~ /^[ \t]*$/) fence = ""
+      if (!code && $0 ~ /^ ? ? ?##?#?#?#?#?[ \t]/ && tolower($0) ~ /follow[- ]?up/) other = 1
       if (!code && $0 ~ /^ ? ? ?##?#?([ \t]|$)/) {
         if (on) on = 2
         else if ($0 ~ /^ ? ? ?###[ \t]+Follow-ups[ \t]*$/) { on = 1; next }
@@ -73,7 +79,7 @@ follow_ups() {
       if (text != "" || $0 !~ /^[ \t]*$/) text = text $0 "\n"
     }
     END {
-      if (!on) exit 1
+      if (!on) { if (other) print "unread"; exit !other }
       said = tolower(text); gsub(/^[ \t\n]*[0-9]+\.[ \t]|[-*_. \t\n]/, "", said)
       if (said == "" || said == "none") n = 0
       else if (!n) n = 1
@@ -173,7 +179,9 @@ if [ -n "$GATE" ]; then
     || echo "merge-pr: merged, but the gate-file comment was not posted" >&2
 fi
 ISSUE=""
-if [ "${COUNT:-0}" -gt 0 ]; then
+if [ "$COUNT" = unread ]; then
+  echo "merge-pr: merged, but the follow-ups were not read, their heading is not \`### Follow-ups\`: read them in the review of #$PR" >&2
+elif [ "${COUNT:-0}" -gt 0 ]; then
   TITLE="Follow-ups of #$PR: $(field .title)"
   BODY="From the review that approved #$PR at $HEAD, word for word."$'\n\n'"$POINTS"
   if MADE="$(gh issue create --title "$TITLE" --label excluded --body-file - <<<"$BODY" 2>&1)" \

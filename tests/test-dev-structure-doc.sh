@@ -149,10 +149,12 @@ has "the scope of a second review" "$MERGED" 'at the lines changed since the fir
 has "a review without a good audit record is no first one" "$MERGED" 'A review without a good audit record does not count as a first one'
 has "the follow-up issue and its label" "$MERGED" 'one issue, `Follow-ups of #<PR>: <title>`, with the label `excluded`'
 for part in 'followups=N' 'issue=<URL>' 'issue=failed' 'FOLLOWUP:'; do has "the document explains $part" "$MERGED" "\`$part\`"; done
+has "the document explains followups=unread" "$MERGED" '`followups=unread` means that a heading of the review names follow-ups in another form than `### Follow-ups`'
 has "no push for a follow-up" "$MERGED" 'The author does not push for a follow-up'
 has "the plan session names the issue" "$MERGED" 'names the issue in the next brief whose `OWNS` holds the files'
 has "who closes the issue" "$MERGED" 'closes the issue once its pull request has merged, or says there which points are left'
 has "R6 does not catch a finding sorted wrongly" "$(cell "$R" "R6 |" 4)" 'a finding that blocks, filed by the review as a follow-up or left in an `Approved` review'
+has "nor a review comment that no review wrote" "$(cell "$R" "R6 |" 4)" 'a `## Review` comment that no review wrote, for a head on which a review ran at the right row and ended without posting'
 has "R8 names the follow-up issue as the exception" "$(cell "$R" "R8 |" 2)" "the exception is the follow-up issue, which holds the review's words"
 has "and so does the lead row" "$(cell Roles "\`lead\` |" 5)" "author issues, apart from the follow-up issue \`merge-pr.sh\` opens, which holds the review's words"
 check "CLAUDE.md points to the document" 'grep -F "docs/dev-structure.md" "$REPO_ROOT/CLAUDE.md" >/dev/null'
