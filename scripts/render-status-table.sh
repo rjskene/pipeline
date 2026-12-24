@@ -161,6 +161,11 @@ ROWS_JSON=$(jqr -c \
   --arg nextbranch "$PIPELINE_NEXT_BRANCH" '
   def labelnames: [(.labels // [])[].name];
   def has_label(n): labelnames | any(. == n);
+  # The settings for later, human and brainstorm may each be a list a|b. Any
+  # of the names puts an issue in that stage, and the first one is shown.
+  def names($setting): $setting | split("|") | map(select(. != ""));
+  def has_any($setting): labelnames | any(IN(names($setting)[]));
+  def shown($setting): names($setting) | first;
   # Issues carrying any PIPELINE_LABELS_EXCLUDED label (an anchored regex
   # alternation, as in SKIP_LABELS) are dropped from every section. The
   # empty-value guard is defensive only: `:=` above defaults an empty value.
@@ -179,13 +184,13 @@ ROWS_JSON=$(jqr -c \
     elif has_label("plan-reviewed") then "plan-reviewed"
     elif has_label("plan-pending") then "plan-pending"
     elif has_label("tracker") then "tracker"
-    elif has_label($later)   then $later
-    elif has_label($human)   then $human
-    elif has_label($brainst) then $brainst
+    elif has_any($later)   then shown($later)
+    elif has_any($human)   then shown($human)
+    elif has_any($brainst) then shown($brainst)
     else "ready"
     end;
   def stage_rank:
-    if (stage | IN($later,$human,$brainst)) then 1 else 0 end;
+    if (stage | IN(shown($later), shown($human), shown($brainst))) then 1 else 0 end;
   def ready_rank:
     if stage == "ready" then 0 else 1 end;
   # Primary orphan flat-list sort key (#883). Stage ordinal so the parked
@@ -194,10 +199,10 @@ ROWS_JSON=$(jqr -c \
   # buckets and sort ahead (-1) as active work.
   def orphan_stage_rank:
     stage as $s
-    | if   $s == "ready"    then 0
-      elif $s == $human     then 1
-      elif $s == $brainst   then 2
-      elif $s == $later     then 3
+    | if   $s == "ready"         then 0
+      elif $s == shown($human)   then 1
+      elif $s == shown($brainst) then 2
+      elif $s == shown($later)   then 3
       else -1 end;
   def scope:
     ([.title
