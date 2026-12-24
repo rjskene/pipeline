@@ -113,7 +113,7 @@ run, and a red one stays red until its run is started again by hand.
 ### Reading a result
 
 A run writes `<UTC date>T<time>Z-<tier>-<arm>.txt`, and what the session and the reference tests
-printed into the `.log` beside it. A `SIM` line per fixture:
+printed into the `.log` beside it. Both have `~` for the home folder. A `SIM` line per fixture:
 
 | Field | Meaning |
 |---|---|
@@ -188,4 +188,6 @@ lines are marked `single run`.
 `SIM-COMPARE differs: setup <field>...` on the first line: the results did not all run under the same
 `user_md`, `mcp`, `pins`, `driver` or `cli`, or one of them does not say. Nothing is refused: two arms
 with different pins are meant to differ in `pins`. Any other field there may be the cause of what
-the lines below show.
+the lines below show. A different `driver` can bring other reference tests: then a fixture that
+`differs` may say nothing about the pipeline. [docs/retros/sim/README.md](../../docs/retros/sim/README.md)
+names the runs that were graded again with one set of tests.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regression guard (#1657, widened by #1701): no file that runs under pipefail
-# may pipe ANY producer into `grep -q` / `grep --quiet`.
+# may pipe ANY producer into `grep -q`, in any spelling of it (`_scan` lists them).
 #
 # `PRODUCER | grep -q NEEDLE` races under pipefail: grep -q exits on the first
 # match, and when the producer still has writes pending (more than one write,
@@ -13,7 +13,8 @@
 # docs/operational-notes.md section 18.
 #
 # Scope: tests/test*.sh, tests/_lib/*.sh, scripts/*.sh, scripts/lib/*.sh,
-# dev/sim/fixtures/*/reference-test.sh. A file
+# dev/sim/fixtures/*/reference-test.sh, dev/sim/replay/*/reference-test.sh (where
+# dev/sim/harvest.sh writes its test). A file
 # is in scope when a non-comment line sets pipefail; sourced libs
 # (tests/_lib/*, scripts/_*.sh, scripts/lib/*) are always in scope because they
 # run under the caller's pipefail. Elsewhere the pipeline status is grep -q's
@@ -43,17 +44,29 @@ pass_msg() { echo "  PASS: $1"; PASS=$((PASS+1)); }
 fail_msg() { echo "  FAIL: $1"; FAIL=$((FAIL+1)); }
 
 # _scan <f> <name> <always> <withtext>: print `name:line` (plus `:text` when
-# <withtext> is 1) for every non-comment line piping into grep -q / --quiet,
-# but only when a non-comment line of <f> sets pipefail or <always> is 1.
+# <withtext> is 1) for every non-comment line piping into a quiet grep, but only
+# when a non-comment line of <f> sets pipefail or <always> is 1. Quiet is -q,
+# --quiet or --silent, also inside a bundle (-Eq) and behind other options and
+# their values. The command may be egrep or fgrep, have a path or `command` in
+# front, and the pipe may be the one that takes stderr along. A value ends at a
+# `)`, or `[ "$(a | grep -c x)" -eq 2 ]` would count as quiet. `grep -m1` alone
+# leaves early too and is not looked for.
 _scan() {
   awk -v name="$2" -v always="$3" -v withtext="$4" '
+    BEGIN {
+      sp = "[[:space:]]+"; word = "[^[:space:]|;&()]+"
+      cmd = "(command" sp ")?([^[:space:]|;&()]*/)?[ef]?grep"
+      option = "-" word "(" sp "[^-[:space:]|;&()][^[:space:]|;&()]*)?"
+      quiet = "(-[A-Za-z]*q[A-Za-z]*|--quiet|--silent)([[:space:];&|)]|$)"
+      re = "(^|[^|])[|]&?[[:space:]]*" cmd "(" sp option ")*" sp quiet
+    }
     /^[[:space:]]*#/ { next }
     { lines[NR] = $0 }
     /(^|[[:space:];])set[[:space:]].*pipefail/ { pf = 1 }
     END {
       if (!pf && always != 1) exit 0
       for (i = 1; i <= NR; i++) {
-        if ((i in lines) && lines[i] ~ /(^|[^|])\|[[:space:]]*grep([[:space:]]+-[A-Za-z-]+)*[[:space:]]+(-[A-Za-z]*q[A-Za-z]*|--quiet)([[:space:]]|$)/)
+        if ((i in lines) && lines[i] ~ re)
           print name ":" i (withtext == 1 ? ":" lines[i] : "")
       }
     }
@@ -69,7 +82,8 @@ run_guard() {
   local root="$1" allow="$2" f rel always out hits=""
   for f in "$root"/tests/test*.sh "$root"/tests/_lib/*.sh \
            "$root"/scripts/*.sh "$root"/scripts/lib/*.sh \
-           "$root"/dev/sim/fixtures/*/reference-test.sh; do
+           "$root"/dev/sim/fixtures/*/reference-test.sh \
+           "$root"/dev/sim/replay/*/reference-test.sh; do
     [ -f "$f" ] || continue
     rel="${f#"$root"/}"
     case "$rel" in
@@ -176,6 +190,23 @@ expect_flag B8 "" "a $bar$bar grep -q x f"
 # B12: continuation line opening with the pipe -> flagged.
 expect_flag B12 "test-decoy-B12.sh:3" "  $bar grep -qE x \\"
 
+# B14: the other spellings of a quiet grep -> flagged.
+b14() { expect_flag "B14-$1" "test-decoy-B14-$1.sh:3" "$2"; }
+b14 egrep "a $bar egrep -q y"
+b14 fgrep "a $bar fgrep -q y"
+b14 silent "a $bar grep --silent y"
+b14 command "a $bar command grep -q y"
+b14 path "a $bar /usr/bin/grep -q y"
+b14 value "a $bar grep -m 1 -q y"
+b14 long-value "a $bar grep --color=never -q y"
+b14 pattern "a $bar grep -e y -q"
+b14 number "a $bar grep -A2 -q y"
+b14 stderr "a $bar& grep -q y"
+# B15: what only looks like one -> not flagged.
+expect_flag B15-next-command "" "a $bar grep -c y; grep -q y f"
+expect_flag B15-other-command "" "a $bar mygrep -q y"
+expect_flag B15-eq "" "[ \"\$(a $bar grep -c x)\" -eq 2 ]"
+
 # B9: a sourced lib without its own pipefail is flagged (runs under the
 # caller's pipefail): tests/_lib/*.sh and scripts/_*.sh.
 R9="$TMP/root9"; mkdir -p "$R9/tests/_lib" "$R9/scripts"
@@ -212,15 +243,20 @@ else
   fail_msg "B11: unmatched allow entry failed without STALE (got: '$out')"
 fi
 
-# B13: a reference test of the simulation suite is scanned.
-R13="$TMP/root13"; mkdir -p "$R13/dev/sim/fixtures/99-made-up"
-printf '#!/usr/bin/env bash\nset -uo pipefail\nif printf x %s grep -q x; then :; fi\n' "$bar" > "$R13/dev/sim/fixtures/99-made-up/reference-test.sh"
+# B13: a reference test of the simulation suite is scanned, invented or replayed.
+R13="$TMP/root13"
+for d in fixtures/99-made-up replay/99; do
+  mkdir -p "$R13/dev/sim/$d"
+  printf '#!/usr/bin/env bash\nset -uo pipefail\nif printf x %s grep -q x; then :; fi\n' "$bar" > "$R13/dev/sim/$d/reference-test.sh"
+done
 out="$(run_guard "$R13" /dev/null)"
-if grep -qF 'dev/sim/fixtures/99-made-up/reference-test.sh:3:' <<<"$out"; then
-  pass_msg "B13: a simulation fixture's reference test is scanned"
-else
-  fail_msg "B13: a simulation fixture's reference test not flagged (got: '$out')"
-fi
+for d in fixtures/99-made-up replay/99; do
+  if grep -qF "dev/sim/$d/reference-test.sh:3:" <<<"$out"; then
+    pass_msg "B13: the reference test in dev/sim/${d%/*}/ is scanned"
+  else
+    fail_msg "B13: the reference test in dev/sim/${d%/*}/ is not flagged (got: '$out')"
+  fi
+done
 
 echo "Tests: $((PASS+FAIL))  Pass: $PASS  Fail: $FAIL"
 [ "$FAIL" -eq 0 ]

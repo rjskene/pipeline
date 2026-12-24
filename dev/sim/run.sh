@@ -87,8 +87,16 @@ SESSIONS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects"
 SIM_WEIGHTS="${SIM_WEIGHTS:-1,1.25,0.1,5}"
 [[ "$SIM_WEIGHTS," =~ ^([0-9]+(\.[0-9]+)?,){4}$ ]] || usage "SIM_WEIGHTS is four numbers with commas between them"
 # Every line of a result goes through here. RESULT is the file, empty outside --run.
-RESULT=""
-emit() { printf '%s\n' "$1"; [ -z "$RESULT" ] || printf '%s\n' "$1" >> "$RESULT"; }
+# Result and log are public, so both have ~/ for the home folder. What is printed keeps the path.
+RESULT="" TILDE='~/'
+emit() { printf '%s\n' "$1"; [ -z "$RESULT" ] || printf '%s\n' "${1//"$HOME/"/$TILDE}" >> "$RESULT"; }
+# to_log: passes its input on, and writes each line of it to the log. Everything there comes from here.
+to_log() {
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    printf '%s\n' "$line"; printf '%s\n' "${line//"$HOME/"/$TILDE}" >&7
+  done 7>> "${RESULT%.txt}.log"
+}
 # shellcheck source=dev/sim/lib/grade.sh
 . "$SIM/lib/grade.sh"
 if [ "$MODE" = usage ]; then usage_of "${FILES[@]}"; exit; fi
@@ -175,7 +183,7 @@ session() {
   launch_command "$CLONE" "${numbers[@]}"
   emit "SIM-NOTE session=$SESSION harness=$(commit_of "$HARNESS" plugins/next) driver=$(commit_of "$TOP" dev/sim) cli=$(cli_version) user_md=excluded mcp=project pins=$PINS${alone:+ fixture=$alone}"
   began="$(date +%s)"
-  (cd "$CLONE" && "${LAUNCH[@]}" </dev/null 9>&-) 2>&1 | tee "$WORK/said" | tee -a "${RESULT%.txt}.log"
+  (cd "$CLONE" && "${LAUNCH[@]}" </dev/null 9>&-) 2>&1 | tee "$WORK/said" | to_log
   rc="${PIPESTATUS[0]}"
   WALL=$(($(date +%s) - began))
   if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then abort_run timeout "$alone"; return; fi
