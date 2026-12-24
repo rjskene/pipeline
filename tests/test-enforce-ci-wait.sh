@@ -592,6 +592,12 @@ expect_stop 2 "plan-reviewed" STUB_GH_LABELS="plan-reviewed"
 fresh; ERR_NEEDLES=("#101 plan-approved" "execute-issue-plan" "transition-issue.sh 101 --to human")
 expect_stop 2 "plan-approved" STUB_GH_LABELS="plan-approved"
 
+echo "Test 10a2: the message parks under the first human label, as one word"
+fresh; ERR_NEEDLES=("transition-issue.sh 101 --to 'needs me' --comment")
+printf 'PIPELINE_LABELS_HUMAN="needs me|human"\n' >> "$PROJ/pipeline.config"
+expect_stop 2 "a list of human labels" STUB_GH_LABELS="plan-approved"
+printf 'PIPELINE_REPO="fake/repo"\n' > "$PROJ/pipeline.config"
+
 echo "Test 10b: parked before execute -> exit 0"
 fresh; expect_stop 0 "plan-pending + human (failed plan)" STUB_GH_LABELS=$'plan-pending\nhuman'
 for lab in later brainstorm excluded; do
