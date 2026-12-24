@@ -444,8 +444,15 @@ accepted() {
     --arg s "$2" --slurpfile m "$tmp/manifest"
   MOVED=1
 }
+# left_out <issue>: the cases of the issue that are not in $tmp/manifest, as "A2, A3".
+left_out() {
+  gh issue view "$1" --repo "$repo" --json body --jq '.body // ""' > "$tmp/body" 2>"$tmp/err" </dev/null || return 1
+  sib next-validate-issue-body.sh --cases "$tmp/body" > "$tmp/cases" 2>"$tmp/err" || return 1
+  comm -23 <(sort -u "$tmp/cases") <(jq -r '.cases[].id' "$tmp/manifest" | sort -u) \
+    | sort -V | paste -sd, - | sed 's/,/, /g'
+}
 stage_acceptance() {
-  local n="$1" cases rc dirty again=()
+  local n="$1" cases rc dirty missing again=()
   load "$n"
   [ "$TASK" != recheck ] || again=(--recheck)
   if [ -z "$ROLE" ]; then
@@ -470,6 +477,10 @@ stage_acceptance() {
     *) once_more "$n" acceptance-failed "its tests could not be recorded: $(last_error)"; return ;;
   esac
   manifest_of < "$tmp/comment" > "$tmp/manifest"
+  missing="$(left_out "$n")" || { transient "$n" acceptance-failed "the issue could not be read: $(last_error)"; return; }
+  if [ -n "$missing" ]; then
+    : > "$tmp/err"; once_more "$n" acceptance-failed "its case table leaves out $missing"; return
+  fi
   if [ "$TASK" != recheck ]; then
     rerun "$n" || return
     if jq -e 'any(.cases[]; .mode == "fail-first" or .mode == "review") | not' "$tmp/manifest" >/dev/null \
@@ -540,6 +551,22 @@ idle_fix() {
   [ "$LOST" = true ] || [ -z "$(i_get "$1" .last_agent)" ] || return 1
   [ "$(i_get "$1" .exec.head)" = "$(git -C "$WT" rev-parse HEAD)" ]
 }
+# titled <issue>: its pull request has a conventional title, or the executor goes out once more.
+# The merge loop only remarks on the title, and the merge commit takes it.
+titled() {
+  local title
+  find_pr "$1" && title="$(gh pr view "$PR" --repo "$repo" --json title --jq .title 2>"$tmp/err" </dev/null)" \
+    || { transient "$1" executor-incomplete "the pull request's title could not be read: $(last_error)"; return 1; }
+  ! sib check-conventional-title.sh "$title" || return 0
+  printf '%s\n' "The title of pull request #$PR is not a conventional commit title: ${title:0:200}" \
+    "Everything else is done. Correct the title, for example: gh pr edit $PR --title 'fix(export): quote every field'" > "$tmp/err"
+  # A fresh executor's report is about the failure before it. A lost job goes out again with its own.
+  [ "$LOST" = true ] || REPORT=""
+  once_more "$1" executor-incomplete title
+  # The title is no commit, so idle_fix must not take the next executor's work for none.
+  i_put "$1" 'if .want then .exec.head="" else . end'
+  return 1
+}
 stage_execute() {
   local n="$1" line reason log=""
   load "$n"
@@ -556,7 +583,7 @@ stage_execute() {
   [[ "$reason" != *" log="* ]] || log="${reason#* log=}"
   reason="${reason%% *}"
   case "$line" in
-    "EXEC=green "*) to_stage "$n" preflight ;;
+    "EXEC=green "*) ! titled "$n" || to_stage "$n" preflight ;;
     "EXEC=red "*)
       if [ "$LOST" = true ]; then once_more "$n" check-red "$reason"
       elif [ "$TASK" = ci-fix ]; then FAILED=""; ci_fix "$n" "the check is red after a CI fix ($reason)" "$log"
@@ -933,16 +960,21 @@ dispatch() {
 
 # --- Writes into the main checkout ---------------------------------------------------------------------------------
 # What changes there while agents are out is listed, never repaired. The run's own folders and
-# the logs, which the hooks write, are left out.
+# the logs, which the hooks write, are left out, but for the state of each issue that is out
+# with an agent: this script alone writes it, and not while the agent is out.
 main_state() {
+  local n own=.claude/scratch/pipeline-next
   git -c core.quotePath=false status --porcelain --untracked-files=all | grep -vE '^.. "?\.claude/(scratch/pipeline-next|worktrees|logs)/'
   echo "   pipeline.config $(cksum < "$cfg")"
+  for n in $(r_get '.out[].issue'); do
+    [ ! -e "$STATE/issue-$n.json" ] || echo "   $own/issue-$n.json $(cksum < "$STATE/issue-$n.json")"
+  done
 }
 snapshot() { r_put '.snapshot={state:$s, issues:[.out[].issue]}' --arg s "$(main_state)"; }
 leak_check() {
   local paths
   [ "$(r_get '.snapshot != null')" = true ] || return 0
-  paths="$(comm -3 <(r_get .snapshot.state | sort -u) <(main_state | sort -u) | sed -E 's/^\t//; s/^...//; s/^(pipeline\.config) [0-9 ]+$/\1/' \
+  paths="$(comm -3 <(r_get .snapshot.state | sort -u) <(main_state | sort -u) | sed -E 's/^\t//; s/^...//; s#^(pipeline\.config|\.claude/scratch/pipeline-next/issue-[0-9]+\.json) [0-9 ]+$#\1#' \
     | sort -u | sed 's/%/%25/g; s/ /%20/g; s/,/%2C/g' | paste -sd, -)"
   r_put '(if $p == "" then . else .leaks += [{issues: .snapshot.issues, paths: $p}] end) | del(.snapshot)' --arg p "$paths"
 }

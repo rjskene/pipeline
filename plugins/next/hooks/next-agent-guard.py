@@ -7,6 +7,7 @@ that names the right way:
     folder the command does not make clear
   - a commit on, or a push to, the base or the release branch
   - staging everything: `git add -A`, `.`, `-u`, `git commit -a` and the like
+  - a commit or a push without the project's git hooks: `--no-verify`, and `-n` of a commit
   - merging a pull request, closing an issue, changing a label: by `gh`, by
     plain `gh api`, or by the run's own scripts
   - a pr-eval commit that scripts/next-eval-fix-check.sh, where it exists, does
@@ -26,7 +27,8 @@ It stops mistakes and shortcuts, not an adversary. Not caught:
   - git or gh run by a script, an alias, `find -exec`, backticks, a `$(...)`
     inside double quotes, or a wrapper whose option takes a word (`env -C <dir>`);
     files that reach `git add` through xargs
-  - `git config`, which writes the settings all worktrees share
+  - `git config`, which writes the settings all worktrees share, and `git -c`, with which
+    one command can leave out the project's git hooks too
   - a push whose refspec is a variable the command does not set; a base branch
     moved locally by `git branch -f`, `git fetch a:b` or `update-ref`
   - the body of `gh api --input`
@@ -369,6 +371,12 @@ class Guard:
                                   or any(is_everything(p, top) for p in operands)):
             return ("git %s: do not stage everything; stage each file by name: "
                     "git add <file> <file>" % sub)
+        # Git takes a long option cut short, too. `git push -n` is a dry run.
+        if (sub in ("commit", "push") and any(
+                len(o) > len("--no-v") and "--no-verify".startswith(o) for o in options)
+                or sub == "commit" and "-n" in options):
+            return ("git %s: do not skip the project's git hooks; run it without %s, and fix what "
+                    "the hook reports" % (sub, "-n or --no-verify" if sub == "commit" else "--no-verify"))
         if sub in ("checkout", "switch"):
             self.follow_branch(rest, operands)
             return None

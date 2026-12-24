@@ -72,7 +72,7 @@ The others bind only part of the work:
 
 | Hook | Binds | What it does |
 |---|---|---|
-| `next-agent-guard.py` | the plugin's stage agents | Refuses git changes outside `.claude/worktrees/`, commits on and pushes to the base or release branch, staging everything at once, and merging, closing issues or changing labels |
+| `next-agent-guard.py` | the plugin's stage agents | Refuses git changes outside `.claude/worktrees/`, commits on and pushes to the base or release branch, staging everything at once, skipping the project's git hooks with `--no-verify`, and merging, closing issues or changing labels |
 | `next-on-agent-stop.py` | the plugin's stage agents | Records what each ran on, and checks an executor's work |
 | `next-run-guard.py` | the session of a run while it is running; and any agent started with a run's own prompt | Keeps the session from stopping halfway, and refuses a step on the wrong agent type |
 | `next-no-ask.py` | the session of a run while it is running, and its agents | Refuses questions, and answers every permission prompt with no |
@@ -89,7 +89,7 @@ A hook that fails itself lets the command through, with one exception: the bridg
 - commands of a helper that a stage agent starts
 - git or gh called by a script, an alias, `find -exec`, backticks, `$(...)` inside double quotes, or a wrapper such as `env -C <folder>`
 - files that reach `git add` through `xargs`
-- `git config`, whose settings all worktrees share
+- `git config`, whose settings all worktrees share, and `git -c`, with which one command can leave out the project's git hooks too
 - a push whose target is in a variable that the command does not set
 - a base branch moved locally by `git branch -f`, `git fetch a:b` or `git update-ref`
 - what is inside a file given to `gh api --input`
@@ -128,8 +128,8 @@ To Anthropic, besides the normal use of Claude Code: the usage check reads the s
 - **Code from the branch runs on your machine.** Tests, install commands and the app itself run with your rights, network included. A dependency that an executor adds does too.
 - **A trusted text can still carry a bad instruction,** for instance an error message from a stranger that you paste into an issue. Agents are told to treat the issue as data. That is a request, not a wall. Read what you label `ready`.
 - **Everyone with write access can steer a run,** with an issue, a comment or a label.
-- **A change in the main checkout is noticed, not prevented.** The summary names it in a `LEAK:` line. A change to a git-ignored path is not noticed, apart from `pipeline.config`: an agent that writes to the run's state leaves no trace. See [operations.md](operations.md#a-leak-line).
+- **A change in the main checkout is noticed, not prevented.** The summary names it in a `LEAK:` line. A change to a git-ignored path is not noticed, apart from `pipeline.config` and the run's state of each issue that is out with an agent. The rest of the run's state, which its hooks write too, is not compared: an agent that changes the run's own file or the record of a check leaves no trace. See [operations.md](operations.md#a-leak-line).
 - **A merge is as safe as your CI.** The gate looks at whether checks passed, not at what they test. What neither the acceptance tests nor CI cover can break unnoticed.
-- **The acceptance tests are written by a model.** You accept the cases, not the tests. The evaluator verifies the cases once more by using the app.
+- **The acceptance tests are written by a model.** You accept the cases, not the tests. The run compares only the numbers of the cases: a table that leaves one out goes back once. The evaluator verifies the cases once more by using the app.
 
 If this is too much for a project, run it on a machine or an account with access to nothing else, or use the `pipeline` plugin, which can leave every merge to you.

@@ -87,6 +87,20 @@ group WP5-8c everything "a stage agent may not stage everything"
 group WP5-8d lifecycle "a stage agent may not merge, close an issue or change a label"
 group WP5-8e ordinary "a stage agent's ordinary work passes"
 
+# --- the project's git hooks ------------------------------------------------------------
+skips() { guard pipeline-next:executor a1 "cd $WT && $1"; }
+skips 'git commit --no-verify -m x'; next_check ON4-1 "git commit --no-verify is denied, with the right way" 'denies "fix what the hook reports"'
+skips 'git commit -n -m x'; next_check ON4-2 "git commit -n is denied" 'denies "fix what the hook reports"'
+skips 'git commit -nm x'; next_check ON4-2 "... also joined to another option" 'denies "fix what the hook reports"'
+skips 'git commit --no-veri -m x'; next_check ON4-1 "... and the long one cut short, which git takes" 'denies "fix what the hook reports"'
+skips 'git commit -m "say -n"'; next_check ON4-3 "a message that says -n passes" passes
+skips 'git commit -m "no --no-verify here" -- a.txt'; next_check ON4-3 "... and one that says --no-verify" passes
+skips 'git commit -m x --no-edit'; next_check ON4-3 "another option that starts with --no- passes" passes
+skips 'git push --no-verify origin HEAD:feature/a'; next_check ON4-4 "git push --no-verify is denied" 'denies "without --no-verify"'
+skips 'git push --force-with-lease origin HEAD:feature/a'; next_check ON4-5 "git push --force-with-lease passes" passes
+skips 'git push -n origin HEAD:feature/a'; next_check ON4-5 "git push -n, a dry run, passes" passes
+guard "" "" "cd $WT && git commit --no-verify -m x"; next_check ON4-5 "the owner's session may" passes
+
 # --- whom it binds ----------------------------------------------------------------------
 MERGE='gh pr merge 5 --merge'
 for type in general-purpose Explore pipeline:stage-executor my-pipeline-next:executor; do
