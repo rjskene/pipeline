@@ -26,7 +26,7 @@
 #
 # followups=unread: the review has no such section, but a heading that names
 # follow-ups in another form, such as `### Follow-ups (2)`. It is no condition and
-# opens no issue: whoever merges reads them in the review.
+# opens no issue; docs/dev-structure.md says where those points go.
 #
 # Exit: 0 ok, 1 refused, 2 usage, 3 wait.
 
@@ -69,7 +69,7 @@ follow_ups() {
       m = mark($0); code = (fence != "" || m != "")
       if (fence == "") fence = m
       else if (index(m, fence) == 1 && rest ~ /^[ \t]*$/) fence = ""
-      if (!code && $0 ~ /^ ? ? ?##?#?#?#?#?[ \t]/ && tolower($0) ~ /follow[- ]?up/) other = 1
+      if (!code && $0 ~ /^ ? ? ?##?#?#?#?#?[ \t]/ && tolower($0) ~ /follow[^a-z]*up/) other = 1
       if (!code && $0 ~ /^ ? ? ?##?#?([ \t]|$)/) {
         if (on) on = 2
         else if ($0 ~ /^ ? ? ?###[ \t]+Follow-ups[ \t]*$/) { on = 1; next }
