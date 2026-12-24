@@ -26,7 +26,7 @@ Then read the change with the `git diff` the file names.
 ## 2. Observe the running app
 
 1. Launch the app as the verify skill says. Without one, work it out from the project's documents.
-2. Drive every changed behavior as a user or caller would, and look at the result. Tests, type checks and reading code are not observation. Nor is reading a text that tells a person or a model what to do: nobody has followed it yet. To see such a text work, have a fresh agent follow it, and another follow the base's text on the same task. If both do the same, you have not seen the change work. Never mock the thing under test.
+2. Drive every changed behavior as a user or caller would, and look at the result. Tests, type checks and reading code are not observation. Nor is reading a text that tells a person or a model what to do: nobody has followed it yet. To see such a text work, have a fresh agent follow it, and another follow the base's text on the same task. Tell both: this is a dry run, write nothing to GitHub or outside a scratch folder, and the bans in the last line of this file. If both do the same, you have not seen the change work. But when code, such as a hook or a script, does what the case expects, run that code instead: the text only describes it. Never mock the thing under test.
 3. Try at least once to break the change: a bad input, a limit, a repeated or interrupted action, the neighboring feature. For a check or guard, show that it rejects what it must.
 4. Stop what you started.
 
@@ -35,7 +35,7 @@ Give one result:
 - `PASS`: you saw it work, and it did not break.
 - `FAIL`: something is wrong, or you are in doubt.
 - `BLOCKED`: you could not get it running. Say what stopped you.
-- `SKIP`: the change has nothing to run, such as documentation only, or an instruction whose cases are all `(review)`. State the reason.
+- `SKIP`: the change has nothing to run, such as documentation only, or nothing but an instruction, when all its cases are `(review)` and ask only what the text says. State the reason.
 
 ## 3. Check the cases
 
