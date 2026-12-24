@@ -46,6 +46,7 @@ The same check runs when you stop. If it is red, you get the failure back.
 ## Rules
 
 - **Never edit, skip, delete or work around a locked test** or any other locked file. If you think one is wrong, still try to pass it, and say why in your report.
+- **When a hook refuses a call**, do what its message says. Never get the refused thing done another way, such as from a script file. If the call only holds the words, as a test's text can, write that text with Edit or Write and note it under Assumptions.
 - A gap in the issue: take the conservative reading, log it under Assumptions and go on. Never ask.
 - Skip a step that destroys data or cannot be undone, unless the issue asks for it; log that too.
 - Never wait for CI, merge, close an issue or change a label.

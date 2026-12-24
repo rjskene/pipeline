@@ -981,6 +981,20 @@ if grep -qx '0 epics + 0 children + 1 orphans = 1 open' "$TMP/outX3"; then
 else
   fail_msg "X.3 excluded tracker footer counts" "$(tail -1 "$TMP/outX3")"
 fi
+
+# X.4 — a stage label setting may be a list: any of its names counts, and the first one is shown.
+printf '%s' '[{"number":21,"title":"one","labels":[{"name":"needs me"}],"body":""},
+ {"number":22,"title":"two","labels":[{"name":"human"}],"body":""},
+ {"number":23,"title":"three","labels":[{"name":"needs"}],"body":""}]' > "$TMP/list-issues.json"
+env PIPELINE_PROJECT_ROOT="$PROJ_ROOT_X" PIPELINE_LABELS_HUMAN='needs me|human' bash "$HELPER" \
+  --issues "$TMP/list-issues.json" --today 2026-12-15 >"$TMP/outX4" 2>"$TMP/errX4"
+inc
+X4="$(grep -oE '#2[123] |\((needs me|human|needs|ready)\)' "$TMP/outX4" | tr -d '\n')"
+if [ "$X4" = '#23 (ready)#21 (needs me)#22 (needs me)' ]; then
+  pass_msg "X.4 needs me|human: either label shows (needs me) behind the ready issue, a part of a name does not count"
+else
+  fail_msg "X.4 needs me|human: either label shows (needs me) behind the ready issue, a part of a name does not count" "$(cat "$TMP/outX4" "$TMP/errX4")"
+fi
 rm -rf "$PROJ_ROOT_X"
 
 # ----------------------------------------------------------------------
