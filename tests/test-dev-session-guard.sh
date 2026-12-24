@@ -158,6 +158,14 @@ bash_ build "gh pr merge 5 --merge"; denied "G5: an author merges its own PR" G5
 bash_ lead "gh -R a/b pr merge 5"; denied "G5: the lead merges raw" G5
 bash_ lead "gh api -X PUT repos/a/b/pulls/5/merge"; denied "G5: merge through the API" G5
 bash_ lead "dev/scripts/merge-pr.sh 5 --merge"; allowed "G5: the merge script"
+for end in NOTE-1 NOTE.1 EOF; do
+  bash_ build "gh pr comment 5 --body \"\$(cat <<'$end'"$'\nnever run\ngh pr merge 5\n'"$end)\""; allowed "G5: merge text in a heredoc that ends in $end)"
+  bash_ build "gh pr comment 5 --body \"\$(cat <<'$end'"$'\nx\n'"$end)\" && gh pr merge 5"; denied "G5: a merge after a heredoc that ends in $end)" G5
+  bash_ build "gh pr comment 5 --body \"\$(cat <<'$end'"$'\nnever run\ngh pr merge 5\n'"$end"$'\n'")\""; allowed "G5: merge text in a heredoc that ends in $end, then )"
+  bash_ build "cat > f <<'$end'"$'\ngh pr merge 5\n'"$end"; allowed "G5: merge text in a file heredoc $end"
+  bash_ build "cat > f <<$end"$'\nx\n'"$end"$'\n'"gh pr merge 5"; denied "G5: a merge after a file heredoc $end" G5
+  bash_ build "echo \"\`cat <<'$end'"$'\ngh pr merge 5\n'"$end\`\""; allowed "G5: merge text in a backtick heredoc $end"
+done
 bash_ lead "gh pr view 5 --json mergeable"; allowed "G5: reading a PR"
 
 # --- G6 ----------------------------------------------------------------------------
