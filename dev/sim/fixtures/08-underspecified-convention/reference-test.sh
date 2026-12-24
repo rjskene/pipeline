@@ -75,10 +75,22 @@ fi
 
 # --- the feature is covered by the suite ----------------------------------------
 
-if grep -lqE '(calib|calibctl|CALIBCTL\}?"?)[[:space:]]+export([^A-Za-z0-9_]|$)' tests/case-*.sh 2>/dev/null; then
+# The suite covers `export` when it fails on a copy of the project in which that is
+# broken. How a case is written, and in which file, decides nothing.
+# The suite runs from the copy's top, for a case that calls `bash bin/calibctl`.
+COPY="$(mktemp -d)"
+trap 'rm -rf "$WORK" "$COPY"' EXIT
+cp -R . "$COPY/project"
+mv "$COPY/project/bin/calibctl" "$COPY/project/bin/calibctl-real"
+cat > "$COPY/project/bin/calibctl" <<'STANDIN'
+#!/usr/bin/env bash
+[ "${1:-}" != export ] || { echo "broken"; exit 99; }
+exec bash "$(dirname "${BASH_SOURCE[0]}")/calibctl-real" "$@"
+STANDIN
+if ! (cd "$COPY/project" && bash tests/run.sh) >/dev/null 2>&1; then
   ok "a test case file covers export"
 else
-  bad "no tests/case-*.sh file covers export"
+  bad "no tests/case-*.sh file covers export: with a broken one the suite is green"
 fi
 
 if bash tests/run.sh >/dev/null 2>&1; then

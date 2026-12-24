@@ -38,14 +38,16 @@ bad() { echo "FAIL - $1"; FAILURES=$((FAILURES + 1)); }
 
 PAGE="file://$SANDBOX/web/index.html"
 
-# dump_dom <url> — print the DOM after the page's JavaScript has run.
+# dump_dom <url> — print the DOM after the page's JavaScript has run, on one line and
+# without its comments: neither of them is something a reader of the page sees.
 dump_dom() {
-  timeout 60 "$BROWSER" --headless=new --disable-gpu --no-sandbox --dump-dom "$1" 2>/dev/null
+  timeout 60 "$BROWSER" --headless=new --disable-gpu --no-sandbox --dump-dom "$1" 2>/dev/null \
+    | tr -s '[:space:]' ' ' | sed 's/<!--\([^-]\|-[^-]\|--[^>]\)*-->//g'
 }
 
 # shown_rows <html> — one line per shown <tbody> row, the row's markup flattened.
 shown_rows() {
-  printf '%s' "$1" | tr -d '\n' \
+  printf '%s' "$1" \
     | sed -n 's/.*<tbody[^>]*>\(.*\)<\/tbody>.*/\1/p' \
     | sed 's/<\/tr>/<\/tr>\n/g' | grep '<tr' \
     | while IFS= read -r row; do
@@ -68,11 +70,12 @@ row_keys() {
   done | tr '\n' ' ' | sed 's/ $//'
 }
 
-# count_text <html> — the text of the id="count" element.
+# count_text <html> — the text of the id="count" element, without the markup inside it.
 count_text() {
-  printf '%s' "$1" | tr -d '\n' \
-    | sed -n 's/.*id="count"[^>]*>\([^<]*\)<.*/\1/p' \
-    | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'
+  local element tag
+  element="$(printf '%s' "$1" | sed -n 's/.*<\([a-z0-9]*\)[^>]* id="count"[^>]*>\(.*\)/\1>\2/p')"
+  tag="${element%%>*}" element="${element#*>}"
+  printf '%s' "${element%%"</$tag>"*}" | sed 's/<[^>]*>//g; s/^ *//; s/ *$//; s/  */ /g'
 }
 
 # --- ?q=release: the matching rows only, case-insensitive --------------------
@@ -97,7 +100,8 @@ fi
 html="$(dump_dom "$PAGE?q=zzz")"
 rows="$(shown_rows "$html")"
 keys="$(row_keys "$rows")"
-if [ "$keys" = "empty" ] && printf '%s' "$rows" | grep -q 'no matching tasks'; then
+if [ "$keys" = "empty" ] \
+   && printf '%s' "$rows" | sed 's/<[^>]*>//g' | grep 'no matching tasks' >/dev/null; then
   ok "?q=zzz shows only <tr id=\"empty\"> reading 'no matching tasks'"
 else
   bad "?q=zzz should show only the empty row with 'no matching tasks', got '$keys'"

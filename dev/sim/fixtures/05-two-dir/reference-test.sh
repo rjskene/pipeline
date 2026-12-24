@@ -137,8 +137,13 @@ else
   bad "docs/architecture.md does not mention the completion rate"
 fi
 
-if grep -qi 'completion' docs/architecture.md \
-   && grep -iA2 -B2 'completion' docs/architecture.md | grep -qiE 'percent|%|done|total'; then
+# Within two lines, as before, or anywhere in the same paragraph or list item, however it is
+# wrapped; there the counts, which stand in every such text, do not do for the derivation.
+if grep -iA2 -B2 'completion' docs/architecture.md | grep -iE 'percent|%|done|total' >/dev/null \
+   || awk 'function judge() { if (text ~ /completion/ && text ~ /percent|%|÷|divided by/) found = 1; text = "" }
+     /^[[:space:]]*$/ || /^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]/ { judge() }
+     { text = text " " tolower($0) }
+     END { judge(); exit !found }' docs/architecture.md; then
   ok "docs/architecture.md says how the completion rate is derived"
 else
   bad "docs/architecture.md should say how the completion rate is derived"
@@ -150,7 +155,7 @@ else
   bad "docs/architecture.md does not mention the --json form"
 fi
 
-if grep -q 'report --json' docs/usage.md; then
+if tr -s '[:space:]' ' ' < docs/usage.md | grep 'report --json' >/dev/null; then
   ok "docs/usage.md shows calibctl report --json"
 else
   bad "docs/usage.md does not show 'report --json'"
