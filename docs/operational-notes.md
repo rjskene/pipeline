@@ -423,14 +423,22 @@ Use one pattern per producer shape:
   `"grep -qx 'rc=0' <<<\"\$OUT\""`.
 
 **Guard:** `tests/test-no-pipefail-filter-pipe-grep-q.sh` scans `tests/test*.sh`,
-`tests/_lib/*.sh`, `scripts/*.sh`, `scripts/lib/*.sh` and
-`dev/sim/fixtures/*/reference-test.sh`. A file is in scope when a
+`tests/_lib/*.sh`, `scripts/*.sh`, `scripts/lib/*.sh`,
+`dev/sim/fixtures/*/reference-test.sh` and `dev/sim/replay/*/reference-test.sh`
+(where `dev/sim/harvest.sh` writes its test). A file is in scope when a
 non-comment line sets pipefail. Sourced libraries (`tests/_lib/*`, `scripts/_*.sh`,
 `scripts/lib/*`) are always in scope, because they run under the caller's
 pipefail. `plugins/lite/` is generated and `dev/calib/` fixtures are frozen, so
-neither is scanned. The guard is line-based: it catches a continuation line
-that starts with the pipe, but not a pipe that ends one line with `grep -q` on
-the next. Fix those by hand.
+neither is scanned. The guard knows the other spellings of a quiet grep too, such
+as `egrep -q`, `command grep -q`, `grep --silent`, `grep -m 1 -q` and `|& grep -q`.
+It does not see:
+
+- a pipe that ends one line with `grep -q` on the next. The guard is line-based;
+  a continuation line that starts with the pipe is caught.
+- `grep -m1` without `-q`, and `head`. Both leave early too, but tests use them on
+  purpose to take the first line.
+
+Fix those by hand where the pipeline's status counts.
 
 **Allow file:** `tests/pipefail-pipe-grep-q.allow` takes
 `<repo-relative-path>:<fixed substring of the line>` entries, each block opened

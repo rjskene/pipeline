@@ -488,10 +488,10 @@ scenario "A12: fullsend Step 8 parks the issues the run gave up on"
 
 inc
 STEP8="$(grep -E '^8\. .*transition-issue\.sh' "$FULLSEND" || true)"
-if grep -qF -- 'PIPELINE_LABELS_HUMAN' <<<"$STEP8"; then
-  pass_msg "A12: Step 8 parks with transition-issue.sh and PIPELINE_LABELS_HUMAN"
+if grep -qF -- 'PIPELINE_LABELS_HUMAN' <<<"$STEP8" && grep -qF -- '--to "${H%%|*}"' <<<"$STEP8"; then
+  pass_msg "A12: Step 8 parks with transition-issue.sh and the first name of PIPELINE_LABELS_HUMAN"
 else
-  fail_msg "A12: Step 8 does NOT park given-up issues with transition-issue.sh and PIPELINE_LABELS_HUMAN"
+  fail_msg "A12: Step 8 does NOT park given-up issues with transition-issue.sh and the first name of PIPELINE_LABELS_HUMAN"
 fi
 
 # ---------------------------------------------------------------------------

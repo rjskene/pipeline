@@ -54,6 +54,7 @@ trap 'rm -rf "$WORKDIR"' EXIT
 STUB_DIR="$WORKDIR/stub"
 mkdir -p "$STUB_DIR"
 GH_LOG="$WORKDIR/gh-calls.log"
+GH_ARGS="$WORKDIR/gh-args.log"
 GH_BODY="$WORKDIR/posted-bodies.txt"
 STATE_FILE="$WORKDIR/state.json"
 OUT="$WORKDIR/out.txt"
@@ -61,7 +62,8 @@ ERR="$WORKDIR/err.txt"
 RC=0
 
 # --- gh stub -----------------------------------------------------------
-# Logs one normalized line per invocation. Serves `issue view` from the
+# Logs one normalized line per invocation, and in a second file each argument
+# in brackets, which shows where one ends. Serves `issue view` from the
 # JSON state file (honoring an optional --jq expression), records + REPLAYS
 # `issue comment` bodies into the state (so idempotency is observable
 # across runs), and honors GH_FAKE_EDIT_RC for `issue edit`.
@@ -69,6 +71,7 @@ cat > "$STUB_DIR/gh" <<'STUB'
 #!/bin/bash
 LOGLINE=$(printf '%s ' "$@" | tr '\n' ' ')
 printf '%s\n' "$LOGLINE" >> "$GH_LOG_FILE"
+{ printf '[%s]' "$@"; echo; } >> "$GH_ARGS_FILE"
 
 sub1="${1:-}"
 sub2="${2:-}"
@@ -124,7 +127,7 @@ comment_json() { jq -n --arg a "$1" --arg b "$2" '[{authorAssociation:$a, body:$
 labels_json()  { jq -n --args '$ARGS.positional | map({name: .})' "$@"; }
 
 # reset_log — clears the argv log + posted-body capture without touching state.
-reset_log() { : > "$GH_LOG"; : > "$GH_BODY"; }
+reset_log() { : > "$GH_LOG"; : > "$GH_ARGS"; : > "$GH_BODY"; }
 
 # run_helper <args...>
 # Optional caller-set knobs: EDIT_RC, HUMAN_LABEL_ENV, NO_REPO, KEEP_LOG
@@ -133,6 +136,7 @@ run_helper() {
   local envargs=(
     "PATH=$STUB_DIR:$PATH"
     "GH_LOG_FILE=$GH_LOG"
+    "GH_ARGS_FILE=$GH_ARGS"
     "GH_BODY_FILE=$GH_BODY"
     "GH_FAKE_STATE=$STATE_FILE"
     "GH_FAKE_EDIT_RC=${EDIT_RC:-0}"
@@ -331,13 +335,13 @@ echo "Test C7c: of a list of labels any name counts as present, and the first is
 inc
 set_state '[]' '[]'
 HUMAN_LABEL_ENV='needs me|human' run_helper 1184 NONE --context "ctx"
-C7C_APPLIED="$(grep -cF -- '--add-label needs me ' "$GH_LOG" || true) $(grep -c 'label=applied' "$OUT" || true)"
+C7C_APPLIED="$(grep -cF -- '[--add-label][needs me]' "$GH_ARGS" || true) $(grep -c 'label=applied' "$OUT" || true)"
 set_state '[]' "$(labels_json human)"
 HUMAN_LABEL_ENV='needs me|human' run_helper 1184 NONE --context "ctx"
 if [ "$C7C_APPLIED" = "1 1" ] && [ "$(count_calls edit)" = "0" ] && grep -qF 'label=already-present' "$OUT"; then
   pass_msg "first name applied, second name detected"
 else
-  fail_msg "a list of labels is not read (applied='$C7C_APPLIED' then log='$(tr '\n' '|' < "$GH_LOG")')"
+  fail_msg "a list of labels is not read (applied='$C7C_APPLIED' then log='$(tr '\n' '|' < "$GH_ARGS")')"
 fi
 
 # --- C11: label failure is non-fatal ----------------------------------------

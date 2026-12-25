@@ -25,8 +25,8 @@
 # issue=failed, the text is kept in the state folder, and stderr has the command.
 #
 # followups=unread: the review has no such section, but a heading that names
-# follow-ups in another form, such as `### Follow-ups (2)`. It is no condition and
-# opens no issue: whoever merges reads them in the review.
+# follow-ups in another form, such as `### Follow-ups (2)`. It is no condition. The
+# same issue is opened, with a link to the review in place of the points.
 #
 # Exit: 0 ok, 1 refused, 2 usage, 3 wait.
 
@@ -38,7 +38,7 @@ source "$HERE/_dev-lib.sh"
 source "$HERE/../../scripts/check-conventional-title.sh"
 
 LIVE_RE='^(skills|scripts|hooks|agents|shared|\.claude-plugin)/'
-GATE_RE='^(\.github/|\.claude/settings\.json$|dev/hooks/|tests/[^/]*\.allow$|tests/test-dev-)'
+GATE_RE='^(\.github/|\.claude/settings\.json$|dev/hooks/|dev/scripts/merge-pr\.sh$|dev/briefs/review\.md$|tests/[^/]*\.allow$|tests/test-dev-)'
 
 PR="" DO_MERGE=0
 for a in "$@"; do
@@ -69,7 +69,7 @@ follow_ups() {
       m = mark($0); code = (fence != "" || m != "")
       if (fence == "") fence = m
       else if (index(m, fence) == 1 && rest ~ /^[ \t]*$/) fence = ""
-      if (!code && $0 ~ /^ ? ? ?##?#?#?#?#?[ \t]/ && tolower($0) ~ /follow[- ]?up/) other = 1
+      if (!code && $0 ~ /^ ? ? ?##?#?#?#?#?[ \t]/ && tolower($0) ~ /follow[^a-z]*up/) other = 1
       if (!code && $0 ~ /^ ? ? ?##?#?([ \t]|$)/) {
         if (on) on = 2
         else if ($0 ~ /^ ? ? ?###[ \t]+Follow-ups[ \t]*$/) { on = 1; next }
@@ -131,8 +131,8 @@ fi
 RAW="$(gh api --paginate "repos/{owner}/{repo}/issues/$PR/comments")" || refused gh "(reading comments failed)"
 REVIEWS="$(jq -cs '
   [ add[]? | select(.author_association | IN("OWNER","MEMBER","COLLABORATOR"))
-    | (.body // "" | gsub("\r"; "")) | select(test("^## Review[ \t]*(\n|$)"))
-    | { body: ., verdict: ((capture("(^|\n)\\*\\*Verdict:\\*\\* (?<v>Approved|Flagged)[ \t]*(\n|$)") | .v) // "none"),
+    | (.html_url // "") as $url | (.body // "" | gsub("\r"; "")) | select(test("^## Review[ \t]*(\n|$)"))
+    | { body: ., url: $url, verdict: ((capture("(^|\n)\\*\\*Verdict:\\*\\* (?<v>Approved|Flagged)[ \t]*(\n|$)") | .v) // "none"),
         head: ((capture("(^|\n)\\*\\*Head:\\*\\* `?(?<h>[0-9a-f]{40})`?[ \t]*(\n|$)") | .h) // "") } ]' <<<"$RAW")" \
   || refused gh "(unreadable comments)"
 VERDICT="$(jq -r 'last.verdict // "none"' <<<"$REVIEWS")"
@@ -153,7 +153,7 @@ RAN="$(jq -sr --argjson pr "$PR" --arg head "$HEAD" '
 
 # --- the diff ----------------------------------------------------------------
 RAW="$(gh api --paginate "repos/{owner}/{repo}/pulls/$PR/files")" || refused gh "(reading files failed)"
-FILES="$(jq -rs 'add[]? | .filename, (.previous_filename // empty)' <<<"$RAW" | sort -u)"
+FILES="$(jq -rs 'add[]? | .filename, (.previous_filename // empty)' <<<"$RAW" | LC_ALL=C sort -u)"
 [ -n "$FILES" ] || refused gh "(empty file list)"
 GATE="$(grep -E "$GATE_RE" <<<"$FILES" | paste -sd, - || true)"
 if [ "$(jq -r '.role // empty' "$STATE_DIR/lease.json" 2>/dev/null || true)" = campaign ] \
@@ -178,12 +178,14 @@ if [ -n "$GATE" ]; then
   gh pr comment "$PR" --body "Merged by \`dev/scripts/merge-pr.sh\`. Gate files changed: \`${GATE//,/\`, \`}\`" >/dev/null \
     || echo "merge-pr: merged, but the gate-file comment was not posted" >&2
 fi
-ISSUE=""
+ISSUE="" BODY=""
 if [ "$COUNT" = unread ]; then
-  echo "merge-pr: merged, but the follow-ups were not read, their heading is not \`### Follow-ups\`: read them in the review of #$PR" >&2
+  BODY="The review that approved #$PR at $HEAD names follow-ups under a heading that is not \`### Follow-ups\`. They are not copied here: read them in that review."$'\n\n'"$(jq -r last.url <<<"$REVIEWS")"
 elif [ "${COUNT:-0}" -gt 0 ]; then
-  TITLE="Follow-ups of #$PR: $(field .title)"
   BODY="From the review that approved #$PR at $HEAD, word for word."$'\n\n'"$POINTS"
+fi
+if [ -n "$BODY" ]; then
+  TITLE="Follow-ups of #$PR: $(field .title)"
   if MADE="$(gh issue create --title "$TITLE" --label excluded --body-file - <<<"$BODY" 2>&1)" \
       && ISSUE="$(grep -oE 'https://[^ ]+/issues/[0-9]+' <<<"$MADE" | tail -1)" && [ -n "$ISSUE" ]; then
     :

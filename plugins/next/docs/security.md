@@ -98,7 +98,7 @@ A hook that fails itself lets the command through, with one exception: the bridg
 
 So protect the base branch on GitHub too: require a pull request and passing checks. That rule holds whatever runs on your machine. Do not require a review, because a run cannot give one and its pull requests would be parked.
 
-`enforce-comment-trust.py` has gaps as well: it does not see comments read through `gh api`, `gh issue list` or `gh pr list`, nor reviews read with `gh pr view --json reviews`, nor an option that a command gets only when it runs, for instance from a variable.
+`enforce-comment-trust.py` has gaps as well: it does not see comments read through `gh api`, `gh issue list` or `gh pr list`, nor reviews read with `gh pr view --json reviews`, nor a field list that stands behind a redirection (`--json >out.json comments`), nor a call that `xargs -I '#'` fills in, nor lines behind a heredoc mark that stands in a shell comment, nor a call through a shell alias of `gh`, nor an option that a command gets only when it runs, for instance from a variable.
 
 ## What the plugin writes
 

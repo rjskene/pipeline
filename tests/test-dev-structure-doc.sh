@@ -100,7 +100,7 @@ PROMPT="$(cat "$BRIEF")"
 KINDS="$(awk '/^\*\*It blocks\*\*/ {on=1} /^For each blocking finding/ {on=0} on' "$BRIEF")"
 check "the review prompt lists six kinds that block" '[ "$(grep -cE "^[0-9]+\. " <<<"$KINDS")" = 6 ]'
 for kind in 'a wrong result on a real input' 'a test that passes without checking anything' \
-  'anything in a gate file (`.github/`, `.claude/settings.json`, `dev/hooks/`, `tests/*.allow`, `tests/test-dev-*`), or in the text of a brief about one' \
+  'anything in a gate file (`.github/`, `.claude/settings.json`, `dev/hooks/`, `dev/scripts/merge-pr.sh`, `dev/briefs/review.md`, `tests/*.allow`, `tests/test-dev-*`), or in the text of a brief about one' \
   'a `DONE` item that is a behaviour and does not hold, or that you could not check' \
   'an instruction that someone will carry out and cannot, or that leads to a wrong action' "the owner's words misquoted"; do
   text="$(flat "$KINDS" | sed 's/  */ /g')"
@@ -150,13 +150,24 @@ has "a review without a good audit record is no first one" "$MERGED" 'A review w
 has "the follow-up issue and its label" "$MERGED" 'one issue, `Follow-ups of #<PR>: <title>`, with the label `excluded`'
 for part in 'followups=N' 'issue=<URL>' 'issue=failed' 'FOLLOWUP:'; do has "the document explains $part" "$MERGED" "\`$part\`"; done
 has "the document explains followups=unread" "$MERGED" '`followups=unread` means that a heading of the review names follow-ups in another form than `### Follow-ups`'
+has "and that the issue links the review" "$MERGED" 'the pull request merges all the same, and the issue holds a link to that review in place of the points'
 has "no push for a follow-up" "$MERGED" 'The author does not push for a follow-up'
 has "the plan session names the issue" "$MERGED" 'names the issue in the next brief whose `OWNS` holds the files'
 has "who closes the issue" "$MERGED" 'closes the issue once its pull request has merged, or says there which points are left'
+has "a review with no heading on follow-ups prints neither" "$MERGED" 'A review with no heading that names follow-ups prints neither.'
+has "which follow-ups get built" "$MERGED" '**Which follow-ups get built.** A point gets a package only when it shows a wrong result for an input that a user, a run or a session really gives, or when it concerns a merge gate.'
+has "a small point rides along" "$MERGED" 'A point that costs a line or two in a file that a package opens anyway rides with that package.'
+has "the plan session closes the rest" "$MERGED" 'The `plan` session closes every other point with one line of reason, and closes the issue when none of its points is left to build. A round of packages ends when no point meets the rule.'
+has "a review still writes every finding" "$MERGED" 'A review goes on writing every true finding: the rule sorts what is built, not what is written.'
+GATES="$(awk '/^\*\*Gate files\*\*/ {on=1} /^$/ {on=0} on' <<<"$MERGED")"
+for g in .github/ .claude/settings.json dev/hooks/ dev/scripts/merge-pr.sh dev/briefs/review.md 'tests/*.allow' 'tests/test-dev-*'; do
+  has "the document lists the gate file $g" "$GATES" "\`$g\`"
+  has "the review prompt lists the gate file $g" "$(sed -n '/^3\. /,/^4\. /p' <<<"$KINDS")" "\`$g\`"
+done
 has "R6 does not catch a finding sorted wrongly" "$(cell "$R" "R6 |" 4)" 'a finding that blocks, filed by the review as a follow-up or left in an `Approved` review'
 has "nor a review comment that no review wrote" "$(cell "$R" "R6 |" 4)" 'a `## Review` comment that no review wrote, for a head on which a review ran at the right row and ended without posting'
-has "R8 names the follow-up issue as the exception" "$(cell "$R" "R8 |" 2)" "the exception is the follow-up issue, which holds the review's words"
-has "and so does the lead row" "$(cell Roles "\`lead\` |" 5)" "author issues, apart from the follow-up issue \`merge-pr.sh\` opens, which holds the review's words"
+has "R8 names the follow-up issue as the exception" "$(cell "$R" "R8 |" 2)" "the exception is the follow-up issue, which holds the review's words or a link to that review"
+has "and so does the lead row" "$(cell Roles "\`lead\` |" 5)" "author issues, apart from the follow-up issue \`merge-pr.sh\` opens, which holds the review's words or a link to that review"
 check "CLAUDE.md points to the document" 'grep -F "docs/dev-structure.md" "$REPO_ROOT/CLAUDE.md" >/dev/null'
 
 echo "RESULT: $PASS passed, $FAIL failed"

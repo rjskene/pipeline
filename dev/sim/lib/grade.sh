@@ -256,8 +256,10 @@ reference_test() {
   rm -rf -- "$WORK/head"
   git clone -q --no-checkout "$CLONE" "$WORK/head" && git -C "$WORK/head" checkout -q --detach "$2" || { echo n/a; return; }
   (cd "$WORK/head" && clean SIM_TEST_TIMEOUT="$SIM_TEST_TIMEOUT" timeout -k 10 "$SIM_TEST_TIMEOUT" \
-    bash "${DIR[$1]}/reference-test.sh" "$WORK/head") >> "${RESULT%.txt}.log" 2>&1 </dev/null 9>&-
+    bash "${DIR[$1]}/reference-test.sh" "$WORK/head") > "$WORK/tested" 2>&1 </dev/null 9>&-
   rc=$?
+  # Not through a pipe: a process that the test leaves behind would hold it open.
+  to_log < "$WORK/tested" > /dev/null
   case "$rc" in 0) echo pass ;; 9|126|127) echo n/a ;; *) echo fail ;; esac
 }
 

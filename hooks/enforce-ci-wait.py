@@ -39,6 +39,7 @@ Exit codes:
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -497,12 +498,13 @@ def _orchestrator_stop(session_id: str, data) -> int:
         if _subagent_running(data) or _usage_paused(data["transcript_path"]):
             return 0
         issue_number, stage, step = waiting
+        # The value may be `a|b`; the script takes one label, in one shell word.
+        park = shlex.quote(_read_config("PIPELINE_LABELS_HUMAN", "human").split("|")[0])
         return _block(
             session_id, [],
             f"slate unfinished: #{issue_number} {stage} — next: {step}, in wave "
             "order. If this run has given up on it, park it instead: "
-            f"`transition-issue.sh {issue_number} --to "
-            f"{_read_config('PIPELINE_LABELS_HUMAN', 'human')} --comment "
+            f"`transition-issue.sh {issue_number} --to {park} --comment "
             '"<reason>"`\n',
             escalate=False,
         )

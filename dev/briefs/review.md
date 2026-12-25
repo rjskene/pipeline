@@ -38,7 +38,8 @@ it. Style and wishes are not findings. Sort each one.
 1. a wrong result on a real input;
 2. a test that passes without checking anything;
 3. anything in a gate file (`.github/`, `.claude/settings.json`, `dev/hooks/`,
-   `tests/*.allow`, `tests/test-dev-*`), or in the text of a brief about one;
+   `dev/scripts/merge-pr.sh`, `dev/briefs/review.md`, `tests/*.allow`,
+   `tests/test-dev-*`), or in the text of a brief about one;
 4. a `DONE` item that is a behaviour and does not hold, or that you could not
    check;
 5. an instruction that someone will carry out and cannot, or that leads to a
