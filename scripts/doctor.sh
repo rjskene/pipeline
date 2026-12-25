@@ -1250,6 +1250,7 @@ unset _dsd_ip
 # which means orchestrator bash steps would run stale published scripts.
 # Silent skip on consumer hosts (local install absent or disabled).
 # --------------------------------------------------------------------------
+_dbb_root=""   # set when this check passes; read by dogfood_base_behind below
 _dpr_ip_file="${PIPELINE_INSTALLED_PLUGINS_FILE:-${HOME}/.claude/plugins/installed_plugins.json}"
 _dpr_settings_file="${PIPELINE_PROJECT_SETTINGS_FILE:-$PWD/.claude/settings.local.json}"
 if [ -f "$_dpr_ip_file" ] && command -v python3 >/dev/null 2>&1; then
@@ -1283,6 +1284,7 @@ for e in (data.get("plugins") or {}).get("pipeline@claude-pipeline-local") or []
     _dpr_expected_real="$(readlink -f "$_dpr_expected" 2>/dev/null || printf '%s' "$_dpr_expected")"
     if [ -n "$_dpr_actual_real" ] && [ "$_dpr_actual_real" = "$_dpr_expected_real" ]; then
       record dogfood_plugin_root pass "resolved to enabled local-marketplace install ${CLAUDE_PLUGIN_ROOT}"
+      _dbb_root="$_dpr_actual_real"
     else
       record dogfood_plugin_root warn "pipeline@claude-pipeline-local is enabled but CLAUDE_PLUGIN_ROOT=${CLAUDE_PLUGIN_ROOT:-<empty>} (expected ${_dpr_expected}); orchestrator bash may run stale published scripts"
     fi
@@ -1290,6 +1292,31 @@ for e in (data.get("plugins") or {}).get("pipeline@claude-pipeline-local") or []
   unset _dpr_expected _dpr_actual_real _dpr_expected_real
 fi
 unset _dpr_ip_file _dpr_settings_file
+
+# --------------------------------------------------------------------------
+# Check: dogfood_base_behind (#1248) — on a dogfood host the live plugin is the
+# checkout itself, and a campaign advances the base without moving it, so the
+# campaign runs the scripts it started with. Warn when the checkout lacks
+# commits of origin/<base> as the last fetch left it; never fail. Reads refs
+# only: no network, no change. Silent when dogfood_plugin_root did not pass, and
+# when the plugin folder is a copy and not the top of a checkout
+# (dogfood_symlink_durable warns there).
+# --------------------------------------------------------------------------
+if [ -n "$_dbb_root" ] \
+    && [ "$(git -C "$_dbb_root" rev-parse --show-toplevel 2>/dev/null)" = "$_dbb_root" ]; then
+  _dbb_ref="refs/remotes/origin/$PIPELINE_BASE_BRANCH"
+  if ! git -C "$_dbb_root" rev-parse --verify -q "$_dbb_ref^{commit}" >/dev/null 2>&1; then
+    record dogfood_base_behind pass "skipped — origin/$PIPELINE_BASE_BRANCH is not fetched in $_dbb_root"
+  elif ! _dbb_n="$(git -C "$_dbb_root" rev-list --count "HEAD..$_dbb_ref" 2>/dev/null)"; then
+    record dogfood_base_behind pass "skipped — $_dbb_root has no commit to compare with origin/$PIPELINE_BASE_BRANCH"
+  elif [ "$_dbb_n" = "0" ]; then
+    record dogfood_base_behind pass "$_dbb_root is not behind origin/$PIPELINE_BASE_BRANCH as last fetched"
+  else
+    record dogfood_base_behind warn "the live plugin $_dbb_root at $(git -C "$_dbb_root" rev-parse --short HEAD) is $_dbb_n commit(s) behind origin/$PIPELINE_BASE_BRANCH as last fetched — pull when no campaign runs"
+  fi
+  unset _dbb_ref _dbb_n
+fi
+unset _dbb_root
 
 # --------------------------------------------------------------------------
 # Check: base_branch_enforcement — defense-in-depth (#295) for the
