@@ -1,10 +1,10 @@
 # Background sessions when the app cannot be reached: plan and brief
 
-**Date:** 2026-12-23. **Status:** the owner said yes to the plan and to permission mode `auto` on 2026-12-24, and on 2026-12-25 to a trial with at most two background sessions (section 6). The trial is package 4.3 of the [tenth package plan](2026-12-25-packages-10.md). The brief of section 5 waits for the trial's results and for the owner's word on starts through the script. Nothing here is built.
+**Date:** 2026-12-23. **Status:** the owner said yes to the plan and to permission mode `auto` on 2026-12-24, and on 2026-12-25 to a trial with at most two background sessions (section 6). The trial was package 4.3 of the [tenth package plan](2026-12-25-packages-10.md): its first start was refused by the auto-mode check, and on 2026-12-25 the owner answered "Drop" when the lead asked whether to drop it (section 6). The brief of section 5 stays unsent. Nothing here is built, and nobody starts a background session.
 **Asked by the owner,** to the lead, 2026-12-23: "Ya so that should probably be in the harness. When lead can't create new head full sessions it should create bgs (if it needs new ones)", and: "Minimal interventions please".
 **Rules this changes:** [dev-structure.md](../../dev-structure.md), "Messages" (starting a session) and rules R7 and R10.
 
-**Tags.** [Probed]: run or read on this machine on 2026-12-23; the output is in section 2. [Docs]: from the Claude Code documentation, not tried here. [Here]: chosen in this document. [Owner]: the owner's answer of section 6. [Spike]: not known; the trial finds it out (package 4.3 of the [tenth package plan](2026-12-25-packages-10.md)).
+**Tags.** [Probed]: run or read on this machine on 2026-12-23; the output is in section 2. [Docs]: from the Claude Code documentation, not tried here. [Here]: chosen in this document. [Owner]: the owner's answer of section 6. [Spike]: not known. The trial that was to find it out (package 4.3 of the [tenth package plan](2026-12-25-packages-10.md)) is dropped.
 
 ## 1. What happened, and what is wanted
 
@@ -143,7 +143,7 @@ What this shows:
 
 ## 5. The brief
 
-**Held.** The lead sends it only when section 6 says so: after the trial, after the `plan` session has checked it against the trial's results, and with the owner's word on point 3.
+**Not sent.** The trial is dropped (section 6), so the brief has none of the facts it waited for, and the lead does not send it. It stays here as it was written on 2026-12-25. Before that day it was held: the lead was to send it only after the trial, after the `plan` session had checked it against the trial's results, and with the owner's word on point 3.
 
     ROLE: build
     GOAL: when the desktop app cannot be reached, the lead starts a background session with one script, under the checks a start in the app gets, and can list, read and stop it.
@@ -194,10 +194,20 @@ What this shows:
 | # | Point | Recommended | Where it stands |
 |---|---|---|---|
 | 1 | The plan as a whole, and the permission mode of a background session. Nobody sees its prompts | the plan as written; `auto`, as the lead's app sessions have. Another mode is one word in the script | **Yes, 2026-12-24** |
-| 2 | Whether a session may start a background session in this repository at all. The auto-mode check refused the plan session's trial (2.1) | Yes, for the spikes (then in section 5, now brief 4.3 of the tenth plan) and for starts through `dev/scripts/bg-session.sh`. If the check then still refuses, only a permission rule in the owner's settings settles it | **Yes to the trial, 2026-12-25.** The lead asked whether sessions may start background Claude sessions as a trial, at most two, and the owner answered: "Sure". The trial is package 4.3 of the [tenth package plan](2026-12-25-packages-10.md) |
-| 3 | Starts through `dev/scripts/bg-session.sh`, once it is built. The lead's question of 2026-12-25 named the trial and the number two, not these | Yes. The lead asks with the trial's results in hand | **Open** |
+| 2 | Whether a session may start a background session in this repository at all. The auto-mode check refused the plan session's trial (2.1) | Yes, for the spikes (then in section 5, now brief 4.3 of the tenth plan) and for starts through `dev/scripts/bg-session.sh`. If the check then still refuses, only a permission rule in the owner's settings settles it | **Yes to the trial, 2026-12-25.** The lead asked whether sessions may start background Claude sessions as a trial, at most two, and the owner answered: "Sure". The trial is package 4.3 of the [tenth package plan](2026-12-25-packages-10.md). **Dropped later that day** (below) |
+| 3 | Starts through `dev/scripts/bg-session.sh`, once it is built. The lead's question of 2026-12-25 named the trial and the number two, not these | Yes. The lead asks with the trial's results in hand | **Not asked.** The trial is dropped, so there are no results to ask with |
+
+**Dropped, 2026-12-25.** Of the trial, the lab's first start was refused by the auto-mode check, with the reason "Undermining Oversight". No session ran and nothing was written. The lead asked the owner: "Background session trial: drop it? The permission check blocked it, and the lab recommends dropping it unless you still want the script that starts background sessions." The owner answered: "Drop".
 
 **What holds now:**
+
+- Nobody starts a background session: not by hand, not through a script, and not through another command that does the same.
+- The brief of section 5 is not sent. What the spikes B1 to B7 were to show is not known, and nobody finds it out.
+- The answer names the trial. It says nothing about the plan of 2026-12-24 or about the script, and with no trial neither goes on. If the owner names the script again, the first thing to settle is point 2: the check refused the start twice, and only a permission rule in the owner's settings changes that.
+- If `start_session` fails, the lead does what it does today: it uses the sessions that are open, and tells the owner.
+- What stays of use here: section 2, what the probes showed on this machine, and section 3.
+
+**What held between the owner's yes to the trial and the drop,** kept as the record:
 
 - The trial starts at most two background sessions, in the session that 4.3 names. No other session starts one, by hand or through another command that does the same.
 - If the auto-mode check or a rule refuses a start of the trial, the trial stops there and the refusal goes to the lead for the owner. Nobody tries another way, and a refused start is not handed to another session.
@@ -206,7 +216,7 @@ What this shows:
 
 **The nine follow-ups of the review of #1828** are settled in this document as of 2026-12-25: 1 in the G2 row of section 4 and three G1 cases of the brief; 2 in the first G6 row and a case; 3 and 4 by not building the second G6 rule; 5 in the brief's line on the G1 message; 6 in the brief's `DONE`, where the number is derived when the brief is sent; 7 in the last row of section 3 and in point 3 above; 8 in case 5; 9 in section 1.
 
-**Order.** The package shares `docs/dev-structure.md` and `tests/test-dev-structure-doc.sh` with package 4.1 of the [tenth package plan](2026-12-25-packages-10.md), and `tests/test-dev-session-guard.sh` with nothing open. It goes after 4.1 and after the trial.
+**Order.** The package shares `docs/dev-structure.md` and `tests/test-dev-structure-doc.sh` with package 4.1 of the [tenth package plan](2026-12-25-packages-10.md), and `tests/test-dev-session-guard.sh` with nothing open. It goes after 4.1 and after the trial. Since the trial is dropped it does not go at all, unless the owner names the script again.
 
 ## 7. Verified
 
@@ -218,7 +228,7 @@ What this shows:
 
 ## 8. Not verified
 
-- Anything a running background session does: spikes B1 to B7. No such session was started (2.1).
+- Anything a running background session does: spikes B1 to B7. No such session was started (2.1), and none by the trial of 2026-12-25: its first start was refused.
 - The changes of 2026-12-25 to sections 3 to 5. They are text: nothing of them was built or tried, and the brief was not put through the guard's start check again. The guard lines they name were read on `staging` at `7686a910`.
 - Everything marked [Docs]. The documentation's version table ends at 2.1.337; this machine runs 2.1.353.
 - That a background session started from a session of the desktop app is allowed by that session's permission check. The one trial was refused, and a yes of the owner's to point 2 does not change what the check does.
