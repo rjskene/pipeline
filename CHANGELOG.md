@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.27.2](https://github.com/rjskene/pipeline/compare/v0.27.1...v0.27.2) (2026-12-25)
+
+
+### Features
+
+* **dev:** which follow-ups get built, and two more gate files ([46cd701](https://github.com/rjskene/pipeline/commit/46cd7010e3c2e58ce42796bfdd70a4c7a83761b8))
+* **dev:** which follow-ups get built, and two more gate files ([f254168](https://github.com/rjskene/pipeline/commit/f2541682d2235ef01247a16dbe174b094485f8e2))
+* settle label lists, parked issues and lost open points ([#1932](https://github.com/rjskene/pipeline/issues/1932)) ([9fa8c83](https://github.com/rjskene/pipeline/commit/9fa8c83e231733d0487f2ea711b73162692fdda9))
+
+
+### Bug Fixes
+
+* **dev:** the merge script notices follow-ups under any heading that names them ([e34ab0b](https://github.com/rjskene/pipeline/commit/e34ab0b54661a602c34b528517bc19babc500b7d))
+* **dev:** the merge script notices follow-ups under any heading that names them ([c015626](https://github.com/rjskene/pipeline/commit/c01562630b2f5b42ea9ecd39384fb584e17f3751))
+* **dev:** unread follow-ups get an issue that links the review ([7686a91](https://github.com/rjskene/pipeline/commit/7686a910b71b7b8fc62e4f8c0c6272ad4f56e894))
+* **dev:** unread follow-ups get an issue that links the review ([e01cac6](https://github.com/rjskene/pipeline/commit/e01cac6b53db91dd4753bfa8a5df2756bebe0d2f))
+* **fullsend:** a given-up issue is parked under the first human label ([66e21a4](https://github.com/rjskene/pipeline/commit/66e21a44192906ecd613bed062750bdde839cdec))
+* **fullsend:** a given-up issue is parked under the first human label ([de3e44c](https://github.com/rjskene/pipeline/commit/de3e44c7d5ef2215bd26d0ce90ba5180909abc3f))
+* **next:** open points survive a lost state file ([ba7b057](https://github.com/rjskene/pipeline/commit/ba7b057c6bf9aaf98deff522ca5a790f47bee3ed))
+* **next:** open points survive a lost state file ([20f9fe0](https://github.com/rjskene/pipeline/commit/20f9fe038c7b07a9e719ea1fef296d171b028c90))
+* **sim:** results name no home folder, and the grep guard sees more ([cfbaf8a](https://github.com/rjskene/pipeline/commit/cfbaf8a7cc56fe07f85e4e89e84fd7bd7d532bc6))
+* **sim:** results name no home folder, and the grep guard sees more ([6e7e272](https://github.com/rjskene/pipeline/commit/6e7e2724e8ea03765a911fcac5fac1205edad900))
+* **sim:** the reference test of 1703 counts a refusal made by a hook ([246dc46](https://github.com/rjskene/pipeline/commit/246dc460b817127cfc604bede7c772580c880931))
+* **sim:** the reference test of 1703 counts a refusal made by a hook ([73d039b](https://github.com/rjskene/pipeline/commit/73d039b30a7717a6d32d2c2bc892e2dd0c6c8e87))
+* **status:** label settings may be lists, and a refused call is not worked around ([fea78ce](https://github.com/rjskene/pipeline/commit/fea78ceb2cc358ef30a369b6b354b0314366d62e))
+* **status:** label settings may be lists, and a refused call is not worked around ([c24ec54](https://github.com/rjskene/pipeline/commit/c24ec54762f03a405bddee19430c16b50b9108c0))
+
 ## [0.27.1](https://github.com/rjskene/pipeline/compare/v0.27.0...v0.27.1) (2026-12-24)
 
 
