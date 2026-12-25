@@ -36,7 +36,7 @@ So everything about a running background session below is [Docs] or [Spike]. The
 |---|---|
 | `claude --version` | `2.1.353 (Claude Code)` |
 | `claude --help`, `--bg` | "Start the session in the background and return immediately. Prints the id that `claude attach`, `logs`, `stop` and `rm` take; `claude agents` lists them." The same help lists `--model`, `--effort`, `--permission-mode`, `--name`, `--worktree [name]` and `--session-id <uuid>` |
-| `claude agents --json` | lists every running session of the machine, app sessions included, with `pid`, `cwd`, `kind`, `sessionId`, `name` and `status`. For the lead: `"cwd": "/home/rjskene/claude-pipeline", "kind": "interactive", "sessionId": "f196a5fe-…", "name": "pipeline: lead", "status": "idle"`. A session at a dialog shows `"status": "waiting", "waitingFor": "dialog open"` |
+| `claude agents --json` | lists every running session of the machine, app sessions included, with `pid`, `cwd`, `kind`, `sessionId`, `name` and `status`. For the lead: `"cwd": "<the main checkout>", "kind": "interactive", "sessionId": "f196a5fe-…", "name": "pipeline: lead", "status": "idle"`. A session at a dialog shows `"status": "waiting", "waitingFor": "dialog open"` |
 | `ListAgents`, in the plan session | lists 18 sessions by name, with kind and state: `pipeline: lead [dde405] · interactive · busy · Claude Desktop session` |
 | `SendMessage` to the lead's app id (`local_…`) | failed: "Not delivered to Claude Desktop session local_…: PreToolUse hook did not respond before its timeout (host client may be unreachable)." |
 | `SendMessage` to the lead's socket address, and by name | delivered: "in that session's inbox" |
@@ -167,10 +167,10 @@ What this shows:
         9. `report` prints the last assistant message of a fixture transcript
         10. `stop` calls `claude stop` for a recorded id and refuses any other id
       - `tests/test-dev-session-guard.sh`, new cases, by these names:
-        - "G6: claude --bg by hand" and "G6: claude --background by hand", denied for the lead and for a build session; "G6: claude --bg by a trunk session that holds the lease", denied; "G6: bg-session.sh by the lead", allowed
+        - Every name stands for one event, so that a missing one shows in the count: "G6: claude --bg by hand, the lead", "G6: claude --bg by hand, a build session", "G6: claude --background by hand, the lead" and "G6: claude --background by hand, a build session", each denied; "G6: claude --bg by a trunk session that holds the lease", denied; "G6: bg-session.sh by the lead", allowed
         - "G6: --check-brief: a full build brief", "G6: --check-brief: no OWNS", "G6: --check-brief: a MODEL line"
         - "G2: a background session in its recorded worktree", allowed; "G2: a background session in another worktree", denied
-        - "G1: a background trunk session writes in the main checkout", denied, for a tracked file and for `.claude/settings.json`; "G1: a background author session writes dev state", denied
+        - "G1: a background trunk session writes a tracked file in the main checkout" and "G1: a background trunk session writes .claude/settings.json", each denied; "G1: a background author session writes dev state", denied
         - "G7: a background session off its row names the restart", with the text checked
       - The two cases "G7: a session without a host id is never settled" and "G7: the settled flag stands in for what is remembered and for the host id" stay as they are.
       - Slices: the script with its test; then the guard with its cases and the document. One at a time: they share `--check-brief`.
@@ -179,8 +179,8 @@ What this shows:
     DONE: `gh pr view <PR> --json state,baseRefName,title --jq '"\(.state) \(.baseRefName) \(.title)"'` prints `OPEN staging feat(dev): background sessions when the app cannot be reached`
       - `gh pr checks <PR> --json bucket --jq '[.[] | select(.bucket != "pass" and .bucket != "skipping")] | length'` prints `0`
       - `bash tests/test-dev-bg-session.sh | grep -o '^ *PASS: BG-[0-9]*' | sort -u | wc -l` prints `10`, and the script exits 0
-      - `bash tests/test-dev-session-guard.sh | grep -c -E 'PASS: G6: (claude --bg by hand|claude --background by hand|claude --bg by a trunk session that holds the lease|bg-session.sh by the lead|--check-brief: a full build brief|--check-brief: no OWNS|--check-brief: a MODEL line)'` prints at least `7`
-      - `bash tests/test-dev-session-guard.sh | grep -c -E 'PASS: (G2: a background session in (its recorded|another) worktree|G1: a background trunk session writes in the main checkout|G1: a background author session writes dev state|G7: a background session off its row names the restart)'` prints at least `5`
+      - `bash tests/test-dev-session-guard.sh | grep -o -E 'PASS: G6: (claude --bg by hand, the lead|claude --bg by hand, a build session|claude --background by hand, the lead|claude --background by hand, a build session|claude --bg by a trunk session that holds the lease|bg-session\.sh by the lead|--check-brief: a full build brief|--check-brief: no OWNS|--check-brief: a MODEL line)$' | sort -u | wc -l` prints `9`: nine names, each passed
+      - `bash tests/test-dev-session-guard.sh | grep -o -E 'PASS: (G2: a background session in its recorded worktree|G2: a background session in another worktree|G1: a background trunk session writes a tracked file in the main checkout|G1: a background trunk session writes \.claude/settings\.json|G1: a background author session writes dev state|G7: a background session off its row names the restart)$' | sort -u | wc -l` prints `6`: six names, each passed
       - `bash tests/test-dev-session-guard.sh | tail -n 1` shows `0 failed`, and more cases passed than on `staging` before this package (the `plan` session puts that number here when the brief is sent)
       - `bash tests/test-dev-structure-doc.sh` exits 0, and `grep -c 'bg-session.sh' docs/dev-structure.md` prints at least `3`
       - `bash scripts/run-test-suite.sh` exits 0 (in chunks if need be)
@@ -194,7 +194,7 @@ What this shows:
 | # | Point | Recommended | Where it stands |
 |---|---|---|---|
 | 1 | The plan as a whole, and the permission mode of a background session. Nobody sees its prompts | the plan as written; `auto`, as the lead's app sessions have. Another mode is one word in the script | **Yes, 2026-12-24** |
-| 2 | Whether a session may start a background session in this repository at all. The auto-mode check refused the plan session's trial (2.1) | Yes, for the spikes of section 5 and for starts through `dev/scripts/bg-session.sh`. If the check then still refuses, only a permission rule in the owner's settings settles it | **Yes to the trial, 2026-12-25.** The lead asked whether sessions may start background Claude sessions as a trial, at most two, and the owner answered: "Sure". The trial is package 4.3 of the [tenth package plan](2026-12-25-packages-10.md) |
+| 2 | Whether a session may start a background session in this repository at all. The auto-mode check refused the plan session's trial (2.1) | Yes, for the spikes (then in section 5, now brief 4.3 of the tenth plan) and for starts through `dev/scripts/bg-session.sh`. If the check then still refuses, only a permission rule in the owner's settings settles it | **Yes to the trial, 2026-12-25.** The lead asked whether sessions may start background Claude sessions as a trial, at most two, and the owner answered: "Sure". The trial is package 4.3 of the [tenth package plan](2026-12-25-packages-10.md) |
 | 3 | Starts through `dev/scripts/bg-session.sh`, once it is built. The lead's question of 2026-12-25 named the trial and the number two, not these | Yes. The lead asks with the trial's results in hand | **Open** |
 
 **What holds now:**
@@ -204,7 +204,7 @@ What this shows:
 - The lead does not send the brief of section 5 before the trial's results are in, the `plan` session has checked the brief against them, and point 3 is answered. B1 and B2 decide how the record is keyed and whether `trunk` may run this way.
 - If `start_session` fails meanwhile, the lead does what it does today: it uses the sessions that are open, and tells the owner.
 
-**The nine follow-ups of the review of #1828** are settled in this document as of 2026-12-25: 1 in the G2 row of section 4 and a G1 case of the brief; 2 in the first G6 row and a case; 3 and 4 by not building the second G6 rule; 5 in the brief's line on the G1 message; 6 in the brief's `DONE`, where the number is derived when the brief is sent; 7 in the last row of section 3 and in point 3 above; 8 in case 5; 9 in section 1.
+**The nine follow-ups of the review of #1828** are settled in this document as of 2026-12-25: 1 in the G2 row of section 4 and three G1 cases of the brief; 2 in the first G6 row and a case; 3 and 4 by not building the second G6 rule; 5 in the brief's line on the G1 message; 6 in the brief's `DONE`, where the number is derived when the brief is sent; 7 in the last row of section 3 and in point 3 above; 8 in case 5; 9 in section 1.
 
 **Order.** The package shares `docs/dev-structure.md` and `tests/test-dev-structure-doc.sh` with package 4.1 of the [tenth package plan](2026-12-25-packages-10.md), and `tests/test-dev-session-guard.sh` with nothing open. It goes after 4.1 and after the trial.
 
