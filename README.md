@@ -3,7 +3,7 @@
 > Harness and orchestrator for GitHub-issue-driven CI workflows on Claude Code
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![CI](https://github.com/rjskene/pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/rjskene/pipeline/actions/workflows/ci.yml)
+[![CI](https://github.com/rjskene/pipeline/actions/workflows/ci.yml/badge.svg?branch=staging)](https://github.com/rjskene/pipeline/actions/workflows/ci.yml)
 [![Plugin](https://img.shields.io/badge/plugin-claude--pipeline-purple.svg)](#install--first-run)
 
 Pipeline takes a GitHub issue from filed to merged through automated stages. Every stage is a slash command, every decision point is a script or an independent reviewer with its own context, every change happens in its own git worktree, and anything the reviewers will not sign off on is held for a human.

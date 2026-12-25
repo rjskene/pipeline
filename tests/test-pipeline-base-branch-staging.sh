@@ -73,7 +73,9 @@ assert "README documents PIPELINE_BASE_BRANCH=\"staging\" default" "grep -qE 'PI
 assert "README no longer documents PIPELINE_BASE_BRANCH=\"main\" as default" "! grep -qE 'PIPELINE_BASE_BRANCH=\"main\"' '$README'"
 # #1274 scope 3: the post-merge evolve base must be exercised by push builds too.
 # Order-tolerant on purpose — the list may grow again.
-assert "ci.yml on.push.branches contains main, staging and evolve" "grep -qE '^[[:space:]]*branches:[[:space:]]*\[[^]]*\bmain\b[^]]*\bstaging\b[^]]*\bevolve\b[^]]*\]' '$CI'"
+assert "ci.yml on.push.branches contains staging and evolve" "grep -qE '^[[:space:]]*branches:[[:space:]]*\[[^]]*\bstaging\b[^]]*\bevolve\b[^]]*\]' '$CI'"
+# Both pull requests into main carry the checks before they merge.
+assert "ci.yml does not run on a push to main" "! grep -qE '^[[:space:]]*branches:.*\bmain\b' '$CI'"
 assert "ci.yml on.push.branches no longer main-only" "! grep -qE '^[[:space:]]*branches:[[:space:]]*\[[[:space:]]*main[[:space:]]*\][[:space:]]*$' '$CI'"
 
 echo "RESULT: $PASS passed, $FAIL failed, $SKIP skipped"
