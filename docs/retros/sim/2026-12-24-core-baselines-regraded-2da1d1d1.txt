@@ -4,7 +4,8 @@
 # The commits: the 60 merge commits (10 fixtures, 6 runs) are in rjskene/pipeline-calib, which is private. Each
 #   reset moves its main, so no branch holds the older ones, and each is fetched by its SHA, all 40 characters.
 # The tests: <checkout> is a checkout of this repository at 2da1d1d1, <fixture> a name as in the lines below.
-# Before one test, in an empty repository or a clone (<clone>); both paths are absolute:
+# Before one test, in a repository made for this purpose (<clone>); both paths are absolute. In a clone that holds the
+#   whole history, the fetch with --depth would make that clone shallow.
 #   git init <clone> && cd <clone>
 #   git fetch --depth 2 https://github.com/rjskene/pipeline-calib <commit>
 #   git checkout --detach <commit>

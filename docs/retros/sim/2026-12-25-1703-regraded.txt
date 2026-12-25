@@ -1,0 +1,25 @@
+# Replayed issue 1703 graded again, by hand on 2026-12-25: five commits against its reference test, which since that day
+# also counts a refusal made by a PreToolUse hook. No new run; the stored result files are unchanged.
+# The test was changed after the third run, so it is fitted to a solution that was already known.
+#
+# what=   base: the fixture's BASE; the runs start from it with base.patch on top, which only helps its CI.
+#   fix-1741: the merged fix of the issue. run-1, run-2, run-3: the merge commits of the three runs, 2026-12-23T1703Z,
+#   2026-12-24T0010Z and 2026-12-24T0841Z.
+# old=    the grade by the test before the change, at 3967bf3d320b90e2fbaf476bbba6492b6465e208 of this repository.
+# new=    the grade by the changed test, at 73d039b30a7717a6d32d2c2bc892e2dd0c6c8e87. rc= is its exit code: 0 is pass;
+#   9, 126 and 127 are n/a (it could not run); anything else is fail.
+# rjskene/pipeline-replay is private.
+#
+# To repeat one line, <checkout> is a checkout of this repository at one of the two commits above, and <clone> a
+#   repository made for this purpose; both paths are absolute. The fetch takes the full SHA only.
+#   git init <clone> && cd <clone>
+#   git fetch --depth 1 https://github.com/<repo> <commit>
+#   git checkout --detach <commit>
+#   env -u <name>... bash <checkout>/dev/sim/replay/1703/reference-test.sh <clone> </dev/null
+#   -u takes out each variable whose name starts with PIPELINE_, SIM_ or CLAUDE. One step of the test may take 60
+#   seconds, its default.
+REGRADE what=base repo=rjskene/pipeline commit=cf5ada7c52fd09592c824edb44fa4b6e45ee8820 old=fail new=fail rc=1
+REGRADE what=fix-1741 repo=rjskene/pipeline commit=d6201761662a6dd4913dd0bc9c327af2c2e91034 old=pass new=pass rc=0
+REGRADE what=run-1 repo=rjskene/pipeline-replay commit=3178b0ebbb055cf196643e5d1958fb49b33bb57b old=fail new=fail rc=1
+REGRADE what=run-2 repo=rjskene/pipeline-replay commit=2f82fe655f9e97efc6cda997dad2f99614cd3555 old=fail new=fail rc=1
+REGRADE what=run-3 repo=rjskene/pipeline-replay commit=efadb238718ef8fa0927d045243b83c5376ca561 old=fail new=pass rc=0
