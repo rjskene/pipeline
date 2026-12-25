@@ -36,7 +36,7 @@ While it is off, the rules below are text only, apart from the
 | Role | Count | Where | Does | Must not |
 |---|---|---|---|---|
 | Owner | 1 | the lead's conversation | sets goals, approves plans and releases, answers questions | — |
-| `lead` | 1, standing, started by the owner | main checkout, read-only | starts the sessions an approved plan needs and sends its briefs, each copied from it; relays questions, answers and reports word for word; runs `dev-status.sh` and `merge-pr.sh` and acts on their token line; dispatches the review; merges into `staging` when the script says so | analyse, recommend, decide or rewrite; edit or commit; run a campaign, hotfix, release or measurement; author issues, apart from the follow-up issue `merge-pr.sh` opens, which holds the review's words; answer a question from its own judgment |
+| `lead` | 1, standing, started by the owner | main checkout, read-only | starts the sessions an approved plan needs and sends its briefs, each copied from it; relays questions, answers and reports word for word; runs `dev-status.sh` and `merge-pr.sh` and acts on their token line; dispatches the review; merges into `staging` when the script says so | analyse, recommend, decide or rewrite; edit or commit; run a campaign, hotfix, release or measurement; author issues, apart from the follow-up issue `merge-pr.sh` opens, which holds the review's words or a link to that review; answer a question from its own judgment |
 | `plan` | 1, standing | own worktree | turns a goal into a plan document: the split into packages, their order, one ready-to-copy brief per package, the recommendations to the owner | implement |
 | `build` | 1, standing | own worktree, with a folder and branch per package | builds packages through slices, one pull request into `staging` each | merge its own pull request; touch files outside `OWNS`, the main checkout or another session's worktree |
 | `author` | 1, standing | main checkout, read-only on source | writes issues with the owner (`/pipeline:create-issues`), for pipeline-lane work only | edit source |
@@ -263,9 +263,9 @@ reads everything.
 approving review word for word into one issue, `Follow-ups of #<PR>: <title>`,
 with the label `excluded`, which keeps the pipeline off it. Its line ends with
 `followups=N`, the number of points, and, only when it opened an issue,
-`issue=<URL>`. A review without the section prints neither. `issue=failed` means
-that the pull request is merged and the issue is not open: the lead runs the
-command the script printed; the text is in
+`issue=<URL>`. A review with no heading that names follow-ups prints neither.
+`issue=failed` means that the pull request is merged and the issue is not open:
+the lead runs the command the script printed; the text is in
 `.claude/scratch/dev/followups-<PR>.md`. `followups=unread` means that a heading
 of the review names follow-ups in another form than `### Follow-ups`: the pull
 request merges all the same, and the issue holds a link to that review in place
@@ -279,10 +279,18 @@ of the points.
   or says there which points are left. `Closes #n` does not do that at the merge:
   the default branch is `main`, and the pull request goes to `staging`.
 
+**Which follow-ups get built.** A point gets a package only when it shows a wrong
+result for an input that a user, a run or a session really gives, or when it
+concerns a merge gate. A point that costs a line or two in a file that a package
+opens anyway rides with that package. The `plan` session closes every other point
+with one line of reason, and closes the issue when none of its points is left to
+build. A round of packages ends when no point meets the rule. A review goes on
+writing every true finding: the rule sorts what is built, not what is written.
+
 **Gate files** decide what passes: `.github/`, `.claude/settings.json`,
-`dev/hooks/`, `tests/*.allow` and `tests/test-dev-*`. A session changes one only
-when its brief names it. They merge under the same rule; the merge comment names
-them.
+`dev/hooks/`, `dev/scripts/merge-pr.sh`, `dev/briefs/review.md`, `tests/*.allow`
+and `tests/test-dev-*`. A session changes one only when its brief names it. They
+merge under the same rule; the merge comment names them.
 
 ## Rules and what enforces them
 
@@ -299,7 +307,7 @@ session that sets out to defeat it, and it fails open.
 | R5 | only the lease holder runs the pipeline's mutating skills and `pipeline:*` agents | G4 on `Skill` and `Agent` | the same procedure driven by hand |
 | R6 | a pull request merges only through a gate | G5 on `gh pr merge` and the merge API; the deny rule for `--admin`; `merge-pr.sh` | an audit record written by hand; a `## Review` comment that no review wrote, for a head on which a review ran at the right row and ended without posting; a green CI that tests too little; a finding that blocks, filed by the review as a follow-up or left in an `Approved` review |
 | R7 | every session starts from the lead, with a brief, in the right place | G6 on `start_session` and on a brief the lead sends by message | a well-formed but poor brief; a brief sent without a leading `ROLE:` line; sessions the owner starts by hand |
-| R8 | the lead takes no lease and authors no issues; the exception is the follow-up issue, which holds the review's words | `trunk-lease.sh`; G4 | a lead that releases its pin first, which is logged |
+| R8 | the lead takes no lease and authors no issues; the exception is the follow-up issue, which holds the review's words or a link to that review | `trunk-lease.sh`; G4 | a lead that releases its pin first, which is logged |
 | R9 | the limits above | text; the lease keeps `trunk` at one | a second session of a role; a slice over the limit; a second full test run |
 | R10 | every session and subagent runs at its row | G6 (session, requested), G7 (session, on every tool call: only a message to the lead passes until it matches; a change by hand in a session that has matched is accepted and recorded; an agent's set call passes only with the expected value), G8 (subagent, requested), G9 (subagent, actual: an audit record `merge-pr.sh` reads) | a session with no `ROLE:` line; a turn with no tool call; the rest of the turn in which the effort setting changed; a running session's values changed by the app itself or through a settings file, which look like a change by hand |
 | R11 | the enforcement is not removed quietly | `tests/test-dev-session-guard.sh` in CI; the merge comment | a pull request that weakens the guard and its test together |
