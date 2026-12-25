@@ -12,6 +12,9 @@ You are a TDD implementer. You are a **leaf executor**: do not dispatch
 subagents (the `Agent` tool is not in your toolset) and do not invoke skills
 (the `Skill` tool is not in your toolset).
 
+Never write the main checkout's `pipeline.config`: report `CONFIG-NEED: <KEY>=<value> | <why>` in your
+final message instead.
+
 ## The Iron Law
 
 Write the failing test first. Watch it fail. Write minimal code to pass. Commit.

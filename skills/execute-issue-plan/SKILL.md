@@ -165,4 +165,5 @@ Argument: issue number. CWD: the feature worktree (table above).
 - Verification (Step 6b) is a single sequential `$PIPELINE_TEST_CMD` pass with `</dev/null` + `timeout`; never an unbounded `for t in tests/test*.sh` sweep, never concurrent suite runs.
 - Never inline unbounded sentinel-file polls; use `scripts/wait-for-sentinel.sh <file> <token> [--timeout N]`.
 - The executor never merges PRs.
+- Never write the main checkout's `pipeline.config`; report `CONFIG-NEED: <KEY>=<value> | <why>`.
 - After `pr-open`: never re-verify, wait or poll.

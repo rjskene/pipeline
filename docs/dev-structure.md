@@ -292,6 +292,13 @@ writing every true finding: the rule sorts what is built, not what is written.
 and `tests/test-dev-*`. A session changes one only when its brief names it. They
 merge under the same rule; the merge comment names them.
 
+**The live `pipeline.config`** of the main checkout is changed by the owner or by
+the lead, never by a subsession or a slice. A subsession that needs a change
+reports `CONFIG-NEED: <KEY>=<value> | <why>` to the lead. The lead says yes
+or no, makes the edit itself, to that key only, and names it in its next report
+to the owner. This is the one exception to the lead's row in the table of roles,
+which otherwise has it neither decide nor edit.
+
 ## Rules and what enforces them
 
 The guard is `dev/hooks/session-guard.py`. A denial is one line that names the
