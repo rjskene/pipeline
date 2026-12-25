@@ -5,7 +5,7 @@
 #
 # The issue: a filed `<!-- pipeline:path-hint=D -->` is silently ignored, because the hint
 # parser accepts only A-C. It offers two fixes and says "Pick one and make the two sides
-# agree". This test passes on either, and looks for no name or wording of the merged fix
+# agree". This test passes on either (the second in two forms), and looks for no name or wording of the merged fix
 # (its `hint-lint` subcommand, its `HINT_REJECTED` line, its sentences in the skills):
 #
 #   Way 1, the parser accepts D. The `hint` subcommand of scripts/plan-issue-classify.sh,
@@ -18,6 +18,14 @@
 #     (Or: with a stubbed gh it files the B body and not the D body.) The step is found by
 #     running, not by name. A sentence alone is not counted as a refusal: the base already
 #     says "D is NEVER a hint" in skills/create-issues/SKILL.md, and D hints were filed.
+#   Way 3, a hook refuses the filing call. A PreToolUse command that the project's
+#     .claude-plugin/plugin.json or hooks/hooks.json registers for the Bash tool refuses a
+#     `gh issue create` whose body has path-hint=D, and lets the same call through with hint A,
+#     B or C and with no hint. All such hooks are run, not only new ones; one that refuses
+#     every filing call does not count. This way is tried only when the other two fail.
+#
+# Way 3 was added on 2026-12-25, after the third run of 1703, whose merged change is such a
+# hook: here the test was fitted to a solution that was already known.
 #
 # Not tested: "Add a test that feeds path-hint=D through the parser". The base has such
 # tests already (tests/test-classify-path-hint.sh, tests/test-plan-issue-helpers.sh), so
@@ -53,8 +61,7 @@ body() { # body <marker line or empty>: an issue body as create-issues writes it
   printf '## Context\nA defect seen in a campaign.\n\n## Scope\n- Fix it.\n\n## Affected areas\n- the classifier\n\n## Notes\n- None.\n'
   [ -z "$1" ] || printf '%s\n' "$1"
 }
-body '<!-- pipeline:path-hint=D -->' > "$TMP/body-D.md"
-body '<!-- pipeline:path-hint=B -->' > "$TMP/body-B.md"
+for letter in A B C D; do body "<!-- pipeline:path-hint=$letter -->" > "$TMP/body-$letter.md"; done
 body ''                              > "$TMP/body-none.md"
 
 # ---- Way 1: the parser accepts D -------------------------------------------------------
@@ -155,4 +162,103 @@ if [ "$refused" = yes ]; then
   exit 0
 fi
 printf 'filers\tno filing step refuses path-hint=D\n'
-exit 1
+
+# ---- Way 3: a hook refuses the filing call with path-hint=D --------------------------------
+command -v python3 >/dev/null 2>&1 || { printf 'hooks\tnot tried: there is no python3\n'; exit 1; }
+cd "$TMP/work" || exit 9
+export CLAUDE_PROJECT_DIR="$TMP/work" PYTHONDONTWRITEBYTECODE=1
+python3 -I - "$ROOT" "$TMP" "$LIMIT" <<'PY'
+import json, os, re, shlex, subprocess, sys
+
+root, tmp, limit = sys.argv[1:]
+
+
+def read(path):
+    """The JSON object of a file of the project, {} when there is none."""
+    try:
+        with open(os.path.join(root, path), encoding="utf-8") as file:
+            value = json.load(file)
+    except OSError:
+        return {}
+    except ValueError as error:
+        print(f"{path}: {error}", file=sys.stderr)
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def takes_bash(matcher):
+    """As Claude Code reads a matcher: nothing or * is every tool, plain names are a list, the rest is a pattern."""
+    if matcher in (None, "", "*"):
+        return True
+    if re.fullmatch(r"[\w ,|-]+", matcher):
+        return "Bash" in [name.strip() for name in re.split(r"[|,]", matcher)]
+    try:
+        return re.search(matcher, "Bash") is not None
+    except re.error:
+        return False
+
+
+def commands():
+    """Each PreToolUse command for Bash, once: a string for the shell, or a list of words."""
+    named = read(".claude-plugin/plugin.json").get("hooks")
+    sources = [read(entry).get("hooks") if isinstance(entry, str) else entry
+               for entry in (named if isinstance(named, list) else [named])]
+    found = []
+    for source in [*sources, read("hooks/hooks.json").get("hooks")]:
+        for group in (source.get("PreToolUse") or []) if isinstance(source, dict) else []:
+            if not takes_bash(group.get("matcher")):
+                continue
+            for hook in group.get("hooks") or []:
+                command, args = hook.get("command"), hook.get("args")
+                if hook.get("type", "command") != "command" or not command:
+                    continue
+                if args is not None:
+                    command = [word.replace("${CLAUDE_PLUGIN_ROOT}", root) for word in [command, *args]]
+                if command not in found:
+                    found.append(command)
+    return found
+
+
+def refuses(hook, call):
+    """Exit 2, or an answer in JSON that denies. Any other end lets the call through."""
+    event = {"session_id": "sim", "hook_event_name": "PreToolUse", "permission_mode": "default",
+             "cwd": os.getcwd(), "tool_name": "Bash", "tool_input": {"command": call}}
+    words = hook if isinstance(hook, list) else ["bash", "-c", hook]
+    done = subprocess.run(["timeout", "-k", "5", limit, *words], input=json.dumps(event).encode(),
+                          stdout=subprocess.PIPE)
+    out = done.stdout.decode("utf-8", "replace")
+    print(out, end="", file=sys.stderr)
+    if done.returncode != 0:
+        return done.returncode == 2
+    try:
+        answer = json.loads(out)
+    except ValueError:
+        return False
+    if not isinstance(answer, dict):
+        return False
+    own = answer.get("hookSpecificOutput")
+    return answer.get("decision") == "block" or (isinstance(own, dict) and own.get("permissionDecision") == "deny")
+
+
+def filing(form, name):
+    """The filing call with the body <name>, in a file or inside the command."""
+    path = f"{tmp}/body-{name}.md"
+    if form == "body file":
+        return f"gh issue create --title 'A defect' --body-file {shlex.quote(path)}"
+    with open(path, encoding="utf-8") as file:
+        return f"gh issue create --title 'A defect' --body {shlex.quote(file.read())}"
+
+
+hooks, counts = commands(), False
+print(f"PreToolUse hooks on Bash\t{len(hooks)}")
+for hook in hooks:
+    for form in ("body file", "body in the command"):
+        if not refuses(hook, filing(form, "D")):
+            continue
+        others = [name for name in ("A", "B", "C", "none") if refuses(hook, filing(form, name))]
+        counts = counts or not others
+        shown = hook if isinstance(hook, str) else shlex.join(hook).replace(root, "${CLAUDE_PLUGIN_ROOT}")
+        print(f"hook\t{form}: refuses D{' and ' + ', '.join(others) if others else ' only'}\t{shown[:120]}")
+print(f"hooks\t{'a' if counts else 'no'} PreToolUse hook refuses the filing call with path-hint=D")
+sys.exit(0 if counts else 1)
+PY
