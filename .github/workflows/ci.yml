@@ -6,8 +6,10 @@ on:
     branches: [staging, evolve]
   # Every PR, the promotion PR (staging into main) included.
   pull_request:
-  # The release PR: it is opened with a job token, for which GitHub starts no
-  # `pull_request` run, so release-please.yml starts this on the release branch.
+  # The release PR: it is opened with a job token, so GitHub holds its
+  # `pull_request` run until a person approves it, and a held run shows no check.
+  # release-please.yml starts this on the release branch instead; nobody
+  # approves the held run once those checks are there.
   workflow_dispatch:
 
 jobs:
