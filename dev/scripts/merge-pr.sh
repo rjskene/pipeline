@@ -38,7 +38,7 @@ source "$HERE/_dev-lib.sh"
 source "$HERE/../../scripts/check-conventional-title.sh"
 
 LIVE_RE='^(skills|scripts|hooks|agents|shared|\.claude-plugin)/'
-GATE_RE='^(\.github/|\.claude/settings\.json$|dev/hooks/|tests/[^/]*\.allow$|tests/test-dev-)'
+GATE_RE='^(\.github/|\.claude/settings\.json$|dev/hooks/|dev/scripts/merge-pr\.sh$|dev/briefs/review\.md$|tests/[^/]*\.allow$|tests/test-dev-)'
 
 PR="" DO_MERGE=0
 for a in "$@"; do

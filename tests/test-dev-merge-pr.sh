@@ -115,9 +115,10 @@ reset; lease campaign; jq -n '[{filename:"docs/a", previous_filename:"scripts/a"
 # --- --merge ---
 reset; run --merge; is "merge" 0 "MERGE=ok pr=7 head=$HEAD merged=yes"
 check "it is a merge commit pinned to the head, without a comment" '[ "$(cat "$FIX/calls")" = "pr merge 7 --merge --match-head-commit $HEAD" ]'
-reset; files .github/workflows/ci.yml .claude/settings.json dev/hooks/x.py tests/a.allow tests/test-dev-x.sh tests/test-other.sh docs/a.md; run --merge
-check "the output names the gate files" '[[ "$OUT" == *gate_files=.claude/settings.json,.github/workflows/ci.yml,dev/hooks/x.py,tests/a.allow,tests/test-dev-x.sh\ merged=yes ]]'
-check "one comment names them" '[ "$(grep -c "^pr comment 7" "$FIX/calls")" = 1 ] && grep "^pr comment 7.*ci.yml.*dev/hooks/x.py" "$FIX/calls" >/dev/null && ! grep "test-other" "$FIX/calls" >/dev/null'
+reset; files .github/workflows/ci.yml .claude/settings.json dev/hooks/x.py dev/scripts/merge-pr.sh dev/briefs/review.md tests/a.allow tests/test-dev-x.sh \
+  dev/scripts/merge-pr.sh.bak dev/scripts/dev-status.sh dev/briefs/x.md tests/test-other.sh docs/a.md; run --merge
+check "the output names the gate files" '[[ "$OUT" == *gate_files=.claude/settings.json,.github/workflows/ci.yml,dev/briefs/review.md,dev/hooks/x.py,dev/scripts/merge-pr.sh,tests/a.allow,tests/test-dev-x.sh\ merged=yes ]]'
+check "one comment names them" '[ "$(grep -c "^pr comment 7" "$FIX/calls")" = 1 ] && grep "^pr comment 7.*ci.yml.*dev/hooks/x.py" "$FIX/calls" >/dev/null && ! grep -E "test-other|merge-pr\.sh\.bak|dev-status|briefs/x" "$FIX/calls" >/dev/null'
 reset; view '.statusCheckRollup = []'; run --merge; is "--merge re-checks the conditions" 3 "MERGE=wait reason=ci"
 check "and merges nothing" '[ ! -e "$FIX/calls" ]'
 reset; touch "$FIX/merge-fails"; run --merge; is "a merge GitHub rejects" 1 "MERGE=refused reason=merge-failed"
@@ -166,6 +167,9 @@ for h in '### Follow-ups (2)' '### Follow-ups:' '## Follow-ups' '### Follow-up' 
 done
 run --merge; check "a merge opens an issue that links the review" '[ $RC -eq 0 ] && [ "$OUT" = "MERGE=ok pr=7 head=$HEAD merged=yes followups=unread issue=https://github.com/o/r/issues/99" ] && [ "$(cat "$FIX/issue-title")" = "Follow-ups of #7: feat(dev): x" ] && [ "$(cat "$FIX/issue-label")" = excluded ]'
 check "and none of the points" '[ "$(tail -1 "$FIX/issue-body")" = "$LINK" ] && [[ "$(sed -n 1p "$FIX/issue-body")" == *"#7 at $HEAD"* ]] && [ "$(wc -l < "$FIX/issue-body")" = 3 ] && ! grep -E "a\.sh|a detail|Two" "$FIX/issue-body" >/dev/null'
+reset; { LINK="$LINK-older" listed "$TWO" Flagged "$OLD"; LINK="$LINK-approving" listed "$TWO" | jq -c '.body |= sub("### Follow-ups"; "### Follow-ups (2)")'
+  LINK="$LINK-outsider" listed "$TWO" Approved "$HEAD" NONE; } | jq -s . > "$FIX/comments.json"; run --merge
+check "the issue links the approving review, not another one" '[[ "$OUT" == *" followups=unread issue=https://"* ]] && [ "$(tail -1 "$FIX/issue-body")" = "$LINK-approving" ]'
 with "$TWO"; jq '.[0].body |= sub("### Blocking"; "#### Notes on the follow-ups\n\n### Blocking")' "$FIX/comments.json" > "$FIX/v" && mv "$FIX/v" "$FIX/comments.json"
 run; check "another heading on follow-ups beside the exact one changes nothing" '[ "$OUT" = "MERGE=ok pr=7 head=$HEAD followups=2" ]'
 with "$TWO"; touch "$FIX/merge-fails"; run --merge; is "a merge GitHub rejects, with follow-ups" 1 "MERGE=refused reason=merge-failed"
