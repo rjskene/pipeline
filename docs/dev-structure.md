@@ -346,11 +346,11 @@ with `gh api` on the owner's word and reads them back.
 
 The `staging` ruleset has one bypass actor: `DeployKey`, mode `always`. The
 release back-sync pushes with that key; every other push is rejected, and a
-rejected back-sync fails its job. `main` gets no required checks yet: the
-Release PR carries `guard` and `tests` only since the release workflow starts CI
-on its branch, and whether they become required is the owner's to say after the
-next release. A required approving review is not used anywhere: all sessions
-share one GitHub identity.
+rejected back-sync fails its job. `main` gets no required checks: CI for
+the Release PR is a dispatched run, GitHub counts such a run for no pull request,
+and a required check would never turn green there while the job token opens that
+PR. A required approving review is not used anywhere: all sessions share one
+GitHub identity.
 
 ## Turning it on
 
