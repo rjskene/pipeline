@@ -150,7 +150,7 @@ has "the orchestrator never restores and never edits headless" "$SEC" \
   "Never restore the file yourself" '`PIPELINE_HEADLESS=true`: never edit'
 has "the orchestrator names its own edit" "$SEC" "$NEED" "$EDIT"
 
-SENT="$(grep 'Before the first execute dispatch' "$REPO_ROOT/skills/fullsend/SKILL.md")"
+SENT="$(grep -F '**Per-dispatch clean-main attribution**' "$REPO_ROOT/skills/fullsend/SKILL.md")"
 if [ -n "$SEC" ]; then
   has "the skill sends the orchestrator to the new section" "$SENT" \
     '`references/post-dispatch-verification.md`' ' and **Live config**'
