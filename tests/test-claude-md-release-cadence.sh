@@ -25,5 +25,17 @@ assert "removes 'chore/sync-vX.Y.Z-to-staging' wording (docs)" "! grep -qE 'chor
 assert "removes 'release/vX.Y.Z' branch ritual (claude.md)" "! grep -qE 'release/vX\\.Y\\.Z' '$CLAUDE_MD'"
 assert "removes 'chore/sync-vX.Y.Z-to-staging' wording (claude.md)" "! grep -qE 'chore/sync-vX\\.Y\\.Z-to-staging' '$CLAUDE_MD'"
 
+# Where the checks of the Release PR are: on its commit (release 0.27.3 showed it)
+WORKFLOW="$REPO_ROOT/.github/workflows/release-please.yml"
+# holds <text> [<file>] — the file (the release document) has the text as it stands.
+holds() { grep -qF -- "$1" "${2:-$DOC}"; }
+assert "the release checks are read from the commit" "holds 'gh run watch <run-id> --exit-status' && holds '--event workflow_dispatch --commit' && holds '/check-runs'"
+assert "the first wait of step 4 is not gh pr checks" "! holds 'Wait for the checks on the Release PR' && holds '\`no checks reported\`'"
+assert "the way out waits with gh pr checks" "holds 'the checks of that run do show on the PR: wait for them with' && holds '\`gh pr checks <n> --watch\`'"
+assert "the merge names the checked commit" "holds '--merge --match-head-commit <sha>' && holds 'prints the commit'"
+assert "the document does not say the checks show on the Release PR" "! holds 'those checks show on the Release PR' && holds 'on the commit and not on the Release PR'"
+assert "the release auto-merge is said to read the pull request" "holds 'reads the PR, not the commit' && ! holds 'Release PR whose checks are all green'"
+assert "the release workflow says where its checks are" "! holds 'its checks show on the PR' '$WORKFLOW' && holds 'its checks are on the commit, not on the PR' '$WORKFLOW'"
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
