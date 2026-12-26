@@ -297,7 +297,9 @@ the lead, never by a subsession or a slice. A subsession that needs a change
 reports `CONFIG-NEED: <KEY>=<value> | <why>` to the lead. The lead says yes
 or no, makes the edit itself, to that key only, and names it in its next report
 to the owner. This is the one exception to the lead's row in the table of roles,
-which otherwise has it neither decide nor edit.
+to the line on answering a session's question in the table of what the lead does
+not decide, and to the rule on a question: everywhere else the lead neither
+decides nor edits.
 
 ## Rules and what enforces them
 
@@ -344,9 +346,11 @@ with `gh api` on the owner's word and reads them back.
 
 The `staging` ruleset has one bypass actor: `DeployKey`, mode `always`. The
 release back-sync pushes with that key; every other push is rejected, and a
-rejected back-sync fails its job. `main` gets no required checks, because the
-Release PR carries none. A required approving review is not used anywhere: all
-sessions share one GitHub identity.
+rejected back-sync fails its job. `main` gets no required checks yet: the
+Release PR carries `guard` and `tests` only since the release workflow starts CI
+on its branch, and whether they become required is the owner's to say after the
+next release. A required approving review is not used anywhere: all sessions
+share one GitHub identity.
 
 ## Turning it on
 

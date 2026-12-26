@@ -181,7 +181,7 @@ has "the session lane says the same" "$DEV" \
   "**The live \`pipeline.config\`** of the main checkout is changed by the owner or by the lead, never by a subsession or a slice." \
   "reports $NEED to the lead" "$ONE"
 has "the session lane names the exception to the lead's row" "$DEV" \
-  "This is the one exception to the lead's row in the table of roles"
+  "This is the one exception to the lead's row in the table of roles, to the line on answering a session's question in the table of what the lead does not decide, and to the rule on a question"
 
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
