@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.27.3](https://github.com/rjskene/pipeline/compare/v0.27.2...v0.27.3) (2026-12-26)
+
+
+### Features
+
+* check the release before it merges and guard the live config ([#1949](https://github.com/rjskene/pipeline/issues/1949)) ([4f1ea78](https://github.com/rjskene/pipeline/commit/4f1ea78f3407552abe24b08b0951ebe9d1f7f7a3))
+* **doctor:** warn when the live plugin of a dogfood host is behind its base ([08b2b9f](https://github.com/rjskene/pipeline/commit/08b2b9f246f203d3271f300c65368816c7aa1259))
+* **doctor:** warn when the live plugin of a dogfood host is behind its base ([7925618](https://github.com/rjskene/pipeline/commit/7925618c0083422ac5ae580a77d200e915d9c9cf))
+
+
+### Bug Fixes
+
+* **cleanup:** an issue is not marked merged after its pull request closed without a merge ([0278648](https://github.com/rjskene/pipeline/commit/02786482fd9a7d6a85a0719c1cc833ab7a4f164f))
+* **cleanup:** an issue is not marked merged after its pull request closed without a merge ([597570c](https://github.com/rjskene/pipeline/commit/597570cc09f4949fab5f059d69c46c2a8103d819))
+* **dispatch:** no dispatched agent writes the live pipeline.config ([749f988](https://github.com/rjskene/pipeline/commit/749f988f33b7b1651874b1d9ca2adfd6ad8aea29))
+* **dispatch:** no dispatched agent writes the live pipeline.config ([5607a5d](https://github.com/rjskene/pipeline/commit/5607a5d5d18f00781b323565dc2e6a0c402c6e7e))
+
 ## [0.27.2](https://github.com/rjskene/pipeline/compare/v0.27.1...v0.27.2) (2026-12-25)
 
 
