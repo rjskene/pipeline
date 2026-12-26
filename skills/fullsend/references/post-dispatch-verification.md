@@ -64,3 +64,22 @@ Immediately AFTER the inline foreground `Agent` batch returns (every dispatched 
 - `CLEAN=leak ISSUE=<N> PATHS=<...>` → WARN naming that agent's `ISSUE=`, role and `PATHS=`. Recovery is **orchestrator-owned**: `git -C "$MAIN_REPO" restore --staged -- <paths>` then `git -C "$MAIN_REPO" stash push -- <paths>` (path-scoped, never untracked-sweeping or whole-tree). MUST NOT resume, re-prompt or `SendMessage` the leaking agent. Re-capture the baseline.
 - `CLEAN=error REASON=missing-baseline` → advisory; re-capture and continue.
 - Step 6a's `--clean-main "$MAIN_REPO"` (no `--since`) stays the backstop.
+
+## Live config (Step 6)
+
+No dispatched agent writes `$MAIN_REPO/pipeline.config`; git ignores the file, so `--clean-main` never sees such a write.
+- **Before each execute dispatch:**
+  ```bash
+  bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-config-untouched.sh" snapshot "$MAIN_REPO" "${TMPDIR:-/tmp}/pipeline-clean-main/<N>-<role>.config"
+  ```
+- **After the `Agent` returns:**
+  ```bash
+  bash "${CLAUDE_PLUGIN_ROOT}/scripts/check-config-untouched.sh" check "$MAIN_REPO" "${TMPDIR:-/tmp}/pipeline-clean-main/<N>-<role>.config" --issue <N>
+  ```
+- `CONFIG=ok` → continue.
+- `CONFIG=changed` → WARN with `ISSUE=`, `KIND=` and the printed lines; repeat it in the final report. Never restore the file yourself: the operator may have made the edit.
+- `CONFIG=error` → advisory.
+
+**The need.** A `CONFIG-NEED: <KEY>=<value> | <why>` line in an agent's report asks you.
+- `PIPELINE_HEADLESS=true`: never edit; repeat the line in the final report.
+- Otherwise decide. If yes, make the edit yourself, to that key only, print `CONFIG-EDIT: <KEY> | <why>` and take the snapshot again.

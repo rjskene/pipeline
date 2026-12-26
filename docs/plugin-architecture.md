@@ -136,6 +136,25 @@ A `CLAUDE_PLUGIN_ROOT` pointing at a stale/orphaned cache version (e.g. an old
   `tests/test-resolve-plugin-root-local-marketplace.sh` (Cases 6–7). Consumer
   hosts have no `claude-pipeline-local` install and fall through unaffected.
 
+### Known limit: a dogfood campaign runs the plugin it started with
+
+On a dogfood host the plugin root is the main checkout. A campaign advances the
+base by fetch only (#1214) and never moves that checkout, so:
+
+- A fix that the campaign itself merges is not run by that campaign.
+- A gate can answer one way from the plugin root and another way from a worktree
+  that holds the fix.
+
+This is accepted (#1248). What to do:
+
+- When the two disagree, trust the copy in the worktree, and say so in the report.
+- Pull between campaigns, never while one runs.
+- `/pipeline:doctor` names the gap as `dogfood_base_behind`: a warning when the
+  checkout is behind `origin/<base>` as last fetched.
+
+Consumer installs are not touched by this: their plugin root is an installed
+version, not a checkout.
+
 ## Doctor
 
 `/pipeline:doctor` is a non-mutating validator consumers run after install. It audits `pipeline.config`, `gh` auth, plugin registration, the pipeline-stage labels on the GitHub repo, residual subtree artifacts, and the base branch's local presence + remote tracking — emitting structured `CHECK: <name> status=<pass|fail|warn> detail=<msg>` lines and a final summary table. Non-zero exit signals any `fail`. The `--fix labels` flag seeds the canonical pipeline labels via `gh label create --force` (idempotent upsert) and honors `PIPELINE_LABELS_*` overrides. The `--fix config` flag (#1038) is the envvar-reconcile write path: it appends every `PIPELINE_*` key present in `pipeline.config.example` but absent from the host `pipeline.config`, at the example default value — a key-level, append-missing merge that NEVER overwrites an existing host value (`PIPELINE_REPO` and per-operator paths are sacred) and preserves host comments/ordering. Keys with no safe default (empty, `owner/repo`, `/path/...`) are surfaced as "added — needs your value" rather than silently running empty. Command keys (names ending in `_CMD`, e.g. `PIPELINE_TYPECHECK_CMD`) are appended commented and reported as "added (commented) — enable if applicable", and a commented host line counts as present, so neither is re-added on the next run. Stale host keys (uncommented, with no example entry and no read site in the plugin tree) are commented out in place with a `# doctor: removed in <vNEW> — no reader` annotation and reported under `envvars stale (commented out):`; the read-only audit flags them as the `stale_config_knobs` warn. It accepts optional `vOLD vNEW` positional args so the change report can name the version delta. Entrypoint: `scripts/doctor.sh`. Skill: `skills/doctor/SKILL.md`.

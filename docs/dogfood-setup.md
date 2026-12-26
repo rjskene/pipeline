@@ -292,6 +292,12 @@ merge+pull. Changes in worker-loaded skills (`execute-issue-plan`,
 `evaluate-issue-pr`) or in scripts are live without restart. Do NOT trust a fresh
 `Skill()` call to pick up on-disk edits mid-session.
 
+The checkout does not move while a campaign runs, so a campaign runs the plugin
+it started with, also after it merges a fix to that plugin. See
+[Known limit: a dogfood campaign runs the plugin it started with](plugin-architecture.md#known-limit-a-dogfood-campaign-runs-the-plugin-it-started-with).
+`/pipeline:doctor` warns with `dogfood_base_behind` when the checkout is behind
+its base; pull when no campaign runs.
+
 ## Memory cleanup (per-operator, outside this PR)
 
 Auto-memory entries that describe the old cache-based dogfood model

@@ -119,12 +119,12 @@ Good for: one failed answer from GitHub no longer puts an "Untrusted opener" com
 **Open issues.**
 
 - **#1664:** pipeline work with a quick-fix hint, for the first campaign after the baseline.
-- **#1256, #1267, #1248** (label `human`): the owner's, as in the first round. **#1615, #1271, #1129:** excluded, paused or later by their labels.
+- **#1256, #1267, #1248** (label `human`): the owner's, as in the first round. The owner decided #1267 and #1248 on 2026-12-25 ([twelfth plan](2026-12-25-packages-12.md), section 2). **#1615, #1271, #1129:** excluded, paused or later by their labels.
 
 **From the baseline.**
 
 - **The number of answers:** after all three `core` runs and the lab's report, as the second round said.
-- **A release pull request without CI; a test case for the session guard:** a release and a gate file.
+- **A release pull request without CI; a test case for the session guard:** a release and a gate file. The owner decided the first on 2026-12-25 ([twelfth plan](2026-12-25-packages-12.md), brief 4.3).
 
 ## 7. For the owner
 

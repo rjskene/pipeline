@@ -234,12 +234,12 @@ From the builder, the reviewers and the trunk:
 
 - **Old pull requests and closed issues of the sandbox stay visible:** counted by package 1. Removing them means a fresh repository for each baseline, the owner's.
 - **A case for `tests/test-dev-session-guard.sh` from #1840:** a gate file; the 18 cases exist in the second review's scratch copy. They go with the next package that names that file: the review rule's (7.2) or the one of #1828.
-- **A release pull request gets no CI:** it is opened with GitHub's own token, so its checks wait for an approval [Docs]. At the next release the trunk session closes and reopens it under the owner's login and records whether CI then runs; one line in `docs/release-cadence.md` follows from that. Nothing can be proved without a release, so no package tonight.
+- **A release pull request gets no CI:** it is opened with GitHub's own token, so its checks wait for an approval [Docs]. At the next release the trunk session closes and reopens it under the owner's login and records whether CI then runs; one line in `docs/release-cadence.md` follows from that. Nothing can be proved without a release, so no package tonight. **Decided on 2026-12-25:** the owner wants the check on the release pull request before it merges, and not a second time at the merge; brief 4.3 of the [twelfth plan](2026-12-25-packages-12.md) builds it, and the close and reopen stays as the way out when no checks show.
 
 Open issues:
 
 - **#1664:** pipeline work with a quick-fix hint: for the first campaign after the baseline, not for a session.
-- **#1256, #1267, #1248** (label `human`): each is a choice in the old pipeline that its label gives to the owner. No question is added for them tonight, to keep the list at two. For #1256 the remedy is one command of the owner's, `/pipeline:doctor --fix config`. pipeline-next already lists a changed `pipeline.config` as a `LEAK:` line, the guard that #1267 asks for.
+- **#1256, #1267, #1248** (label `human`): each is a choice in the old pipeline that its label gives to the owner. No question is added for them tonight, to keep the list at two. For #1256 the remedy is one command of the owner's, `/pipeline:doctor --fix config`. pipeline-next already lists a changed `pipeline.config` as a `LEAK:` line, the guard that #1267 asks for. **Decided on 2026-12-25:** the owner answered #1267 ("Agents can't edit config. Report the need l, ask for permission from lead or parent. Do the fix.") and #1248 ("I think C."); briefs 4.1 and 4.2 of the [twelfth plan](2026-12-25-packages-12.md) build them. #1256 stays as this line says.
 
 Others:
 

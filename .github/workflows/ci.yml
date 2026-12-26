@@ -1,8 +1,16 @@
 name: ci
 on:
+  # No push to `main`: the promotion PR and the release PR both carry the checks
+  # before they merge, so a run after the merge would be the second one.
   push:
-    branches: [main, staging, evolve]
+    branches: [staging, evolve]
+  # Every PR, the promotion PR (staging into main) included.
   pull_request:
+  # The release PR: it is opened with a job token, so GitHub holds its
+  # `pull_request` run until a person approves it, and a held run shows no check.
+  # release-please.yml starts this on the release branch instead; nobody
+  # approves the held run once those checks are there.
+  workflow_dispatch:
 
 jobs:
   # guard — consumer-.claude/ write lint. ALWAYS-ON: no path filter, no job-level

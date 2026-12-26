@@ -176,7 +176,7 @@ bash "$P/scripts/cleanup-worktree.sh" 12
 
 This closes the issue if it is still open, labels it `merged`, and removes the worktree and the branch.
 
-**Drop it.** Close the issue first, then the pull request, then run the same cleanup. If the issue is still open at that point, the cleanup labels it `merged`, which it is not.
+**Drop it.** Close the pull request, then run the same cleanup. When no other pull request closes the issue, the cleanup closes it as "not planned", without the label `merged`. With `--keep-issue` behind the number it leaves the issue open instead.
 
 The label `block-failed` stays in the last two cases. It does no harm on a closed issue.
 

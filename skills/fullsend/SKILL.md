@@ -189,7 +189,7 @@ Per wave N: usage gate, then Steps 5 → 6 → 6a → 6b → 7 on ONLY that wave
    PIPELINE_REPO="$PIPELINE_REPO" bash "${CLAUDE_PLUGIN_ROOT}/scripts/fullsend-dispatch-specs.sh" <wave-N issues>
    ```
 
-   Before the first execute dispatch, Read `references/dispatch-routing.md` **Inline execute dispatch prompt contract** (every execute prompt carries it) and `references/post-dispatch-verification.md` **Per-dispatch clean-main attribution** (baseline before, `--since` check after, each execute `Agent`).
+   Before the first execute dispatch, Read `references/dispatch-routing.md` **Inline execute dispatch prompt contract** (every execute prompt carries it) and `references/post-dispatch-verification.md` **Per-dispatch clean-main attribution** (baseline before, `--since` check after, each execute `Agent`) and **Live config**.
 
 6a. **Post-dispatch completion verification.** Read [references/post-dispatch-verification.md](references/post-dispatch-verification.md) once the inline batch returns, before Step 6b.
 

@@ -116,9 +116,9 @@ reset; lease campaign; jq -n '[{filename:"docs/a", previous_filename:"scripts/a"
 reset; run --merge; is "merge" 0 "MERGE=ok pr=7 head=$HEAD merged=yes"
 check "it is a merge commit pinned to the head, without a comment" '[ "$(cat "$FIX/calls")" = "pr merge 7 --merge --match-head-commit $HEAD" ]'
 reset; files .github/workflows/ci.yml .claude/settings.json dev/hooks/x.py dev/scripts/merge-pr.sh dev/briefs/review.md tests/a.allow tests/test-dev-x.sh \
-  dev/scripts/merge-pr.sh.bak dev/scripts/dev-status.sh dev/briefs/x.md tests/test-other.sh docs/a.md; run --merge
+  dev/scripts/merge-pr.sh.bak dev/scripts/dev-status.sh dev/briefs/review.md.bak dev/briefs/x.md tests/test-other.sh docs/a.md; run --merge
 check "the output names the gate files" '[[ "$OUT" == *gate_files=.claude/settings.json,.github/workflows/ci.yml,dev/briefs/review.md,dev/hooks/x.py,dev/scripts/merge-pr.sh,tests/a.allow,tests/test-dev-x.sh\ merged=yes ]]'
-check "one comment names them" '[ "$(grep -c "^pr comment 7" "$FIX/calls")" = 1 ] && grep "^pr comment 7.*ci.yml.*dev/hooks/x.py" "$FIX/calls" >/dev/null && ! grep -E "test-other|merge-pr\.sh\.bak|dev-status|briefs/x" "$FIX/calls" >/dev/null'
+check "one comment names them" '[ "$(grep -c "^pr comment 7" "$FIX/calls")" = 1 ] && [ "$(sed -n "s/^pr comment 7 .*Gate files changed: //p" "$FIX/calls")" = "\`.claude/settings.json\`, \`.github/workflows/ci.yml\`, \`dev/briefs/review.md\`, \`dev/hooks/x.py\`, \`dev/scripts/merge-pr.sh\`, \`tests/a.allow\`, \`tests/test-dev-x.sh\`" ] && ! grep -E "test-other|\.bak|dev-status|briefs/x" "$FIX/calls" >/dev/null'
 reset; view '.statusCheckRollup = []'; run --merge; is "--merge re-checks the conditions" 3 "MERGE=wait reason=ci"
 check "and merges nothing" '[ ! -e "$FIX/calls" ]'
 reset; touch "$FIX/merge-fails"; run --merge; is "a merge GitHub rejects" 1 "MERGE=refused reason=merge-failed"

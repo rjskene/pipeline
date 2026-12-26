@@ -55,6 +55,7 @@ State table — each row names a check, the trigger that fires it, the worst-cas
 | `consumer_drift` | Per-file drift classification (6 buckets) | varies — see sub-section | Per-bucket |
 | `preservation_refs` | Why each duplicate is still here — six reference-source buckets; KEEP/DELETE verdict | WARN when any KEEP; never FAIL | Rewire then delete on KEEP |
 | `base_branch_local` | Local branch `$PIPELINE_BASE_BRANCH` exists | WARN if no upstream | `git fetch && git checkout -b <base> origin/<base>` |
+| `dogfood_base_behind` | Dogfood host with the checkout as the live plugin: commits of `origin/$PIPELINE_BASE_BRANCH`, as last fetched, that the checkout's `HEAD` lacks. Fetches nothing; no line on a consumer host. #1248 | WARN (never FAIL) | Pull the checkout when no campaign runs |
 | `base_branch_enforcement` | `enforce-base-branch.py` exists AND ≥1 PreToolUse Bash matcher invokes it. Defense-in-depth #295 | FAIL if absent or unregistered | Restore plugin manifest or re-add matcher |
 | `stdin_read_timeout_guards` | Consumer `.claude/hooks/` files reading stdin without a timeout guard (Python `json.load(sys.stdin)`/`sys.stdin.read()` with no `read_event_stdin`/`signal.alarm`/`select.select` nearby; bash `$(cat)` with no `timeout`). #917 | WARN (consumer-owned; never FAIL) | `--fix stdin-guards` |
 
