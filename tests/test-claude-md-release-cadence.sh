@@ -37,5 +37,12 @@ assert "the document does not say the checks show on the Release PR" "! holds 't
 assert "the release auto-merge is said to read the pull request" "holds 'reads the PR, not the commit' && ! holds 'Release PR whose checks are all green'"
 assert "the release workflow says where its checks are" "! holds 'its checks show on the PR' '$WORKFLOW' && holds 'its checks are on the commit, not on the PR' '$WORKFLOW'"
 
+# What the release session does when the run of the release commit is red
+assert "the head is read after the release-please run has ended" "holds 'has ended well' && holds 'commits/main --jq .sha' && holds '--workflow release-please.yml --commit <head-of-main> --json status,conclusion' && holds 'Until then the Release PR may still be at the commit it had before that push'"
+assert "a red run is not merged and its cause is read" "holds 'When the run is red,** do not merge' && holds 'gh run view <run-id> --log-failed'"
+assert "a flake is re-run once on the same commit" "holds 'gh run rerun <run-id> --failed' && holds 'a run that is red twice has a real cause' && holds 'starts no run for a commit that has one'"
+assert "a real cause is fixed on staging and promoted again" "holds 'a second promotion PR (step 2)' && holds 'The Release PR stays open all the while' && holds 'push nothing to its branch' && holds 'report what it says to the lead'"
+assert "the release session does not write the fix" "holds 'not the release session' && holds 'keeps its lease, reports the failed case to the lead'"
+
 echo "RESULT: $PASS passed, $FAIL failed"
 [ "$FAIL" = "0" ]
