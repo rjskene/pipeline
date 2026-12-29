@@ -142,6 +142,11 @@ standing rules are here and are not repeated in it.
 - **A stuck builder**: when it blocks other work, a new build session may be
   started by hand. The owner: "If the builder is truly stuck and it's plugging
   something up then we can just manually fire up new sessions"
+- **A red release commit**: the `trunk` session does not merge it and writes no
+  fix. It keeps the lease and reports the failed case to the lead. The fix is a
+  package like any other, from a brief of the `plan` session to `merge-pr.sh`,
+  and the release goes on when the fix is on `staging`
+  ([release-cadence.md](release-cadence.md), step 4).
 - **State** lives in the approved plan, the pull requests and the issues. No
   board file, no auto-memory.
 
@@ -346,11 +351,11 @@ with `gh api` on the owner's word and reads them back.
 
 The `staging` ruleset has one bypass actor: `DeployKey`, mode `always`. The
 release back-sync pushes with that key; every other push is rejected, and a
-rejected back-sync fails its job. `main` gets no required checks yet: the
-Release PR carries `guard` and `tests` only since the release workflow starts CI
-on its branch, and whether they become required is the owner's to say after the
-next release. A required approving review is not used anywhere: all sessions
-share one GitHub identity.
+rejected back-sync fails its job. `main` gets no required checks: CI for
+the Release PR is a dispatched run, GitHub counts such a run for no pull request,
+and a required check would turn green there only after a person approves the held
+run or reopens the PR, which runs CI a second time. A required approving review
+is not used anywhere: all sessions share one GitHub identity.
 
 ## Turning it on
 

@@ -19,7 +19,7 @@ jobs:
           manifest-file: .release-please-manifest.json
       # The release PR is opened with this job's token, so GitHub holds its
       # `pull_request` run of ci.yml until a person approves it, and a held run
-      # shows no check. A dispatch is not held, and its checks show on the PR.
+      # shows no check. A dispatch is not held; its checks are on the commit, not on the PR.
       # One run per commit: release-please leaves the branch as it is when a push
       # to `main` adds no entry, and that commit was checked already.
       - name: start CI on the release branch
