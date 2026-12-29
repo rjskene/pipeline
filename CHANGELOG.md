@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.4](https://github.com/rjskene/pipeline/compare/v0.27.3...v0.27.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **docs:** say where release checks are read and what a red run means ([#1959](https://github.com/rjskene/pipeline/issues/1959)) ([3a35aef](https://github.com/rjskene/pipeline/commit/3a35aef6e4510a9db94a25b2a3c3a0b7c6f571f6))
+
 ## [0.27.3](https://github.com/rjskene/pipeline/compare/v0.27.2...v0.27.3) (2026-12-26)
 
 
